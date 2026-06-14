@@ -38,6 +38,7 @@ export default function AdminSubscriptionsNew() {
   const [receiptAvailableBySubscriptionId, setReceiptAvailableBySubscriptionId] = useState<Record<string, boolean>>({});
   const [receiptAvailableByUserId, setReceiptAvailableByUserId] = useState<Record<string, boolean>>({});
   const [receiptOwnerLabel, setReceiptOwnerLabel] = useState<string>('');
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const isMountedRef = useRef(true);
   const profileCacheRef = useRef<Map<string, { display_name: string | null; email: string | null; phone: string | null }>>(new Map());
   const highlightTimerRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -173,17 +174,20 @@ export default function AdminSubscriptionsNew() {
 
   const fetchAll = async () => {
     try {
+      setFetchError(null);
       setLoading(true);
       const [subsRes, profilesRes] = await Promise.all([
         supabase
           .from('subscriptions')
-          .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, profile_name, profile_pin, subscription_code, receipt_url')
+          .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, profile_name, profile_pin, receipt_url')
           .order('created_at', { ascending: false }),
         supabase.from('profiles').select('user_id, display_name, email, phone'),
       ]);
 
       if (subsRes.error) {
-        toast.error('Error cargando suscripciones');
+        const message = subsRes.error.message || 'Error cargando suscripciones';
+        setFetchError(message);
+        toast.error(message);
         return;
       }
 
@@ -204,8 +208,11 @@ export default function AdminSubscriptionsNew() {
         setRows(mapped);
         fetchReceiptAvailability(mapped);
       }
-    } catch (err) {
+    } catch (err: any) {
+      const message = err?.message || 'Error cargando suscripciones';
       console.error('[AdminSubscriptionsNew] fetch error', err);
+      setFetchError(message);
+      toast.error(message);
     } finally {
       if (isMountedRef.current) setLoading(false);
     }
@@ -685,6 +692,11 @@ export default function AdminSubscriptionsNew() {
         <div>
           <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground mb-2">Admin</p>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-white">Gestión de suscripciones</h1>
+          {fetchError ? (
+            <div className="mt-3 rounded-3xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+              <strong>Error:</strong> {fetchError}
+            </div>
+          ) : null}
           <p className="text-xs sm:text-sm text-slate-400 mt-2">
             Sincronización automática de ventas + Creación manual + Semáforo de vencimiento
           </p>
