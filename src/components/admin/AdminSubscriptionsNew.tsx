@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Loader2, Plus, Zap, Download, X, Trash2 } from 'lucide-react';
+import { Search, Loader2, Plus, Zap, Download, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -38,9 +38,6 @@ export default function AdminSubscriptionsNew() {
   const [receiptModalLoading, setReceiptModalLoading] = useState(false);
   const [selectedReceiptUrl, setSelectedReceiptUrl] = useState<string | null>(null);
   const [receiptModalError, setReceiptModalError] = useState<string | null>(null);
-  const [receiptDeleting, setReceiptDeleting] = useState(false);
-  const [selectedReceiptSubscriptionId, setSelectedReceiptSubscriptionId] = useState<string | null>(null);
-  const [selectedReceiptUserId, setSelectedReceiptUserId] = useState<string | null>(null);
   const [receiptAvailableBySubscriptionId, setReceiptAvailableBySubscriptionId] = useState<Record<string, boolean>>({});
   const [receiptAvailableByUserId, setReceiptAvailableByUserId] = useState<Record<string, boolean>>({});
   const [receiptOwnerLabel, setReceiptOwnerLabel] = useState<string>('');
@@ -174,7 +171,6 @@ export default function AdminSubscriptionsNew() {
       profile_phone: prof?.phone ?? undefined,
       client_label: getProfileLabel(prof, subscription),
       order_id: null,
-      product_type: subscription.product_type ?? 'subscription',
     };
   };
 
@@ -184,7 +180,7 @@ export default function AdminSubscriptionsNew() {
       const [subsRes, profilesRes] = await Promise.all([
         supabase
           .from('subscriptions')
-          .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, profile_name, profile_pin, subscription_code, receipt_url, product_type')
+          .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, profile_name, profile_pin, subscription_code, receipt_url')
           .order('created_at', { ascending: false }),
         supabase.from('profiles').select('user_id, display_name, email, phone'),
       ]);
@@ -327,8 +323,6 @@ export default function AdminSubscriptionsNew() {
     setSelectedReceiptUrl(null);
     setReceiptModalError(null);
     setReceiptOwnerLabel(label || 'Comprobante de pago');
-    setSelectedReceiptSubscriptionId(subscriptionId ?? null);
-    setSelectedReceiptUserId(userId ?? null);
 
     try {
       let receiptUrl: string | null = null;
@@ -405,89 +399,12 @@ export default function AdminSubscriptionsNew() {
     }
   };
 
-  const handleDeleteReceipt = async (subscriptionId: string, userId?: string | null) => {
-    if (!subscriptionId) return;
-    const confirmed = window.confirm('¿Deseas eliminar el comprobante asociado a esta suscripción? Esta acción desvinculará el recibo en la base de datos.');
-    if (!confirmed) return;
-
-    setReceiptDeleting(true);
-    try {
-      // Intentar actualizar la suscripción y obtener la fila actualizada
-      const { data: subData, error: subError } = await supabase
-        .from('subscriptions')
-        .update({ receipt_url: null })
-        .eq('id', subscriptionId)
-        .select('id, receipt_url');
-
-      if (subError) throw subError;
-      console.debug('[AdminSubscriptionsNew] subscriptions update result:', subData);
-
-      if (!subData || (Array.isArray(subData) && subData.length === 0)) {
-        toast.error('No se actualizó la suscripción. Verifica que el id exista o permisos RLS.');
-        setReceiptDeleting(false);
-        return;
-      }
-
-      let phError = null;
-      const { data: phPrimaryData, error: primaryPhError } = await supabase
-        .from('payment_history')
-        .update({ receipt_url: null })
-        .eq('subscription_id', subscriptionId)
-        .neq('receipt_url', null)
-        .select('id, subscription_id, receipt_url');
-
-      if (primaryPhError) {
-        console.warn('[AdminSubscriptionsNew] payment_history receipt unlink warning for subscription_id:', primaryPhError);
-        phError = primaryPhError;
-      }
-      console.debug('[AdminSubscriptionsNew] payment_history updated by subscription_id:', phPrimaryData);
-
-      if (userId) {
-        const { data: phFallbackData, error: fallbackPhError } = await supabase
-          .from('payment_history')
-          .update({ receipt_url: null })
-          .eq('user_id', userId)
-          .is('subscription_id', null)
-          .neq('receipt_url', null)
-          .select('id, user_id, receipt_url');
-
-        if (fallbackPhError) {
-          console.warn('[AdminSubscriptionsNew] payment_history receipt unlink warning for user_id:', fallbackPhError);
-          phError = phError || fallbackPhError;
-        }
-        console.debug('[AdminSubscriptionsNew] payment_history updated by user_id:', phFallbackData);
-      }
-
-      if (phError) {
-        console.warn('[AdminSubscriptionsNew] payment_history receipt unlink warning:', phError);
-      }
-
-      toast.success('✅ Comprobante desvinculado correctamente');
-      setSelectedReceiptUrl(null);
-      setReceiptModalError(null);
-      setReceiptAvailableBySubscriptionId((prev) => ({ ...prev, [subscriptionId]: false }));
-      if (userId) {
-        setReceiptAvailableByUserId((prev) => ({ ...prev, [userId]: false }));
-      }
-      setSelectedReceiptSubscriptionId(null);
-      setSelectedReceiptUserId(null);
-      fetchAll();
-    } catch (err: any) {
-      console.error('[AdminSubscriptionsNew] handleDeleteReceipt error:', err);
-      toast.error(err?.message || 'Error eliminando el comprobante');
-    } finally {
-      setReceiptDeleting(false);
-    }
-  };
-
   const closeReceiptModal = () => {
     setReceiptModalOpen(false);
     setSelectedReceiptUrl(null);
     setReceiptModalError(null);
     setReceiptModalLoading(false);
     setReceiptOwnerLabel('');
-    setSelectedReceiptSubscriptionId(null);
-    setSelectedReceiptUserId(null);
   };
 
   useEffect(() => {
@@ -778,7 +695,6 @@ export default function AdminSubscriptionsNew() {
                   highlight={Boolean(highlightedRows[row.id])}
                   hasReceipt={hasReceipt}
                   onOpenReceipt={openReceiptModal}
-                  onDeleteReceipt={handleDeleteReceipt}
                 />
               );
             })}
@@ -804,7 +720,6 @@ export default function AdminSubscriptionsNew() {
               (row.user_id && receiptAvailableByUserId[row.user_id])
             )}
             onOpenReceipt={openReceiptModal}
-            onDeleteReceipt={handleDeleteReceipt}
           />
         ))}
         {filtered.length === 0 && (
@@ -834,28 +749,14 @@ export default function AdminSubscriptionsNew() {
                 <p className="text-sm font-semibold text-white">Previsualizar comprobante</p>
                 <p className="text-xs text-slate-400">{receiptOwnerLabel || 'Comprobante de pago'}</p>
               </div>
-              <div className="flex items-center gap-2">
-                {selectedReceiptSubscriptionId && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteReceipt(selectedReceiptSubscriptionId, selectedReceiptUserId)}
-                    className="inline-flex items-center gap-2 rounded-2xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/20 transition"
-                    disabled={receiptDeleting}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    {receiptDeleting ? 'Eliminando...' : 'Eliminar'
-                    }
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={closeReceiptModal}
-                  className="rounded-full p-2 text-slate-300 hover:bg-white/10 transition"
-                  aria-label="Cerrar previsualización"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={closeReceiptModal}
+                className="rounded-full p-2 text-slate-300 hover:bg-white/10 transition"
+                aria-label="Cerrar previsualización"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
             <div className="min-h-[260px] max-h-[calc(100vh-10rem)] overflow-auto p-5">
               {receiptModalLoading ? (

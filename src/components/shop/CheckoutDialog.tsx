@@ -160,17 +160,8 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     // Upload to storage
     if (!user) return;
     setUploading(true);
-    const { data: authData, error: authError } = await supabase.auth.getUser();
-    const uploadUserId = authData?.user?.id || user.id;
-    if (authError || !uploadUserId) {
-      toast.error('Error de sesión. Por favor inicia sesión de nuevo.');
-      setReceiptFile(null);
-      setReceiptPreview(null);
-      setUploading(false);
-      return;
-    }
     const ext = file.name.split('.').pop();
-    const path = `${uploadUserId}/${Date.now()}.${ext}`;
+    const path = `${user.id}/${Date.now()}.${ext}`;
     const { error } = await supabase.storage.from('receipts').upload(path, file);
     if (error) {
       toast.error('Error subiendo comprobante');
@@ -206,23 +197,10 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     setSubmitting(true);
     try {
       console.debug('[Checkout] Starting order creation');
-
-      // Asegurar que la sesión de Supabase está actualizada antes de crear la orden.
-      await supabase.auth.refreshSession();
-      const { data: authData, error: authError } = await supabase.auth.getUser();
-      if (authError || !authData?.user) {
-        throw new Error('Sesión inválida. Por favor inicia sesión nuevamente.');
-      }
-      const authenticatedUserId = authData.user.id;
-      if (!authenticatedUserId) {
-        throw new Error('No se pudo obtener el user_id real. Intenta iniciar sesión de nuevo.');
-      }
-      if (authenticatedUserId !== user.id) {
-        console.warn('[Checkout] user_id de sesión difiere del contexto actual:', authenticatedUserId, user.id);
-      }
-
+      
       // Step 1: Create order
       const formatDurationForOrder = (days?: number) => formatDurationLabel(days ?? 30);
+
       const productNames = items
         .map(i => i.product.renewal
           ? `${i.product.name} (Renovación: ${i.product.unique_service_id || i.product.subscription_id}) x${i.quantity}`
@@ -230,7 +208,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         )
         .join(', ');
       const { error: orderErr } = await supabase.from('orders').insert({
-        user_id: authenticatedUserId,
+        user_id: user.id,
         customer_email: user.email || '',
         product_name: productNames,
         total,
@@ -245,7 +223,6 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       // Step 2: Procesar cada item del carrito.
       // - Renovaciones: actualizar la suscripción existente.
       // - Compras nuevas: crear SIEMPRE una fila independiente por unidad (multi-instancia).
-      // - Gaming: no asignar duration_days (null), status 'pending_delivery' en lugar de 'pending_approval'
       // ⭐ RULE: Asociar receipt a cada suscripción creada en esta transacción
       const renewalItems = items.filter(i => i.product.renewal && i.product.subscription_id);
       const newOrderItems = items.filter(i => !i.product.renewal);
@@ -254,14 +231,12 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
 
       for (const item of newOrderItems) {
         for (let i = 0; i < item.quantity; i++) {
-          const isGamingRecharge = item.product.product_type === 'gaming_recharge';
           const { data: subData, error: insertError } = await createNewSubscriptionInstance({
-            userId: authenticatedUserId,
+            userId: user.id,
             serviceName: item.product.name,
-            status: isGamingRecharge ? 'pending_delivery' : 'pending_approval',
-            durationDays: isGamingRecharge ? undefined : (item.product.duration_days ?? 30),
+            status: 'pending_approval',
+            durationDays: item.product.duration_days ?? 30,
             receiptUrl: receiptUrl,
-            productType: item.product.product_type || 'subscription',
           });
           if (insertError) {
             throw new Error(`No se pudo crear la suscripción: ${insertError.message}`);
@@ -289,7 +264,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         const paymentHistoryEntries = createdSubscriptionIds.length > 0
           ? createdSubscriptionIds.map(subId => ({
               subscription_id: subId,
-              user_id: authenticatedUserId,
+              user_id: user.id,
               amount: isVES ? parseFloat(totalConvertedAmount.toFixed(2)) : total,
               receipt_url: receiptUrl,
               method: selectedMethod?.method_name || null,
@@ -298,7 +273,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             }))
           : [{
               subscription_id: null,
-              user_id: authenticatedUserId,
+              user_id: user.id,
               amount: isVES ? parseFloat(totalConvertedAmount.toFixed(2)) : total,
               receipt_url: receiptUrl,
               method: selectedMethod?.method_name || null,

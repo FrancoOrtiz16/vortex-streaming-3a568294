@@ -11,34 +11,13 @@ import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 async function isUserAdmin(userId: string | null) {
   if (!userId) return false;
   try {
-    const normalizeRole = (role: unknown) => typeof role === 'string' ? role.trim().toLowerCase() : '';
     const { data, error } = await supabase.from('user_roles').select('role').eq('user_id', userId);
     if (error) return false;
-    const roles = (data || []).map((r: any) => normalizeRole(r.role)).filter(Boolean);
-    if (roles.includes('admin')) return true;
-
-    const { data: authUserData } = await supabase.auth.getUser();
-    const metaRole = normalizeRole(
-      authUserData?.user?.app_metadata?.app_role ??
-      authUserData?.user?.user_metadata?.app_role
-    );
-    return metaRole === 'admin';
+    const roles = (data || []).map((r: any) => r.role);
+    return roles.includes('admin');
   } catch (err) {
     console.error('[subscriptionManager] isUserAdmin error:', err);
     return false;
-  }
-}
-
-export async function getAuthenticatedUserId() {
-  try {
-    const { data: userData, error } = await supabase.auth.getUser();
-    if (error || !userData || !userData.user) {
-      return { userId: null as string | null, error: error || { message: 'Sesión no detectada' } };
-    }
-    return { userId: userData.user.id, error: null };
-  } catch (err) {
-    console.error('[subscriptionManager] getAuthenticatedUserId error:', err);
-    return { userId: null, error: err };
   }
 }
 
@@ -48,7 +27,6 @@ export interface NewInstanceInput {
   status?: string;
   durationDays?: number;
   receiptUrl?: string | null;
-  productType?: 'subscription' | 'gaming_recharge';
 }
 
 export function createVortexCode(serviceName: string) {
@@ -64,7 +42,7 @@ export function createVortexCode(serviceName: string) {
   return `VORTEX-${prefix}-${suffix}`;
 }
 
-export async function createNewSubscriptionInstance({ userId, serviceName, status = 'pending_approval', durationDays = 30, receiptUrl = null, productType = 'subscription' }: NewInstanceInput) {
+export async function createNewSubscriptionInstance({ userId, serviceName, status = 'pending_approval', durationDays = 30, receiptUrl = null }: NewInstanceInput) {
   if (!userId || !serviceName) {
     return { data: null, error: { message: 'userId y serviceName requeridos' } };
   }
@@ -97,14 +75,13 @@ export async function createNewSubscriptionInstance({ userId, serviceName, statu
     return { data: null, error: { message: 'Error validando sesión/perfil' } };
   }
 
-  // ⚠️ Para gaming_recharge: no asignar next_renewal (null)
-  // Para subscription: usar fecha lejana como "marcador de pendiente"
-  let nextRenewalValue: string | null = null;
-  if (productType === 'subscription') {
-    const pendingDate = new Date();
-    pendingDate.setFullYear(pendingDate.getFullYear() + 100);
-    nextRenewalValue = pendingDate.toISOString();
-  }
+  // ⚠️ IMPORTANTE: En BD actual, next_renewal NO permite NULL
+  // Por eso, usamos una fecha muy lejana como "marcador de pendiente"
+  // Cuando el admin aprueba, se actualiza a ahora + durationDays
+  
+  // Fecha lejana (100 años en el futuro) = "En espera de aprobación"
+  const pendingDate = new Date();
+  pendingDate.setFullYear(pendingDate.getFullYear() + 100);
   
   const { data, error } = await supabase
     .from('subscriptions')
@@ -112,14 +89,13 @@ export async function createNewSubscriptionInstance({ userId, serviceName, statu
       user_id: currentUserId as string,
       service_name: serviceName,
       status,
-      next_renewal: nextRenewalValue,
-      duration_days: productType === 'gaming_recharge' ? null : durationDays,
+      next_renewal: pendingDate.toISOString(),
+      duration_days: durationDays,
       receipt_url: receiptUrl,
       credential_email: null,
       credential_password: null,
       profile_name: null,
       profile_pin: null,
-      product_type: productType,
     }])
     .select('id, user_id, service_name, status, next_renewal, duration_days')
     .maybeSingle();
