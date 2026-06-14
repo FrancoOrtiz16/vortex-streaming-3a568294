@@ -24,6 +24,16 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const queryClient = new QueryClient();
 
 const App = () => {
+  if (typeof window !== 'undefined') {
+    // Global guard to block any automatic reloads
+    try {
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      window.location.reload = () => { console.warn('Auto-reload blocked'); };
+    } catch (e) {
+      // ignore
+    }
+  }
   useEffect(() => {
     const connection = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection;
     const saveData = connection?.saveData;
