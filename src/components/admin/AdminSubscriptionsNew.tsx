@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Loader2, Plus, Zap, Download, X } from 'lucide-react';
+import { Search, Loader2, Plus, Zap, Download, X, ChevronDown, Eye, MessageCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import ServiceRow, { type ServiceRowData } from './ServiceRow';
-import MobileServiceCard from './MobileServiceCard';
 import ReceiptImageViewer from './ReceiptImageViewer';
 import { resolveReceiptPublicUrl } from './receiptPreviewUtils';
 import { ManualSubscriptionModal } from './ManualSubscriptionModal';
 import { syncOrderToSubscription } from '@/services/orderService';
 import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
-
+import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+import type { ServiceRowData } from './ServiceRow';
 /**
  * AdminSubscriptionsNew — Vista en tabla con filas independientes (Sandboxing).
  * Cada ServiceRow gestiona su propio estado. Si una fila falla, el resto sigue.
@@ -23,7 +21,6 @@ export default function AdminSubscriptionsNew() {
   const [rows, setRows] = useState<ServiceRowData[]>([]);
   const [highlightedRows, setHighlightedRows] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
-  const [searching, setSearching] = useState(false);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'pending'>('all');
   const MANUAL_MODAL_KEY = 'admin_manual_subscription_modal_open_v1';
@@ -540,6 +537,112 @@ export default function AdminSubscriptionsNew() {
     [rows]
   );
 
+  const dueSoonCount = useMemo(() => {
+    return rows.filter((r) => {
+      if (!r.next_renewal) return false;
+      const days = getDaysUntilExpiry(r.next_renewal);
+      return days !== null && days <= 7;
+    }).length;
+  }, [rows]);
+
+  const uniqueServicesCount = useMemo(
+    () => new Set(rows.map((r) => r.service_name)).size,
+    [rows]
+  );
+
+  const statusBadgeClasses = (status?: string | null) => {
+    if (status === 'pending_approval' || status === 'procesando_credenciales') {
+      return 'bg-amber-500/15 border border-amber-500/30 text-amber-200';
+    }
+    if (status === 'expired') {
+      return 'bg-destructive/15 border border-destructive/30 text-destructive';
+    }
+    return 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-200';
+  };
+
+  const formatDate = (value?: string | null) => {
+    if (!value) return 'N/A';
+    return new Date(value).toLocaleDateString('es-VE', { timeZone: 'America/Caracas' });
+  };
+
+  const SubscriptionAccordionItem = ({
+    data,
+    highlight,
+    hasReceipt,
+    onOpenReceipt,
+  }: {
+    data: ServiceRowData;
+    highlight?: boolean;
+    hasReceipt?: boolean;
+    onOpenReceipt?: (subscriptionId?: string, userId?: string, label?: string) => void;
+  }) => {
+    const isPending = data.status === 'pending_approval' || data.status === 'procesando_credenciales';
+    const daysRemaining = data.next_renewal ? getDaysUntilExpiry(data.next_renewal) : null;
+    const trafficLightInfo = isPending
+      ? { icon: '🟡', label: 'Pendiente' }
+      : getDaysUntilExpiry(data.next_renewal) === null
+      ? { icon: '⚪', label: 'Sin fecha' }
+      : getDaysUntilExpiry(data.next_renewal) <= 3
+      ? { icon: '🔴', label: 'Muy pronto' }
+      : { icon: '🟢', label: 'Activo' };
+
+    return (
+      <details className={`group overflow-hidden rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] transition ${highlight ? 'ring-2 ring-emerald-400/30' : ''}`}>
+        <summary className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between cursor-pointer list-none">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-muted-foreground">
+              <span>{data.client_label}</span>
+              <span className={`rounded-full px-2 py-1 ${statusBadgeClasses(data.status)} text-[10px] font-semibold uppercase`}>{data.status?.replace('_', ' ')}</span>
+            </div>
+            <p className="mt-2 text-sm font-semibold text-white truncate">{data.service_name}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+            <span className="rounded-full bg-white/5 px-2 py-1 text-slate-300">Última: {formatDate(data.last_renewal)}</span>
+            <span className="rounded-full bg-white/5 px-2 py-1 text-slate-300">Próxima: {formatDate(data.next_renewal)}</span>
+            <span className="rounded-full bg-white/5 px-2 py-1 text-slate-300">{trafficLightInfo.icon} {trafficLightInfo.label}</span>
+            <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180" />
+          </div>
+        </summary>
+        <div className="border-t border-border/50 bg-black/10 px-4 pb-4 pt-3 text-sm text-slate-300">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl border border-border bg-background p-3">
+              <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-2">Credenciales</p>
+              <p className="text-xs text-slate-300"><span className="font-semibold text-white">Email:</span> {data.credential_email || 'N/A'}</p>
+              <p className="text-xs text-slate-300"><span className="font-semibold text-white">Contraseña:</span> {data.credential_password || 'N/A'}</p>
+            </div>
+            <div className="rounded-2xl border border-border bg-background p-3">
+              <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-2">Detalles</p>
+              <p className="text-xs text-slate-300"><span className="font-semibold text-white">PIN:</span> {data.profile_pin || 'N/A'}</p>
+              <p className="text-xs text-slate-300"><span className="font-semibold text-white">Código:</span> {data.subscription_code || 'N/A'}</p>
+            </div>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => onOpenReceipt?.(data.id, data.user_id, data.client_label)}
+              disabled={!hasReceipt}
+              className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Eye className="h-4 w-4" />
+              {hasReceipt ? 'Ver comprobante' : 'Sin comprobante'}
+            </button>
+            {isPending && (
+              <span className="inline-flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] font-semibold text-amber-100">
+                <MessageCircle className="h-4 w-4" /> Pendiente de Pago
+              </span>
+            )}
+            {daysRemaining !== null && daysRemaining <= 3 && (
+              <span className="inline-flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[11px] font-semibold text-destructive">
+                <span>⚠️</span>
+                Vence pronto
+              </span>
+            )}
+          </div>
+        </div>
+      </details>
+    );
+  };
+
   const handleExportExcel = async () => {
     try {
       setExportingExcel(true);
@@ -578,7 +681,7 @@ export default function AdminSubscriptionsNew() {
 
   return (
     <div className="space-y-4 sm:space-y-5 md:space-y-6">
-      <div className="flex flex-col gap-3 sm:gap-4 md:flex-row md:items-center md:justify-between">
+      <div className="grid gap-4 xl:grid-cols-[1.75fr_1fr]">
         <div>
           <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground mb-2">Admin</p>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-white">Gestión de suscripciones</h1>
@@ -586,12 +689,12 @@ export default function AdminSubscriptionsNew() {
             Sincronización automática de ventas + Creación manual + Semáforo de vencimiento
           </p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-1.5 sm:gap-2 w-full md:w-auto">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
-          type='button'
+            type='button'
             onClick={handleSyncOrders}
             disabled={syncing}
-            className="w-full sm:w-auto flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold disabled:opacity-50 transition"
+            className="w-full inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold disabled:opacity-50 transition"
             title="Sincronizar órdenes completadas con suscripciones"
           >
             {syncing ? (
@@ -605,21 +708,31 @@ export default function AdminSubscriptionsNew() {
             type='button'
             onClick={handleExportExcel}
             disabled={exportingExcel || filtered.length === 0}
-            className="w-full sm:w-auto flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold disabled:opacity-50 transition"
+            className="w-full inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-2xl bg-emerald-600/90 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold disabled:opacity-50 transition"
             title="Exportar el listado actual a Excel"
           >
             {exportingExcel ? <Loader2 className="w-3.5 sm:w-4 h-3.5 sm:h-4 animate-spin" /> : <Download className="w-3.5 sm:w-4 h-3.5 sm:h-4" />}
             {exportingExcel ? 'Exportando...' : 'Exportar Excel'}
           </button>
-          <button
-            type='button'
-            onClick={() => setShowManualModal(true)}
-            className="w-full sm:w-auto flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition"
-            title="Crear una nueva suscripción manual"
-          >
-            <Plus className="w-3.5 sm:w-4 h-3.5 sm:h-4" />
-            Nueva Manual
-          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
+          <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-3">Suscripciones totales</p>
+          <p className="text-2xl font-bold text-white">{rows.length}</p>
+        </div>
+        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
+          <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-3">Pendientes</p>
+          <p className="text-2xl font-bold text-white">{pendingCount}</p>
+        </div>
+        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
+          <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-3">Vencen en 7 días</p>
+          <p className="text-2xl font-bold text-white">{dueSoonCount}</p>
+        </div>
+        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
+          <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-3">Servicios distintos</p>
+          <p className="text-2xl font-bold text-white">{uniqueServicesCount}</p>
         </div>
       </div>
 
@@ -628,8 +741,6 @@ export default function AdminSubscriptionsNew() {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          onFocus={() => setSearching(true)}
-          onBlur={() => setSearching(false)}
           placeholder="Buscar por cliente o servicio..."
           className="w-full rounded-3xl border border-border bg-secondary/70 py-2 sm:py-3 pl-10 sm:pl-12 pr-3 sm:pr-4 text-xs sm:text-sm text-white outline-none focus:border-primary transition"
         />
@@ -665,63 +776,22 @@ export default function AdminSubscriptionsNew() {
         </button>
       </div>
 
-      {/* Vista Desktop: Tabla */}
-      <div className="hidden md:block w-full overflow-x-auto rounded-3xl border border-white/10 bg-black/40">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Cliente</TableHead>
-              <TableHead>Servicio</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead>Última</TableHead>
-              <TableHead>Próxima</TableHead>
-              <TableHead>Comprobante</TableHead>
-              <TableHead>Semáforo</TableHead>
-              <TableHead>Contraseña</TableHead>
-              <TableHead>Acciones</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.map((row) => {
-              const hasReceipt = Boolean(
-                receiptAvailableBySubscriptionId[row.id] ||
-                (row.user_id && receiptAvailableByUserId[row.user_id])
-              );
-              return (
-                <ServiceRow
-                  key={row.id}
-                  data={row}
-                  onChanged={fetchAll}
-                  highlight={Boolean(highlightedRows[row.id])}
-                  hasReceipt={hasReceipt}
-                  onOpenReceipt={openReceiptModal}
-                />
-              );
-            })}
-          </TableBody>
-        </Table>
-        {filtered.length === 0 && (
-          <div className="text-center py-8 text-sm text-muted-foreground">
-            No se encontraron suscripciones.
-          </div>
-        )}
-      </div>
-
-      {/* Vista Móvil: Cards */}
-      <div className="md:hidden space-y-2.5">
-        {filtered.map((row) => (
-          <MobileServiceCard
-            key={row.id}
-            data={row}
-            onChanged={fetchAll}
-            highlight={Boolean(highlightedRows[row.id])}
-            hasReceipt={Boolean(
-              receiptAvailableBySubscriptionId[row.id] ||
-              (row.user_id && receiptAvailableByUserId[row.user_id])
-            )}
-            onOpenReceipt={openReceiptModal}
-          />
-        ))}
+      <div className="space-y-3">
+        {filtered.map((row) => {
+          const hasReceipt = Boolean(
+            receiptAvailableBySubscriptionId[row.id] ||
+            (row.user_id && receiptAvailableByUserId[row.user_id])
+          );
+          return (
+            <SubscriptionAccordionItem
+              key={row.id}
+              data={row}
+              highlight={Boolean(highlightedRows[row.id])}
+              hasReceipt={hasReceipt}
+              onOpenReceipt={openReceiptModal}
+            />
+          );
+        })}
         {filtered.length === 0 && (
           <div className="text-center py-6 sm:py-8 text-xs sm:text-sm text-muted-foreground rounded-2xl border border-white/10 bg-black/40">
             No se encontraron suscripciones.

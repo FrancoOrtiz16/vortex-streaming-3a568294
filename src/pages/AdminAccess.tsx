@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Shield, Lock, AlertTriangle } from 'lucide-react';
 import { useNavigate, useLocation, Routes, Route, Navigate } from 'react-router-dom';
@@ -14,6 +14,15 @@ import AdminSubscriptionsNew from '@/components/admin/AdminSubscriptionsNew';
 import { InventorySection } from '@/components/admin/InventorySection';
 import { SettingsSection } from '@/components/admin/SettingsSection';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+
+const adminPageConfig: Record<string, { title: string; subtitle: string; primaryAction: string }> = {
+  '/admin-access/users': { title: 'Usuarios', subtitle: 'Administrar cuentas y accesos', primaryAction: 'Nuevo usuario' },
+  '/admin-access/inventory': { title: 'Inventario', subtitle: 'Gestionar servicios disponibles', primaryAction: 'Agregar servicio' },
+  '/admin-access/subscriptions': { title: 'Suscripciones', subtitle: 'Controlar renovaciones y vencimientos', primaryAction: 'Nueva suscripción' },
+  '/admin-access/sales': { title: 'Ventas', subtitle: 'Monitorizar ingresos y pedidos', primaryAction: 'Actualizar datos' },
+  '/admin-access/payments': { title: 'Pagos', subtitle: 'Configurar canales de pago', primaryAction: 'Nuevo método' },
+  '/admin-access/settings': { title: 'Ajustes', subtitle: 'Configurar tasas e información de contacto', primaryAction: 'Guardar cambios' },
+};
 
 export default function AdminAccess() {
   const { user, loading, isAdmin, signOut } = useAuth();
@@ -48,20 +57,50 @@ export default function AdminAccess() {
   }
 
   // Admin verified → show dashboard
+  const pageKey = location.pathname.replace(/\/$/, '') || '/admin-access/subscriptions';
+  const pageConfig = adminPageConfig[pageKey] ?? {
+    title: 'Panel',
+    subtitle: 'Administración del sistema',
+    primaryAction: 'Acción',
+  };
+
   return (
     <SidebarProvider>
       <div className="min-h-screen flex w-full">
         <AdminSidebar onSignOut={signOut} />
         <div className="flex-1 flex flex-col">
-          <header className="h-14 flex items-center border-b border-border px-3 sm:px-4 glass">
-            <SidebarTrigger className="mr-3" />
-            <Shield className="w-4 h-4 text-primary mr-2" />
-            <span className="font-display font-bold text-sm neon-text">Vortex Streaming</span>
-            <div className="ml-auto">
+          <header className="h-[52px] flex items-center border-b border-border px-3 sm:px-4 bg-[#07070f]">
+            <div className="flex min-w-0 items-center gap-3">
+              <SidebarTrigger className="text-white" />
+              <div className="min-w-0">
+                <p className="text-[11px] uppercase tracking-[0.28em] text-muted-foreground mb-0.5">Administrador</p>
+                <div className="flex flex-wrap items-baseline gap-2 min-w-0">
+                  <h1 className="font-display font-semibold text-sm text-white truncate">
+                    {pageConfig.title}
+                  </h1>
+                  <span className="text-[11px] text-muted-foreground truncate">
+                    {pageConfig.subtitle}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                className="rounded-xl border border-border px-3 py-2 text-[11px] uppercase tracking-[0.24em] text-white/70 hover:bg-white/5 transition"
+              >
+                Exportar
+              </button>
+              <button
+                type="button"
+                className="rounded-xl bg-primary px-3 py-2 text-[11px] uppercase tracking-[0.24em] text-primary-foreground hover:bg-primary/90 transition"
+              >
+                {pageConfig.primaryAction}
+              </button>
               <UserMenu />
             </div>
           </header>
-            <main className="flex-1 p-3 sm:p-4 md:p-6 overflow-y-auto">
+          <main className="flex-1 p-3 sm:p-4 md:p-6 overflow-y-auto">
             <Routes>
               <Route index element={<Navigate to="subscriptions" replace />} />
               <Route path="users" element={<UsersSection />} />

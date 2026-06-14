@@ -34,6 +34,8 @@ export interface ServiceRowData {
   credential_password: string | null;
   profile_name: string | null;
   profile_pin: string | null;
+  profile_display_name?: string | null;
+  profile_email?: string | null;
   subscription_code?: string | null;
   receipt_url?: string | null;
   phone?: string | null;
@@ -47,6 +49,7 @@ interface Props {
   onChanged: () => void;
   highlight?: boolean;
   hasReceipt?: boolean;
+  compact?: boolean;
   onOpenReceipt?: (subscriptionId?: string, userId?: string, label?: string) => void;
 }
 

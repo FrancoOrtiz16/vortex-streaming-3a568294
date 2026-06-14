@@ -289,7 +289,7 @@ const MobileServiceCard = ({ data, onChanged, highlight = false, hasReceipt = fa
 
       {/* Editor expandible */}
       {editing && (
-        <div className="space-y-2 pt-2.5 sm:pt-3 border-t border-white/10\">
+        <div className="space-y-2 pt-2.5 sm:pt-3 border-t border-white/10">
           <input
             type="email"
             placeholder="Email/Usuario"
