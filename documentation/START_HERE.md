@@ -174,7 +174,7 @@ validateDatabaseQuery(myQuery, 'getUsers');
 ```javascript
 // En DevTools Console:
 localStorage.removeItem('app_version');
-location.reload();
+// location.reload() removed from quick-fix example
 ```
 
 ### "Auth session lost"

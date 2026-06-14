@@ -162,7 +162,7 @@ const AdminDashboard: React.FC = () => {
         <h3 className="text-red-800 font-semibold">Error Controlado</h3>
         <p className="text-red-600">{error}</p>
         <button
-          onClick={() => window.location.reload()}
+          onClick={() => { /* reload removed */ }}
           className="mt-2 px-3 py-1 bg-red-600 text-white rounded"
         >
           Reintentar

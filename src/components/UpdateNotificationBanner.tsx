@@ -98,7 +98,7 @@ export default function UpdateNotificationBanner() {
             } catch (e) {
               /* ignore */
             }
-            window.location.reload();
+            // reload removed: app should not auto-reload
           }}
           style={{
             background: '#1a6fff',

@@ -88,7 +88,7 @@ validateDatabaseQuery(myQuery, 'getUsers');
 ```javascript
 // En DevTools Console:
 localStorage.removeItem('app_version');
-location.reload();
+// location.reload() removed from quick-fix example
 ```
 
 ### Problema: CSS/JS No Actualiza Post-Deploy

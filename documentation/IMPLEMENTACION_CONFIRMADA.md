@@ -252,7 +252,7 @@ export function getCacheStatus()
 ```javascript
 // En console después de deploy:
 localStorage.setItem('test-key', 'before');
-location.reload();
+// location.reload() removed from test example
 // Verificar: localStorage.getItem('test-key') === null
 // ✅ ESPERADO: null (limpiado)
 ```

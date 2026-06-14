@@ -590,7 +590,7 @@ O manualmente en DevTools:
 ```javascript
 // Ejecutar en console
 window.__vortexDeepClean(false);
-window.location.reload();
+// window.location.reload() removed from docs/example
 ```
 
 ---
