@@ -3,18 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 const VERSION_URL = '/version.json';
 const POLL_INTERVAL = 300000; // 5 minutes
 const LOCAL_STORAGE_KEY = 'app_version';
-const SNOOZE_KEY = 'update_notification_snoozed';
+const SNOOZE_KEY = 'update_snoozed';
 
 export default function UpdateNotificationBanner() {
   const [visible, setVisible] = useState(false);
   const [remoteVersion, setRemoteVersion] = useState<string | null>(null);
   const intervalRef = useRef<number | null>(null);
 
-  const isSnoozed = () => typeof window !== 'undefined' && !!sessionStorage.getItem(SNOOZE_KEY);
-
   const checkVersion = async () => {
     if (typeof window === 'undefined') return;
-    if (isSnoozed()) return;
 
     try {
       const res = await fetch(`${VERSION_URL}?t=${Date.now()}`, { cache: 'no-store' });
@@ -22,6 +19,13 @@ export default function UpdateNotificationBanner() {
       const json = await res.json();
       const fetched = typeof json?.version === 'string' ? json.version : String(json?.version ?? '');
       setRemoteVersion(fetched);
+
+      // Check if user has dismissed this specific version in this session
+      const snoozed = sessionStorage.getItem(SNOOZE_KEY);
+      if (snoozed === fetched) {
+        // User has already dismissed this version; don't show banner
+        return;
+      }
 
       const stored = window.localStorage.getItem(LOCAL_STORAGE_KEY);
       if (!stored) {
@@ -113,7 +117,7 @@ export default function UpdateNotificationBanner() {
           type="button"
           onClick={() => {
             try {
-              sessionStorage.setItem(SNOOZE_KEY, '1');
+              if (remoteVersion) sessionStorage.setItem(SNOOZE_KEY, remoteVersion);
             } catch (e) {
               /* ignore */
             }

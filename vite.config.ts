@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
+import { versionPlugin } from "./src/plugins/versionPlugin";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -51,8 +52,7 @@ export default defineConfig(({ mode }) => ({
     // Tamaño de chunks
     chunkSizeWarningLimit: 1000,
   },
-
-  plugins: [react()],
+  plugins: [versionPlugin(), react()],
   
   resolve: {
     alias: {
