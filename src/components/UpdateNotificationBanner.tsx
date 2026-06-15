@@ -92,13 +92,12 @@ export default function UpdateNotificationBanner() {
         <button
           type="button"
           onClick={() => {
-            // Store the remote version so after reload the baseline matches
             try {
-              if (remoteVersion) window.localStorage.setItem(LOCAL_STORAGE_KEY, remoteVersion);
-            } catch (e) {
-              /* ignore */
-            }
-            // reload removed: app should not auto-reload
+              if (remoteVersion) {
+                window.localStorage.setItem(LOCAL_STORAGE_KEY, remoteVersion);
+              }
+            } catch (e) { /* ignore */ }
+            window.location.reload();
           }}
           style={{
             background: '#1a6fff',
