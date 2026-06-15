@@ -249,10 +249,15 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
         {/* Botón responsivo */}
         <button
           onClick={handleAdd}
-          className="w-full flex h-8 sm:h-9 md:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-[rgba(255,255,255,0.12)] bg-[rgba(255,255,255,0.08)] text-[0.625rem] sm:text-xs font-semibold text-white transition-all duration-300 will-change-transform hover:opacity-90 active:scale-95"
-          style={{ backgroundColor: serviceStyles.accent, borderColor: serviceStyles.border, color: '#fff' }}
+          className="w-full flex h-8 sm:h-9 md:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-[rgba(255,255,255,0.25)] bg-[rgba(255,255,255,0.12)] text-[0.625rem] sm:text-xs font-semibold text-white transition-all duration-300 will-change-transform hover:bg-[rgba(255,255,255,0.2)] hover:border-[rgba(255,255,255,0.4)] hover:opacity-90 active:scale-95"
+          style={{
+            backgroundColor: 'rgba(255,255,255,0.12)',
+            borderColor: 'rgba(255,255,255,0.25)',
+            color: '#ffffff',
+            backdropFilter: 'blur(4px)',
+          }}
         >
-          <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+          <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[rgba(255,255,255,0.7)]" />
           <span className="hidden sm:inline">Añadir al Carrito</span>
           <span className="sm:hidden">Añadir</span>
         </button>
