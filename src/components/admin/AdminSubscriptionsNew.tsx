@@ -643,6 +643,26 @@ export default function AdminSubscriptionsNew() {
     setExpandedUsers({});
   };
 
+  const handleEditSubscription = (sub: ServiceRowData) => {
+    console.debug('[AdminSubscriptionsNew] Edit subscription requested:', sub);
+    // TODO: Implement the edit subscription UI for this grouped view.
+  };
+
+  const handleDeleteSubscription = async (subId: string) => {
+    if (!window.confirm('¿Eliminar esta suscripción? Esta acción no se puede deshacer.')) return;
+
+    try {
+      const { error } = await supabase.from('subscriptions').delete().eq('id', subId);
+      if (error) throw error;
+
+      setRows((prev) => prev.filter((row) => row.id !== subId));
+      toast.success('✅ Suscripción eliminada');
+    } catch (err: any) {
+      console.error('[AdminSubscriptionsNew] delete subscription error:', err);
+      toast.error(err?.message || 'Error eliminando suscripción');
+    }
+  };
+
   const handleExportExcel = async () => {
     try {
       setExportingExcel(true);
@@ -819,6 +839,8 @@ export default function AdminSubscriptionsNew() {
             statusBadgeClasses={statusBadgeClasses}
             formatDate={formatDate}
             openReceiptModal={openReceiptModal}
+            onEditSubscription={handleEditSubscription}
+            onDeleteSubscription={handleDeleteSubscription}
           />
         ))}
         {groupedUsers.length === 0 && (

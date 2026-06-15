@@ -20,6 +20,8 @@ interface UserSubscriptionGroupProps {
   statusBadgeClasses: (status?: string | null) => string;
   formatDate: (value?: string | null) => string;
   openReceiptModal: (subscriptionId?: string, userId?: string, label?: string) => void;
+  onEditSubscription: (sub: ServiceRowData) => void;
+  onDeleteSubscription: (subId: string) => void;
 }
 
 export function UserSubscriptionGroupComponent({
@@ -29,6 +31,8 @@ export function UserSubscriptionGroupComponent({
   statusBadgeClasses,
   formatDate,
   openReceiptModal,
+  onEditSubscription,
+  onDeleteSubscription,
 }: UserSubscriptionGroupProps) {
   return (
     <div className="overflow-hidden rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)]">
@@ -107,7 +111,7 @@ export function UserSubscriptionGroupComponent({
                           </button>
                           <button
                             type="button"
-                            onClick={() => toast.info('Editar suscripción no disponible en esta vista.')}
+                            onClick={() => onEditSubscription(sub)}
                             className="rounded-full border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:bg-white/10"
                             title="Editar"
                           >
@@ -115,7 +119,7 @@ export function UserSubscriptionGroupComponent({
                           </button>
                           <button
                             type="button"
-                            onClick={() => toast.info('Eliminar suscripción no disponible en esta vista.')}
+                            onClick={() => onDeleteSubscription(sub.id)}
                             className="rounded-full border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:bg-white/10"
                             title="Eliminar"
                           >
@@ -124,7 +128,25 @@ export function UserSubscriptionGroupComponent({
                           {isSoon && (
                             <button
                               type="button"
-                              onClick={() => toast.info('Enviar notificación de WhatsApp aún no está disponible en esta vista.')}
+                              onClick={() => {
+                                const clientName = group.display_name || group.email || 'Cliente';
+                                const serviceName = sub.service_name || 'tu servicio';
+                                const expiryDate = sub.next_renewal
+                                  ? new Date(sub.next_renewal).toLocaleDateString('es-ES', {
+                                      day: 'numeric',
+                                      month: 'long',
+                                      year: 'numeric',
+                                    })
+                                  : 'próximamente';
+                                const message =
+                                  `Hola ${clientName} 👋, te recordamos que tu suscripción` +
+                                  ` de *${serviceName}* vence el *${expiryDate}*.` +
+                                  ` Para renovar contáctanos. ¡Gracias por preferirnos! 🎬`;
+                                window.open(
+                                  `https://wa.me/?text=${encodeURIComponent(message)}`,
+                                  '_blank'
+                                );
+                              }}
                               className="inline-flex items-center gap-2 rounded-2xl bg-amber-500/15 px-3 py-2 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/20"
                               title="Notificar por WhatsApp"
                             >
