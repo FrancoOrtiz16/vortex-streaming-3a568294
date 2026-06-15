@@ -21,6 +21,7 @@ interface ProviderCost {
   notes: string | null;
   is_active: boolean;
   created_at: string;
+  tipo: string;
 }
 
 interface ProviderCostForm {
@@ -30,6 +31,7 @@ interface ProviderCostForm {
   profiles_per_account: number;
   notes: string;
   is_active: boolean;
+  tipo: string;
 }
 
 const emptyCost: ProviderCostForm = {
@@ -38,6 +40,7 @@ const emptyCost: ProviderCostForm = {
   profiles_per_account: 1,
   notes: '',
   is_active: true,
+  tipo: 'account',
 };
 
 const formatMoney = (value: number) => `$${value.toFixed(2)}`;
@@ -54,7 +57,7 @@ export function ProviderCostsSection() {
     setLoading(true);
     const { data, error } = await supabase
       .from('provider_costs')
-      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at')
+      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -127,9 +130,10 @@ export function ProviderCostsSection() {
       const payload = {
         service_name: editing.service_name.trim(),
         cost_per_account: editing.cost_per_account,
-        profiles_per_account: editing.profiles_per_account,
+        profiles_per_account: editing.tipo === 'profile' ? 1 : editing.profiles_per_account,
         notes: editing.notes || null,
         is_active: editing.is_active,
+        tipo: editing.tipo,
       };
 
       if (editing.id) {
@@ -160,6 +164,7 @@ export function ProviderCostsSection() {
       profiles_per_account: cost.profiles_per_account,
       notes: cost.notes || '',
       is_active: cost.is_active,
+      tipo: cost.tipo,
     });
     setFormOpen(true);
   };
@@ -259,6 +264,19 @@ export function ProviderCostsSection() {
                 </datalist>
               </div>
               <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Tipo de costo</label>
+                <select
+                  value={editing?.tipo ?? 'account'}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, tipo: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                >
+                  <option value="account">Cuenta completa (divido en perfiles)</option>
+                  <option value="profile">Perfil directo (pago por perfil)</option>
+                </select>
+              </div>
+              <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
                   Costo por cuenta al proveedor ($)
                 </label>
@@ -273,6 +291,7 @@ export function ProviderCostsSection() {
                   className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                 />
               </div>
+              {editing?.tipo !== 'profile' && (
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Perfiles por cuenta</label>
                 <input
@@ -285,6 +304,7 @@ export function ProviderCostsSection() {
                   className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                 />
               </div>
+              )}
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Costo real por perfil ($)</label>
                 <input
@@ -335,6 +355,7 @@ export function ProviderCostsSection() {
           <thead>
             <tr>
               <th>Servicio</th>
+              <th>Tipo</th>
               <th>Costo/Cuenta</th>
               <th>Perfiles</th>
               <th>Costo/Perfil</th>
@@ -345,13 +366,13 @@ export function ProviderCostsSection() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
+                <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
                   Cargando...
                 </td>
               </tr>
             ) : costs.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
+                <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
                   No hay costos registrados.
                 </td>
               </tr>
@@ -359,8 +380,19 @@ export function ProviderCostsSection() {
               costs.map((cost) => (
                 <tr key={cost.id} className={cost.is_active ? '' : 'opacity-60'}>
                   <td className="font-medium text-foreground">{cost.service_name}</td>
+                  <td>
+                    <span
+                      className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium"
+                      style={{
+                        backgroundColor: cost.tipo === 'profile' ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
+                        color: cost.tipo === 'profile' ? '#4ade80' : '#60a5fa',
+                      }}
+                    >
+                      {cost.tipo === 'profile' ? 'Perfil' : 'Cuenta'}
+                    </span>
+                  </td>
                   <td className="text-emerald-400 font-semibold">{formatMoney(cost.cost_per_account)}</td>
-                  <td className="text-center">{cost.profiles_per_account}</td>
+                  <td className="text-center">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
                   <td className="text-sky-400 font-semibold">{formatMoney(cost.cost_per_profile)}</td>
                   <td className="max-w-[220px] truncate text-muted-foreground">{cost.notes || '—'}</td>
                   <td>
