@@ -171,60 +171,66 @@ export function UsersSection() {
     try {
       setDeletingUserId(profile.id);
 
-      // Confirmación simple en UI
-      const confirmed = typeof window !== 'undefined' ? window.confirm(`¿Eliminar usuario ${profile.display_name || profile.email || profile.id}?`) : true;
+      const confirmed = window.confirm(
+        `¿Eliminar definitivamente a ${profile.display_name || profile.email || profile.id}? 
+Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
+      );
       if (!confirmed) {
         setDeletingUserId(null);
         return;
       }
 
-      // Obtener el id del admin que solicita la eliminación.
-      // Muchas instalaciones usan el id de auth.users como `user_id` en la tabla `profiles`.
-      // Si `admin_user_deletions.requested_by` referencia `profiles.id`, debemos buscar el profile.id
-      let requestedBy: string | null = null;
-      try {
-        // @ts-ignore
-        const userRes = await supabase.auth?.getUser?.();
-        const authUserId = userRes?.data?.user?.id ?? null;
-        if (authUserId) {
-          const { data: adminProfile, error: adminProfileErr } = await supabase
-            .from('profiles')
-            .select('id')
-            .eq('user_id', authUserId)
-            .limit(1)
-            .maybeSingle();
+      // Step 1: Delete related records first to avoid FK violations
+      // Delete subscriptions
+      await supabase
+        .from('subscriptions')
+        .delete()
+        .eq('user_id', profile.user_id);
 
-          if (!adminProfileErr && adminProfile && (adminProfile as any).id) {
-            requestedBy = (adminProfile as any).id;
-          } else {
-            requestedBy = null;
-          }
+      // Delete orders
+      await supabase.from('orders').delete().eq('user_id', profile.user_id);
+
+      // Delete payment_history
+      await supabase.from('payment_history').delete().eq('user_id', profile.user_id);
+
+      // Delete notifications
+      await supabase.from('notifications').delete().eq('user_id', profile.user_id);
+
+      // Delete user_roles
+      await supabase.from('user_roles').delete().eq('user_id', profile.user_id);
+
+      // Step 2: Delete from profiles table
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .delete()
+        .eq('id', profile.id);
+
+      if (profileError) {
+        throw new Error('Error eliminando perfil: ' + profileError.message);
+      }
+
+      // Step 3: Delete from Supabase Auth using admin client
+      // This requires the service role key via an edge function or RPC
+      const { error: authError } = await supabase.rpc('delete_user_by_id', {
+        target_user_id: profile.user_id,
+      });
+
+      if (authError) {
+        // If RPC doesn't exist yet, show specific message
+        if (authError.message.includes('function') || authError.code === '42883') {
+          toast.warning(
+            'Perfil eliminado. Para eliminar el acceso de Auth crea la función delete_user_by_id en Supabase.'
+          );
+        } else {
+          throw new Error('Error eliminando de Auth: ' + authError.message);
         }
-      } catch (e) {
-        requestedBy = null;
+      } else {
+        toast.success('Usuario eliminado definitivamente. Puede re-registrarse.');
       }
 
-      const { data, error } = await (supabase as any)
-        .from('admin_user_deletions')
-        .insert([
-          {
-            profile_id: profile.id,
-            requested_by: requestedBy,
-            reason: 'Eliminación desde dashboard',
-            cascade_delete: false,
-            status: 'pending',
-          },
-        ])
-        .select('id')
-        .single();
-
-      if (error) {
-        throw new Error(error.message || 'Error creando solicitud de eliminación');
-      }
-
-      toast.success('Solicitud de eliminación registrada. Un proceso la procesará próximamente.');
-      // Opcional: ocultar al usuario de la lista mientras se procesa
+      // Remove from local state
       setProfiles(prev => prev.filter(p => p.id !== profile.id));
+
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Error desconocido');
     } finally {
