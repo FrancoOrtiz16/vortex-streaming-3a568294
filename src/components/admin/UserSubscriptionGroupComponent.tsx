@@ -131,37 +131,90 @@ export function UserSubscriptionGroupComponent({
                               onClick={() => {
                                 const clientName = group.display_name || group.email || 'Cliente';
                                 const serviceName = sub.service_name || 'tu servicio';
+                                const credentialEmail = sub.credential_email || '';
+                                const daysLeft = sub.next_renewal
+                                  ? getDaysUntilExpiry(sub.next_renewal)
+                                  : null;
+
                                 const expiryDate = sub.next_renewal
                                   ? new Date(sub.next_renewal).toLocaleDateString('es-ES', {
                                       day: 'numeric',
-                                      month: 'long',
+                                      month: 'numeric',
                                       year: 'numeric',
                                     })
-                                  : 'próximamente';
-                                const message =
-                                  `Hola ${clientName} 😊, te recordamos que tu suscripción` +
-                                  ` de *${serviceName}* vence el *${expiryDate}*.` +
-                                  ` Para renovar y continuar disfrutiendo del servicio, contáctanos. ¡Gracias por preferirnos! 💚`;
+                                  : 'proximamente';
+
+                                const credentialLine = credentialEmail
+                                  ? `\u{1F538} ${credentialEmail} | \u{1F4C5} Exp: ${expiryDate}`
+                                  : `\u{1F538} Sin correo registrado | \u{1F4C5} Exp: ${expiryDate}`;
+
+                                let message = '';
+
+                                if (daysLeft === null || daysLeft >= 2) {
+                                  message = [
+                                    '\u23F3 *Recordatorio de renovaci\u00f3n* \u23F3',
+                                    '',
+                                    `Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* est\u00e1 por expirar.`,
+                                    '',
+                                    '\u{1F4E7} *Cuenta:*',
+                                    credentialLine,
+                                    '',
+                                    '\u{1F6A8} Su servicio vencer\u00e1 pronto. No pierda su historial de series, pel\u00edculas y m\u00fasica.',
+                                    '\u{1F504} Renueve antes de que expire.',
+                                    '',
+                                    '\u{1F4B3} Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard',
+                                    '',
+                                    '\u{1F4CC} Gracias por su tiempo. \u{1F91C}',
+                                  ].join('\n');
+
+                                } else if (daysLeft === 1) {
+                                  message = [
+                                    '\u23F3 *Recordatorio de renovaci\u00f3n* \u23F3',
+                                    '',
+                                    `Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* est\u00e1 por expirar.`,
+                                    '',
+                                    '\u{1F4E7} *Cuenta:*',
+                                    credentialLine,
+                                    '',
+                                    '\u{1F6A8} Su servicio vencer\u00e1 ma\u00f1ana. No pierda su historial de series, pel\u00edculas y m\u00fasica.',
+                                    '\u{1F504} Ma\u00f1ana vence, renueve antes de que expire.',
+                                    '',
+                                    '\u{1F4B3} Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard',
+                                    '',
+                                    '\u{1F4CC} Gracias por su tiempo. \u{1F91C}',
+                                  ].join('\n');
+
+                                } else {
+                                  // daysLeft === 0
+                                  message = [
+                                    '\u23F3 *Ultima Oportunidad Para Renovar* \u23F3',
+                                    '',
+                                    `Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* est\u00e1 por expirar.`,
+                                    '',
+                                    '\u{1F4E7} *Cuenta:*',
+                                    credentialLine,
+                                    '',
+                                    '\u{1F6A8} Su servicio vence hoy. No pierda su historial de series, pel\u00edculas y m\u00fasica.',
+                                    '\u{1F504} Renueve ahora mismo antes de perder el acceso.',
+                                    '',
+                                    '\u{1F4B3} Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard',
+                                    '',
+                                    '\u{1F4CC} Gracias por su tiempo. \u{1F91C}',
+                                  ].join('\n');
+                                }
 
                                 const rawPhone = sub.profile_phone || sub.phone || null;
 
+                                let waUrl = '';
                                 if (!rawPhone) {
-                                  window.open(
-                                    `https://wa.me/?text=${encodeURIComponent(message)}`,
-                                    '_blank'
-                                  );
-                                  return;
+                                  waUrl = 'https://wa.me/?text=' + encodeURIComponent(message);
+                                } else {
+                                  const cleaned = rawPhone.replace(/[\s\-().]/g, '');
+                                  const phone = cleaned.startsWith('+') ? cleaned.slice(1) : cleaned;
+                                  waUrl = `https://wa.me/${phone}?text=` + encodeURIComponent(message);
                                 }
 
-                                const cleaned = rawPhone.replace(/[\s\-().]/g, '');
-                                const phone = cleaned.startsWith('+')
-                                  ? cleaned.slice(1)
-                                  : cleaned;
-
-                                window.open(
-                                  `https://wa.me/${phone}?text=${encodeURIComponent(message)}`,
-                                  '_blank'
-                                );
+                                window.open(waUrl, '_blank');
                               }}
                               className="inline-flex items-center gap-2 rounded-2xl bg-amber-500/15 px-3 py-2 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/20"
                               title="Notificar por WhatsApp"
