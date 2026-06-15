@@ -751,6 +751,16 @@ export default function AdminSubscriptionsNew() {
         />
       </div>
 
+      <div className="flex justify-end mb-2">
+        <button
+          type="button"
+          onClick={() => setShowManualModal(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs sm:text-sm font-semibold transition"
+        >
+          <span>+ Nueva suscripción manual</span>
+        </button>
+      </div>
+
       <div className="flex flex-wrap gap-2 items-center justify-between">
         <div className="flex flex-wrap gap-2">
           <button
