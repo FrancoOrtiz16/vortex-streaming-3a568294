@@ -32,6 +32,21 @@ interface GroupedItem {
   variants: Product[];
 }
 
+const mapServiceToProduct = (item: any): Product => ({
+  id: item.id || '',
+  name: item.name || 'Sin nombre',
+  description: item.description || '',
+  price: Number(item.price ?? 0),
+  category: (item.category === 'gaming' ? 'gaming' : 'streaming') as ProductCategory,
+  image_url: item.image_url || '/placeholder.svg',
+  image_scale: item.image_scale ?? 100,
+  badge: item.badge ?? null,
+  plan_type: item.plan_type ?? null,
+  orden_prioridad: item.sort_order ?? 999,
+  is_available: item.is_available ?? false,
+  group_name: item.group_name ?? null,
+});
+
 const StandaloneCatalog: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -54,12 +69,9 @@ const StandaloneCatalog: React.FC = () => {
     window.history.back();
   };
 
-  const fetchProducts = async (retryCount = 0): Promise<Product[]> => {
-    const maxRetries = 2;
-    const retryDelay = 1000 * (retryCount + 1); // Exponential backoff: 1s, 2s
-
+  const fetchProducts = async (): Promise<Product[]> => {
     try {
-      console.debug('[StandaloneCatalog] Fetching catalog from Supabase products (attempt', retryCount + 1, ')');
+      console.debug('[StandaloneCatalog] Fetching catalog from Supabase products');
       const { data, error: supabaseError } = await supabase
         .from('services')
         .select('id, name, price, image_url, description, category, badge, plan_type, sort_order, is_available, group_name, image_scale')
@@ -68,29 +80,9 @@ const StandaloneCatalog: React.FC = () => {
 
       if (supabaseError) throw supabaseError;
 
-      return (data ?? []).map((item: any) => ({
-        id: item.id || '',
-        name: item.name || 'Sin nombre',
-        description: item.description || '',
-        price: Number(item.price ?? 0),
-        category: (item.category === 'gaming' ? 'gaming' : 'streaming') as ProductCategory,
-        image_url: item.image_url || '/placeholder.svg',
-        image_scale: item.image_scale ?? 100,
-        badge: item.badge ?? null,
-        plan_type: item.plan_type ?? null,
-        orden_prioridad: item.sort_order ?? 999,
-        is_available: item.is_available ?? false,
-        group_name: item.group_name ?? null,
-      }));
+      return (data ?? []).map(mapServiceToProduct);
     } catch (err: any) {
-      console.error('[StandaloneCatalog] Fetch error (attempt', retryCount + 1, '):', err);
-      
-      if (retryCount < maxRetries) {
-        console.warn('[StandaloneCatalog] Retrying in', retryDelay, 'ms...');
-        await new Promise(resolve => setTimeout(resolve, retryDelay));
-        return fetchProducts(retryCount + 1);
-      }
-      
+      console.error('[StandaloneCatalog] Fetch error:', err);
       throw new Error(err?.message || 'Error al cargar catálogo');
     }
   };
@@ -111,9 +103,6 @@ const StandaloneCatalog: React.FC = () => {
       }
 
       try {
-        // Forzar refresco de la tasa al montar el catálogo
-        try { await refreshRate(); } catch (e) { console.warn('[StandaloneCatalog] refreshRate failed', e); }
-
         const fresh = await fetchProducts();
         if (!isMounted) return;
         setProducts(fresh);
@@ -131,9 +120,25 @@ const StandaloneCatalog: React.FC = () => {
 
     const channel = supabase
       .channel('standalone-catalog-realtime')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, () => {
-        console.debug('[StandaloneCatalog] Realtime update received, reloading catalog');
-        loadCatalog();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          const newProduct = mapServiceToProduct(payload.new);
+          if (newProduct.is_available) {
+            setProducts(prev => [...prev, newProduct]);
+          }
+        } else if (payload.eventType === 'UPDATE') {
+          const updated = mapServiceToProduct(payload.new);
+          setProducts(prev => {
+            if (!updated.is_available) {
+              return prev.filter(p => p.id !== updated.id);
+            }
+            const exists = prev.find(p => p.id === updated.id);
+            if (exists) return prev.map(p => p.id === updated.id ? updated : p);
+            return [...prev, updated];
+          });
+        } else if (payload.eventType === 'DELETE') {
+          setProducts(prev => prev.filter(p => p.id !== (payload.old as any).id));
+        }
       })
       .subscribe();
 
@@ -142,6 +147,18 @@ const StandaloneCatalog: React.FC = () => {
       supabase.removeChannel(channel);
     };
   }, [isAdminPreview]);
+
+  useEffect(() => {
+    const initRefreshRate = async () => {
+      try {
+        await refreshRate();
+      } catch (e) {
+        console.warn('[StandaloneCatalog] refreshRate failed', e);
+      }
+    };
+
+    void initRefreshRate();
+  }, []);
 
   // Cargar perfil para validar WhatsApp y detectar cuentas recientes
   useEffect(() => {
