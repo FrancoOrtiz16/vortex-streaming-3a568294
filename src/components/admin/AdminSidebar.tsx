@@ -46,7 +46,7 @@ interface AdminSidebarProps {
 import './admin.css';
 
 export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
-  const { state } = useSidebar();
+  const { state, isMobile, setOpenMobile } = useSidebar();
   const { user } = useAuth();
   const collapsed = state === 'collapsed';
   const location = useLocation();
@@ -98,6 +98,11 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
                       <NavLink
                         to={item.url}
                         className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                        onClick={() => {
+                          if (isMobile) {
+                            setOpenMobile(false);
+                          }
+                        }}
                       >
                         <item.icon className="w-4 h-4 shrink-0" />
                         {!collapsed && <span>{item.title}</span>}

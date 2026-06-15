@@ -74,7 +74,7 @@ export default function AdminAccess() {
         <div className="flex-1 flex flex-col">
           <header className="admin-topbar">
             <div className="left">
-              <SidebarTrigger className="text-white" />
+              <SidebarTrigger className="text-white md:hidden" />
               <div>
                 <div className="title">{pageConfig.title}</div>
                 <div className="subtitle">{pageConfig.subtitle}</div>
