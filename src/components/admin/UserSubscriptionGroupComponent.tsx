@@ -145,74 +145,51 @@ export function UserSubscriptionGroupComponent({
                                   : 'proximamente';
 
                                 const credentialLine = credentialEmail
-                                  ? `🔴 ${credentialEmail} | 📅 Exp: ${expiryDate}`
-                                  : `🔴 Sin correo registrado | 📅 Exp: ${expiryDate}`;
+                                  ? '🔸 ' + credentialEmail + ' | 🗓️ Exp: ' + expiryDate
+                                  : '🔸 Sin correo registrado | 🗓️ Exp: ' + expiryDate;
 
                                 let message = '';
 
-                                if (daysLeft === null || daysLeft >= 2) {
-                                  message = [
-                                    '⏳ *Recordatorio de renovación* ⏳',
-                                    '',
-                                    `Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* está por expirar.`,
-                                    '',
-                                    '📧 *Cuenta:*',
-                                    credentialLine,
-                                    '',
-                                    '🚨 Su servicio vencerá pronto. No pierda su historial de series, películas y música.',
-                                    '🔄 Renueve antes de que expire.',
-                                    '',
-                                    '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard',
-                                    '',
-                                    '📌 Gracias por su tiempo. 🤝',
-                                  ].join('\n');
+                                if (daysLeft !== null && daysLeft === 0) {
+                                  message = '⏳ *Ultima Oportunidad Para Renovar* ⏳\n\n'
+                                    + 'Hola estimado(a) *' + clientName + '*, queremos recordarle que su servicio de *' + serviceName + '* esta por expirar.\n\n'
+                                    + '📧 *Cuenta:*\n'
+                                    + credentialLine + '\n\n'
+                                    + '🚨 Su servicio vence hoy. No pierda su historial de series, peliculas y musica.\n'
+                                    + '🔄 Renueve ahora mismo antes de perder el acceso.\n\n'
+                                    + '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard\n\n'
+                                    + '📌 Gracias por su tiempo. 🙌';
 
-                                } else if (daysLeft === 1) {
-                                  message = [
-                                    '⏳ *Recordatorio de renovación* ⏳',
-                                    '',
-                                    `Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* está por expirar.`,
-                                    '',
-                                    '📧 *Cuenta:*',
-                                    credentialLine,
-                                    '',
-                                    '🚨 Su servicio vencerá mañana. No pierda su historial de series, películas y música.',
-                                    '🔄 Mañana vence, renueve antes de que expire.',
-                                    '',
-                                    '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard',
-                                    '',
-                                    '📌 Gracias por su tiempo. 🤝',
-                                  ].join('\n');
+                                } else if (daysLeft !== null && daysLeft === 1) {
+                                  message = '⏳ *Recordatorio de renovacion* ⏳\n\n'
+                                    + 'Hola estimado(a) *' + clientName + '*, queremos recordarle que su servicio de *' + serviceName + '* esta por expirar.\n\n'
+                                    + '📧 *Cuenta:*\n'
+                                    + credentialLine + '\n\n'
+                                    + '🚨 Su servicio vencera mañana. No pierda su historial de series, peliculas y musica.\n'
+                                    + '🔄 Mañana vence, renueve antes de que expire.\n\n'
+                                    + '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard\n\n'
+                                    + '📌 Gracias por su tiempo. 🙌';
 
                                 } else {
-                                  // daysLeft === 0
-                                  message = [
-                                    '⏳ *Ultima Oportunidad Para Renovar* ⏳',
-                                    '',
-                                    `Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* está por expirar.`,
-                                    '',
-                                    '📧 *Cuenta:*',
-                                    credentialLine,
-                                    '',
-                                    '🚨 Su servicio vence hoy. No pierda su historial de series, películas y música.',
-                                    '🔄 Renueve ahora mismo antes de perder el acceso.',
-                                    '',
-                                    '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard',
-                                    '',
-                                    '📌 Gracias por su tiempo. 🤝',
-                                  ].join('\n');
+                                  message = '⏳ *Recordatorio de renovacion* ⏳\n\n'
+                                    + 'Hola estimado(a) *' + clientName + '*, queremos recordarle que su servicio de *' + serviceName + '* esta por expirar.\n\n'
+                                    + '📧 *Cuenta:*\n'
+                                    + credentialLine + '\n\n'
+                                    + '🚨 Su servicio vencera pronto. No pierda su historial de series, peliculas y musica.\n'
+                                    + '🔄 Renueve antes de que expire.\n\n'
+                                    + '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard\n\n'
+                                    + '📌 Gracias por su tiempo. 🙌';
                                 }
 
                                 const rawPhone = sub.profile_phone || sub.phone || null;
+                                const encoded = encodeURIComponent(message);
 
                                 if (!rawPhone) {
-                                  // Sin teléfono, abrir WhatsApp Web
-                                  window.location.href = 'https://wa.me/?text=' + encodeURIComponent(message);
+                                  window.location.href = 'https://wa.me/?text=' + encoded;
                                 } else {
                                   const cleaned = rawPhone.replace(/[\s\-().]/g, '');
                                   const phone = cleaned.startsWith('+') ? cleaned.slice(1) : cleaned;
-                                  // Usar protocolo wa:// para abrir app nativa de WhatsApp
-                                  window.location.href = `wa://send?phone=${phone}&text=${encodeURIComponent(message)}`;
+                                  window.location.href = 'whatsapp://send?phone=' + phone + '&text=' + encoded;
                                 }
                               }}
                               className="inline-flex items-center gap-2 rounded-2xl bg-amber-500/15 px-3 py-2 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/20"
