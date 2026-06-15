@@ -17,9 +17,17 @@ interface ServicePrice {
   [key: string]: number;
 }
 
+interface ProviderCost {
+  id: string;
+  service_name: string;
+  cost_per_profile: number;
+  is_active: boolean;
+}
+
 export function SalesSection() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [servicePrices, setServicePrices] = useState<ServicePrice>({});
+  const [providerCosts, setProviderCosts] = useState<ProviderCost[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState('synced');
   const isMountedRef = useRef(true);
@@ -48,13 +56,15 @@ export function SalesSection() {
         }
       }, 8000);
 
-      const [{ data: subsData, error: subsError }, { data: servicesData, error: servicesError }] = await Promise.all([
+      const [{ data: subsData, error: subsError }, { data: servicesData, error: servicesError }, { data: costsData, error: costsError }] = await Promise.all([
         supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at').order('created_at', { ascending: false }),
         supabase.from('services').select('name, price'),
+        supabase.from('provider_costs').select('id, service_name, cost_per_profile, is_active'),
       ]);
 
       if (subsError) throw subsError;
       if (servicesError) throw servicesError;
+      if (costsError) throw costsError;
 
       if (isMountedRef.current) {
         clearTimeout(timeoutId);
@@ -85,6 +95,10 @@ export function SalesSection() {
         prices[s.name.toLowerCase()] = s.price;
       });
       if (isMountedRef.current) setServicePrices(prices);
+
+      if (isMountedRef.current) {
+        setProviderCosts((costsData as ProviderCost[] | null) || []);
+      }
 
       if (isMountedRef.current) {
         setSyncStatus('synced');
@@ -144,9 +158,18 @@ export function SalesSection() {
       markUpdated();
     };
 
+    const handleProviderCostsRealtime = async (payload: unknown) => {
+      const eventType = (payload as { eventType?: string }).eventType;
+      console.debug('[SalesSection] Realtime provider_costs event:', eventType, payload);
+      if (!isMountedRef.current) return;
+      await fetchSubscriptionsAndPrices();
+      markUpdated();
+    };
+
     channel
       .on('postgres_changes', { event: '*', schema: 'public', table: 'subscriptions' }, handleSubscriptionRealtime)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, handleServicesRealtime)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_costs' }, handleProviderCostsRealtime)
       .subscribe((status) => {
         console.debug('[SalesSection] Realtime channel status:', status);
       });
@@ -169,6 +192,14 @@ export function SalesSection() {
     return weekStart;
   }, [now]);
 
+  // Helper function to find provider cost by service name (case-insensitive)
+  const getProviderCost = useCallback((serviceName: string): number => {
+    const cost = providerCosts.find(
+      (c) => c.is_active && c.service_name.toLowerCase() === serviceName.toLowerCase()
+    );
+    return cost ? cost.cost_per_profile : 0;
+  }, [providerCosts]);
+
   const monthlyRevenue = useMemo(() => {
     return subscriptions
       .filter((sub) => new Date(sub.created_at) >= thisMonth)
@@ -177,6 +208,24 @@ export function SalesSection() {
         return sum + price;
       }, 0);
   }, [subscriptions, servicePrices, thisMonth]);
+
+  const monthlyCosts = useMemo(() => {
+    return subscriptions
+      .filter((sub) => new Date(sub.created_at) >= thisMonth)
+      .reduce((sum, sub) => {
+        const cost = getProviderCost(sub.service_name);
+        return sum + cost;
+      }, 0);
+  }, [subscriptions, getProviderCost, thisMonth]);
+
+  const monthlyProfit = useMemo(() => {
+    return monthlyRevenue - monthlyCosts;
+  }, [monthlyRevenue, monthlyCosts]);
+
+  const marginPercentage = useMemo(() => {
+    if (monthlyRevenue === 0) return 0;
+    return (monthlyProfit / monthlyRevenue) * 100;
+  }, [monthlyProfit, monthlyRevenue]);
 
   const pendingCount = useMemo(() => {
     return subscriptions.filter(
@@ -195,7 +244,7 @@ export function SalesSection() {
 
   const weeklyData = useMemo(() => {
     const days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-    const dayData: { [key: string]: number } = {};
+    const dayData: { [key: string]: { ventas: number; costos: number } } = {};
 
     days.forEach((day, idx) => {
       const dayDate = new Date(thisWeekStart);
@@ -207,24 +256,33 @@ export function SalesSection() {
       dayEndDate.setHours(23, 59, 59, 999);
       const dayEnd = dayEndDate.getTime();
 
-      const daySales = subscriptions
-        .filter((sub) => {
-          const subDate = new Date(sub.created_at).getTime();
-          return subDate >= dayStart && subDate <= dayEnd;
-        })
-        .reduce((sum, sub) => {
-          const price = servicePrices[sub.service_name.toLowerCase()] || 0;
-          return sum + price;
-        }, 0);
+      const daySubs = subscriptions.filter((sub) => {
+        const subDate = new Date(sub.created_at).getTime();
+        return subDate >= dayStart && subDate <= dayEnd;
+      });
 
-      dayData[day] = Math.round(daySales);
+      const daySales = daySubs.reduce((sum, sub) => {
+        const price = servicePrices[sub.service_name.toLowerCase()] || 0;
+        return sum + price;
+      }, 0);
+
+      const dayCosts = daySubs.reduce((sum, sub) => {
+        const cost = getProviderCost(sub.service_name);
+        return sum + cost;
+      }, 0);
+
+      dayData[day] = { ventas: Math.round(daySales), costos: Math.round(dayCosts) };
     });
 
-    return ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((day) => ({ day, ventas: dayData[day] }));
-  }, [subscriptions, servicePrices, thisWeekStart]);
+    return ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((day) => ({
+      day,
+      ventas: dayData[day].ventas,
+      costos: dayData[day].costos,
+    }));
+  }, [subscriptions, servicePrices, thisWeekStart, getProviderCost]);
 
   const maxWeeklySales = useMemo(() => {
-    return Math.max(1, ...weeklyData.map((item) => item.ventas));
+    return Math.max(1, ...weeklyData.map((item) => Math.max(item.ventas, item.costos)));
   }, [weeklyData]);
 
   const recentSubscriptions = useMemo(() => {
@@ -234,10 +292,34 @@ export function SalesSection() {
   }, [subscriptions]);
 
   const metrics = [
-    { label: 'Ventas del mes', value: `$${monthlyRevenue.toFixed(2)}`, icon: DollarSign, color: 'text-emerald-400' },
-    { label: 'Pedidos pendientes', value: pendingCount.toString(), icon: Clock, color: 'text-amber-400' },
-    { label: 'Producto top', value: topService, icon: TrendingUp, color: 'text-foreground' },
-    { label: 'Total pedidos', value: subscriptions.length.toString(), icon: Package, color: 'text-[#1a6fff]' },
+    {
+      label: 'Ingresos brutos',
+      value: `$${monthlyRevenue.toFixed(2)}`,
+      icon: DollarSign,
+      color: 'text-white',
+      labelClass: 'text-muted-foreground',
+    },
+    {
+      label: 'Costos proveedor',
+      value: `$${monthlyCosts.toFixed(2)}`,
+      icon: TrendingUp,
+      color: 'text-red-500',
+      labelClass: 'text-muted-foreground',
+    },
+    {
+      label: 'Ganancia real',
+      value: `$${monthlyProfit.toFixed(2)}`,
+      icon: Package,
+      color: 'text-emerald-400',
+      labelClass: 'text-muted-foreground',
+    },
+    {
+      label: 'Margen',
+      value: `${marginPercentage.toFixed(1)}%`,
+      icon: Clock,
+      color: 'text-blue-500',
+      labelClass: 'text-muted-foreground',
+    },
   ];
 
   return (
@@ -251,11 +333,15 @@ export function SalesSection() {
           </div>
         </div>
         <div className="flex items-center gap-2 text-xs">
-          <div className={`w-2 h-2 rounded-full ${
-            syncStatus === 'synced' ? 'bg-emerald-400' :
-            syncStatus === 'updated' ? 'bg-primary' :
-            'bg-destructive'
-          }`} />
+          <div
+            className={`w-2 h-2 rounded-full ${
+              syncStatus === 'synced'
+                ? 'bg-emerald-400'
+                : syncStatus === 'updated'
+                  ? 'bg-primary'
+                  : 'bg-destructive'
+            }`}
+          />
           <span className="text-muted-foreground">
             {syncStatus === 'synced' && 'En sincronización'}
             {syncStatus === 'updated' && 'Actualizado'}
@@ -267,7 +353,6 @@ export function SalesSection() {
       <div className="admin-kpi-grid">
         {metrics.map((metric, index) => {
           const Icon = metric.icon;
-          const isTopService = metric.label === 'Producto top';
 
           return (
             <motion.div
@@ -286,18 +371,22 @@ export function SalesSection() {
                 />
               )}
               <div className="flex items-start justify-between gap-3 mb-3">
-                <span className="kpi-label">{metric.label}</span>
+                <span className={`kpi-label ${metric.labelClass}`}>{metric.label}</span>
                 <Icon className={`w-4 h-4 ${metric.color}`} />
               </div>
-              <p className={`font-semibold ${isTopService ? 'text-[13px] text-foreground' : 'text-[20px]'} ${metric.color}`}>
-                {metric.value}
-              </p>
+              <p className={`font-semibold text-[20px] ${metric.color}`}>{metric.value}</p>
             </motion.div>
           );
         })}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
+      {/* Formula display */}
+      <div className="mt-4 text-xs text-muted-foreground px-2">
+        Ganancia = Ingresos (${monthlyRevenue.toFixed(2)}) - Costos proveedor ($
+        {monthlyCosts.toFixed(2)})
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr] mt-4">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -307,20 +396,31 @@ export function SalesSection() {
           <h3 className="font-display font-semibold text-sm mb-4">Tendencia — última semana</h3>
           <div className="grid h-[100px] grid-cols-7 items-end gap-3">
             {weeklyData.map((item) => {
-              const normalized = item.ventas / maxWeeklySales;
-              const heightValue = item.ventas > 0 ? Math.max(4, normalized * 100) : 4;
-              const fill = item.ventas > 0 ? '#1a6fff' : 'rgba(26,111,255,0.15)';
+              const maxValue = Math.max(item.ventas, item.costos);
+              const ventasNormalized = maxValue > 0 ? item.ventas / maxValue : 0;
+              const costosNormalized = maxValue > 0 ? item.costos / maxValue : 0;
+              const ventasHeight = item.ventas > 0 ? Math.max(4, ventasNormalized * 100) : 4;
+              const costosHeight = item.costos > 0 ? Math.max(2, costosNormalized * 100) : 2;
 
               return (
                 <div key={item.day} className="flex flex-col items-center gap-2">
-                  <div className="flex h-full w-full items-end">
+                  <div className="flex h-full w-full items-end gap-1">
                     <div
-                      className="w-full"
+                      className="flex-1"
                       style={{
                         minHeight: 4,
-                        height: `${heightValue}%`,
+                        height: `${ventasHeight}%`,
                         borderRadius: '3px 3px 0 0',
-                        backgroundColor: fill,
+                        backgroundColor: item.ventas > 0 ? '#1a6fff' : 'rgba(26,111,255,0.15)',
+                      }}
+                    />
+                    <div
+                      className="flex-1"
+                      style={{
+                        minHeight: 2,
+                        height: `${costosHeight}%`,
+                        borderRadius: '3px 3px 0 0',
+                        backgroundColor: item.costos > 0 ? 'rgba(239,68,68,0.4)' : 'rgba(239,68,68,0.1)',
                       }}
                     />
                   </div>
@@ -328,6 +428,16 @@ export function SalesSection() {
                 </div>
               );
             })}
+          </div>
+          <div className="mt-3 flex gap-4 text-[11px]">
+            <div className="flex items-center gap-2">
+              <div className="w-2 h-2 rounded-sm" style={{ backgroundColor: '#1a6fff' }} />
+              <span className="text-muted-foreground">Ingresos</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="w-2 h-2 rounded-sm" style={{ backgroundColor: 'rgba(239,68,68,0.4)' }} />
+              <span className="text-muted-foreground">Costos</span>
+            </div>
           </div>
         </motion.div>
 
@@ -342,30 +452,44 @@ export function SalesSection() {
             <table className="min-w-full border-separate border-spacing-0">
               <thead>
                 <tr className="border-b border-border/50">
-                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Servicio</th>
-                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Usuario</th>
-                  <th className="text-right px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Precio</th>
-                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Fecha</th>
-                  <th className="text-center px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Estado</th>
+                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                    Servicio
+                  </th>
+                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                    Usuario
+                  </th>
+                  <th className="text-right px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                    Precio
+                  </th>
+                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                    Fecha
+                  </th>
+                  <th className="text-center px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                    Estado
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {recentSubscriptions.map((subscription) => {
                   const price = servicePrices[subscription.service_name.toLowerCase()] || 0;
                   const shortUserId = subscription.user_id.slice(0, 8).toUpperCase();
-                  const statusLabel = subscription.status === 'pending_approval' ? 'Pendiente' : subscription.status;
-                  const statusClass = subscription.status === 'active'
-                    ? 'bg-emerald-500/10 text-emerald-300'
-                    : subscription.status === 'pending' || subscription.status === 'pending_approval'
-                      ? 'bg-amber-500/10 text-amber-300'
-                      : 'bg-white/5 text-muted-foreground';
+                  const statusLabel =
+                    subscription.status === 'pending_approval' ? 'Pendiente' : subscription.status;
+                  const statusClass =
+                    subscription.status === 'active'
+                      ? 'bg-emerald-500/10 text-emerald-300'
+                      : subscription.status === 'pending' || subscription.status === 'pending_approval'
+                        ? 'bg-amber-500/10 text-amber-300'
+                        : 'bg-white/5 text-muted-foreground';
 
                   return (
                     <tr key={subscription.id} className="border-b border-white/5 last:border-0">
                       <td className="px-3 py-3 text-sm text-foreground">{subscription.service_name}</td>
                       <td className="px-3 py-3 text-sm text-muted-foreground">{shortUserId}...</td>
                       <td className="px-3 py-3 text-right font-semibold text-[#1a6fff]">${price.toFixed(2)}</td>
-                      <td className="px-3 py-3 text-sm text-muted-foreground">{new Date(subscription.created_at).toLocaleDateString()}</td>
+                      <td className="px-3 py-3 text-sm text-muted-foreground">
+                        {new Date(subscription.created_at).toLocaleDateString()}
+                      </td>
                       <td className="px-3 py-3 text-center">
                         <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${statusClass}`}>
                           {statusLabel}
