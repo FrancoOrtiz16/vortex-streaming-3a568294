@@ -185,7 +185,7 @@ export function UserSubscriptionGroupComponent({
                                 const encoded = encodeURIComponent(message);
 
                                 if (!rawPhone) {
-                                  window.location.href = 'https://wa.me/?text=' + encoded;
+                                  window.location.href = 'whatsapp://send?text=' + encoded;
                                 } else {
                                   const cleaned = rawPhone.replace(/[\s\-().]/g, '');
                                   const phone = cleaned.startsWith('+') ? cleaned.slice(1) : cleaned;
