@@ -1,0 +1,402 @@
+import { useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Save,
+  X,
+  ToggleLeft,
+  CheckCircle2,
+} from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
+
+interface ProviderCost {
+  id: string;
+  service_name: string;
+  cost_per_account: number;
+  profiles_per_account: number;
+  cost_per_profile: number;
+  notes: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+interface ProviderCostForm {
+  id?: string;
+  service_name: string;
+  cost_per_account: number;
+  profiles_per_account: number;
+  notes: string;
+  is_active: boolean;
+}
+
+const emptyCost: ProviderCostForm = {
+  service_name: '',
+  cost_per_account: 0,
+  profiles_per_account: 1,
+  notes: '',
+  is_active: true,
+};
+
+const formatMoney = (value: number) => `$${value.toFixed(2)}`;
+
+export function ProviderCostsSection() {
+  const [costs, setCosts] = useState<ProviderCost[]>([]);
+  const [serviceOptions, setServiceOptions] = useState<string[]>([]);
+  const [editing, setEditing] = useState<ProviderCostForm | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+
+  const fetchCosts = async () => {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from('provider_costs')
+      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      toast.error('Error cargando los costos de proveedor');
+      setCosts([]);
+    } else {
+      setCosts((data as ProviderCost[]) || []);
+    }
+    setLoading(false);
+  };
+
+  const fetchServiceNames = async () => {
+    const { data, error } = await supabase
+      .from('services')
+      .select('name')
+      .order('name', { ascending: true });
+
+    if (!error && data) {
+      const names = Array.from(new Set((data as { name: string }[]).map((item) => item.name).filter(Boolean)));
+      setServiceOptions(names);
+    }
+  };
+
+  useEffect(() => {
+    fetchCosts();
+    fetchServiceNames();
+  }, []);
+
+  const activeCosts = useMemo(() => costs.filter((cost) => cost.is_active), [costs]);
+
+  const kpiStats = useMemo(() => {
+    const count = activeCosts.length;
+    const total = activeCosts.reduce((sum, cost) => sum + cost.cost_per_account, 0);
+    const avg = activeCosts.length
+      ? activeCosts.reduce((sum, cost) => sum + cost.cost_per_profile, 0) / activeCosts.length
+      : 0;
+    return { count, total, avg };
+  }, [activeCosts]);
+
+  const previewCostPerProfile = useMemo(() => {
+    if (!editing) return 0;
+    const profiles = editing.profiles_per_account || 1;
+    const accountCost = editing.cost_per_account || 0;
+    return profiles > 0 ? accountCost / profiles : 0;
+  }, [editing]);
+
+  const openNewForm = () => {
+    setEditing({ ...emptyCost });
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setEditing(null);
+    setFormOpen(false);
+  };
+
+  const handleSave = async () => {
+    if (!editing) return;
+    if (!editing.service_name.trim()) {
+      toast.error('El nombre del servicio es obligatorio');
+      return;
+    }
+    if (editing.profiles_per_account < 1) {
+      toast.error('Perfiles por cuenta debe ser al menos 1');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = {
+        service_name: editing.service_name.trim(),
+        cost_per_account: editing.cost_per_account,
+        profiles_per_account: editing.profiles_per_account,
+        notes: editing.notes || null,
+        is_active: editing.is_active,
+      };
+
+      if (editing.id) {
+        const { error } = await supabase.from('provider_costs').update(payload).eq('id', editing.id);
+        if (error) throw error;
+        toast.success('Costo actualizado correctamente');
+      } else {
+        const { error } = await supabase.from('provider_costs').insert(payload);
+        if (error) throw error;
+        toast.success('Costo guardado correctamente');
+      }
+
+      await fetchCosts();
+      closeForm();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error al guardar';
+      toast.error(message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleEdit = (cost: ProviderCost) => {
+    setEditing({
+      id: cost.id,
+      service_name: cost.service_name,
+      cost_per_account: cost.cost_per_account,
+      profiles_per_account: cost.profiles_per_account,
+      notes: cost.notes || '',
+      is_active: cost.is_active,
+    });
+    setFormOpen(true);
+  };
+
+  const handleDelete = async (id: string) => {
+    const { error } = await supabase.from('provider_costs').delete().eq('id', id);
+    if (error) {
+      toast.error('Error al eliminar el costo');
+      return;
+    }
+    toast.success('Costo eliminado');
+    fetchCosts();
+  };
+
+  const toggleActive = async (cost: ProviderCost) => {
+    const { error } = await supabase
+      .from('provider_costs')
+      .update({ is_active: !cost.is_active })
+      .eq('id', cost.id);
+
+    if (error) {
+      toast.error('Error al cambiar el estado');
+      return;
+    }
+    fetchCosts();
+  };
+
+  return (
+    <div>
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
+        <div>
+          <h2 className="font-display font-bold text-xl">Costos de Proveedor</h2>
+          <p className="text-sm text-muted-foreground mt-1">Registra lo que pagas al proveedor por cada servicio</p>
+        </div>
+        <button
+          type="button"
+          onClick={openNewForm}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Nuevo costo
+        </button>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3 mb-6">
+        <div className="admin-card">
+          <div className="kpi-label">Servicios registrados</div>
+          <div className="kpi-value">{kpiStats.count}</div>
+        </div>
+        <div className="admin-card">
+          <div className="kpi-label">Costo total mensual</div>
+          <div className="kpi-value">{formatMoney(kpiStats.total)}</div>
+        </div>
+        <div className="admin-card">
+          <div className="kpi-label">Costo promedio por perfil</div>
+          <div className="kpi-value">{formatMoney(kpiStats.avg)}</div>
+        </div>
+      </div>
+
+      <motion.div
+        initial={{ opacity: 0, height: 0 }}
+        animate={{ opacity: formOpen ? 1 : 0, height: formOpen ? 'auto' : 0 }}
+        className={`${formOpen ? 'mb-6' : 'overflow-hidden'} glass rounded-xl p-5`}
+      >
+        {formOpen && (
+          <>
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="font-display font-semibold text-sm">
+                  {editing?.id ? 'Editar costo' : 'Nuevo costo de proveedor'}
+                </h3>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Completa los datos para registrar el costo del proveedor.
+                </p>
+              </div>
+              <button type="button" onClick={closeForm} className="p-2 rounded-lg hover:bg-secondary transition-colors">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+              <div className="md:col-span-3">
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio</label>
+                <input
+                  value={editing?.service_name ?? ''}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, service_name: e.target.value }))
+                  }
+                  placeholder="Nombre del servicio"
+                  list="provider-cost-service-options"
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                />
+                <datalist id="provider-cost-service-options">
+                  {serviceOptions.map((service) => (
+                    <option key={service} value={service} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                  Costo por cuenta al proveedor ($)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={editing?.cost_per_account ?? 0}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, cost_per_account: parseFloat(e.target.value) || 0 }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Perfiles por cuenta</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={editing?.profiles_per_account ?? 1}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, profiles_per_account: Math.max(1, parseInt(e.target.value, 10) || 1) }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Costo real por perfil ($)</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={formatMoney(previewCostPerProfile)}
+                  className="w-full px-3 py-2 rounded-xl bg-background/70 text-sm border border-border text-foreground cursor-not-allowed"
+                />
+              </div>
+              <div className="md:col-span-3">
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Notas</label>
+                <textarea
+                  rows={3}
+                  value={editing?.notes ?? ''}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, notes: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors resize-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saving}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                <Save className="w-3.5 h-3.5" />
+                Guardar
+              </button>
+              <button
+                type="button"
+                onClick={closeForm}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border text-sm text-muted-foreground hover:bg-secondary transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+                Cancelar
+              </button>
+            </div>
+          </>
+        )}
+      </motion.div>
+
+      <div className="admin-table-card overflow-hidden">
+        <table>
+          <thead>
+            <tr>
+              <th>Servicio</th>
+              <th>Costo/Cuenta</th>
+              <th>Perfiles</th>
+              <th>Costo/Perfil</th>
+              <th>Notas</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
+                  Cargando...
+                </td>
+              </tr>
+            ) : costs.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
+                  No hay costos registrados.
+                </td>
+              </tr>
+            ) : (
+              costs.map((cost) => (
+                <tr key={cost.id} className={cost.is_active ? '' : 'opacity-60'}>
+                  <td className="font-medium text-foreground">{cost.service_name}</td>
+                  <td className="text-emerald-400 font-semibold">{formatMoney(cost.cost_per_account)}</td>
+                  <td className="text-center">{cost.profiles_per_account}</td>
+                  <td className="text-sky-400 font-semibold">{formatMoney(cost.cost_per_profile)}</td>
+                  <td className="max-w-[220px] truncate text-muted-foreground">{cost.notes || '—'}</td>
+                  <td>
+                    <div className="flex items-center gap-2 justify-end">
+                      <button
+                        type="button"
+                        onClick={() => handleEdit(cost)}
+                        className="icon-btn"
+                        title="Editar costo"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleActive(cost)}
+                        className="icon-btn"
+                        title={cost.is_active ? 'Desactivar costo' : 'Activar costo'}
+                      >
+                        {cost.is_active ? <ToggleLeft className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(cost.id)}
+                        className="icon-btn danger"
+                        title="Eliminar costo"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

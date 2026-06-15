@@ -11,6 +11,7 @@ import { UsersSection } from '@/components/admin/UsersSection';
 import { SalesSection } from '@/components/admin/SalesSection';
 import { ProductsSection } from '@/components/admin/ProductsSection';
 import { PaymentsSection } from '@/components/admin/PaymentsSection';
+import { ProviderCostsSection } from '@/components/admin/ProviderCostsSection';
 import AdminSubscriptionsNew from '@/components/admin/AdminSubscriptionsNew';
 import { InventorySection } from '@/components/admin/InventorySection';
 import { SettingsSection } from '@/components/admin/SettingsSection';
@@ -22,6 +23,7 @@ const adminPageConfig: Record<string, { title: string; subtitle: string; primary
   '/admin-access/subscriptions': { title: 'Suscripciones', subtitle: 'Controlar renovaciones y vencimientos', primaryAction: 'Nueva suscripción' },
   '/admin-access/sales': { title: 'Ventas', subtitle: 'Monitorizar ingresos y pedidos', primaryAction: 'Actualizar datos' },
   '/admin-access/payments': { title: 'Pagos', subtitle: 'Configurar canales de pago', primaryAction: 'Nuevo método' },
+  '/admin-access/provider-costs': { title: 'Costos de Proveedor', subtitle: 'Registra lo que pagas al proveedor por cada servicio', primaryAction: 'Nuevo costo' },
   '/admin-access/settings': { title: 'Ajustes', subtitle: 'Configurar tasas e información de contacto', primaryAction: 'Guardar cambios' },
 };
 
@@ -83,8 +85,6 @@ export default function AdminAccess() {
                 <div className={`w-1.5 h-1.5 rounded-full ${'bg-green-500'}`} />
                 <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>Sincronizado</span>
               </div>
-              <button type="button" className="admin-btn">Exportar</button>
-              <button type="button" className="admin-btn primary">{pageConfig.primaryAction}</button>
               <UserMenu />
             </div>
           </header>
@@ -96,6 +96,7 @@ export default function AdminAccess() {
               <Route path="subscriptions" element={<ErrorBoundary><AdminSubscriptionsNew /></ErrorBoundary>} />
               <Route path="sales" element={<SalesSection />} />
               <Route path="products" element={<ProductsSection />} />
+              <Route path="provider-costs" element={<ProviderCostsSection />} />
               <Route path="payments" element={<PaymentsSection />} />
               <Route path="settings" element={<SettingsSection />} />
             </Routes>
