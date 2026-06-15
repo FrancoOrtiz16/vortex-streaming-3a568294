@@ -20,7 +20,8 @@ interface ServicePrice {
 interface ProviderCost {
   id: string;
   service_name: string;
-  cost_per_profile: number;
+  cost_per_account?: number;
+  cost_per_profile?: number;
   is_active: boolean;
 }
 
@@ -59,7 +60,7 @@ export function SalesSection() {
       const [{ data: subsData, error: subsError }, { data: servicesData, error: servicesError }, { data: costsData, error: costsError }] = await Promise.all([
         supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at').order('created_at', { ascending: false }),
         supabase.from('services').select('name, price'),
-        supabase.from('provider_costs').select('id, service_name, cost_per_profile, is_active'),
+        supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, is_active'),
       ]);
 
       if (subsError) throw subsError;
@@ -193,11 +194,12 @@ export function SalesSection() {
   }, [now]);
 
   // Helper function to find provider cost by service name (case-insensitive)
+  // Use `cost_per_account` as the real cost to sum; `cost_per_profile` is a reference only.
   const getProviderCost = useCallback((serviceName: string): number => {
     const cost = providerCosts.find(
       (c) => c.is_active && c.service_name.toLowerCase() === serviceName.toLowerCase()
     );
-    return cost ? cost.cost_per_profile : 0;
+    return cost ? (cost.cost_per_account ?? 0) : 0;
   }, [providerCosts]);
 
   const monthlyRevenue = useMemo(() => {
