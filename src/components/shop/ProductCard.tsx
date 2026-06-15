@@ -22,12 +22,120 @@ const formatPrice = (value: number) => {
   })}`;
 };
 
+const getServiceStyles = (serviceName: string) => {
+  const key = serviceName.toLowerCase();
+
+  if (key.includes('netflix')) {
+    return {
+      background: 'linear-gradient(135deg, #1a0000 0%, #2d0000 50%, #1a0000 100%)',
+      accent: '#e50914',
+      border: 'rgba(229,9,20,0.3)',
+    };
+  }
+
+  if (key.includes('disney')) {
+    return {
+      background: 'linear-gradient(135deg, #000b2e 0%, #001a6e 50%, #000b2e 100%)',
+      accent: '#0063e5',
+      border: 'rgba(0,99,229,0.3)',
+    };
+  }
+
+  if (key.includes('max')) {
+    return {
+      background: 'linear-gradient(135deg, #0a0018 0%, #1a0045 50%, #0a0018 100%)',
+      accent: '#5822b4',
+      border: 'rgba(88,34,180,0.3)',
+    };
+  }
+
+  if (key.includes('paramount')) {
+    return {
+      background: 'linear-gradient(135deg, #000d1a 0%, #00224d 50%, #000d1a 100%)',
+      accent: '#0066cc',
+      border: 'rgba(0,102,204,0.3)',
+    };
+  }
+
+  if (key.includes('spotify')) {
+    return {
+      background: 'linear-gradient(135deg, #001a09 0%, #003314 50%, #001a09 100%)',
+      accent: '#1db954',
+      border: 'rgba(29,185,84,0.3)',
+    };
+  }
+
+  if (key.includes('amazon') || key.includes('prime')) {
+    return {
+      background: 'linear-gradient(135deg, #001020 0%, #002040 50%, #001020 100%)',
+      accent: '#00a8e0',
+      border: 'rgba(0,168,224,0.3)',
+    };
+  }
+
+  if (key.includes('crunchyroll')) {
+    return {
+      background: 'linear-gradient(135deg, #1a0800 0%, #3d1500 50%, #1a0800 100%)',
+      accent: '#f47521',
+      border: 'rgba(244,117,33,0.3)',
+    };
+  }
+
+  if (key.includes('free fire')) {
+    return {
+      background: 'linear-gradient(135deg, #1a0a00 0%, #3d1f00 50%, #1a0a00 100%)',
+      accent: '#ff6600',
+      border: 'rgba(255,102,0,0.3)',
+    };
+  }
+
+  if (key.includes('mobile legends')) {
+    return {
+      background: 'linear-gradient(135deg, #1a0000 0%, #400000 50%, #1a0000 100%)',
+      accent: '#cc0000',
+      border: 'rgba(204,0,0,0.3)',
+    };
+  }
+
+  if (key.includes('roblox')) {
+    return {
+      background: 'linear-gradient(135deg, #0d0d0d 0%, #1a1a1a 50%, #0d0d0d 100%)',
+      accent: '#ff0000',
+      border: 'rgba(255,0,0,0.3)',
+    };
+  }
+
+  if (key.includes('pubg')) {
+    return {
+      background: 'linear-gradient(135deg, #0d0d00 0%, #1a1a00 50%, #0d0d00 100%)',
+      accent: '#f5c518',
+      border: 'rgba(245,197,24,0.3)',
+    };
+  }
+
+  if (key.includes('fortnite')) {
+    return {
+      background: 'linear-gradient(135deg, #000d1a 0%, #001433 50%, #000d1a 100%)',
+      accent: '#00d4ff',
+      border: 'rgba(0,212,255,0.3)',
+    };
+  }
+
+  return {
+    background: 'linear-gradient(135deg, #07070f 0%, #0d0d1a 50%, #07070f 100%)',
+    accent: '#1a6fff',
+    border: 'rgba(26,111,255,0.3)',
+  };
+};
+
 const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const { addItem } = useCart();
   const [selected, setSelected] = useState<Product>(product);
   const hasVariants = !!variants && variants.length > 1;
   const priceText = formatPrice(selected.price);
   const scale = (selected.image_scale ?? 100) / 100;
+  const serviceName = selected.group_name || selected.name;
+  const serviceStyles = getServiceStyles(serviceName);
 
   const handleAdd = () => {
     const durationDays = getDurationDaysFromLabel(selected.plan_type);
@@ -64,8 +172,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
       layout={false}
       className="group relative rounded-2xl overflow-hidden flex flex-col min-w-0 w-full transition-shadow duration-300"
       style={{
-        background: 'linear-gradient(180deg, hsl(var(--secondary)) 0%, hsl(var(--background)) 100%)',
-        border: '1px solid hsl(var(--border))',
+        background: serviceStyles.background,
+        border: `1px solid ${serviceStyles.border}`,
         willChange: willChangeProps.style.willChange,
       }}
     >
@@ -128,11 +236,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
         </p>
 
         {/* Precio responsivo */}
-        <div className="font-display font-bold text-2xl sm:text-2.5xl md:text-3xl mb-2 sm:mb-4 neon-text">
+        <div className="font-display font-bold text-2xl sm:text-2.5xl md:text-3xl mb-2 sm:mb-4">
           <span
             style={{
-              textShadow: '0 0 15px hsl(var(--primary)/0.8)',
-              color: 'hsl(var(--primary))',
+              color: serviceStyles.accent,
             }}
           >
             {priceText}
@@ -142,7 +249,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
         {/* Botón responsivo */}
         <button
           onClick={handleAdd}
-          className="w-full flex h-8 sm:h-9 md:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-primary/20 bg-primary/10 text-[0.625rem] sm:text-xs font-semibold text-primary transition-all duration-300 will-change-transform hover:bg-primary hover:text-primary-foreground hover:shadow-[0_0_16px_hsl(var(--primary)/0.4)] active:scale-95"
+          className="w-full flex h-8 sm:h-9 md:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-[rgba(255,255,255,0.12)] bg-[rgba(255,255,255,0.08)] text-[0.625rem] sm:text-xs font-semibold text-white transition-all duration-300 will-change-transform hover:opacity-90 active:scale-95"
+          style={{ backgroundColor: serviceStyles.accent, borderColor: serviceStyles.border, color: '#fff' }}
         >
           <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           <span className="hidden sm:inline">Añadir al Carrito</span>
