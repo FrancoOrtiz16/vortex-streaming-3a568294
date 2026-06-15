@@ -84,6 +84,7 @@ export function SubscriptionsSection() {
   const [receiptModalError, setReceiptModalError] = useState<string | null>(null);
   const [receiptUrlByUser, setReceiptUrlByUser] = useState<Record<string, string>>({});
   const [receiptAvailableByUser, setReceiptAvailableByUser] = useState<Record<string, boolean>>({});
+  const [adminWhatsApp, setAdminWhatsApp] = useState('');
   const isMountedRef = useRef(true);
 
   const fetchData = async () => {
@@ -262,6 +263,30 @@ export function SubscriptionsSection() {
   useEffect(() => {
     isMountedRef.current = true;
     fetchData();
+
+    const fetchAdminWhatsApp = async () => {
+      try {
+        const { data: waData, error } = await supabase
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'admin_whatsapp')
+          .maybeSingle();
+
+        if (error) {
+          console.error('[Admin] adminWhatsApp fetch error:', error);
+          return;
+        }
+
+        if (waData?.value && isMountedRef.current) {
+          setAdminWhatsApp(waData.value);
+        }
+      } catch (err) {
+        console.error('[Admin] adminWhatsApp fetch error:', err);
+      }
+    };
+
+    fetchAdminWhatsApp();
+
     return () => {
       isMountedRef.current = false;
     };
@@ -948,22 +973,29 @@ export function SubscriptionsSection() {
                                   {shouldShowWhatsApp && (
                                     <button
                                       type="button"
-                                      onClick={async () => {
-                                        try {
-                                          const result = await createSubscriptionExpirationNotification(sub.user_id, sub.id, sub.service_name);
-                                          if (result.error || !result.data?.wa_link) {
-                                            throw new Error(result.error?.message || 'No se pudo generar enlace de WhatsApp');
-                                          }
-                                          window.open(result.data.wa_link, '_blank');
-                                        } catch (err: any) {
-                                          console.error('[Admin] notify single error:', err);
-                                          toast.error(err?.message || 'Error enviando notificación');
-                                        }
+                                      onClick={() => {
+                                        const clientName = sub.profile?.display_name || sub.profile?.email || 'Cliente';
+                                        const serviceName = sub.service_name || 'tu servicio';
+                                        const expiryDate = sub.next_renewal
+                                          ? new Date(sub.next_renewal).toLocaleDateString('es-ES', {
+                                              day: 'numeric',
+                                              month: 'long',
+                                              year: 'numeric',
+                                            })
+                                          : 'próximamente';
+
+                                        const message = `Hola ${clientName} 👋, te recordamos que tu suscripción de *${serviceName}* vence el *${expiryDate}*. Para renovar y continuar disfrutando del servicio, contáctanos. ¡Gracias por preferirnos! 🎬`;
+                                        const encodedMessage = encodeURIComponent(message);
+                                        const waUrl = adminWhatsApp
+                                          ? `https://wa.me/${adminWhatsApp}?text=${encodedMessage}`
+                                          : `https://wa.me/?text=${encodedMessage}`;
+
+                                        window.open(waUrl, '_blank');
                                       }}
                                       className="rounded-xl border px-2 py-1 text-[10px] font-semibold text-[#4ade80] bg-[rgba(34,197,94,0.1)] border-[rgba(34,197,94,0.25)]"
                                       title="Notificar vía WhatsApp"
                                     >
-                                      WhatsApp
+                                      Avisar
                                     </button>
                                   )}
                                   <button
