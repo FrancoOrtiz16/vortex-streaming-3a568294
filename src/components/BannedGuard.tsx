@@ -10,16 +10,9 @@ interface BannedGuardProps {
 const BannedGuard = ({ children }: BannedGuardProps) => {
   const { isBanned, loading, user } = useAuth();
 
-  // NUNCA devolver null - siempre mostrar algo
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#030303]">
-        <motion.div
-          animate={{ rotate: 360 }}
-          transition={{ repeat: Infinity, duration: 2, ease: 'linear' }}
-          className="w-12 h-12 border-2 border-primary border-t-transparent rounded-full"
-        />
-      </div>
+      <div style={{ minHeight: '100vh', background: '#030303' }} />
     );
   }
 

@@ -109,14 +109,28 @@ export class EmergencyErrorBoundary extends React.Component<
         );
       }
 
-      // Component level: mostrar fallback si existe, si no, un error discreto
+      // Component level: mostrar fallback si existe, si no, un error visible en fondo oscuro
       if (fallback) {
         return <>{fallback}</>;
       }
 
       return (
-        <div className="px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
-          <strong>Error:</strong> {error?.message || 'Error desconocido'}
+        <div style={{ 
+          background: '#030303', 
+          color: '#ef4444', 
+          padding: '16px', 
+          borderRadius: '8px', 
+          border: '1px solid rgba(239, 68, 68, 0.3)', 
+          fontSize: '14px', 
+          minHeight: '100px', 
+          display: 'flex', 
+          alignItems: 'center', 
+          justifyContent: 'center',
+          textAlign: 'center'
+        }}>
+          <div>
+            <strong>Error:</strong> {error?.message || 'Error desconocido'}
+          </div>
         </div>
       );
     }
