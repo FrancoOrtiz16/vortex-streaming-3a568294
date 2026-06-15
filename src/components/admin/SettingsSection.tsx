@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Loader2, DollarSign, Whatsapp } from 'lucide-react';
+import { Settings, Save, Loader2, DollarSign, MessageCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -110,7 +110,7 @@ export function SettingsSection() {
         <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-5">
           <div className="flex items-start gap-3 mb-3">
             <div className="w-8 h-8 rounded-[7px] bg-white/5 flex items-center justify-center text-[#22c55e]">
-              <Whatsapp className="w-4 h-4" />
+              <MessageCircle className="w-4 h-4" />
             </div>
             <div>
               <h3 className="font-display font-medium text-[13px] text-white">WhatsApp admin</h3>

@@ -4,7 +4,6 @@ import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
-import { useEffect } from 'react';
 import { useCurrency } from '@/context/CurrencyContext';
 import type { ProductCategory } from '@/data/products';
 import ProductCard from './ProductCard';

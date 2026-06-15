@@ -200,8 +200,12 @@ export function SalesSection() {
     days.forEach((day, idx) => {
       const dayDate = new Date(thisWeekStart);
       dayDate.setDate(thisWeekStart.getDate() + idx);
-      const dayStart = new Date(dayDate).setHours(0, 0, 0, 0).getTime();
-      const dayEnd = new Date(dayDate).setHours(23, 59, 59, 999).getTime();
+      const dayStartDate = new Date(dayDate);
+      dayStartDate.setHours(0, 0, 0, 0);
+      const dayStart = dayStartDate.getTime();
+      const dayEndDate = new Date(dayDate);
+      dayEndDate.setHours(23, 59, 59, 999);
+      const dayEnd = dayEndDate.getTime();
 
       const daySales = subscriptions
         .filter((sub) => {
