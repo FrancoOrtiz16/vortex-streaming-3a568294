@@ -205,16 +205,15 @@ export function UserSubscriptionGroupComponent({
 
                                 const rawPhone = sub.profile_phone || sub.phone || null;
 
-                                let waUrl = '';
                                 if (!rawPhone) {
-                                  waUrl = 'https://wa.me/?text=' + encodeURIComponent(message);
+                                  // Sin teléfono, abrir WhatsApp Web
+                                  window.location.href = 'https://wa.me/?text=' + encodeURIComponent(message);
                                 } else {
                                   const cleaned = rawPhone.replace(/[\s\-().]/g, '');
                                   const phone = cleaned.startsWith('+') ? cleaned.slice(1) : cleaned;
-                                  waUrl = `https://wa.me/${phone}?text=` + encodeURIComponent(message);
+                                  // Usar protocolo wa:// para abrir app nativa de WhatsApp
+                                  window.location.href = `wa://send?phone=${phone}&text=${encodeURIComponent(message)}`;
                                 }
-
-                                window.open(waUrl, '_blank', 'noopener');
                               }}
                               className="inline-flex items-center gap-2 rounded-2xl bg-amber-500/15 px-3 py-2 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/20"
                               title="Notificar por WhatsApp"
