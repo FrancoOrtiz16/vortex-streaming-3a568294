@@ -139,11 +139,27 @@ export function UserSubscriptionGroupComponent({
                                     })
                                   : 'próximamente';
                                 const message =
-                                  `Hola ${clientName} 👋, te recordamos que tu suscripción` +
+                                  `Hola ${clientName} 😊, te recordamos que tu suscripción` +
                                   ` de *${serviceName}* vence el *${expiryDate}*.` +
-                                  ` Para renovar contáctanos. ¡Gracias por preferirnos! 🎬`;
+                                  ` Para renovar y continuar disfrutiendo del servicio, contáctanos. ¡Gracias por preferirnos! 💚`;
+
+                                const rawPhone = sub.profile_phone || sub.phone || null;
+
+                                if (!rawPhone) {
+                                  window.open(
+                                    `https://wa.me/?text=${encodeURIComponent(message)}`,
+                                    '_blank'
+                                  );
+                                  return;
+                                }
+
+                                const cleaned = rawPhone.replace(/[\s\-().]/g, '');
+                                const phone = cleaned.startsWith('+')
+                                  ? cleaned.slice(1)
+                                  : cleaned;
+
                                 window.open(
-                                  `https://wa.me/?text=${encodeURIComponent(message)}`,
+                                  `https://wa.me/${phone}?text=${encodeURIComponent(message)}`,
                                   '_blank'
                                 );
                               }}
