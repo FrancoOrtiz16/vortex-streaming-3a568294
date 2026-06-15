@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Package, Plus, Pencil, Trash2, Save, X, Loader2, Eye, EyeOff } from 'lucide-react';
+import { Plus, Pencil, Trash2, Save, X, Loader2, Eye, Search } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Service } from '@/hooks/useServices';
 import { toast } from 'sonner';
@@ -26,6 +26,9 @@ export function InventorySection() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<(Omit<Service, 'id'> & { id?: string }) | null>(null);
   const [saving, setSaving] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const ITEMS_PER_PAGE = 8;
 
   const fetchServices = async () => {
     const { data } = await supabase
@@ -79,8 +82,9 @@ export function InventorySection() {
       toast.success('Servicio guardado');
       setEditing(null);
       fetchServices();
-    } catch (err: any) {
-      toast.error(err.message || 'Error al guardar');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error al guardar';
+      toast.error(message);
     } finally {
       setSaving(false);
     }
@@ -100,6 +104,46 @@ export function InventorySection() {
     await supabase.from('services').update({ is_available: !s.is_available }).eq('id', s.id);
     fetchServices();
   };
+
+  const getServiceLogo = (service: Service) => {
+    const name = service.name.toLowerCase();
+    if (name.includes('netflix')) return { label: 'N', color: '#e50914' };
+    if (name.includes('disney')) return { label: 'D+', color: '#0063e5' };
+    if (name.includes('max')) return { label: 'M', color: '#002be2' };
+    if (name.includes('spotify')) return { label: 'S', color: '#1db954' };
+    if (name.includes('hbo')) return { label: 'H', color: '#5822b4' };
+    if (service.category === 'gaming') {
+      const initials = service.name
+        .split(' ')
+        .map((part) => part[0] ?? '')
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+      return { label: initials || 'G', color: '#ff6600' };
+    }
+    return { label: service.name.slice(0, 1).toUpperCase(), color: '#334155' };
+  };
+
+  const filteredServices = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return services;
+    return services.filter((service) =>
+      service.name.toLowerCase().includes(query) ||
+      service.category.toLowerCase().includes(query)
+    );
+  }, [searchQuery, services]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredServices.length / ITEMS_PER_PAGE));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedServices = filteredServices.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    setPage((prevPage) => Math.min(prevPage, totalPages));
+  }, [totalPages]);
 
   const updateImageScale = async (id: string, scale: number) => {
     const { error } = await supabase
@@ -123,19 +167,121 @@ export function InventorySection() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <Package className="w-5 h-5 text-primary" />
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
+        <div>
           <h2 className="font-display font-bold text-xl">Inventario ({services.length})</h2>
         </div>
         <button
           type="button"
           onClick={() => setEditing({ ...emptyService })}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl gradient-neon text-primary-foreground text-xs font-semibold"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors"
         >
           <Plus className="w-3.5 h-3.5" />
-          Nuevo Servicio
+          Nuevo servicio
         </button>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-[1fr_auto] mb-6">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+          <input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar servicio o tipo..."
+            className="w-full pl-10 pr-4 py-3 rounded-xl bg-secondary/80 border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+          />
+        </div>
+        <div className="flex items-center gap-2 text-sm text-muted-foreground justify-end">
+          <span className="hidden sm:inline">Mostrando:</span>
+          <span className="font-semibold text-foreground">{filteredServices.length}</span>
+          <span>resultados</span>
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-3xl border border-border bg-background shadow-sm">
+        <table className="min-w-full text-left text-sm">
+          <thead className="bg-secondary/50 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+            <tr>
+              <th className="px-4 py-3"> </th>
+              <th className="px-4 py-3">Servicio</th>
+              <th className="px-4 py-3">Tipo</th>
+              <th className="px-4 py-3">Duración</th>
+              <th className="px-4 py-3 text-right">Precio</th>
+              <th className="px-4 py-3 text-center">Acciones</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border/60">
+            {paginatedServices.map((service) => {
+              const logo = getServiceLogo(service);
+              return (
+                <tr key={service.id} className={service.is_available ? '' : 'opacity-60'}>
+                  <td className="px-4 py-4 align-middle">
+                    <div
+                      className="flex h-10 w-10 items-center justify-center rounded-[5px] text-sm font-semibold text-white"
+                      style={{ backgroundColor: logo.color }}
+                    >
+                      {logo.label}
+                    </div>
+                  </td>
+                  <td className="px-4 py-4 align-middle min-w-[200px]">
+                    <div className="font-medium text-foreground">{service.name}</div>
+                  </td>
+                  <td className="px-4 py-4 align-middle">
+                    <span className="inline-flex rounded-full border border-border bg-secondary/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                      {service.category}
+                    </span>
+                  </td>
+                  <td className="px-4 py-4 align-middle text-sm text-muted-foreground">{service.plan_type}</td>
+                  <td className="px-4 py-4 align-middle text-right font-semibold text-[#1a6fff]">${service.price.toFixed(2)}</td>
+                  <td className="px-4 py-4 align-middle">
+                    <div className="flex items-center justify-center gap-2">
+                      <button type="button" className="p-2 rounded-lg hover:bg-secondary transition-colors text-muted-foreground" title="Ver">
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button type="button" onClick={() => setEditing(service)} className="p-2 rounded-lg hover:bg-secondary transition-colors text-foreground" title="Editar">
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button type="button" onClick={() => handleDelete(service.id)} className="p-2 rounded-lg hover:bg-secondary transition-colors text-destructive" title="Eliminar">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {paginatedServices.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-12 text-center text-sm text-muted-foreground">
+                  No se encontraron servicios.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="text-sm text-muted-foreground">
+          Página {currentPage} de {totalPages}
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+            disabled={currentPage === 1}
+            className="rounded-xl border border-border bg-secondary/80 px-3 py-2 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-50 hover:bg-secondary transition-colors"
+          >
+            Anterior
+          </button>
+          <button
+            type="button"
+            onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+            disabled={currentPage === totalPages}
+            className="rounded-xl border border-border bg-secondary/80 px-3 py-2 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-50 hover:bg-secondary transition-colors"
+          >
+            Siguiente
+          </button>
+        </div>
       </div>
 
       {editing && (
@@ -296,38 +442,6 @@ export function InventorySection() {
           </button>
         </motion.div>
       )}
-
-      <div className="space-y-2">
-        {services.map((s, i) => (
-          <motion.div
-            key={s.id}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: i * 0.03 }}
-            className={`glass rounded-xl p-4 flex items-center gap-4 ${!s.is_available ? 'opacity-50' : ''}`}
-          >
-            {s.image_url && (
-              <img src={s.image_url} alt={s.name} className="w-10 h-10 rounded-lg object-contain bg-secondary p-1" />
-            )}
-            <div className="flex-1 min-w-0">
-              <h3 className="font-display font-semibold text-sm truncate">{s.name}</h3>
-             <p className="text-xs text-muted-foreground">{s.category} · {s.plan_type}{s.group_name ? ` · Grupo: ${s.group_name}` : ''} · Orden: {s.sort_order}</p>
-            </div>
-            <span className="font-display font-bold text-sm gold-text">${s.price.toFixed(2)}</span>
-            <div className="flex gap-1">
-              <button type="button" onClick={() => toggleAvailability(s)} className="p-2 rounded-lg hover:bg-secondary transition-colors" title={s.is_available ? 'Ocultar' : 'Mostrar'}>
-                {s.is_available ? <Eye className="w-3.5 h-3.5 text-emerald-400" /> : <EyeOff className="w-3.5 h-3.5 text-muted-foreground" />}
-              </button>
-              <button type="button" onClick={() => setEditing(s)} className="p-2 rounded-lg hover:bg-primary/20 text-primary transition-colors">
-                <Pencil className="w-3.5 h-3.5" />
-              </button>
-              <button type="button" onClick={() => handleDelete(s.id)} className="p-2 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors">
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </motion.div>
-        ))}
-      </div>
     </div>
   );
 }

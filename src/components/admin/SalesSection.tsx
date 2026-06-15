@@ -1,8 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { DollarSign, Clock, TrendingUp, Package, RefreshCw } from 'lucide-react';
+import { DollarSign, Clock, TrendingUp, Package } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { toast } from 'sonner';
 
 interface Subscription {
@@ -39,7 +38,6 @@ export function SalesSection() {
     }, 1200);
   }, []);
 
-  // Fetch initial data
   const fetchSubscriptionsAndPrices = useCallback(async () => {
     try {
       setSyncStatus('syncing');
@@ -49,7 +47,7 @@ export function SalesSection() {
           setSyncStatus('synced');
         }
       }, 8000);
-      
+
       const [{ data: subsData, error: subsError }, { data: servicesData, error: servicesError }] = await Promise.all([
         supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at').order('created_at', { ascending: false }),
         supabase.from('services').select('name, price'),
@@ -60,7 +58,16 @@ export function SalesSection() {
 
       if (isMountedRef.current) {
         clearTimeout(timeoutId);
-        const mapped = (subsData as any[] | null)?.map((s) => ({
+        type SubscriptionRow = {
+          id: string;
+          user_id: string;
+          service_name: string;
+          status: string;
+          created_at: string;
+          next_renewal?: string;
+        };
+
+        const mapped = (subsData as SubscriptionRow[] | null)?.map((s) => ({
           id: s.id,
           user_id: s.user_id,
           service_name: s.service_name,
@@ -68,11 +75,13 @@ export function SalesSection() {
           created_at: s.created_at,
           proxima_fecha: s.next_renewal,
         })) || [];
-        setSubscriptions(mapped as Subscription[]);
+        setSubscriptions(mapped);
       }
 
       const prices: ServicePrice = {};
-      (servicesData || []).forEach((s: any) => {
+      type ServiceRow = { name: string; price: number };
+      (servicesData as ServiceRow[] | null || []).forEach((s) => {
+        if (!s) return;
         prices[s.name.toLowerCase()] = s.price;
       });
       if (isMountedRef.current) setServicePrices(prices);
@@ -99,39 +108,37 @@ export function SalesSection() {
     };
   }, [fetchSubscriptionsAndPrices]);
 
-  // Supabase Realtime subscription
   useEffect(() => {
     console.debug('[SalesSection] Setting up Realtime channel');
 
     const channel = supabase.channel('subscriptions-changes');
 
-    const handleSubscriptionRealtime = (payload: any) => {
-      console.debug('[SalesSection] Realtime subscription event:', payload.eventType, payload.new, payload.old);
+    const handleSubscriptionRealtime = (payload: unknown) => {
+      const eventType = (payload as { eventType?: string }).eventType;
+      const newRecord = (payload as { new?: Subscription }).new;
+      const oldRecord = (payload as { old?: Subscription }).old;
+      console.debug('[SalesSection] Realtime subscription event:', eventType, newRecord, oldRecord);
       if (!isMountedRef.current) return;
 
       setSubscriptions((prev) => {
-        if (payload.eventType === 'INSERT' && payload.new) {
-          return [payload.new as Subscription, ...prev];
+        if (eventType === 'INSERT' && newRecord) {
+          return [newRecord, ...prev];
         }
-
-        if (payload.eventType === 'UPDATE' && payload.new) {
-          return prev.map((sub) =>
-            sub.id === (payload.new as Subscription).id ? (payload.new as Subscription) : sub
-          );
+        if (eventType === 'UPDATE' && newRecord) {
+          return prev.map((sub) => (sub.id === newRecord.id ? newRecord : sub));
         }
-
-        if (payload.eventType === 'DELETE' && payload.old) {
-          return prev.filter((sub) => sub.id !== (payload.old as Subscription).id);
+        if (eventType === 'DELETE' && oldRecord) {
+          return prev.filter((sub) => sub.id !== oldRecord.id);
         }
-
         return prev;
       });
 
       markUpdated();
     };
 
-    const handleServicesRealtime = async (payload: any) => {
-      console.debug('[SalesSection] Realtime services event:', payload.eventType, payload.new, payload.old);
+    const handleServicesRealtime = async (payload: unknown) => {
+      const eventType = (payload as { eventType?: string }).eventType;
+      console.debug('[SalesSection] Realtime services event:', eventType, payload);
       if (!isMountedRef.current) return;
       await fetchSubscriptionsAndPrices();
       markUpdated();
@@ -154,15 +161,17 @@ export function SalesSection() {
     };
   }, [fetchSubscriptionsAndPrices, markUpdated]);
 
-  // Calculate metrics
-  const now = new Date();
-  const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const thisWeekStart = new Date(now);
-  thisWeekStart.setDate(now.getDate() - now.getDay());
+  const now = useMemo(() => new Date(), []);
+  const thisMonth = useMemo(() => new Date(now.getFullYear(), now.getMonth(), 1), [now]);
+  const thisWeekStart = useMemo(() => {
+    const weekStart = new Date(now);
+    weekStart.setDate(now.getDate() - now.getDay());
+    return weekStart;
+  }, [now]);
 
   const monthlyRevenue = useMemo(() => {
     return subscriptions
-      .filter(sub => new Date(sub.created_at) >= thisMonth)
+      .filter((sub) => new Date(sub.created_at) >= thisMonth)
       .reduce((sum, sub) => {
         const price = servicePrices[sub.service_name.toLowerCase()] || 0;
         return sum + price;
@@ -170,35 +179,32 @@ export function SalesSection() {
   }, [subscriptions, servicePrices, thisMonth]);
 
   const pendingCount = useMemo(() => {
-    return subscriptions.filter(sub => 
-      sub.status === 'pending_approval' || sub.status === 'pending'
+    return subscriptions.filter(
+      (sub) => sub.status === 'pending_approval' || sub.status === 'pending'
     ).length;
   }, [subscriptions]);
 
   const topService = useMemo(() => {
     if (subscriptions.length === 0) return '—';
     const counts: ServicePrice = {};
-    subscriptions.forEach(sub => {
+    subscriptions.forEach((sub) => {
       counts[sub.service_name] = (counts[sub.service_name] || 0) + 1;
     });
-    return Object.keys(counts).reduce((a, b) => 
-      counts[a] > counts[b] ? a : b
-    );
+    return Object.keys(counts).reduce((a, b) => (counts[a] > counts[b] ? a : b));
   }, [subscriptions]);
 
-  // Weekly sales data
   const weeklyData = useMemo(() => {
     const days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
     const dayData: { [key: string]: number } = {};
-    
+
     days.forEach((day, idx) => {
       const dayDate = new Date(thisWeekStart);
       dayDate.setDate(thisWeekStart.getDate() + idx);
-      const dayStart = new Date(dayDate).setHours(0, 0, 0, 0);
-      const dayEnd = new Date(dayDate).setHours(23, 59, 59, 999);
+      const dayStart = new Date(dayDate).setHours(0, 0, 0, 0).getTime();
+      const dayEnd = new Date(dayDate).setHours(23, 59, 59, 999).getTime();
 
       const daySales = subscriptions
-        .filter(sub => {
+        .filter((sub) => {
           const subDate = new Date(sub.created_at).getTime();
           return subDate >= dayStart && subDate <= dayEnd;
         })
@@ -207,25 +213,38 @@ export function SalesSection() {
           return sum + price;
         }, 0);
 
-      dayData[day] = Math.round(daySales); 
+      dayData[day] = Math.round(daySales);
     });
 
-    return days.map(day => ({ day, ventas: dayData[day] }));
+    return ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((day) => ({ day, ventas: dayData[day] }));
   }, [subscriptions, servicePrices, thisWeekStart]);
 
+  const maxWeeklySales = useMemo(() => {
+    return Math.max(1, ...weeklyData.map((item) => item.ventas));
+  }, [weeklyData]);
+
+  const recentSubscriptions = useMemo(() => {
+    return [...subscriptions]
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      .slice(0, 5);
+  }, [subscriptions]);
+
   const metrics = [
-    { label: 'Ventas del Mes', value: `$${monthlyRevenue.toFixed(2)}`, icon: DollarSign, color: 'text-emerald-400' },
-    { label: 'Pedidos Pendientes', value: pendingCount.toString(), icon: Clock, color: 'text-amber-400' },
-    { label: 'Producto Top', value: topService, icon: TrendingUp, color: 'text-primary' },
-    { label: 'Total Pedidos', value: subscriptions.length.toString(), icon: Package, color: 'text-purple-400' },
+    { label: 'Ventas del mes', value: `$${monthlyRevenue.toFixed(2)}`, icon: DollarSign, color: 'text-emerald-400' },
+    { label: 'Pedidos pendientes', value: pendingCount.toString(), icon: Clock, color: 'text-amber-400' },
+    { label: 'Producto top', value: topService, icon: TrendingUp, color: 'text-foreground' },
+    { label: 'Total pedidos', value: subscriptions.length.toString(), icon: Package, color: 'text-[#1a6fff]' },
   ];
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-6 gap-4">
         <div className="flex items-center gap-3">
           <TrendingUp className="w-5 h-5 text-primary" />
-          <h2 className="font-display font-bold text-xl">Métricas de Negocio</h2>
+          <div>
+            <h2 className="font-display font-bold text-xl">Ventas</h2>
+            <p className="text-sm text-muted-foreground">Resumen del rendimiento y pedidos recientes</p>
+          </div>
         </div>
         <div className="flex items-center gap-2 text-xs">
           <div className={`w-2 h-2 rounded-full ${
@@ -241,103 +260,111 @@ export function SalesSection() {
         </div>
       </div>
 
-      {/* Metric cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        {metrics.map((m, i) => {
-          const Icon = m.icon;
+      <div className="admin-kpi-grid">
+        {metrics.map((metric, index) => {
+          const Icon = metric.icon;
+          const isTopService = metric.label === 'Producto top';
+
           return (
             <motion.div
-              key={m.label}
+              key={metric.label}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.1 }}
-              className="glass rounded-xl p-5 relative overflow-hidden"
+              transition={{ delay: index * 0.08 }}
+              className="admin-card relative overflow-hidden"
             >
-              {/* Glow effect on update */}
               {syncStatus === 'updated' && (
                 <motion.div
                   initial={{ opacity: 0.5 }}
                   animate={{ opacity: 0 }}
                   transition={{ duration: 0.6 }}
-                  className="absolute inset-0 bg-primary/20"
+                  className="absolute inset-0 bg-primary/15"
                 />
               )}
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs text-muted-foreground font-medium">{m.label}</span>
-                <Icon className={`w-4 h-4 ${m.color}`} />
+              <div className="flex items-start justify-between gap-3 mb-3">
+                <span className="kpi-label">{metric.label}</span>
+                <Icon className={`w-4 h-4 ${metric.color}`} />
               </div>
-              <p className={`font-display font-bold text-2xl ${m.color}`}>{m.value}</p>
+              <p className={`font-semibold ${isTopService ? 'text-[13px] text-foreground' : 'text-[20px]'} ${metric.color}`}>
+                {metric.value}
+              </p>
             </motion.div>
           );
         })}
       </div>
 
-      {/* Chart */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.4 }}
-        className="glass rounded-xl p-6"
-      >
-        <h3 className="font-display font-semibold text-sm mb-4">Tendencia de Ventas — Última Semana</h3>
-        <ResponsiveContainer width="100%" height={260}>
-          <BarChart data={weeklyData}>
-            <CartesianGrid strokeDasharray="3 3" stroke="hsla(220, 15%, 20%, 0.5)" />
-            <XAxis dataKey="day" stroke="hsl(220, 10%, 55%)" fontSize={12} />
-            <YAxis stroke="hsl(220, 10%, 55%)" fontSize={12} />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: 'hsl(220, 18%, 12%)',
-                border: '1px solid hsl(220, 15%, 22%)',
-                borderRadius: '0.75rem',
-                color: 'hsl(220, 10%, 92%)',
-              }}
-            />
-            <Bar dataKey="ventas" fill="hsl(210, 100%, 55%)" radius={[6, 6, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
-      </motion.div>
-
-      {/* Recent subscriptions table */}
-      {subscriptions.length > 0 && (
+      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.5 }}
-          className="glass rounded-xl overflow-hidden mt-6"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.4 }}
+          className="admin-card p-4"
         >
-          <div className="px-5 py-3 border-b border-border">
-            <h3 className="font-display font-semibold text-sm">Suscripciones Recientes</h3>
+          <h3 className="font-display font-semibold text-sm mb-4">Tendencia — última semana</h3>
+          <div className="grid h-[100px] grid-cols-7 items-end gap-3">
+            {weeklyData.map((item) => {
+              const normalized = item.ventas / maxWeeklySales;
+              const heightValue = item.ventas > 0 ? Math.max(4, normalized * 100) : 4;
+              const fill = item.ventas > 0 ? '#1a6fff' : 'rgba(26,111,255,0.15)';
+
+              return (
+                <div key={item.day} className="flex flex-col items-center gap-2">
+                  <div className="flex h-full w-full items-end">
+                    <div
+                      className="w-full"
+                      style={{
+                        minHeight: 4,
+                        height: `${heightValue}%`,
+                        borderRadius: '3px 3px 0 0',
+                        backgroundColor: fill,
+                      }}
+                    />
+                  </div>
+                  <span className="text-[9px] text-[rgba(255,255,255,0.3)]">{item.day}</span>
+                </div>
+              );
+            })}
           </div>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.5 }}
+          className="admin-card p-4"
+        >
+          <h3 className="font-display font-semibold text-sm mb-4">Suscripciones recientes</h3>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="min-w-full border-separate border-spacing-0">
               <thead>
                 <tr className="border-b border-border/50">
-                  <th className="text-left px-4 py-2 text-muted-foreground font-medium">Servicio</th>
-                  <th className="text-left px-4 py-2 text-muted-foreground font-medium">Usuario</th>
-                  <th className="text-right px-4 py-2 text-muted-foreground font-medium">Precio</th>
-                  <th className="text-left px-4 py-2 text-muted-foreground font-medium">Creado</th>
-                  <th className="text-center px-4 py-2 text-muted-foreground font-medium">Estado</th>
+                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Servicio</th>
+                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Usuario</th>
+                  <th className="text-right px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Precio</th>
+                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Fecha</th>
+                  <th className="text-center px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Estado</th>
                 </tr>
               </thead>
               <tbody>
-                {subscriptions.slice(0, 10).map(sub => {
-                  const price = servicePrices[sub.service_name.toLowerCase()] || 0;
-                  const shortUserId = sub.user_id.slice(0, 8).toUpperCase();
+                {recentSubscriptions.map((subscription) => {
+                  const price = servicePrices[subscription.service_name.toLowerCase()] || 0;
+                  const shortUserId = subscription.user_id.slice(0, 8).toUpperCase();
+                  const statusLabel = subscription.status === 'pending_approval' ? 'Pendiente' : subscription.status;
+                  const statusClass = subscription.status === 'active'
+                    ? 'bg-emerald-500/10 text-emerald-300'
+                    : subscription.status === 'pending' || subscription.status === 'pending_approval'
+                      ? 'bg-amber-500/10 text-amber-300'
+                      : 'bg-white/5 text-muted-foreground';
+
                   return (
-                    <tr key={sub.id} className="border-b border-border/30 hover:bg-secondary/20 transition-colors">
-                      <td className="px-4 py-2.5 font-medium">{sub.service_name}</td>
-                      <td className="px-4 py-2.5 text-muted-foreground text-xs">{shortUserId}...</td>
-                      <td className="px-4 py-2.5 text-right font-medium gold-text">${price.toFixed(2)}</td>
-                      <td className="px-4 py-2.5 text-xs text-muted-foreground">{new Date(sub.created_at).toLocaleDateString()}</td>
-                      <td className="px-4 py-2.5 text-center">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          sub.status === 'active' ? 'bg-emerald-500/20 text-emerald-400'
-                          : sub.status === 'pending_approval' || sub.status === 'pending' ? 'bg-amber-500/20 text-amber-400'
-                          : sub.status === 'expired' ? 'bg-destructive/20 text-destructive'
-                          : 'bg-primary/20 text-primary'
-                        }`}>
-                          {sub.status === 'pending_approval' ? 'Pendiente' : sub.status}
+                    <tr key={subscription.id} className="border-b border-white/5 last:border-0">
+                      <td className="px-3 py-3 text-sm text-foreground">{subscription.service_name}</td>
+                      <td className="px-3 py-3 text-sm text-muted-foreground">{shortUserId}...</td>
+                      <td className="px-3 py-3 text-right font-semibold text-[#1a6fff]">${price.toFixed(2)}</td>
+                      <td className="px-3 py-3 text-sm text-muted-foreground">{new Date(subscription.created_at).toLocaleDateString()}</td>
+                      <td className="px-3 py-3 text-center">
+                        <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${statusClass}`}>
+                          {statusLabel}
                         </span>
                       </td>
                     </tr>
@@ -347,7 +374,7 @@ export function SalesSection() {
             </table>
           </div>
         </motion.div>
-      )}
+      </div>
     </div>
   );
 }

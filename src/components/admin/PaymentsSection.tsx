@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { CreditCard, Plus, Save, Trash2, X, Pencil } from 'lucide-react';
+import { Bitcoin, CreditCard, Plus, Save, Trash2, X, Pencil, Smartphone } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
@@ -8,6 +8,20 @@ import type { Tables } from '@/integrations/supabase/types';
 type PaymentMethod = Tables<'payment_methods'>;
 
 const methodTypes = ['Zelle', 'Binance', 'Pago Móvil', 'PayPal', 'Transferencia'];
+
+const getMethodIcon = (type: string) => {
+  if (/binance/i.test(type)) return <Bitcoin className="w-4 h-4" />;
+  if (/nequi/i.test(type)) return <Smartphone className="w-4 h-4" />;
+  if (/pago\s*móvil|pago\s*movil/i.test(type)) return <Smartphone className="w-4 h-4" />;
+  return <CreditCard className="w-4 h-4" />;
+};
+
+const getMethodColor = (type: string) => {
+  if (/binance/i.test(type)) return '#f0b90b';
+  if (/nequi/i.test(type)) return '#e040fb';
+  if (/pago\s*móvil|pago\s*movil/i.test(type)) return '#22c55e';
+  return '#1a6fff';
+};
 
 export function PaymentsSection() {
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
@@ -169,34 +183,32 @@ export function PaymentsSection() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: i * 0.05 }}
-              className="glass rounded-xl p-4 flex items-center gap-4"
+              className="rounded-3xl bg-[var(--color-background-secondary)] border-b border-[var(--color-border-tertiary)] last:border-b-0 px-4 py-3 flex items-center gap-4"
             >
-              <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                <CreditCard className="w-5 h-5 text-primary" />
+              <div className="w-8 h-8 rounded-[7px] bg-white/5 flex items-center justify-center shrink-0" style={{ color: getMethodColor(m.method_type || '') }}>
+                {getMethodIcon(m.method_type || '')}
               </div>
               <div className="flex-1 min-w-0">
-                <h3 className="font-display font-semibold text-sm">{m.method_name}</h3>
-                <p className="text-xs text-muted-foreground">{m.method_type} · {m.account_info}</p>
+                <h3 className="font-display font-medium text-[12.5px] text-white truncate">{m.method_name}</h3>
+                <p className="text-[10.5px] text-white/35 truncate">{m.account_info}</p>
               </div>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                m.is_active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-destructive/20 text-destructive'
-              }`}>
+              <span className={`rounded-full px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${m.is_active ? 'bg-emerald-500/15 text-emerald-300' : 'bg-destructive/15 text-destructive'}`}>
                 {m.is_active ? 'Activo' : 'Inactivo'}
               </span>
-              <div className="flex gap-1">
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setEditing(m)}
                   title="Editar método"
                   aria-label={`Editar ${m.method_name}`}
-                  className="p-2 rounded-lg hover:bg-primary/20 text-primary transition-colors"
+                  className="p-2 rounded-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDelete(m.id)}
-                  className="p-2 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                  className="p-2 rounded-lg text-white/60 hover:bg-destructive/10 hover:text-destructive transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

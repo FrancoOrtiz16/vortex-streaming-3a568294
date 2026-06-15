@@ -1,12 +1,10 @@
-import { useState, useEffect, Fragment, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { RefreshCw, Plus, X, CalendarClock, Pencil, Save, Check, Loader2, Trash2, Search, Bell, Download, Eye } from 'lucide-react';
+import { RefreshCw, Plus, X, CalendarClock, Pencil, Save, Check, Loader2, Trash2, Search, Bell, Download, Eye, ChevronDown } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import {
-  getAllSubscriptionsAdmin,
   deleteSimpleSubscription,
   updateSimpleSubscription,
-  updateSimpleSubscriptionStatus,
   getSubscriptionCredentials,
   createSubscriptionExpirationNotification,
 } from '@/integrations/supabase/subscriptions-helpers';
@@ -35,10 +33,10 @@ interface Subscription {
 }
 
 interface Profile {
-  id: string;
-  user_id: string;
-  display_name: string | null;
-  email: string | null;
+  id?: string;
+  user_id?: string | null;
+  display_name?: string | null;
+  email?: string | null;
   phone?: string | null;
 }
 
@@ -51,7 +49,6 @@ interface CredentialForm {
 
 export function SubscriptionsSection() {
   const [subs, setSubs] = useState<(Subscription & { profile?: Profile })[]>([]);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState({ 
@@ -76,8 +73,8 @@ export function SubscriptionsSection() {
   const [inlineDateEditingId, setInlineDateEditingId] = useState<string | null>(null);
   const [inlineDateValue, setInlineDateValue] = useState<string>('');
   const [inlineSavingId, setInlineSavingId] = useState<string | null>(null);
-  const [pendingOrders, setPendingOrders] = useState<any[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [expandedUserIds, setExpandedUserIds] = useState<string[]>([]);
   const [services, setServices] = useState<any[]>([]);
   const [notifyingBulk, setNotifyingBulk] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
@@ -92,12 +89,12 @@ export function SubscriptionsSection() {
   const fetchData = async () => {
     try {
       console.debug('[Admin] Fetching all subscriptions and pending orders');
-      const [{ data: subsData, error: subsError }, profilesRes, ordersRes, servicesRes] = await Promise.all([
-        getAllSubscriptionsAdmin(),
-        supabase.from('profiles').select('id, user_id, display_name, email, phone'),
-        supabase.from('orders').select('id, user_id, customer_email, product_name, total, status, created_at, expiry_date').eq('status', 'procesando_credenciales'),
-        supabase.from('services').select('id, name').eq('is_available', true),
-      ]);
+      const { data: subsData, error: subsError } = await supabase
+        .from('subscriptions')
+        .select(
+          `id, user_id, service_name, status, duration_days, next_renewal, created_at, updated_at, credential_email, credential_password, profile_name, profile_pin, profiles(user_id, display_name, email, phone)`
+        )
+        .order('created_at', { ascending: false });
 
       if (subsError) {
         console.error('[Admin] Subscriptions fetch error:', subsError);
@@ -109,50 +106,19 @@ export function SubscriptionsSection() {
         return;
       }
 
-      if (profilesRes.error) {
-        console.error('[Admin] Profiles fetch error:', profilesRes.error);
-        if (isMountedRef.current) {
-          setProfiles([]);
-        }
-      }
-
-      if (ordersRes.error) {
-        console.error('[Admin] Orders fetch error:', ordersRes.error);
-        if (isMountedRef.current) {
-          setPendingOrders([]);
-        }
-      }
-
-      if (servicesRes.error) {
-        console.error('[Admin] Services fetch error:', servicesRes.error);
-        if (isMountedRef.current) {
-          setServices([]);
-        }
-      }
-
-      const profilesList = profilesRes.data || [];
-      const pendingOrdersList = ordersRes.data || [];
-      const servicesList = servicesRes.data || [];
-      if (isMountedRef.current) {
-        setProfiles(profilesList);
-        setPendingOrders(pendingOrdersList);
-        setServices(servicesList);
-      }
-
-      const subsWithProfiles = (subsData || []).map((s: any) => ({
+      const mapped = (subsData || []).map((s: any) => ({
         ...s,
-        profile: profilesList.find((p: Profile) => p.user_id === s.user_id),
+        profile: Array.isArray(s.profiles) ? s.profiles?.[0] ?? null : s.profiles ?? null,
       }));
 
       if (isMountedRef.current) {
-        setSubs(subsWithProfiles);
+        setSubs(mapped);
         setLoading(false);
       }
-      console.debug('[Admin] Subscriptions loaded:', subsWithProfiles.length);
+      console.debug('[Admin] Subscriptions loaded:', mapped.length);
       if (isMountedRef.current) {
-        prefetchReceiptAvailability(subsWithProfiles);
+        prefetchReceiptAvailability(mapped);
       }
-      console.debug('[Admin] Pending orders loaded:', pendingOrdersList.length);
     } catch (err) {
       console.error('[Admin] fetchData error:', err);
       if (isMountedRef.current) {
@@ -593,7 +559,21 @@ export function SubscriptionsSection() {
     }
   };
 
-  // Intelligent search filter
+  const getUserName = (profile?: Profile, userId?: string) => {
+    return profile?.display_name || profile?.email || userId || 'Cliente sin nombre';
+  };
+
+  const getUserEmail = (profile?: Profile) => {
+    return profile?.email || 'No disponible';
+  };
+
+  const getInitials = (value: string) => {
+    const parts = value.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'CL';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  };
+
   const filteredSubs = useMemo(() => {
     let filtered = subs;
     
@@ -648,12 +628,44 @@ export function SubscriptionsSection() {
   };
 
   // Group filtered subs by user
-  const groupedByUser = filteredSubs.reduce<Record<string, (Subscription & { profile?: Profile })[]>>((acc, s) => {
-    const key = s.profile?.display_name || s.profile?.email || s.user_id?.slice(0, 8) || 'Desconocido';
-    if (!acc[key]) acc[key] = [];
-    acc[key].push(s);
-    return acc;
-  }, {});
+  const groupedUsers = useMemo(() => {
+    const groups = new Map<string, {
+      userId: string;
+      name: string;
+      email: string;
+      subs: (Subscription & { profile?: Profile })[];
+    }>();
+
+    filteredSubs.forEach((sub) => {
+      const userId = sub.user_id || sub.profile?.email || sub.profile?.display_name || sub.id;
+      const name = getUserName(sub.profile, sub.user_id);
+      const email = sub.profile?.email || '';
+      const entry = groups.get(userId);
+
+      if (!entry) {
+        groups.set(userId, { userId, name, email, subs: [sub] });
+      } else {
+        entry.subs.push(sub);
+      }
+    });
+
+    return Array.from(groups.values());
+  }, [filteredSubs]);
+
+  const allUserIds = groupedUsers.map((group) => group.userId);
+  const isAllExpanded = expandedUserIds.length > 0 && expandedUserIds.length === groupedUsers.length;
+
+  const toggleExpandAll = () => {
+    setExpandedUserIds(isAllExpanded ? [] : allUserIds);
+  };
+
+  const toggleUserExpansion = (userId: string) => {
+    setExpandedUserIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+    );
+  };
+
+  const summaryText = `${groupedUsers.length} usuario${groupedUsers.length === 1 ? '' : 's'} · ${filteredSubs.length} suscripciones total`;
 
   return (
     <div>
@@ -683,6 +695,13 @@ export function SubscriptionsSection() {
           </button>
           <button
             type="button"
+            onClick={toggleExpandAll}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary/70 text-sm font-semibold text-foreground hover:bg-secondary transition"
+          >
+            {isAllExpanded ? 'Contraer todo' : 'Expandir todo'}
+          </button>
+          <button
+            type="button"
             onClick={handleExportExcel}
             disabled={exportingExcel || filteredSubs.length === 0}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition"
@@ -691,6 +710,7 @@ export function SubscriptionsSection() {
             Exportar a Excel
           </button>
           <button
+            type="button"
             onClick={() => setShowAdd(true)}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl gradient-neon text-primary-foreground text-xs font-semibold"
           >
@@ -700,38 +720,40 @@ export function SubscriptionsSection() {
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="relative mb-6">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
-        <input
-          type="text"
-          placeholder="Buscar por cliente, servicio o ID (VORTEX-XXXX)..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-10 pr-4 py-3 rounded-xl bg-secondary/60 border border-border text-sm placeholder-muted-foreground hover:border-primary/50 focus:outline-none focus:border-primary transition-colors"
-        />
-      </div>
-
-      {/* Status Filter Tabs */}
-      <div className="flex gap-2 mb-6 overflow-x-auto">
-        {[
-          { value: 'all', label: 'Todas' },
-          { value: 'Pendiente de Pago', label: 'Confirmaciones Pendientes' },
-          { value: 'Activo', label: 'Activas' },
-          { value: 'expired', label: 'Vencidas' },
-        ].map(tab => (
-          <button
-            key={tab.value}
-            onClick={() => setStatusFilter(tab.value)}
-            className={`px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
-              statusFilter === tab.value
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-secondary/60 text-muted-foreground hover:bg-secondary'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <div className="flex flex-col gap-3 mb-6">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            placeholder="Buscar por cliente, email o servicio..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-10 pr-4 py-3 rounded-xl bg-secondary/60 border border-border text-sm placeholder-muted-foreground hover:border-primary/50 focus:outline-none focus:border-primary transition-colors"
+          />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+          <div>{summaryText}</div>
+          <div className="flex gap-2 overflow-x-auto">
+            {[
+              { value: 'all', label: 'Todas' },
+              { value: 'Pendiente de Pago', label: 'Confirmaciones Pendientes' },
+              { value: 'Activo', label: 'Activas' },
+              { value: 'expired', label: 'Vencidas' },
+            ].map(tab => (
+              <button
+                key={tab.value}
+                onClick={() => setStatusFilter(tab.value)}
+                className={`px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
+                  statusFilter === tab.value
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-secondary/60 text-muted-foreground hover:bg-secondary'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {showAdd && (
@@ -829,179 +851,143 @@ export function SubscriptionsSection() {
         </motion.div>
       )}
 
-      {/* Grouped by user */}
-      <div className="space-y-6">
-        {Object.keys(groupedByUser).length === 0 ? (
+      <div className="space-y-4">
+        {groupedUsers.length === 0 ? (
           <div className="bg-black/40 border border-white/10 rounded-3xl p-8 text-center text-slate-400 text-sm">
             No hay suscripciones disponibles.
           </div>
         ) : (
-          (Object.entries(groupedByUser) as [string, (Subscription & { profile?: Profile })[]][]).map(([userName, userSubs]) => (
-          <div key={userName} className="bg-black/40 border border-white/10 backdrop-blur-xl rounded-xl overflow-hidden">
-            <div className="px-4 py-3 border-b border-border bg-secondary/30">
-              <h3 className="font-display font-semibold text-sm">{userName}</h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border/50">
-                    <th className="text-left px-4 py-2 text-muted-foreground font-medium text-xs">Servicio</th>
-                    <th className="text-center px-4 py-2 text-muted-foreground font-medium text-xs">Estado</th>
-                    <th className="text-left px-4 py-2 text-muted-foreground font-medium text-xs">Última</th>
-                    <th className="text-left px-4 py-2 text-muted-foreground font-medium text-xs">Próxima</th>
-                    <th className="text-center px-4 py-2 text-muted-foreground font-medium text-xs">Comprobante</th>
-                    <th className="text-center px-4 py-2 text-muted-foreground font-medium text-xs">Semáforo</th>
-                    <th className="text-center px-4 py-2 text-muted-foreground font-medium text-xs">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {userSubs?.map((s) => (
-                    <Fragment key={s.id}>
-                      <tr className="border-b border-border/30 hover:bg-secondary/20 transition-colors">
-                        <td className="px-4 py-3">{s.service_name}</td>
-                        <td className="px-4 py-3 text-center">
-                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${statusColor(s.status)}`}>
-                            {statusLabel(s.status)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground text-xs">{new Date(s.created_at).toLocaleDateString()}</td>
-                        <td className="px-4 py-3 text-muted-foreground text-xs">
-                          {inlineDateEditingId === s.id ? (
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="date"
-                                value={inlineDateValue}
-                                onChange={(e) => setInlineDateValue(e.target.value)}
-                                className="px-2 py-1 rounded-lg bg-background text-sm border border-border"
-                              />
-                              <button
-                                onClick={() => saveInlineDate(s.id)}
-                                disabled={inlineSavingId === s.id}
-                                className="inline-flex items-center justify-center p-1 rounded-md bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30 disabled:opacity-50"
-                                title="Guardar fecha"
-                              >
-                                {inlineSavingId === s.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                              </button>
-                              <button onClick={cancelInlineDateEdit} className="inline-flex items-center justify-center p-1 rounded-md bg-secondary/10 text-muted-foreground hover:bg-secondary/20" title="Cancelar">
-                                <X className="w-4 h-4" />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-2 justify-start">
-                              <span>{s.next_renewal ? new Date(s.next_renewal).toLocaleDateString() : 'N/A'}</span>
-                              <button onClick={() => startInlineDateEdit(s)} className="p-1 rounded-md hover:bg-secondary/20" title="Editar fecha manualmente">
-                                <Pencil className="w-4 h-4" />
-                              </button>
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <button
-                            type="button"
-                            onClick={() => openReceiptModal(s.user_id)}
-                            disabled={!s.user_id || (s.user_id in receiptAvailableByUser && !receiptAvailableByUser[s.user_id])}
-                            title={
-                              !s.user_id || (s.user_id in receiptAvailableByUser && !receiptAvailableByUser[s.user_id])
-                                ? 'No hay comprobante disponible'
-                                : 'Previsualizar comprobante'
-                            }
-                            className="inline-flex items-center justify-center rounded-full p-2 text-sm border border-border transition disabled:opacity-40 disabled:cursor-not-allowed hover:bg-secondary/80"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                        </td>
-                        <td className="px-4 py-3 text-center"><ExpiryBadge nextRenewal={s.status === 'active' || s.status === 'confirmed' ? s.next_renewal : null} /></td>
-                        <td className="px-4 py-3 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              onClick={() => editingId === s.id ? setEditingId(null) : startEdit(s)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
-                              title="Editar credenciales"
-                            >
-                              <Pencil className="w-3 h-3" />
-                              Editar
-                            </button>
-                            {s.status === 'Pendiente de Pago' && (
-                              <button
-                                onClick={() => handleApprovePayment(s.id)}
-                                disabled={confirming === s.id}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors disabled:opacity-50"
-                                title="Aprobar Pago"
-                              >
-                                {confirming === s.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
-                                Aprobar Pago
-                              </button>
-                            )}
-                            {s.status === 'pending_approval' && (
-                              <button
-                                onClick={() => confirmRenewal(s)}
-                                disabled={confirming === s.id}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors disabled:opacity-50"
-                                title="Confirmar renovación (+30 días)"
-                              >
-                                {confirming === s.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
-                                Confirmar
-                              </button>
-                            )}
-                            <button
-                              onClick={() => handleDeleteSubscription(s.id)}
-                              disabled={deletingId === s.id}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-destructive/10 text-destructive hover:bg-destructive/20 transition-colors disabled:opacity-50"
-                              title="Eliminar suscripción"
-                            >
-                              {deletingId === s.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
-                              Eliminar
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                      {editingId === s.id && (
-                        <tr className="bg-secondary/20">
-                          <td colSpan={6} className="px-4 py-4">
-                            <div className="grid grid-cols-1 md:grid-cols-5 gap-3 mb-3">
-                              <div>
-                                <label className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1 block">Correo Servicio</label>
-                                <input value={credForm.email} onChange={e => setCredForm(f => ({ ...f, email: e.target.value }))} placeholder="email@servicio.com" className="w-full px-3 py-2 rounded-lg bg-background text-sm border border-border" />
-                              </div>
-                              <div>
-                                <label className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1 block">Contraseña</label>
-                                <input type="password" value={credForm.password} onChange={e => setCredForm(f => ({ ...f, password: e.target.value }))} placeholder="Nueva contraseña" className="w-full px-3 py-2 rounded-lg bg-background text-sm border border-border" />
-                              </div>
-                              <div>
-                                <label className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1 block">Perfil</label>
-                                <input value={credForm.perfil} onChange={e => setCredForm(f => ({ ...f, perfil: e.target.value }))} placeholder="Nombre del perfil" className="w-full px-3 py-2 rounded-lg bg-background text-sm border border-border" />
-                              </div>
-                                <div>
-                                <label className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1 block">PIN</label>
-                                <input value={credForm.pin} onChange={e => setCredForm(f => ({ ...f, pin: e.target.value }))} placeholder="PIN del perfil" className="w-full px-3 py-2 rounded-lg bg-background text-sm border border-border" />
-                              </div>
-                              <div>
-                                <label className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1 block">Duración (días)</label>
-                                <input type="number" min={1} value={durationForm} onChange={e => setDurationForm(Number(e.target.value) || 1)} className="w-full px-3 py-2 rounded-lg bg-background text-sm border border-border" />
-                              </div>
-                              <div>
-                                <label className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1 block">Próxima Renovación</label>
-                                <input type="date" value={dateForm} onChange={e => setDateForm(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background text-sm border border-border" />
-                              </div>
-                            </div>
-                            <div className="flex gap-2">
-                              <button onClick={() => saveCredentials(s.id)} disabled={saving} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-                                {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                                Guardar
-                              </button>
-                              <button onClick={() => setEditingId(null)} className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:bg-secondary">Cancelar</button>
-                            </div>
-                          </td>
+          groupedUsers.map((group) => {
+            const isOpen = expandedUserIds.includes(group.userId);
+            const expiringSoon = group.subs.some((sub) => {
+              const days = getDaysUntilExpiry(sub.next_renewal);
+              return days <= 5;
+            });
+
+            return (
+              <div key={group.userId} className="bg-black/40 border border-white/10 backdrop-blur-xl rounded-3xl overflow-hidden">
+                <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 border-b border-border bg-secondary/15">
+                  <div className="flex items-center gap-3 overflow-hidden">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[rgba(26,111,255,0.2)] text-[11px] font-medium text-[#60a5fa]">
+                      {getInitials(group.name)}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[12.5px] font-medium text-white truncate">{group.name}</p>
+                      <p className="text-[10.5px] text-[rgba(255,255,255,0.35)] truncate">{group.email}</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="status-chip info">{group.subs.length} suscripciones</span>
+                    {expiringSoon && <span className="status-chip warning">Vence pronto</span>}
+                    <button
+                      type="button"
+                      onClick={() => toggleUserExpansion(group.userId)}
+                      className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-secondary/80 px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-secondary"
+                    >
+                      <span>{isOpen ? 'Contraer' : 'Expandir'}</span>
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                  </div>
+                </div>
+
+                {isOpen && (
+                  <div className="overflow-x-auto px-4 pb-4 pt-2">
+                    <table className="w-full min-w-[720px] text-sm">
+                      <thead>
+                        <tr className="border-b border-border/50 text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+                          <th className="px-4 py-3 text-left">Servicio</th>
+                          <th className="px-4 py-3 text-left">Estado</th>
+                          <th className="px-4 py-3 text-left">Próxima renovación</th>
+                          <th className="px-4 py-3 text-center">Días</th>
+                          <th className="px-4 py-3 text-left">Contraseña</th>
+                          <th className="px-4 py-3 text-center">Acciones</th>
                         </tr>
-                      )}
-                    </Fragment>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ))
-      )}
+                      </thead>
+                      <tbody>
+                        {group.subs.map((sub) => {
+                          const days = getDaysUntilExpiry(sub.next_renewal);
+                          const expiresSoon = days <= 5;
+                          const passwordLabel = sub.credential_password ? '••••••••' : 'No disponible';
+                          const shouldShowWhatsApp = expiresSoon && !!sub.user_id;
+
+                          return (
+                            <tr key={sub.id} className="border-b border-white/5 last:border-0 hover:bg-secondary/10 transition-colors">
+                              <td className="px-4 py-3 text-foreground">{sub.service_name}</td>
+                              <td className="px-4 py-3">
+                                <span className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase ${statusColor(sub.status)}`}>
+                                  {statusLabel(sub.status)}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-muted-foreground text-xs">{sub.next_renewal ? new Date(sub.next_renewal).toLocaleDateString() : 'No disponible'}</td>
+                              <td className="px-4 py-3 text-center">
+                                <span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[10px] font-semibold ${expiresSoon ? 'bg-amber-500/10 text-amber-300' : 'bg-emerald-500/10 text-emerald-300'}`}>
+                                  <span className={`h-1.5 w-1.5 rounded-full ${expiresSoon ? 'bg-amber-300' : 'bg-emerald-300'}`} />
+                                  {days >= 0 ? `${days} días` : 'Vencido'}
+                                </span>
+                              </td>
+                              <td className={`px-4 py-3 ${sub.credential_password ? 'text-white' : 'text-muted-foreground'}`}>{passwordLabel}</td>
+                              <td className="px-4 py-3">
+                                <div className="flex flex-wrap items-center justify-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => openReceiptModal(sub.user_id)}
+                                    disabled={!sub.user_id || (sub.user_id in receiptAvailableByUser && !receiptAvailableByUser[sub.user_id])}
+                                    className="icon-btn"
+                                    title="Ver comprobante"
+                                  >
+                                    <Eye className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => editingId === sub.id ? setEditingId(null) : startEdit(sub)}
+                                    className="icon-btn"
+                                    title="Editar suscripción"
+                                  >
+                                    <Pencil className="w-4 h-4" />
+                                  </button>
+                                  {shouldShowWhatsApp && (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        try {
+                                          const result = await createSubscriptionExpirationNotification(sub.user_id, sub.id, sub.service_name);
+                                          if (result.error || !result.data?.wa_link) {
+                                            throw new Error(result.error?.message || 'No se pudo generar enlace de WhatsApp');
+                                          }
+                                          window.open(result.data.wa_link, '_blank');
+                                        } catch (err: any) {
+                                          console.error('[Admin] notify single error:', err);
+                                          toast.error(err?.message || 'Error enviando notificación');
+                                        }
+                                      }}
+                                      className="rounded-xl border px-2 py-1 text-[10px] font-semibold text-[#4ade80] bg-[rgba(34,197,94,0.1)] border-[rgba(34,197,94,0.25)]"
+                                      title="Notificar vía WhatsApp"
+                                    >
+                                      WhatsApp
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteSubscription(sub.id)}
+                                    disabled={deletingId === sub.id}
+                                    className="icon-btn danger"
+                                    title="Eliminar suscripción"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
         {receiptModalOpen && (
           <AnimatePresence>
             <motion.div

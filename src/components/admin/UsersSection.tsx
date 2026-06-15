@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle, XCircle, Shield, Trash2, Copy, CheckCircle2 } from 'lucide-react';
+import { CheckCircle, XCircle, Shield, Trash2, Copy, CheckCircle2, Search } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
@@ -12,37 +12,42 @@ interface OrderInfo {
   user_id: string;
   expiry_date: string | null;
   status: string;
+  product_name: string;
 }
 
 function getServiceStatus(orders: OrderInfo[], userId: string): { label: string; className: string } {
-  const userOrders = orders.filter(o => o.user_id === userId && o.status === 'completed' && o.expiry_date);
-  if (userOrders.length === 0) return { label: 'Sin servicio', className: 'bg-muted text-muted-foreground' };
-  
-  const latestExpiry = userOrders
-    .map(o => new Date(o.expiry_date!).getTime())
-    .sort((a, b) => b - a)[0];
-  
   const now = Date.now();
-  const diff = latestExpiry - now;
-  const threeDays = 3 * 24 * 60 * 60 * 1000;
+  const activeOrders = orders
+    .filter(o => o.user_id === userId && o.status === 'completed' && o.expiry_date && new Date(o.expiry_date).getTime() > now);
 
-  if (diff < 0) return { label: 'Vencido', className: 'bg-red-500/20 text-red-400' };
-  if (diff <= threeDays) return { label: 'Por vencer', className: 'bg-amber-500/20 text-amber-400' };
-  return { label: 'Activo', className: 'bg-emerald-500/20 text-emerald-400' };
+  if (activeOrders.length === 0) {
+    return { label: 'Sin servicio', className: 'status-chip neutral' };
+  }
+
+  const latestOrder = activeOrders.reduce((latest, order) => {
+    const currentExpiry = new Date(order.expiry_date!).getTime();
+    const latestExpiry = new Date(latest.expiry_date!).getTime();
+    return currentExpiry > latestExpiry ? order : latest;
+  }, activeOrders[0]);
+
+  return { label: latestOrder.product_name || 'Servicio activo', className: 'status-chip info' };
 }
 
 export function UsersSection() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [orders, setOrders] = useState<OrderInfo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
   const channelsRef = useRef<RealtimeChannel[]>([]);
   const scrollKey = 'usersSectionScrollY';
+  const rowsPerPage = 15;
 
   const fetchData = async () => {
     try {
       const [profilesRes, ordersRes] = await Promise.all([
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-        supabase.from('orders').select('user_id, expiry_date, status'),
+        supabase.from('orders').select('user_id, expiry_date, status, product_name'),
       ]);
 
       if (profilesRes.error) {
@@ -127,6 +132,29 @@ export function UsersSection() {
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
   const [copiedEmailId, setCopiedEmailId] = useState<string | null>(null);
 
+  const filteredProfiles = profiles.filter((profile) => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return true;
+    const name = profile.display_name?.toLowerCase() || '';
+    const email = profile.email?.toLowerCase() || '';
+    return name.includes(query) || email.includes(query);
+  });
+
+  const totalResults = filteredProfiles.length;
+  const totalPages = Math.max(1, Math.ceil(totalResults / rowsPerPage));
+  const currentProfiles = filteredProfiles.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    setCurrentPage(1);
+  };
+
   const handleCopyEmail = async (id: string, email: string) => {
     try {
       await navigator.clipboard.writeText(email);
@@ -176,7 +204,7 @@ export function UsersSection() {
         requestedBy = null;
       }
 
-      const { data, error } = await supabase
+      const { data, error } = await (supabase as any)
         .from('admin_user_deletions')
         .insert([
           {
@@ -238,93 +266,123 @@ export function UsersSection() {
       </div>
 
       <div className="glass rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="text-left px-4 py-3 text-muted-foreground font-medium">Usuario</th>
-                <th className="text-left px-4 py-3 text-muted-foreground font-medium">Email</th>
-                <th className="text-left px-4 py-3 text-muted-foreground font-medium">Registro</th>
-                <th className="text-center px-4 py-3 text-muted-foreground font-medium">Servicio</th>
-                <th className="text-center px-4 py-3 text-muted-foreground font-medium">Estado</th>
-                <th className="text-center px-4 py-3 text-muted-foreground font-medium">WhatsApp</th>
-                <th className="text-center px-4 py-3 text-muted-foreground font-medium">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {profiles.map((p, i) => {
-                const svcStatus = getServiceStatus(orders, p.user_id);
-                return (
-                  <motion.tr
-                    key={p.id}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: i * 0.03 }}
-                    className="border-b border-border/50 hover:bg-secondary/30 transition-colors"
-                  >
-                    <td className="px-4 py-3 font-medium">{p.display_name || '—'}</td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="truncate">{p.email || '—'}</span>
-                        {p.email && (
-                          <button
-                            type="button"
-                            onClick={() => handleCopyEmail(p.id, p.email)}
-                            className="ml-2 inline-flex items-center justify-center rounded-md p-1.5 bg-transparent hover:bg-white/5 transition"
-                            title="Copiar correo"
-                            aria-label={`Copiar correo ${p.email}`}
-                          >
-                            {copiedEmailId === p.id ? (
-                              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                            ) : (
-                              <Copy className="w-4 h-4 text-muted-foreground" />
-                            )}
-                          </button>
+        <div className="admin-table-card">
+          <div className="card-header">
+            <div>
+              <p className="font-medium text-white">Usuarios</p>
+              <p className="text-xs text-muted-foreground">Gestiona usuarios, estado y servicios.</p>
+            </div>
+            <div className="relative w-full max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Buscar por usuario o email..."
+                value={searchQuery}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 rounded-xl bg-secondary/60 border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors"
+              />
+            </div>
+          </div>
+
+          <div className="search-row">
+            <span>Mostrando {currentProfiles.length} de {totalResults} usuarios</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                className="admin-btn"
+              >Anterior</button>
+              <button
+                type="button"
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                className="admin-btn"
+              >Siguiente</button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr>
+                  <th className="text-left">Usuario</th>
+                  <th className="text-left">Email</th>
+                  <th className="text-left">Registro</th>
+                  <th className="text-center">Servicio</th>
+                  <th className="text-center">Estado</th>
+                  <th className="text-center">WA</th>
+                  <th className="text-center">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {currentProfiles.map((p, i) => {
+                  const svcStatus = getServiceStatus(orders, p.user_id);
+                  return (
+                    <motion.tr
+                      key={p.id}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ delay: i * 0.03 }}
+                    >
+                      <td className="font-medium">{p.display_name || '—'}</td>
+                      <td className="text-muted-foreground">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="truncate">{p.email || '—'}</span>
+                          {p.email && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopyEmail(p.id, p.email)}
+                              className="ml-2 inline-flex items-center justify-center rounded-md p-1.5 bg-transparent hover:bg-white/5 transition"
+                              title="Copiar correo"
+                              aria-label={`Copiar correo ${p.email}`}
+                            >
+                              {copiedEmailId === p.id ? (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                              ) : (
+                                <Copy className="w-4 h-4 text-muted-foreground" />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      <td className="text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</td>
+                      <td className="text-center">
+                        <span className={svcStatus.className}>{svcStatus.label}</span>
+                      </td>
+                      <td className="text-center">
+                        <span className={`status-chip ${p.is_active ? 'success' : ''} ${p.is_active ? '' : 'bg-red-500/20 text-red-400'}`}>
+                          {p.is_active ? 'Activo' : 'Baneado'}
+                        </span>
+                      </td>
+                      <td className="text-center">
+                        {p.phone ? (
+                          <CheckCircle className="w-5 h-5" style={{ color: '#4ade80' }} />
+                        ) : (
+                          <XCircle className="w-5 h-5" style={{ color: 'rgba(255,255,255,0.25)' }} />
                         )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</td>
-                    <td className="px-4 py-3 text-center">
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${svcStatus.className}`}>
-                        {svcStatus.label}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <button
-                        onClick={() => toggleActive(p)}
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                          p.is_active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-destructive/20 text-destructive'
-                        }`}
-                      >
-                        {p.is_active ? 'Activo' : 'Baneado'}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      {p.phone ? (
-                        <CheckCircle className="w-5 h-5 text-emerald-400 mx-auto" />
-                      ) : (
-                        <XCircle className="w-5 h-5 text-muted-foreground mx-auto" />
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <button
-                        onClick={() => deleteUserFromWeb(p)}
-                        disabled={deletingUserId === p.id}
-                        className="inline-flex items-center justify-center gap-2 rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide text-destructive border border-destructive/20 hover:bg-destructive/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        aria-label="Eliminar usuario de la web"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        Eliminar web
-                      </button>
-                    </td>
-                  </motion.tr>
-                );
-              })}
-              {profiles.length === 0 && (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">No hay usuarios registrados</td></tr>
-              )}
-            </tbody>
-          </table>
+                      </td>
+                      <td className="text-center">
+                        <button
+                          onClick={() => deleteUserFromWeb(p)}
+                          disabled={deletingUserId === p.id}
+                          className="icon-btn danger"
+                          aria-label="Eliminar usuario de la web"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </motion.tr>
+                  );
+                })}
+                {currentProfiles.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">No hay usuarios registrados</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>

@@ -5,6 +5,7 @@ import { useNavigate, useLocation, Routes, Route, Navigate } from 'react-router-
 import { useAuth } from '@/hooks/useAuth';
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
+import '@/components/admin/admin.css';
 import UserMenu from '@/components/UserMenu';
 import { UsersSection } from '@/components/admin/UsersSection';
 import { SalesSection } from '@/components/admin/SalesSection';
@@ -66,41 +67,28 @@ export default function AdminAccess() {
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen flex w-full">
+      <div className="admin-root w-full">
         <AdminSidebar onSignOut={signOut} />
         <div className="flex-1 flex flex-col">
-          <header className="h-[52px] flex items-center border-b border-border px-3 sm:px-4 bg-[#07070f]">
-            <div className="flex min-w-0 items-center gap-3">
+          <header className="admin-topbar">
+            <div className="left">
               <SidebarTrigger className="text-white" />
-              <div className="min-w-0">
-                <p className="text-[11px] uppercase tracking-[0.28em] text-muted-foreground mb-0.5">Administrador</p>
-                <div className="flex flex-wrap items-baseline gap-2 min-w-0">
-                  <h1 className="font-display font-semibold text-sm text-white truncate">
-                    {pageConfig.title}
-                  </h1>
-                  <span className="text-[11px] text-muted-foreground truncate">
-                    {pageConfig.subtitle}
-                  </span>
-                </div>
+              <div>
+                <div className="title">{pageConfig.title}</div>
+                <div className="subtitle">{pageConfig.subtitle}</div>
               </div>
             </div>
-            <div className="ml-auto flex items-center gap-2">
-              <button
-                type="button"
-                className="rounded-xl border border-border px-3 py-2 text-[11px] uppercase tracking-[0.24em] text-white/70 hover:bg-white/5 transition"
-              >
-                Exportar
-              </button>
-              <button
-                type="button"
-                className="rounded-xl bg-primary px-3 py-2 text-[11px] uppercase tracking-[0.24em] text-primary-foreground hover:bg-primary/90 transition"
-              >
-                {pageConfig.primaryAction}
-              </button>
+            <div className="right">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div className={`w-1.5 h-1.5 rounded-full ${'bg-green-500'}`} />
+                <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>Sincronizado</span>
+              </div>
+              <button type="button" className="admin-btn">Exportar</button>
+              <button type="button" className="admin-btn primary">{pageConfig.primaryAction}</button>
               <UserMenu />
             </div>
           </header>
-          <main className="flex-1 p-3 sm:p-4 md:p-6 overflow-y-auto">
+          <main className="admin-main">
             <Routes>
               <Route index element={<Navigate to="subscriptions" replace />} />
               <Route path="users" element={<UsersSection />} />

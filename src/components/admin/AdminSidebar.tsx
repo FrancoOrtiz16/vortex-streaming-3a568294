@@ -42,6 +42,8 @@ interface AdminSidebarProps {
   onSignOut: () => void;
 }
 
+import './admin.css';
+
 export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
   const { state } = useSidebar();
   const { user } = useAuth();
@@ -66,65 +68,61 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
   }, [userName]);
 
   return (
-    <Sidebar collapsible="icon" className="border-r border-white/10 bg-[#07070f] text-white">
-      <SidebarContent className="bg-[#07070f] text-white">
-        <div className="px-3 py-4 border-b border-white/10">
-          <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 text-[#1a6fff]" />
-            {!collapsed && <span className="text-sm font-semibold tracking-tight">Vortex Admin</span>}
-          </div>
+    <Sidebar collapsible="icon" className="admin-sidebar">
+      <SidebarContent className="admin-sidebar">
+        <div className="logo">
+          <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+            <g fill="none" fillRule="evenodd">
+              <path d="M8 52 L24 12 L32 28 L40 12 L56 52 Z" fill="#1a6fff" />
+              <path d="M20 20 L28 24" stroke="#1a6fff" strokeWidth="2" strokeLinecap="round" />
+              <path d="M36 20 L44 24" stroke="#1a6fff" strokeWidth="2" strokeLinecap="round" />
+            </g>
+          </svg>
+          {!collapsed && (
+            <div>
+              <div className="title">Vortex</div>
+              <div className="label">Admin</div>
+            </div>
+          )}
         </div>
 
-        {sidebarSections.map((section, index) => (
-          <div key={section.label} className={index > 0 ? 'pt-4' : 'pt-3'}>
-            {!collapsed && (
-              <div className="px-3 mb-2 text-[11px] uppercase tracking-[0.32em] text-white/40">
-                {section.label}
-              </div>
-            )}
-            <SidebarMenu className="space-y-1 px-1">
-              {section.items.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild>
-                    <NavLink
-                      to={item.url}
-                      className="flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] text-white/50 transition-colors"
-                      activeClassName="bg-[rgba(26,111,255,0.15)] text-[#1a6fff] font-semibold"
-                    >
-                      <item.icon className="w-4 h-4 shrink-0" />
-                      {!collapsed && <span>{item.title}</span>}
-                    </NavLink>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-            {index < sidebarSections.length - 1 && (
-              <SidebarSeparator className="mx-3 my-3 h-[0.5px] bg-white/7" />
-            )}
-          </div>
-        ))}
+        <div className="groups">
+          {sidebarSections.map((section, index) => (
+            <div key={section.label} className={index > 0 ? 'pt-4' : 'pt-3'}>
+              {!collapsed && <div className="group-label">{section.label}</div>}
+              <SidebarMenu className="space-y-1 px-1">
+                {section.items.map((item) => (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton asChild>
+                      <NavLink
+                        to={item.url}
+                        className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                      >
+                        <item.icon className="w-4 h-4 shrink-0" />
+                        {!collapsed && <span>{item.title}</span>}
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+              {index < sidebarSections.length - 1 && <div className="group-sep" />}
+            </div>
+          ))}
+        </div>
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-white/10 bg-[#07070f] p-4">
-        <div className="flex items-center gap-3 rounded-full border border-white/10 bg-white/5 px-3 py-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-background-info)] text-sm font-semibold text-white">
-            {initials}
-          </div>
+      <SidebarFooter className="footer">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="avatar">{initials}</div>
           {!collapsed && (
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-white truncate">{userName}</p>
-              <p className="text-xs text-white/50">Administrador</p>
+            <div>
+              <div className="username">{userName}</div>
             </div>
           )}
         </div>
         {!collapsed && (
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/80 hover:bg-white/10 transition"
-          >
-            <LogOut className="w-4 h-4" />
-            Cerrar Sesión
+          <button type="button" onClick={onSignOut} className="admin-btn" style={{ width: '100%', marginTop: 8 }}>
+            <LogOut className="w-4 h-4 inline-block" /> Cerrar Sesión
           </button>
         )}
       </SidebarFooter>
