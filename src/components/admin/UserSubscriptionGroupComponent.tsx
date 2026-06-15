@@ -145,61 +145,61 @@ export function UserSubscriptionGroupComponent({
                                   : 'proximamente';
 
                                 const credentialLine = credentialEmail
-                                  ? `\u{1F538} ${credentialEmail} | \u{1F4C5} Exp: ${expiryDate}`
-                                  : `\u{1F538} Sin correo registrado | \u{1F4C5} Exp: ${expiryDate}`;
+                                  ? `🔴 ${credentialEmail} | 📅 Exp: ${expiryDate}`
+                                  : `🔴 Sin correo registrado | 📅 Exp: ${expiryDate}`;
 
                                 let message = '';
 
                                 if (daysLeft === null || daysLeft >= 2) {
                                   message = [
-                                    '\u23F3 *Recordatorio de renovaci\u00f3n* \u23F3',
+                                    '⏳ *Recordatorio de renovación* ⏳',
                                     '',
-                                    `Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* est\u00e1 por expirar.`,
+                                    `Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* está por expirar.`,
                                     '',
-                                    '\u{1F4E7} *Cuenta:*',
+                                    '📧 *Cuenta:*',
                                     credentialLine,
                                     '',
-                                    '\u{1F6A8} Su servicio vencer\u00e1 pronto. No pierda su historial de series, pel\u00edculas y m\u00fasica.',
-                                    '\u{1F504} Renueve antes de que expire.',
+                                    '🚨 Su servicio vencerá pronto. No pierda su historial de series, películas y música.',
+                                    '🔄 Renueve antes de que expire.',
                                     '',
-                                    '\u{1F4B3} Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard',
+                                    '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard',
                                     '',
-                                    '\u{1F4CC} Gracias por su tiempo. \u{1F91C}',
+                                    '📌 Gracias por su tiempo. 🤝',
                                   ].join('\n');
 
                                 } else if (daysLeft === 1) {
                                   message = [
-                                    '\u23F3 *Recordatorio de renovaci\u00f3n* \u23F3',
+                                    '⏳ *Recordatorio de renovación* ⏳',
                                     '',
-                                    `Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* est\u00e1 por expirar.`,
+                                    `Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* está por expirar.`,
                                     '',
-                                    '\u{1F4E7} *Cuenta:*',
+                                    '📧 *Cuenta:*',
                                     credentialLine,
                                     '',
-                                    '\u{1F6A8} Su servicio vencer\u00e1 ma\u00f1ana. No pierda su historial de series, pel\u00edculas y m\u00fasica.',
-                                    '\u{1F504} Ma\u00f1ana vence, renueve antes de que expire.',
+                                    '🚨 Su servicio vencerá mañana. No pierda su historial de series, películas y música.',
+                                    '🔄 Mañana vence, renueve antes de que expire.',
                                     '',
-                                    '\u{1F4B3} Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard',
+                                    '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard',
                                     '',
-                                    '\u{1F4CC} Gracias por su tiempo. \u{1F91C}',
+                                    '📌 Gracias por su tiempo. 🤝',
                                   ].join('\n');
 
                                 } else {
                                   // daysLeft === 0
                                   message = [
-                                    '\u23F3 *Ultima Oportunidad Para Renovar* \u23F3',
+                                    '⏳ *Ultima Oportunidad Para Renovar* ⏳',
                                     '',
-                                    `Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* est\u00e1 por expirar.`,
+                                    `Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* está por expirar.`,
                                     '',
-                                    '\u{1F4E7} *Cuenta:*',
+                                    '📧 *Cuenta:*',
                                     credentialLine,
                                     '',
-                                    '\u{1F6A8} Su servicio vence hoy. No pierda su historial de series, pel\u00edculas y m\u00fasica.',
-                                    '\u{1F504} Renueve ahora mismo antes de perder el acceso.',
+                                    '🚨 Su servicio vence hoy. No pierda su historial de series, películas y música.',
+                                    '🔄 Renueve ahora mismo antes de perder el acceso.',
                                     '',
-                                    '\u{1F4B3} Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard',
+                                    '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard',
                                     '',
-                                    '\u{1F4CC} Gracias por su tiempo. \u{1F91C}',
+                                    '📌 Gracias por su tiempo. 🤝',
                                   ].join('\n');
                                 }
 
@@ -214,7 +214,7 @@ export function UserSubscriptionGroupComponent({
                                   waUrl = `https://wa.me/${phone}?text=` + encodeURIComponent(message);
                                 }
 
-                                window.open(waUrl, '_blank');
+                                window.open(waUrl, '_blank', 'noopener');
                               }}
                               className="inline-flex items-center gap-2 rounded-2xl bg-amber-500/15 px-3 py-2 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/20"
                               title="Notificar por WhatsApp"
