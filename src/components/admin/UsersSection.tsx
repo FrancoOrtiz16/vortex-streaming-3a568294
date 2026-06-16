@@ -292,18 +292,18 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
 
           <div className="search-row">
             <span>Mostrando {currentProfiles.length} de {totalResults} usuarios</span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <button
                 type="button"
                 disabled={currentPage === 1}
                 onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                className="admin-btn"
+                className="admin-btn w-full sm:w-auto"
               >Anterior</button>
               <button
                 type="button"
                 disabled={currentPage === totalPages}
                 onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                className="admin-btn"
+                className="admin-btn w-full sm:w-auto"
               >Siguiente</button>
             </div>
           </div>
@@ -314,10 +314,10 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                 <tr>
                   <th className="text-left">Usuario</th>
                   <th className="text-left">Email</th>
-                  <th className="text-left">Registro</th>
+                  <th className="hidden md:table-cell text-left">Registro</th>
                   <th className="text-center">Servicio</th>
                   <th className="text-center">Estado</th>
-                  <th className="text-center">WA</th>
+                  <th className="hidden md:table-cell text-center">WA</th>
                   <th className="text-center">Acciones</th>
                 </tr>
               </thead>
@@ -334,7 +334,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                       <td className="font-medium">{p.display_name || '—'}</td>
                       <td className="text-muted-foreground">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="truncate">{p.email || '—'}</span>
+                          <span className="max-w-[120px] truncate">{p.email || '—'}</span>
                           {p.email && (
                             <button
                               type="button"
@@ -352,7 +352,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                           )}
                         </div>
                       </td>
-                      <td className="text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</td>
+                      <td className="hidden md:table-cell text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</td>
                       <td className="text-center">
                         <span className={svcStatus.className}>{svcStatus.label}</span>
                       </td>
@@ -361,7 +361,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                           {p.is_active ? 'Activo' : 'Baneado'}
                         </span>
                       </td>
-                      <td className="text-center">
+                      <td className="hidden md:table-cell text-center">
                         {p.phone ? (
                           <CheckCircle className="w-5 h-5" style={{ color: '#4ade80' }} />
                         ) : (
