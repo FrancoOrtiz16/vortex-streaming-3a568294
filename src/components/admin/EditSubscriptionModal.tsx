@@ -35,7 +35,20 @@ export function EditSubscriptionModal({
         profile_name: subscription.profile_name || '',
         profile_pin: subscription.profile_pin || '',
         next_renewal: subscription.next_renewal
-          ? new Date(subscription.next_renewal).toISOString().split('T')[0]
+          ? (() => {
+              const d = new Date(subscription.next_renewal);
+              const formatter = new Intl.DateTimeFormat('en-US', {
+                timeZone: 'America/Caracas',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+              });
+              const parts = formatter.formatToParts(d).reduce(
+                (acc, p) => ({ ...acc, [p.type]: p.value }),
+                {} as Record<string, string>
+              );
+              return parts.year + '-' + parts.month + '-' + parts.day;
+            })()
           : '',
         status: subscription.status || 'active',
       });
@@ -53,7 +66,12 @@ export function EditSubscriptionModal({
           credential_password: form.credential_password || null,
           profile_name: form.profile_name || null,
           profile_pin: form.profile_pin || null,
-          next_renewal: form.next_renewal || null,
+          next_renewal: form.next_renewal 
+  ? (() => {
+      const [y, m, d] = form.next_renewal.split('-').map(Number);
+      return new Date(Date.UTC(y, m - 1, d, 4, 0, 0, 0)).toISOString();
+    })()
+  : null,
           status: form.status,
         })
         .eq('id', subscription.id);
