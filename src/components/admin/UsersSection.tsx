@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle, XCircle, Shield, Trash2, Copy, CheckCircle2, Search } from 'lucide-react';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
@@ -308,7 +309,81 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
             </div>
           </div>
 
-          <div className="overflow-x-auto min-w-0">
+          <div className="md:hidden">
+            <Accordion type="multiple" className="space-y-2">
+              {currentProfiles.map((p) => {
+                const svcStatus = getServiceStatus(orders, p.user_id);
+                return (
+                  <AccordionItem key={p.id} value={p.id}>
+                    <AccordionTrigger className="w-full rounded-xl border border-white/10 bg-[#0d0d14] px-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="font-medium text-sm truncate">{p.display_name || '—'}</div>
+                          <div className="text-xs text-muted-foreground max-w-[120px] truncate">{p.email || '—'}</div>
+                        </div>
+                        <span className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Ver</span>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="space-y-3 rounded-xl border border-white/10 bg-[#07070f] p-3">
+                        <div className="grid gap-3">
+                          <div>
+                            <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Email</div>
+                            <div className="mt-1 text-sm truncate max-w-[120px]">{p.email || '—'}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Servicio</div>
+                            <div className="mt-1">
+                              <span className={svcStatus.className}>{svcStatus.label}</span>
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Estado</div>
+                            <div className="mt-1">
+                              <span className={`status-chip ${p.is_active ? 'success' : ''} ${p.is_active ? '' : 'bg-red-500/20 text-red-400'}`}>
+                                {p.is_active ? 'Activo' : 'Baneado'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {p.email && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopyEmail(p.id, p.email)}
+                              className="inline-flex items-center justify-center rounded-md border border-white/10 bg-transparent px-3 py-2 text-sm text-muted-foreground hover:bg-white/5 transition"
+                              title="Copiar correo"
+                              aria-label={`Copiar correo ${p.email}`}
+                            >
+                              {copiedEmailId === p.id ? (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                              ) : (
+                                <Copy className="w-4 h-4" />
+                              )}
+                              <span className="ml-2">Copiar email</span>
+                            </button>
+                          )}
+                          <button
+                            onClick={() => deleteUserFromWeb(p)}
+                            disabled={deletingUserId === p.id}
+                            className="icon-btn danger"
+                            aria-label="Eliminar usuario de la web"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                );
+              })}
+            </Accordion>
+            {currentProfiles.length === 0 && (
+              <div className="px-4 py-8 text-center text-muted-foreground">No hay usuarios registrados</div>
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto min-w-0">
             <table className="w-full min-w-full text-sm table-auto">
               <thead>
                 <tr>
