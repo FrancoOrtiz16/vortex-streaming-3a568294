@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
 import {
   Plus,
   Pencil,
@@ -53,6 +52,34 @@ export function ProviderCostsSection() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+
+  // Save form to localStorage when editing changes
+  useEffect(() => {
+    if (editing) {
+      try {
+        localStorage.setItem('provider_cost_form_draft', JSON.stringify(editing));
+      } catch (e) {}
+    }
+  }, [editing]);
+
+  // Restore form draft on mount if formOpen was true
+  useEffect(() => {
+    try {
+      const draft = localStorage.getItem('provider_cost_form_draft');
+      const wasOpen = localStorage.getItem('provider_cost_form_open');
+      if (draft && wasOpen === 'true') {
+        setEditing(JSON.parse(draft));
+        setFormOpen(true);
+      }
+    } catch (e) {}
+  }, []);
+
+  // Track formOpen in localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('provider_cost_form_open', String(formOpen));
+    } catch (e) {}
+  }, [formOpen]);
 
   const fetchCosts = async () => {
     setLoading(true);
@@ -116,6 +143,10 @@ export function ProviderCostsSection() {
   const closeForm = () => {
     setEditing(null);
     setFormOpen(false);
+    try {
+      localStorage.removeItem('provider_cost_form_draft');
+      localStorage.removeItem('provider_cost_form_open');
+    } catch (e) {}
   };
 
   const handleSave = async () => {
@@ -228,157 +259,151 @@ export function ProviderCostsSection() {
         </div>
       </div>
 
-      <motion.div
-        initial={{ opacity: 0, height: 0 }}
-        animate={{ opacity: formOpen ? 1 : 0, height: formOpen ? 'auto' : 0 }}
-        className={`${formOpen ? 'mb-6' : 'overflow-hidden'} glass rounded-xl p-5`}
-      >
-        {formOpen && (
-          <>
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="font-display font-semibold text-sm">
-                  {newFormType === 'account'
-                    ? editing?.id
-                      ? 'Editar cuenta de proveedor'
-                      : 'Nueva cuenta de proveedor'
-                    : editing?.id
-                    ? 'Editar costo'
-                    : 'Nuevo costo de proveedor'}
-                </h3>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {newFormType === 'account'
-                    ? 'Completa los datos para registrar la cuenta del proveedor.'
-                    : 'Completa los datos para registrar el costo del proveedor.'}
-                </p>
-              </div>
-              <button type="button" onClick={closeForm} className="p-2 rounded-lg hover:bg-secondary transition-colors">
-                <X className="w-4 h-4" />
+      {formOpen && (
+        <div className="mb-6 glass rounded-xl p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="font-display font-semibold text-sm">
+                {newFormType === 'account'
+                  ? editing?.id
+                    ? 'Editar cuenta de proveedor'
+                    : 'Nueva cuenta de proveedor'
+                  : editing?.id
+                  ? 'Editar costo'
+                  : 'Nuevo costo de proveedor'}
+              </h3>
+              <p className="text-xs text-muted-foreground mt-1">
+                {newFormType === 'account'
+                  ? 'Completa los datos para registrar la cuenta del proveedor.'
+                  : 'Completa los datos para registrar el costo del proveedor.'}
+              </p>
+            </div>
+            <button type="button" onClick={closeForm} className="p-2 rounded-lg hover:bg-secondary transition-colors">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* choice selector when opening form */}
+          {newFormType === null && !editing?.id && (
+            <div className="flex gap-2 mb-4">
+              <button
+                className="px-3 py-2 rounded-lg border border-border bg-background text-sm"
+                onClick={() => setNewFormType('cost')}
+              >
+                Registrar costo
+              </button>
+              <button
+                className="px-3 py-2 rounded-lg border border-border bg-background text-sm"
+                onClick={() => { setNewFormType('account'); setFormOpen(false); window.dispatchEvent(new CustomEvent('open-provider-account-form')); }}
+              >
+                Registrar cuenta de proveedor
               </button>
             </div>
+          )}
 
-            {/* choice selector when opening form */}
-            {newFormType === null && !editing?.id && (
-              <div className="flex gap-2 mb-4">
-                <button
-                  className="px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                  onClick={() => setNewFormType('cost')}
-                >
-                  Registrar costo
-                </button>
-                <button
-                  className="px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                  onClick={() => { setNewFormType('account'); setFormOpen(false); window.dispatchEvent(new CustomEvent('open-provider-account-form')); }}
-                >
-                  Registrar cuenta de proveedor
-                </button>
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+            <div className="md:col-span-3">
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio</label>
+              <input
+                value={editing?.service_name ?? ''}
+                onChange={(e) =>
+                  setEditing((prev) => prev && ({ ...prev, service_name: e.target.value }))
+                }
+                placeholder="Nombre del servicio"
+                list="provider-cost-service-options"
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              />
+              <datalist id="provider-cost-service-options">
+                {serviceOptions.map((service) => (
+                  <option key={service} value={service} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Tipo de costo</label>
+              <select
+                value={editing?.tipo ?? 'account'}
+                onChange={(e) =>
+                  setEditing((prev) => prev && ({ ...prev, tipo: e.target.value }))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              >
+                <option value="account">Cuenta completa (divido en perfiles)</option>
+                <option value="profile">Perfil directo (pago por perfil)</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                Costo por cuenta al proveedor ($)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={editing?.cost_per_account ?? 0}
+                onChange={(e) =>
+                  setEditing((prev) => prev && ({ ...prev, cost_per_account: parseFloat(e.target.value) || 0 }))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              />
+            </div>
+            {editing?.tipo !== 'profile' && (
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Perfiles por cuenta</label>
+              <input
+                type="number"
+                min="1"
+                value={editing?.profiles_per_account ?? 1}
+                onChange={(e) =>
+                  setEditing((prev) => prev && ({ ...prev, profiles_per_account: Math.max(1, parseInt(e.target.value, 10) || 1) }))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              />
+            </div>
             )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-              <div className="md:col-span-3">
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio</label>
-                <input
-                  value={editing?.service_name ?? ''}
-                  onChange={(e) =>
-                    setEditing((prev) => prev && ({ ...prev, service_name: e.target.value }))
-                  }
-                  placeholder="Nombre del servicio"
-                  list="provider-cost-service-options"
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                />
-                <datalist id="provider-cost-service-options">
-                  {serviceOptions.map((service) => (
-                    <option key={service} value={service} />
-                  ))}
-                </datalist>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Tipo de costo</label>
-                <select
-                  value={editing?.tipo ?? 'account'}
-                  onChange={(e) =>
-                    setEditing((prev) => prev && ({ ...prev, tipo: e.target.value }))
-                  }
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                >
-                  <option value="account">Cuenta completa (divido en perfiles)</option>
-                  <option value="profile">Perfil directo (pago por perfil)</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                  Costo por cuenta al proveedor ($)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={editing?.cost_per_account ?? 0}
-                  onChange={(e) =>
-                    setEditing((prev) => prev && ({ ...prev, cost_per_account: parseFloat(e.target.value) || 0 }))
-                  }
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                />
-              </div>
-              {editing?.tipo !== 'profile' && (
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Perfiles por cuenta</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={editing?.profiles_per_account ?? 1}
-                  onChange={(e) =>
-                    setEditing((prev) => prev && ({ ...prev, profiles_per_account: Math.max(1, parseInt(e.target.value, 10) || 1) }))
-                  }
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                />
-              </div>
-              )}
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Costo real por perfil ($)</label>
-                <input
-                  type="text"
-                  readOnly
-                  value={formatMoney(previewCostPerProfile)}
-                  className="w-full px-3 py-2 rounded-xl bg-background/70 text-sm border border-border text-foreground cursor-not-allowed"
-                />
-              </div>
-              <div className="md:col-span-3">
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Notas</label>
-                <textarea
-                  rows={3}
-                  value={editing?.notes ?? ''}
-                  onChange={(e) =>
-                    setEditing((prev) => prev && ({ ...prev, notes: e.target.value }))
-                  }
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors resize-none"
-                />
-              </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Costo real por perfil ($)</label>
+              <input
+                type="text"
+                readOnly
+                value={formatMoney(previewCostPerProfile)}
+                className="w-full px-3 py-2 rounded-xl bg-background/70 text-sm border border-border text-foreground cursor-not-allowed"
+              />
             </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={saving}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
-              >
-                <Save className="w-3.5 h-3.5" />
-                Guardar
-              </button>
-              <button
-                type="button"
-                onClick={closeForm}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border text-sm text-muted-foreground hover:bg-secondary transition-colors"
-              >
-                <X className="w-3.5 h-3.5" />
-                Cancelar
-              </button>
+            <div className="md:col-span-3">
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Notas</label>
+              <textarea
+                rows={3}
+                value={editing?.notes ?? ''}
+                onChange={(e) =>
+                  setEditing((prev) => prev && ({ ...prev, notes: e.target.value }))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors resize-none"
+              />
             </div>
-          </>
-        )}
-      </motion.div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Guardar
+            </button>
+            <button
+              type="button"
+              onClick={closeForm}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border text-sm text-muted-foreground hover:bg-secondary transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="overflow-x-auto">
         <div className="min-w-[720px]">
