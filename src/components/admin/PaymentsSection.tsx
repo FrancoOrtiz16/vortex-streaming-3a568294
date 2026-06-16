@@ -85,7 +85,7 @@ export function PaymentsSection() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 md:gap-0 mb-6">
         <div className="flex items-center gap-3">
           <CreditCard className="w-5 h-5 text-primary" />
           <h2 className="font-display font-bold text-xl">Ajustes de Pago</h2>
@@ -93,7 +93,7 @@ export function PaymentsSection() {
         <button
           type="button"
           onClick={() => setEditing({ method_name: '', method_type: 'Zelle', account_info: '', instructions: '', is_active: true })}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl gradient-neon text-primary-foreground text-xs font-semibold"
+          className="w-full md:w-auto flex items-center justify-center md:justify-start gap-1.5 px-3 py-2 rounded-xl gradient-neon text-primary-foreground text-xs font-semibold"
         >
           <Plus className="w-3.5 h-3.5" />
           Nuevo
@@ -183,35 +183,39 @@ export function PaymentsSection() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: i * 0.05 }}
-              className="rounded-3xl bg-[var(--color-background-secondary)] border-b border-[var(--color-border-tertiary)] last:border-b-0 px-4 py-3 flex items-center gap-4"
+              className="rounded-3xl bg-[var(--color-background-secondary)] border-b border-[var(--color-border-tertiary)] last:border-b-0 px-4 py-3 flex flex-col md:flex-row md:items-center gap-3 md:gap-4"
             >
-              <div className="w-8 h-8 rounded-[7px] bg-white/5 flex items-center justify-center shrink-0" style={{ color: getMethodColor(m.method_type || '') }}>
-                {getMethodIcon(m.method_type || '')}
+              <div className="flex items-center gap-3 flex-1">
+                <div className="w-8 h-8 rounded-[7px] bg-white/5 flex items-center justify-center shrink-0" style={{ color: getMethodColor(m.method_type || '') }}>
+                  {getMethodIcon(m.method_type || '')}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-display font-medium text-[12.5px] text-white truncate">{m.method_name}</h3>
+                  <p className="text-[10.5px] text-white/35 truncate">{m.account_info}</p>
+                </div>
               </div>
-              <div className="flex-1 min-w-0">
-                <h3 className="font-display font-medium text-[12.5px] text-white truncate">{m.method_name}</h3>
-                <p className="text-[10.5px] text-white/35 truncate">{m.account_info}</p>
-              </div>
-              <span className={`rounded-full px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${m.is_active ? 'bg-emerald-500/15 text-emerald-300' : 'bg-destructive/15 text-destructive'}`}>
-                {m.is_active ? 'Activo' : 'Inactivo'}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setEditing(m)}
-                  title="Editar método"
-                  aria-label={`Editar ${m.method_name}`}
-                  className="p-2 rounded-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(m.id)}
-                  className="p-2 rounded-lg text-white/60 hover:bg-destructive/10 hover:text-destructive transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+              <div className="flex items-center justify-between md:justify-end gap-2">
+                <span className={`rounded-full px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${m.is_active ? 'bg-emerald-500/15 text-emerald-300' : 'bg-destructive/15 text-destructive'}`}>
+                  {m.is_active ? 'Activo' : 'Inactivo'}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(m)}
+                    title="Editar método"
+                    aria-label={`Editar ${m.method_name}`}
+                    className="p-2 rounded-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(m.id)}
+                    className="p-2 rounded-lg text-white/60 hover:bg-destructive/10 hover:text-destructive transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </motion.div>
           ))
