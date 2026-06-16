@@ -204,13 +204,22 @@ export function UserSubscriptionGroupComponent({
                                 const rawPhone = sub.profile_phone || sub.phone || null;
                                 const encoded = encodeURIComponent(message);
 
-                                if (!rawPhone) {
-                                  window.location.href = 'whatsapp://send?text=' + encoded;
-                                } else {
+                                const buildUrl = () => {
+                                  if (!rawPhone) {
+                                    return 'whatsapp://send?text=' + encoded;
+                                  }
                                   const cleaned = rawPhone.replace(/[\s\-().]/g, '');
                                   const phone = cleaned.startsWith('+') ? cleaned.slice(1) : cleaned;
-                                  window.location.href = 'whatsapp://send?phone=' + phone + '&text=' + encoded;
-                                }
+                                  return 'whatsapp://send?phone=' + phone + '&text=' + encoded;
+                                };
+
+                                const url = buildUrl();
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.rel = 'noopener noreferrer';
+                                document.body.appendChild(a);
+                                a.click();
+                                setTimeout(() => document.body.removeChild(a), 500);
                               }}
                               className="inline-flex items-center gap-2 rounded-2xl bg-amber-500/15 px-3 py-2 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/20"
                               title="Notificar por WhatsApp"
