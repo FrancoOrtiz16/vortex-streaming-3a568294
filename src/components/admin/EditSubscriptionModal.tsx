@@ -1,0 +1,136 @@
+import { useState, useEffect } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
+import { X } from 'lucide-react';
+import type { ServiceRowData } from './ServiceRow';
+
+interface EditSubscriptionModalProps {
+  isOpen: boolean;
+  subscription: ServiceRowData | null;
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+export function EditSubscriptionModal({
+  isOpen,
+  subscription,
+  onClose,
+  onSuccess,
+}: EditSubscriptionModalProps) {
+  const [form, setForm] = useState({
+    credential_email: '',
+    credential_password: '',
+    profile_name: '',
+    profile_pin: '',
+    next_renewal: '',
+    status: 'active',
+  });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (subscription) {
+      setForm({
+        credential_email: subscription.credential_email || '',
+        credential_password: subscription.credential_password || '',
+        profile_name: subscription.profile_name || '',
+        profile_pin: subscription.profile_pin || '',
+        next_renewal: subscription.next_renewal
+          ? new Date(subscription.next_renewal).toISOString().split('T')[0]
+          : '',
+        status: subscription.status || 'active',
+      });
+    }
+  }, [subscription]);
+
+  const handleSave = async () => {
+    if (!subscription?.id) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase
+        .from('subscriptions')
+        .update({
+          credential_email: form.credential_email || null,
+          credential_password: form.credential_password || null,
+          profile_name: form.profile_name || null,
+          profile_pin: form.profile_pin || null,
+          next_renewal: form.next_renewal || null,
+          status: form.status,
+        })
+        .eq('id', subscription.id);
+
+      if (error) throw error;
+      toast.success('Suscripcion actualizada correctamente');
+      onSuccess();
+    } catch (err: any) {
+      toast.error(err?.message || 'Error guardando cambios');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!isOpen || !subscription) return null;
+
+  const inputClass = "w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-primary transition";
+  const labelClass = "text-xs text-slate-400 mb-1 block";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-white/10 bg-[#030712] shadow-2xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
+          <div>
+            <p className="text-sm font-semibold text-white">Editar Suscripcion</p>
+            <p className="text-xs text-slate-400">{subscription.service_name} — {subscription.client_label || subscription.user_id}</p>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-full p-2 text-slate-300 hover:bg-white/10 transition">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className={labelClass}>Email de acceso</label>
+              <input className={inputClass} value={form.credential_email} onChange={e => setForm(f => ({...f, credential_email: e.target.value}))} placeholder="email@servicio.com" />
+            </div>
+            <div>
+              <label className={labelClass}>Contrasena</label>
+              <input className={inputClass} value={form.credential_password} onChange={e => setForm(f => ({...f, credential_password: e.target.value}))} placeholder="••••••••" />
+            </div>
+            <div>
+              <label className={labelClass}>Nombre del perfil</label>
+              <input className={inputClass} value={form.profile_name} onChange={e => setForm(f => ({...f, profile_name: e.target.value}))} placeholder="Perfil 1" />
+            </div>
+            <div>
+              <label className={labelClass}>PIN del perfil</label>
+              <input className={inputClass} value={form.profile_pin} onChange={e => setForm(f => ({...f, profile_pin: e.target.value}))} placeholder="1234" />
+            </div>
+            <div>
+              <label className={labelClass}>Proxima renovacion</label>
+              <input type="date" className={inputClass} value={form.next_renewal} onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
+            </div>
+            <div>
+              <label className={labelClass}>Estado</label>
+              <select className={inputClass} value={form.status} onChange={e => setForm(f => ({...f, status: e.target.value}))}>
+                <option value="active">Activo</option>
+                <option value="pending_approval">Pago Pendiente</option>
+                <option value="procesando_credenciales">Procesando</option>
+                <option value="expired">Expirado</option>
+                <option value="cancelled">Cancelado</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex gap-3 pt-2">
+            <button type="button" onClick={onClose} className="flex-1 px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-slate-300 hover:bg-white/10 transition">
+              Cancelar
+            </button>
+            <button type="button" onClick={handleSave} disabled={saving} className="flex-1 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50 hover:bg-primary/90 transition">
+              {saving ? 'Guardando...' : 'Guardar cambios'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

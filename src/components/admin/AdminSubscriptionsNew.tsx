@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import ReceiptImageViewer from './ReceiptImageViewer';
 import { resolveReceiptPublicUrl } from './receiptPreviewUtils';
 import { ManualSubscriptionModal } from './ManualSubscriptionModal';
+import { EditSubscriptionModal } from './EditSubscriptionModal';
 import { UserSubscriptionGroupComponent, type UserGroup } from './UserSubscriptionGroupComponent';
 import { syncOrderToSubscription, approvePayment } from '@/services/orderService';
 import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
@@ -32,6 +33,7 @@ export default function AdminSubscriptionsNew() {
   const [services, setServices] = useState<Array<{ id: string; name: string; price: number; plan_type: string | null }>>([]);
   const [syncing, setSyncing] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [editingSubscription, setEditingSubscription] = useState<ServiceRowData | null>(null);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [receiptModalLoading, setReceiptModalLoading] = useState(false);
   const [selectedReceiptUrl, setSelectedReceiptUrl] = useState<string | null>(null);
@@ -644,8 +646,7 @@ export default function AdminSubscriptionsNew() {
   };
 
   const handleEditSubscription = (sub: ServiceRowData) => {
-    console.debug('[AdminSubscriptionsNew] Edit subscription requested:', sub);
-    // TODO: Implement the edit subscription UI for this grouped view.
+    setEditingSubscription(sub);
   };
 
   const handleDeleteSubscription = async (subId: string) => {
@@ -874,6 +875,16 @@ export default function AdminSubscriptionsNew() {
           fetchAll();
         }}
         services={services}
+      />
+
+      <EditSubscriptionModal
+        isOpen={editingSubscription !== null}
+        subscription={editingSubscription}
+        onClose={() => setEditingSubscription(null)}
+        onSuccess={() => {
+          setEditingSubscription(null);
+          fetchAll();
+        }}
       />
 
       {receiptModalOpen && (

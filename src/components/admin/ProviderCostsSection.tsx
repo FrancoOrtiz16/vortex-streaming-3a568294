@@ -429,7 +429,9 @@ export function ProviderCostsSection() {
               ))
             )}
           </tbody>
-        </table>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
   );
