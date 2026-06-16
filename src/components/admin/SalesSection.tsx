@@ -3,6 +3,10 @@ import { motion } from 'framer-motion';
 import { DollarSign, Clock, TrendingUp, Package } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import {
+  ComposedChart, Bar, Line, XAxis, YAxis,
+  CartesianGrid, Tooltip, ResponsiveContainer, Legend
+} from 'recharts';
 
 interface Subscription {
   id: string;
@@ -28,6 +32,7 @@ interface ProviderCost {
 export function SalesSection() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [servicePrices, setServicePrices] = useState<ServicePrice>({});
+  const [profileMap, setProfileMap] = useState<Map<string, string>>(new Map());
   const [providerCosts, setProviderCosts] = useState<ProviderCost[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState('synced');
@@ -57,15 +62,22 @@ export function SalesSection() {
         }
       }, 8000);
 
-      const [{ data: subsData, error: subsError }, { data: servicesData, error: servicesError }, { data: costsData, error: costsError }] = await Promise.all([
+      const [
+        { data: subsData, error: subsError },
+        { data: servicesData, error: servicesError },
+        { data: costsData, error: costsError },
+        { data: profilesData, error: profilesError },
+      ] = await Promise.all([
         supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at').order('created_at', { ascending: false }),
         supabase.from('services').select('name, price'),
         supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, is_active'),
+        supabase.from('profiles').select('user_id, display_name, email'),
       ]);
 
       if (subsError) throw subsError;
       if (servicesError) throw servicesError;
       if (costsError) throw costsError;
+      if (profilesError) throw profilesError;
 
       if (isMountedRef.current) {
         clearTimeout(timeoutId);
@@ -87,6 +99,14 @@ export function SalesSection() {
           proxima_fecha: s.next_renewal,
         })) || [];
         setSubscriptions(mapped);
+
+        const pMap = new Map<string, string>();
+        ((profilesData as any[]) || []).forEach((p: any) => {
+          if (p.user_id) {
+            pMap.set(p.user_id, p.display_name || p.email || p.user_id.slice(0, 8).toUpperCase());
+          }
+        });
+        setProfileMap(pMap);
       }
 
       const prices: ServicePrice = {};
@@ -235,14 +255,24 @@ export function SalesSection() {
     ).length;
   }, [subscriptions]);
 
-  const topService = useMemo(() => {
-    if (subscriptions.length === 0) return '—';
-    const counts: ServicePrice = {};
+  const top3Services = useMemo(() => {
+    if (subscriptions.length === 0) return [];
+    const map: Record<string, { count: number; revenue: number; profit: number }> = {};
     subscriptions.forEach((sub) => {
-      counts[sub.service_name] = (counts[sub.service_name] || 0) + 1;
+      const price = servicePrices[sub.service_name.toLowerCase()] || 0;
+      const cost = getProviderCost(sub.service_name);
+      if (!map[sub.service_name]) {
+        map[sub.service_name] = { count: 0, revenue: 0, profit: 0 };
+      }
+      map[sub.service_name].count += 1;
+      map[sub.service_name].revenue += price;
+      map[sub.service_name].profit += (price - cost);
     });
-    return Object.keys(counts).reduce((a, b) => (counts[a] > counts[b] ? a : b));
-  }, [subscriptions]);
+    return Object.entries(map)
+      .sort((a, b) => b[1].count - a[1].count)
+      .slice(0, 3)
+      .map(([name, data]) => ({ name, ...data }));
+  }, [subscriptions, servicePrices, getProviderCost]);
 
   const weeklyData = useMemo(() => {
     const days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -380,6 +410,37 @@ export function SalesSection() {
             </motion.div>
           );
         })}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: metrics.length * 0.08 }}
+          className="admin-card relative overflow-hidden"
+          style={{
+            background: 'rgba(255,255,255,0.03)',
+            border: '0.5px solid rgba(255,255,255,0.07)',
+            borderRadius: '8px',
+            padding: '12px 14px',
+            gridColumn: 'span 2',
+          }}
+        >
+          <div style={{ fontSize: '10px', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: '10px' }}>
+            Top 3 Servicios
+          </div>
+          {top3Services.length === 0 ? (
+            <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)' }}>Sin datos</span>
+          ) : (
+            top3Services.map((svc, i) => (
+              <div key={svc.name} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: i < top3Services.length - 1 ? '8px' : 0 }}>
+                <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.3)', width: '14px' }}>{i + 1}</span>
+                <span style={{ fontSize: '12px', color: '#fff', flex: 1, fontWeight: 500 }}>{svc.name}</span>
+                <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)' }}>{svc.count} ventas</span>
+                <span style={{ fontSize: '12px', color: '#22c55e', fontWeight: 500 }}>
+                  ${svc.profit.toFixed(2)}
+                </span>
+              </div>
+            ))
+          )}
+        </motion.div>
       </div>
 
       {/* Formula display */}
@@ -396,40 +457,50 @@ export function SalesSection() {
           className="admin-card p-4"
         >
           <h3 className="font-display font-semibold text-sm mb-4">Tendencia — última semana</h3>
-          <div className="grid h-[100px] grid-cols-7 items-end gap-3">
-            {weeklyData.map((item) => {
-              const maxValue = Math.max(item.ventas, item.costos);
-              const ventasNormalized = maxValue > 0 ? item.ventas / maxValue : 0;
-              const costosNormalized = maxValue > 0 ? item.costos / maxValue : 0;
-              const ventasHeight = item.ventas > 0 ? Math.max(4, ventasNormalized * 100) : 4;
-              const costosHeight = item.costos > 0 ? Math.max(2, costosNormalized * 100) : 2;
-
-              return (
-                <div key={item.day} className="flex flex-col items-center gap-2">
-                  <div className="flex h-full w-full items-end gap-1">
-                    <div
-                      className="flex-1"
-                      style={{
-                        minHeight: 4,
-                        height: `${ventasHeight}%`,
-                        borderRadius: '3px 3px 0 0',
-                        backgroundColor: item.ventas > 0 ? '#1a6fff' : 'rgba(26,111,255,0.15)',
-                      }}
-                    />
-                    <div
-                      className="flex-1"
-                      style={{
-                        minHeight: 2,
-                        height: `${costosHeight}%`,
-                        borderRadius: '3px 3px 0 0',
-                        backgroundColor: item.costos > 0 ? 'rgba(239,68,68,0.4)' : 'rgba(239,68,68,0.1)',
-                      }}
-                    />
-                  </div>
-                  <span className="text-[9px] text-[rgba(255,255,255,0.3)]">{item.day}</span>
-                </div>
-              );
-            })}
+          <div className="h-[160px]">
+            <ResponsiveContainer width="100%" height={160}>
+              <ComposedChart data={weeklyData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                <XAxis
+                  dataKey="day"
+                  tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.35)' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.35)' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: '#07070f',
+                    border: '0.5px solid rgba(255,255,255,0.1)',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                  }}
+                  labelStyle={{ color: 'rgba(255,255,255,0.6)' }}
+                  formatter={(value: number, name: string) => [
+                    '$' + value.toFixed(2),
+                    name === 'ventas' ? 'Ingresos' : name === 'costos' ? 'Costos' : 'Ganancia'
+                  ]}
+                />
+                <Legend
+                  wrapperStyle={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)' }}
+                  formatter={(value) => value === 'ventas' ? 'Ingresos' : value === 'costos' ? 'Costos' : 'Ganancia'}
+                />
+                <Bar dataKey="ventas" fill="#1a6fff" opacity={0.8} radius={[3,3,0,0]} maxBarSize={32} />
+                <Bar dataKey="costos" fill="#ef4444" opacity={0.6} radius={[3,3,0,0]} maxBarSize={32} />
+                <Line
+                  type="monotone"
+                  dataKey="ventas"
+                  stroke="#1a6fff"
+                  strokeWidth={2}
+                  dot={false}
+                  activeDot={{ r: 4 }}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
           </div>
           <div className="mt-3 flex gap-4 text-[11px]">
             <div className="flex items-center gap-2">
@@ -474,7 +545,8 @@ export function SalesSection() {
               <tbody>
                 {recentSubscriptions.map((subscription) => {
                   const price = servicePrices[subscription.service_name.toLowerCase()] || 0;
-                  const shortUserId = subscription.user_id.slice(0, 8).toUpperCase();
+                  const clientName = profileMap.get(subscription.user_id)
+                    || subscription.user_id.slice(0, 8).toUpperCase();
                   const statusLabel =
                     subscription.status === 'pending_approval' ? 'Pendiente' : subscription.status;
                   const statusClass =
@@ -487,7 +559,7 @@ export function SalesSection() {
                   return (
                     <tr key={subscription.id} className="border-b border-white/5 last:border-0">
                       <td className="px-3 py-3 text-sm text-foreground">{subscription.service_name}</td>
-                      <td className="px-3 py-3 text-sm text-muted-foreground">{shortUserId}...</td>
+                      <td className="px-3 py-3 text-sm text-muted-foreground">{clientName}</td>
                       <td className="px-3 py-3 text-right font-semibold text-[#1a6fff]">${price.toFixed(2)}</td>
                       <td className="px-3 py-3 text-sm text-muted-foreground">
                         {new Date(subscription.created_at).toLocaleDateString()}
