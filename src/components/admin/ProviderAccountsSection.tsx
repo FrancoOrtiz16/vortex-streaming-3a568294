@@ -1,0 +1,411 @@
+import { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
+import { Pencil, Trash2, Copy, Eye, EyeOff, Plus } from 'lucide-react';
+
+interface ProviderAccount {
+  id: string;
+  service_name: string;
+  credential_email: string;
+  credential_password: string | null;
+  provider_id: string | null;
+  expiry_date: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+interface AccountForm {
+  id?: string;
+  service_name: string;
+  credential_email: string;
+  credential_password: string;
+  provider_id?: string;
+  expiry_date?: string | null;
+  notes?: string;
+}
+
+export function ProviderAccountsSection() {
+  const [accounts, setAccounts] = useState<ProviderAccount[]>([]);
+  const [serviceOptions, setServiceOptions] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<AccountForm | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [showPasswordId, setShowPasswordId] = useState<string | null>(null);
+  const [linkCounts, setLinkCounts] = useState<Record<string, number>>({});
+
+  const fetchAccounts = async () => {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from('provider_accounts')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) {
+      toast.error('Error cargando cuentas de proveedor');
+      setAccounts([]);
+    } else {
+      setAccounts((data as ProviderAccount[]) || []);
+    }
+    setLoading(false);
+  };
+
+  const fetchServiceNames = async () => {
+    const { data, error } = await supabase
+      .from('services')
+      .select('name')
+      .order('name', { ascending: true });
+    if (!error && data) {
+      const names = Array.from(new Set((data as { name: string }[]).map((i) => i.name).filter(Boolean)));
+      setServiceOptions(names);
+    }
+  };
+
+  const fetchLinkCounts = async () => {
+    const { data, error } = await supabase.from('subscriptions').select('credential_email');
+    if (error || !data) return;
+    const map: Record<string, number> = {};
+    (data as { credential_email: string | null }[]).forEach((row) => {
+      const email = row.credential_email || '';
+      if (!email) return;
+      map[email] = (map[email] || 0) + 1;
+    });
+    setLinkCounts(map);
+  };
+
+  useEffect(() => {
+    fetchAccounts();
+    fetchServiceNames();
+    fetchLinkCounts();
+
+    const handler = () => {
+      openNewAccountForm();
+    };
+    window.addEventListener('open-provider-account-form', handler as EventListener);
+    return () => window.removeEventListener('open-provider-account-form', handler as EventListener);
+  }, []);
+
+  const openNewAccountForm = () => {
+    setEditing({ service_name: '', credential_email: '', credential_password: '', provider_id: '', expiry_date: null, notes: '' });
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setEditing(null);
+    setFormOpen(false);
+  };
+
+  const handleEdit = (acc: ProviderAccount) => {
+    setEditing({
+      id: acc.id,
+      service_name: acc.service_name,
+      credential_email: acc.credential_email,
+      credential_password: acc.credential_password || '',
+      provider_id: acc.provider_id || '',
+      expiry_date: acc.expiry_date || null,
+      notes: acc.notes || '',
+    });
+    setFormOpen(true);
+  };
+
+  const handleDelete = async (id: string) => {
+    const { error } = await supabase.from('provider_accounts').delete().eq('id', id);
+    if (error) {
+      toast.error('Error al eliminar la cuenta');
+      return;
+    }
+    toast.success('Cuenta eliminada');
+    fetchAccounts();
+    fetchLinkCounts();
+  };
+
+  const daysDiffFromToday = (iso?: string | null) => {
+    if (!iso) return null;
+    const d = new Date(iso);
+    const today = new Date();
+    // normalize
+    const diff = Math.ceil((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    return diff;
+  };
+
+  const semaforo = (iso?: string | null) => {
+    if (!iso) return { color: 'gray', label: 'Sin fecha' };
+    const days = daysDiffFromToday(iso);
+    if (days === null) return { color: 'gray', label: 'Sin fecha' };
+    if (days < 0) return { color: 'red', label: 'Vencido' };
+    if (days <= 3) return { color: 'red', label: `Urgente (${days}d)` };
+    if (days <= 7) return { color: 'amber', label: `Por vencer (${days}d)` };
+    return { color: 'green', label: `Activo (${days}d)` };
+  };
+
+  const handleCopy = async (text?: string | null) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success('Contraseña copiada al portapapeles');
+    } catch (e) {
+      toast.error('No se pudo copiar');
+    }
+  };
+
+  const handleSave = async () => {
+    if (!editing) return;
+    if (!editing.credential_email.trim()) {
+      toast.error('El correo es obligatorio');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      // if editing existing and password changed, count affected subscriptions
+      let affectedCount = 0;
+      if (editing.id) {
+        // fetch previous account to compare password
+        const prev = accounts.find((a) => a.id === editing.id);
+        const prevPass = prev?.credential_password || '';
+        if (prevPass !== editing.credential_password) {
+          const { count, error } = await supabase
+            .from('subscriptions')
+            .select('id', { count: 'exact' })
+            .eq('credential_email', editing.credential_email);
+          if (!error && typeof count === 'number') affectedCount = count;
+        }
+      }
+
+      const payload: any = {
+        service_name: editing.service_name.trim() || null,
+        credential_email: editing.credential_email.trim(),
+        credential_password: editing.credential_password || null,
+        provider_id: editing.provider_id || null,
+        expiry_date: editing.expiry_date || null,
+        notes: editing.notes || null,
+      };
+
+      if (editing.id) {
+        const { error } = await supabase.from('provider_accounts').update(payload).eq('id', editing.id);
+        if (error) throw error;
+        toast.success('Cuenta actualizada correctamente');
+        if (affectedCount > 0) {
+          toast.success(`Contraseña actualizada. Se propago a ${affectedCount} suscripciones vinculadas al correo ${editing.credential_email}`);
+        }
+      } else {
+        const { error } = await supabase.from('provider_accounts').insert(payload);
+        if (error) throw error;
+        toast.success('Cuenta guardada correctamente');
+      }
+
+      await fetchAccounts();
+      await fetchLinkCounts();
+      closeForm();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error al guardar';
+      toast.error(message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="font-display font-semibold text-sm">Cuentas de Proveedor</h3>
+        <button
+          type="button"
+          onClick={openNewAccountForm}
+          className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Nueva cuenta</span>
+        </button>
+      </div>
+
+      <motion.div
+        initial={{ opacity: 0, height: 0 }}
+        animate={{ opacity: formOpen ? 1 : 0, height: formOpen ? 'auto' : 0 }}
+        className={`${formOpen ? 'mb-6' : 'overflow-hidden'} glass rounded-xl p-5`}
+      >
+        {formOpen && editing && (
+          <>
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h4 className="font-medium text-sm">{editing.id ? 'Editar cuenta' : 'Nueva cuenta'}</h4>
+                <p className="text-xs text-muted-foreground mt-1">Completa los datos de la cuenta del proveedor.</p>
+              </div>
+              <button type="button" onClick={closeForm} className="p-2 rounded-lg hover:bg-secondary transition-colors">
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio</label>
+                <input
+                  value={editing.service_name}
+                  onChange={(e) => setEditing((p) => p && ({ ...p, service_name: e.target.value }))}
+                  list="provider-account-service-options"
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+                <datalist id="provider-account-service-options">
+                  {serviceOptions.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Correo de la cuenta</label>
+                <input
+                  type="email"
+                  value={editing.credential_email}
+                  onChange={(e) => setEditing((p) => p && ({ ...p, credential_email: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Contraseña de la cuenta</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type={showPasswordId === editing.id ? 'text' : 'password'}
+                    value={editing.credential_password}
+                    onChange={(e) => setEditing((p) => p && ({ ...p, credential_password: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswordId((s) => (s === editing.id ? null : editing.id))}
+                    className="icon-btn"
+                  >
+                    {showPasswordId === editing.id ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">ID del proveedor (opcional)</label>
+                <input
+                  value={editing.provider_id}
+                  onChange={(e) => setEditing((p) => p && ({ ...p, provider_id: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Fecha de vencimiento</label>
+                <input
+                  type="date"
+                  value={editing.expiry_date ?? ''}
+                  onChange={(e) => setEditing((p) => p && ({ ...p, expiry_date: e.target.value || null }))}
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Notas (opcional)</label>
+                <textarea
+                  rows={3}
+                  value={editing.notes}
+                  onChange={(e) => setEditing((p) => p && ({ ...p, notes: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saving}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                Guardar
+              </button>
+              <button
+                type="button"
+                onClick={closeForm}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border text-sm text-muted-foreground hover:bg-secondary transition-colors"
+              >
+                Cancelar
+              </button>
+            </div>
+          </>
+        )}
+      </motion.div>
+
+      <div className="overflow-x-auto">
+        <div className="min-w-[900px]">
+          <div className="admin-table-card">
+            <table className="w-full table-auto">
+              <thead>
+                <tr>
+                  <th>Servicio</th>
+                  <th>Correo</th>
+                  <th>Contraseña</th>
+                  <th>ID Proveedor</th>
+                  <th>Vencimiento</th>
+                  <th>Semáforo</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">Cargando...</td>
+                  </tr>
+                ) : accounts.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">No hay cuentas registradas.</td>
+                  </tr>
+                ) : (
+                  accounts.map((acc) => {
+                    const sem = semaforo(acc.expiry_date);
+                    const linked = linkCounts[acc.credential_email] || 0;
+                    return (
+                      <tr key={acc.id} className="">
+                        <td className="font-medium text-foreground">{acc.service_name}</td>
+                        <td>
+                          <div className="flex items-center gap-2">
+                            <div>{acc.credential_email}</div>
+                            <div className="text-xs text-muted-foreground">{linked} perfiles vinculados</div>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="flex items-center gap-2">
+                            <div>{showPasswordId === acc.id ? acc.credential_password : '••••••••'}</div>
+                            <button type="button" onClick={() => handleCopy(acc.credential_password)} className="icon-btn" title="Copiar contraseña">
+                              <Copy className="w-4 h-4" />
+                            </button>
+                            <button type="button" onClick={() => setShowPasswordId((s) => (s === acc.id ? null : acc.id))} className="icon-btn" title="Mostrar/ocultar">
+                              {showPasswordId === acc.id ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                          </div>
+                        </td>
+                        <td>{acc.provider_id || '—'}</td>
+                        <td>{acc.expiry_date ? new Date(acc.expiry_date).toLocaleDateString() : '—'}</td>
+                        <td>
+                          <span className={`inline-flex px-2 py-1 rounded-full text-xs font-medium ${sem.color === 'green' ? 'bg-green-100 text-green-700' : sem.color === 'amber' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
+                            {sem.label}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="flex items-center gap-2 justify-end">
+                            <button type="button" onClick={() => handleEdit(acc)} className="icon-btn" title="Editar cuenta">
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button type="button" onClick={() => handleDelete(acc.id)} className="icon-btn danger" title="Eliminar cuenta">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

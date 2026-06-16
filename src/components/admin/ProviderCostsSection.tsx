@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { ProviderAccountsSection } from './ProviderAccountsSection';
 
 interface ProviderCost {
   id: string;
@@ -104,7 +105,10 @@ export function ProviderCostsSection() {
     return profiles > 0 ? accountCost / profiles : 0;
   }, [editing]);
 
+  const [newFormType, setNewFormType] = useState<'cost' | 'account' | null>(null);
+
   const openNewForm = () => {
+    setNewFormType(null); // show choice
     setEditing({ ...emptyCost });
     setFormOpen(true);
   };
@@ -205,7 +209,7 @@ export function ProviderCostsSection() {
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors"
         >
           <Plus className="w-3.5 h-3.5" />
-          Nuevo costo
+          <span className="hidden sm:inline">Nuevo costo</span>
         </button>
       </div>
 
@@ -234,10 +238,18 @@ export function ProviderCostsSection() {
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="font-display font-semibold text-sm">
-                  {editing?.id ? 'Editar costo' : 'Nuevo costo de proveedor'}
+                  {newFormType === 'account'
+                    ? editing?.id
+                      ? 'Editar cuenta de proveedor'
+                      : 'Nueva cuenta de proveedor'
+                    : editing?.id
+                    ? 'Editar costo'
+                    : 'Nuevo costo de proveedor'}
                 </h3>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Completa los datos para registrar el costo del proveedor.
+                  {newFormType === 'account'
+                    ? 'Completa los datos para registrar la cuenta del proveedor.'
+                    : 'Completa los datos para registrar el costo del proveedor.'}
                 </p>
               </div>
               <button type="button" onClick={closeForm} className="p-2 rounded-lg hover:bg-secondary transition-colors">
@@ -245,7 +257,25 @@ export function ProviderCostsSection() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+            {/* choice selector when opening form */}
+            {newFormType === null && !editing?.id && (
+              <div className="flex gap-2 mb-4">
+                <button
+                  className="px-3 py-2 rounded-lg border border-border bg-background text-sm"
+                  onClick={() => setNewFormType('cost')}
+                >
+                  Registrar costo
+                </button>
+                <button
+                  className="px-3 py-2 rounded-lg border border-border bg-background text-sm"
+                  onClick={() => { setNewFormType('account'); setFormOpen(false); window.dispatchEvent(new CustomEvent('open-provider-account-form')); }}
+                >
+                  Registrar cuenta de proveedor
+                </button>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
               <div className="md:col-span-3">
                 <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio</label>
                 <input
@@ -359,8 +389,8 @@ export function ProviderCostsSection() {
                 <th>Servicio</th>
                 <th>Tipo</th>
                 <th>Costo/Cuenta</th>
-                <th>Perfiles</th>
-                <th>Costo/Perfil</th>
+                <th className="hidden md:table-cell">Perfiles</th>
+                <th className="hidden md:table-cell">Costo/Perfil</th>
                 <th className="hidden md:table-cell">Notas</th>
                 <th>Acciones</th>
               </tr>
@@ -394,8 +424,8 @@ export function ProviderCostsSection() {
                     </span>
                   </td>
                   <td className="text-emerald-400 font-semibold">{formatMoney(cost.cost_per_account)}</td>
-                  <td className="text-center">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
-                  <td className="text-sky-400 font-semibold">{formatMoney(cost.cost_per_profile)}</td>
+                  <td className="hidden md:table-cell text-center">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
+                  <td className="hidden md:table-cell text-sky-400 font-semibold">{formatMoney(cost.cost_per_profile)}</td>
                   <td className="hidden md:table-cell max-w-[220px] truncate text-muted-foreground">{cost.notes || '—'}</td>
                   <td>
                     <div className="flex items-center gap-2 justify-end">
@@ -432,6 +462,11 @@ export function ProviderCostsSection() {
             </table>
           </div>
         </div>
+      </div>
+
+      {/* Provider accounts section (separate table) */}
+      <div className="mt-6">
+        <ProviderAccountsSection />
       </div>
     </div>
   );
