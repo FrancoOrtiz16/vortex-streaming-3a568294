@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Plus, Pencil, Trash2, Save, X, Loader2, Eye, Search } from 'lucide-react';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { supabase } from '@/integrations/supabase/client';
 import { Service } from '@/hooks/useServices';
 import { toast } from 'sonner';
@@ -134,6 +135,166 @@ export function InventorySection() {
   }, [searchQuery, services]);
 
   const totalPages = Math.max(1, Math.ceil(filteredServices.length / ITEMS_PER_PAGE));
+
+  const renderEditPanel = () => (
+    <motion.div
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: 'auto', opacity: 1 }}
+      className="glass rounded-xl p-5 mb-6"
+    >
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="font-display font-semibold text-sm">
+          {editing?.id ? 'Editar Servicio' : 'Nuevo Servicio'}
+        </h3>
+        <button type="button" onClick={() => setEditing(null)} className="p-1 rounded-lg hover:bg-secondary transition-colors">
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+        <div>
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Nombre</label>
+          <input
+            value={editing?.name ?? ''}
+            onChange={e => setEditing(prev => prev ? { ...prev, name: e.target.value } : null)}
+            className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+          />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Precio</label>
+          <input
+            type="number"
+            step="0.01"
+            value={editing?.price ?? 0}
+            onChange={e => setEditing(prev => prev ? { ...prev, price: parseFloat(e.target.value) || 0 } : null)}
+            className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+          />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Categoría</label>
+          <select
+            value={editing?.category ?? 'streaming'}
+            onChange={e => setEditing(prev => prev ? { ...prev, category: e.target.value } : null)}
+            className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+          >
+            <option value="streaming">Streaming</option>
+            <option value="gaming">Gaming</option>
+          </select>
+        </div>
+        <div>
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Tipo de Plan</label>
+          <select
+            value={editing?.plan_type || '1 Mes'}
+            onChange={e => setEditing(prev => prev ? { ...prev, plan_type: e.target.value } : null)}
+            className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+          >
+            {PLAN_DURATION_OPTIONS.map(option => (
+              <option key={option.days} value={option.label}>{option.label}</option>
+            ))}
+          </select>
+          <p className="text-[10px] text-muted-foreground mt-1">Esta duración se usa para calcular la vigencia del servicio; el precio sigue siendo manual.</p>
+        </div>
+        <div>
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">URL de Imagen</label>
+          <input
+            value={editing?.image_url ?? ''}
+            onChange={e => setEditing(prev => prev ? { ...prev, image_url: e.target.value } : null)}
+            className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+            placeholder="https://..."
+          />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Badge (opcional)</label>
+          <input
+            value={editing?.badge ?? ''}
+            onChange={e => setEditing(prev => prev ? { ...prev, badge: e.target.value || null } : null)}
+            className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+            placeholder="Popular, Nuevo, Oferta..."
+          />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Grupo (variantes)</label>
+          <input
+            value={editing?.group_name ?? ''}
+            onChange={e => setEditing(prev => prev ? { ...prev, group_name: e.target.value || null } : null)}
+            className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+            placeholder="Ej: Netflix (deja vacío si no agrupa)"
+          />
+          <p className="text-[10px] text-muted-foreground mt-1">Productos con el mismo grupo se muestran como variantes</p>
+        </div>
+        <div>
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Escala de Imagen (%)</label>
+          <div className="px-3">
+            <Slider
+              value={[editing?.image_scale ?? 100]}
+              onValueChange={(value) => {
+                const newScale = value[0];
+                setEditing(prev => prev ? { ...prev, image_scale: newScale } : null);
+                if (editing?.id) {
+                  updateImageScale(editing.id, newScale);
+                }
+              }}
+              min={50}
+              max={150}
+              step={5}
+              className="w-full"
+            />
+            <div className="flex justify-between text-xs text-muted-foreground mt-1">
+              <span>50%</span>
+              <span className="font-medium">{editing?.image_scale ?? 100}%</span>
+              <span>150%</span>
+            </div>
+          </div>
+          <p className="text-[10px] text-muted-foreground mt-1">Ajusta el tamaño de la imagen en la tienda</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+        <div>
+          <textarea
+            value={editing?.description ?? ''}
+            onChange={e => setEditing(prev => prev ? { ...prev, description: e.target.value } : null)}
+            rows={2}
+            className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors resize-none"
+          />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Orden de Prioridad</label>
+          <input
+            type="number"
+            value={editing?.sort_order ?? 0}
+            onChange={e => setEditing(prev => prev ? { ...prev, sort_order: parseInt(e.target.value) || 0 } : null)}
+            className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+            placeholder="1 = primero"
+          />
+          <p className="text-[10px] text-muted-foreground mt-1">Menor número = aparece primero en el catálogo</p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-4 mb-4">
+        <label className="flex items-center gap-2 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            checked={editing?.is_available ?? false}
+            onChange={e => setEditing(prev => prev ? { ...prev, is_available: e.target.checked } : null)}
+            className="rounded"
+          />
+          <span className="text-muted-foreground">Disponible</span>
+        </label>
+      </div>
+
+      <button
+        type="button"
+        onClick={handleSave}
+        disabled={saving}
+        className="flex items-center gap-1.5 px-4 py-2 rounded-xl gradient-neon text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+      >
+        {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+        Guardar
+      </button>
+    </motion.div>
+  );
+
   const currentPage = Math.min(page, totalPages);
   const paginatedServices = filteredServices.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
 
@@ -166,7 +327,13 @@ export function InventorySection() {
   }
 
   return (
-    <div>
+    <div className="relative">
+      {editing && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-background/95 p-4 md:static md:bg-transparent md:p-0 md:overflow-visible">
+          {renderEditPanel()}
+        </div>
+      )}
+
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
         <div>
           <h2 className="font-display font-bold text-xl">Inventario ({services.length})</h2>
@@ -198,7 +365,67 @@ export function InventorySection() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-3xl border border-border bg-background shadow-sm">
+      <div className="md:hidden">
+        <Accordion type="multiple" className="space-y-2">
+          {paginatedServices.map((service) => {
+            const logo = getServiceLogo(service);
+            return (
+              <AccordionItem key={service.id} value={service.id}>
+                <AccordionTrigger className="w-full rounded-xl border border-border bg-secondary/80 px-3 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="flex h-10 w-10 items-center justify-center rounded-[5px] text-sm font-semibold text-white"
+                        style={{ backgroundColor: logo.color }}
+                      >
+                        {logo.label}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-medium text-sm truncate text-foreground">{service.name}</div>
+                        <div className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{service.category}</div>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-semibold text-[#1a6fff]">${service.price.toFixed(2)}</div>
+                      <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Ver</div>
+                    </div>
+                  </div>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <div className="space-y-3 rounded-2xl border border-border bg-background p-3">
+                    <div className="grid gap-3">
+                      <div>
+                        <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Duración</div>
+                        <div className="mt-1 text-sm text-foreground">{service.plan_type}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Estado</div>
+                        <div className="mt-1 text-sm text-foreground">{service.is_available ? 'Disponible' : 'No disponible'}</div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className="inline-flex items-center justify-center rounded-lg border border-border bg-secondary px-3 py-2 text-sm text-muted-foreground hover:bg-secondary/90 transition-colors" title="Ver">
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button type="button" onClick={() => setEditing(service)} className="inline-flex items-center justify-center rounded-lg border border-border bg-secondary px-3 py-2 text-sm text-foreground hover:bg-secondary/90 transition-colors" title="Editar">
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button type="button" onClick={() => handleDelete(service.id)} className="inline-flex items-center justify-center rounded-lg border border-border bg-secondary px-3 py-2 text-sm text-destructive hover:bg-secondary/90 transition-colors" title="Eliminar">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            );
+          })}
+        </Accordion>
+        {paginatedServices.length === 0 && (
+          <div className="px-4 py-8 text-center text-muted-foreground">No se encontraron servicios.</div>
+        )}
+      </div>
+
+      <div className="hidden md:block overflow-x-auto rounded-3xl border border-border bg-background shadow-sm">
         <table className="min-w-full text-left text-sm">
           <thead className="bg-secondary/50 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
             <tr>
@@ -283,165 +510,6 @@ export function InventorySection() {
           </button>
         </div>
       </div>
-
-      {editing && (
-        <motion.div
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          className="glass rounded-xl p-5 mb-6"
-        >
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-display font-semibold text-sm">
-              {editing.id ? 'Editar Servicio' : 'Nuevo Servicio'}
-            </h3>
-            <button type="button" onClick={() => setEditing(null)} className="p-1 rounded-lg hover:bg-secondary transition-colors">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Nombre</label>
-              <input
-                value={editing.name}
-                onChange={e => setEditing(prev => prev ? { ...prev, name: e.target.value } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Precio</label>
-              <input
-                type="number"
-                step="0.01"
-                value={editing.price}
-                onChange={e => setEditing(prev => prev ? { ...prev, price: parseFloat(e.target.value) || 0 } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Categoría</label>
-              <select
-                value={editing.category}
-                onChange={e => setEditing(prev => prev ? { ...prev, category: e.target.value } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              >
-                <option value="streaming">Streaming</option>
-                <option value="gaming">Gaming</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Tipo de Plan</label>
-              <select
-                value={editing.plan_type || '1 Mes'}
-                onChange={e => setEditing(prev => prev ? { ...prev, plan_type: e.target.value } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              >
-                {PLAN_DURATION_OPTIONS.map(option => (
-                  <option key={option.days} value={option.label}>{option.label}</option>
-                ))}
-              </select>
-              <p className="text-[10px] text-muted-foreground mt-1">Esta duración se usa para calcular la vigencia del servicio; el precio sigue siendo manual.</p>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">URL de Imagen</label>
-              <input
-                value={editing.image_url}
-                onChange={e => setEditing(prev => prev ? { ...prev, image_url: e.target.value } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                placeholder="https://..."
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Badge (opcional)</label>
-              <input
-                value={editing.badge || ''}
-                onChange={e => setEditing(prev => prev ? { ...prev, badge: e.target.value || null } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                placeholder="Popular, Nuevo, Oferta..."
-              />
-            </div>
-             <div>
-               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Grupo (variantes)</label>
-               <input
-                 value={editing.group_name || ''}
-                 onChange={e => setEditing(prev => prev ? { ...prev, group_name: e.target.value || null } : null)}
-                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                 placeholder="Ej: Netflix (deja vacío si no agrupa)"
-               />
-               <p className="text-[10px] text-muted-foreground mt-1">Productos con el mismo grupo se muestran como variantes</p>
-             </div>
-             <div>
-               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Escala de Imagen (%)</label>
-               <div className="px-3">
-                 <Slider
-                   value={[editing.image_scale ?? 100]}
-                   onValueChange={(value) => {
-                     const newScale = value[0];
-                     setEditing(prev => prev ? { ...prev, image_scale: newScale } : null);
-                     if (editing.id) {
-                       updateImageScale(editing.id, newScale);
-                     }
-                   }}
-                   min={50}
-                   max={150}
-                   step={5}
-                   className="w-full"
-                 />
-                 <div className="flex justify-between text-xs text-muted-foreground mt-1">
-                   <span>50%</span>
-                   <span className="font-medium">{editing.image_scale ?? 100}%</span>
-                   <span>150%</span>
-                 </div>
-               </div>
-               <p className="text-[10px] text-muted-foreground mt-1">Ajusta el tamaño de la imagen en la tienda</p>
-             </div>
-           </div>
-
-           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-              <div>
-               <textarea
-                 value={editing.description}
-                 onChange={e => setEditing(prev => prev ? { ...prev, description: e.target.value } : null)}
-                 rows={2}
-                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors resize-none"
-               />
-             </div>
-             <div>
-               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Orden de Prioridad</label>
-               <input
-                 type="number"
-                 value={editing.sort_order}
-                 onChange={e => setEditing(prev => prev ? { ...prev, sort_order: parseInt(e.target.value) || 0 } : null)}
-                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                 placeholder="1 = primero"
-               />
-               <p className="text-[10px] text-muted-foreground mt-1">Menor número = aparece primero en el catálogo</p>
-             </div>
-           </div>
-
-          <div className="flex items-center gap-4 mb-4">
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={editing.is_available}
-                onChange={e => setEditing(prev => prev ? { ...prev, is_available: e.target.checked } : null)}
-                className="rounded"
-              />
-              <span className="text-muted-foreground">Disponible</span>
-            </label>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl gradient-neon text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-            Guardar
-          </button>
-        </motion.div>
-      )}
     </div>
   );
 }
