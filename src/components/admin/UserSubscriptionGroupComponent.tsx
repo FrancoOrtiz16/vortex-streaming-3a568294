@@ -201,15 +201,25 @@ export function UserSubscriptionGroupComponent({
                                     + '📌 Gracias por su tiempo. 🙌';
                                 }
 
-                                const rawPhone = sub.profile_phone || sub.phone || null;
+                                const rawPhone = sub.phone || sub.profile_phone || null;
                                 const encoded = encodeURIComponent(message);
+
+                                const normalizePhone = (raw: string): string => {
+                                  let p = raw.replace(/[\s\-().+]/g, '');
+                                  if (p.startsWith('04') || p.startsWith('02')) {
+                                    p = '58' + p.slice(1);
+                                  }
+                                  if (p.startsWith('4') && p.length === 10) {
+                                    p = '58' + p;
+                                  }
+                                  return p;
+                                };
 
                                 const buildUrl = () => {
                                   if (!rawPhone) {
                                     return 'whatsapp://send?text=' + encoded;
                                   }
-                                  const cleaned = rawPhone.replace(/[\s\-().]/g, '');
-                                  const phone = cleaned.startsWith('+') ? cleaned.slice(1) : cleaned;
+                                  const phone = normalizePhone(rawPhone);
                                   return 'whatsapp://send?phone=' + phone + '&text=' + encoded;
                                 };
 

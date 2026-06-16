@@ -63,9 +63,19 @@ const ProfilePage = () => {
       supabase.removeChannel(channel);
     };
   }, [user?.id]);
+  const validatePhone = (value: string): boolean => {
+    const cleaned = value.replace(/[\s\-().]/g, '');
+    return cleaned.startsWith('+') || cleaned.startsWith('58');
+  };
 
   const handleSave = async () => {
     if (!user?.id) return;
+
+    if (phone && !validatePhone(phone)) {
+      toast.error('Ingresa el número en formato internacional. Ejemplo: +584121234567 o 584121234567');
+      return;
+    }
+
     setSaving(true);
     try {
       const { error } = await saveProfileWhatsAppPhone(user.id, phone);
@@ -99,9 +109,13 @@ const ProfilePage = () => {
             type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="Ej: +58 412 1234567"
+            placeholder="Ej: +584121234567"
             className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none"
           />
+          <p style={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)', marginTop: '6px' }}>
+            Debe incluir código de país. Venezuela: +58 seguido del número sin el 0 inicial.
+            Ejemplo: +584121234567
+          </p>
           <div className="flex gap-3 mt-4 flex-wrap">
             <button
               onClick={handleSave}
