@@ -65,55 +65,56 @@ export default function UpdateNotificationBanner() {
           .order('updated_at', { ascending: false }),
       ]);
 
-      const combined = [
-        ...(servicesRes.data || []),
-        ...(settingsRes.data || []),
-      ];
+      const items: ChangeItem[] = [];
 
-      const hash = btoa(
-        JSON.stringify(combined)
+      // Check rate change independently
+      const rateRow = (settingsRes.data || [])
+        .find((r: any) => r.key === 'usd_ves_rate');
+      const storedRate = localStorage.getItem('vortex_rate_value');
+      const currentRate = rateRow?.value ?? null;
+
+      if (currentRate !== null) {
+        if (!storedRate) {
+          localStorage.setItem('vortex_rate_value', currentRate);
+        } else if (storedRate !== currentRate) {
+          items.push({
+            type: 'data',
+            label: 'Tasa USD actualizada',
+            time: now(),
+          });
+        }
+      }
+
+      // Check services change independently
+      const servicesHash = btoa(
+        JSON.stringify(
+          (servicesRes.data || []).map((s: any) => ({
+            id: s.id,
+            name: s.name,
+            price: s.price,
+            is_available: s.is_available,
+          }))
+        )
           .split('')
-          .reduce((a, c) => a + c.charCodeAt(0), 0)
+          .reduce((a: number, c: string) => a + c.charCodeAt(0), 0)
           .toString()
       );
+      const storedServicesHash = localStorage.getItem('vortex_services_hash');
 
-      const storedHash = localStorage.getItem(DATA_HASH_KEY);
-      if (!storedHash) {
-        localStorage.setItem(DATA_HASH_KEY, hash);
-        return [];
+      if (!storedServicesHash) {
+        localStorage.setItem('vortex_services_hash', servicesHash);
+      } else if (servicesHash !== storedServicesHash) {
+        const latestService = (servicesRes.data || [])[0];
+        items.push({
+          type: 'data',
+          label: latestService
+            ? `Catálogo actualizado: ${latestService.name}`
+            : 'Catálogo de servicios actualizado',
+          time: now(),
+        });
       }
 
-      if (hash !== storedHash) {
-        const items: ChangeItem[] = [];
-
-        const rateRow = (settingsRes.data || []).find((r: any) => r.key === 'usd_ves_rate');
-        if (rateRow) {
-          items.push({
-            type: 'data',
-            label: `Tasa USD actualizada a ${rateRow.value} Bs`,
-            time: now(),
-          });
-        }
-
-        const recentService = (servicesRes.data || [])[0];
-        if (recentService) {
-          items.push({
-            type: 'data',
-            label: `Catálogo actualizado: ${recentService.name}`,
-            time: now(),
-          });
-        }
-
-        if (items.length === 0) {
-          items.push({
-            type: 'data',
-            label: 'Información actualizada',
-            time: now(),
-          });
-        }
-
-        return items;
-      }
+      return items;
     } catch {}
     return [];
   };
@@ -174,7 +175,7 @@ export default function UpdateNotificationBanner() {
       if (remoteVersionRef.current) {
         localStorage.setItem(VERSION_KEY, remoteVersionRef.current);
       }
-      const dataHashCheck = async () => {
+      const saveAndReload = async () => {
         const [s, a] = await Promise.all([
           supabase.from('services')
             .select('id,name,price,is_available,updated_at')
@@ -183,17 +184,32 @@ export default function UpdateNotificationBanner() {
             .select('key,value,updated_at')
             .order('updated_at', { ascending: false }),
         ]);
-        const combined = [...(s.data||[]), ...(a.data||[])];
-        const hash = btoa(
-          JSON.stringify(combined)
+
+        const rateRow = (a.data || [])
+          .find((r: any) => r.key === 'usd_ves_rate');
+        if (rateRow?.value) {
+          localStorage.setItem('vortex_rate_value', rateRow.value);
+        }
+
+        const servicesHash = btoa(
+          JSON.stringify(
+            (s.data || []).map((sv: any) => ({
+              id: sv.id,
+              name: sv.name,
+              price: sv.price,
+              is_available: sv.is_available,
+            }))
+          )
             .split('')
-            .reduce((acc, c) => acc + c.charCodeAt(0), 0)
+            .reduce((acc: number, c: string) => acc + c.charCodeAt(0), 0)
             .toString()
         );
-        localStorage.setItem(DATA_HASH_KEY, hash);
+        localStorage.setItem('vortex_services_hash', servicesHash);
+        localStorage.removeItem('vortex_data_hash');
+
         window.location.reload();
       };
-      void dataHashCheck();
+      void saveAndReload();
     } catch {
       window.location.reload();
     }
