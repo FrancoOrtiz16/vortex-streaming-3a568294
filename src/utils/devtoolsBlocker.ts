@@ -91,14 +91,6 @@ const detectDevToolsOpen = (): boolean => {
     // ignore
   }
 
-  const start = performance.now();
-  // eslint-disable-next-line no-debugger
-  debugger;
-  const end = performance.now();
-  if (end - start > 100) {
-    open = true;
-  }
-
   return open;
 };
 
@@ -120,6 +112,9 @@ export function initDevToolsBlocker(isAdmin: boolean) {
     let lastState = false;
 
     const check = () => {
+      if (document.hidden || document.visibilityState === 'hidden') {
+        return;
+      }
       const open = detectDevToolsOpen();
       if (open && !lastState) {
         lastState = true;
