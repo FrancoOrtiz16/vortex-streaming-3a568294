@@ -174,10 +174,10 @@ export function InventorySection() {
         <button
           type="button"
           onClick={() => setEditing({ ...emptyService })}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors"
+          className="inline-flex w-full max-w-[220px] items-center justify-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors md:w-auto"
         >
           <Plus className="w-3.5 h-3.5" />
-          Nuevo servicio
+          <span className="hidden md:inline">Nuevo servicio</span>
         </button>
       </div>
 
@@ -198,14 +198,14 @@ export function InventorySection() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-3xl border border-border bg-background shadow-sm">
+      <div className="overflow-x-auto rounded-3xl border border-border bg-background shadow-sm">
         <table className="min-w-full text-left text-sm">
           <thead className="bg-secondary/50 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
             <tr>
               <th className="px-4 py-3"> </th>
               <th className="px-4 py-3">Servicio</th>
               <th className="px-4 py-3">Tipo</th>
-              <th className="px-4 py-3">Duración</th>
+              <th className="hidden md:table-cell px-4 py-3">Duración</th>
               <th className="px-4 py-3 text-right">Precio</th>
               <th className="px-4 py-3 text-center">Acciones</th>
             </tr>
@@ -231,7 +231,7 @@ export function InventorySection() {
                       {service.category}
                     </span>
                   </td>
-                  <td className="px-4 py-4 align-middle text-sm text-muted-foreground">{service.plan_type}</td>
+                  <td className="hidden md:table-cell px-4 py-4 align-middle text-sm text-muted-foreground">{service.plan_type}</td>
                   <td className="px-4 py-4 align-middle text-right font-semibold text-[#1a6fff]">${service.price.toFixed(2)}</td>
                   <td className="px-4 py-4 align-middle">
                     <div className="flex items-center justify-center gap-2">
