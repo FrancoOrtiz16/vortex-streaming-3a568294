@@ -44,7 +44,7 @@ export default function AdminSubscriptionsNew() {
   const [expandedUsers, setExpandedUsers] = useState<Record<string, boolean>>({});
   const [fetchError, setFetchError] = useState<string | null>(null);
   const isMountedRef = useRef(true);
-  const profileCacheRef = useRef<Map<string, { display_name: string | null; email: string | null; phone: string | null }>>(new Map());
+  const profileCacheRef = useRef<Map<string, { display_name: string | null; email: string | null; phone: string | null; profile_phone: string | null }>>(new Map());
   const highlightTimerRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   /**
@@ -113,7 +113,7 @@ export default function AdminSubscriptionsNew() {
   /**
    * Cargar todas las suscripciones y perfil de usuarios
    */
-  const getProfileLabel = (profile: { display_name: string | null; email: string | null; phone: string | null } | null, subscription: any) => {
+  const getProfileLabel = (profile: { display_name: string | null; email: string | null; phone: string | null; profile_phone: string | null } | null, subscription: any) => {
     return profile?.display_name || profile?.email || subscription.user_id?.slice(0, 8) || 'Desconocido';
   };
 
@@ -142,7 +142,7 @@ export default function AdminSubscriptionsNew() {
   const fetchProfile = async (userId: string) => {
     const { data, error } = await supabase
       .from('profiles')
-      .select('user_id, display_name, email, phone')
+      .select('user_id, display_name, email, phone, profile_phone')
       .eq('user_id', userId)
       .single();
 
@@ -151,10 +151,10 @@ export default function AdminSubscriptionsNew() {
       return null;
     }
 
-    return data as { user_id: string; display_name: string | null; email: string | null; phone: string | null };
+    return data as { user_id: string; display_name: string | null; email: string | null; phone: string | null; profile_phone: string | null };
   };
 
-  const mapSubscriptionRow = (subscription: any, profile?: { display_name: string | null; email: string | null; phone: string | null } | null): ServiceRowData => {
+  const mapSubscriptionRow = (subscription: any, profile?: { display_name: string | null; email: string | null; phone: string | null; profile_phone: string | null } | null): ServiceRowData => {
     const prof = profile || profileCacheRef.current.get(subscription.user_id) || null;
     return {
       id: subscription.id,
@@ -169,8 +169,8 @@ export default function AdminSubscriptionsNew() {
       profile_pin: subscription.profile_pin,
       subscription_code: subscription.subscription_code ?? null,
       receipt_url: subscription.receipt_url ?? null,
-      phone: prof?.phone ?? undefined,
-      profile_phone: prof?.phone ?? undefined,
+      phone: prof?.phone ?? prof?.profile_phone ?? undefined,
+      profile_phone: prof?.profile_phone ?? prof?.phone ?? undefined,
       profile_display_name: prof?.display_name ?? null,
       profile_email: prof?.email ?? null,
       client_label: getProfileLabel(prof, subscription),
@@ -187,7 +187,7 @@ export default function AdminSubscriptionsNew() {
           .from('subscriptions')
           .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, profile_name, profile_pin, receipt_url')
           .order('created_at', { ascending: false }),
-        supabase.from('profiles').select('user_id, display_name, email, phone'),
+        supabase.from('profiles').select('user_id, display_name, email, phone, profile_phone'),
       ]);
 
       if (subsRes.error) {
@@ -197,11 +197,12 @@ export default function AdminSubscriptionsNew() {
         return;
       }
 
-      const profileMap = new Map<string, { display_name: string | null; email: string | null; phone: string | null }>();
+      const profileMap = new Map<string, { display_name: string | null; email: string | null; phone: string | null; profile_phone: string | null }>();
       (profilesRes.data || []).forEach((p: any) => profileMap.set(p.user_id, {
         display_name: p.display_name,
         email: p.email,
         phone: p.phone,
+        profile_phone: p.profile_phone,
       }));
       profileCacheRef.current = profileMap;
 
@@ -487,6 +488,7 @@ export default function AdminSubscriptionsNew() {
         display_name: profile.display_name,
         email: profile.email,
         phone: profile.phone,
+        profile_phone: profile.profile_phone,
       });
 
       if (!isMountedRef.current) return;
@@ -497,8 +499,8 @@ export default function AdminSubscriptionsNew() {
           updatedIds.push(item.id);
           return {
             ...item,
-            phone: profile.phone ?? item.phone,
-            profile_phone: profile.phone ?? item.profile_phone,
+            phone: profile.phone ?? profile.profile_phone ?? item.phone,
+            profile_phone: profile.profile_phone ?? profile.phone ?? item.profile_phone,
             client_label: getProfileLabel(profile, item),
           };
         });
