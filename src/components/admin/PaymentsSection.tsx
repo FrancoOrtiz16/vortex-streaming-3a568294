@@ -183,37 +183,37 @@ export function PaymentsSection() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: i * 0.05 }}
-              className="rounded-3xl bg-[var(--color-background-secondary)] border-b border-[var(--color-border-tertiary)] last:border-b-0 px-4 py-3 flex flex-col md:flex-row md:items-center gap-3 md:gap-4"
+              className="rounded-2xl bg-[var(--color-background-secondary)] border border-[var(--color-border-tertiary)] px-3 py-4 md:px-4 md:py-3 space-y-3 md:space-y-0"
             >
-              <div className="flex items-center gap-3 flex-1">
-                <div className="w-8 h-8 rounded-[7px] bg-white/5 flex items-center justify-center shrink-0" style={{ color: getMethodColor(m.method_type || '') }}>
+              <div className="flex items-start gap-3 md:flex-row md:items-center">
+                <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center shrink-0" style={{ color: getMethodColor(m.method_type || '') }}>
                   {getMethodIcon(m.method_type || '')}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="font-display font-medium text-[12.5px] text-white truncate">{m.method_name}</h3>
-                  <p className="text-[10.5px] text-white/35 truncate">{m.account_info}</p>
+                  <h3 className="font-display font-semibold text-sm text-white">{m.method_name}</h3>
+                  <p className="text-xs text-white/50 mt-1 break-words">{m.account_info}</p>
                 </div>
               </div>
-              <div className="flex items-center justify-between md:justify-end gap-2">
-                <span className={`rounded-full px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${m.is_active ? 'bg-emerald-500/15 text-emerald-300' : 'bg-destructive/15 text-destructive'}`}>
+              <div className="flex items-center justify-between gap-2 md:justify-end">
+                <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${m.is_active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-destructive/20 text-destructive'}`}>
                   {m.is_active ? 'Activo' : 'Inactivo'}
                 </span>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setEditing(m)}
                     title="Editar método"
                     aria-label={`Editar ${m.method_name}`}
-                    className="p-2 rounded-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors"
+                    className="p-2 rounded-lg text-white/60 hover:bg-white/10 hover:text-white transition-colors"
                   >
-                    <Pencil className="w-3.5 h-3.5" />
+                    <Pencil className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDelete(m.id)}
                     className="p-2 rounded-lg text-white/60 hover:bg-destructive/10 hover:text-destructive transition-colors"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>

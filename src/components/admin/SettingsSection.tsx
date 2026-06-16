@@ -69,77 +69,81 @@ export function SettingsSection() {
         <h2 className="font-display font-bold text-xl">Ajustes</h2>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-[10px]">
-        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-5">
-          <div className="flex items-start gap-3 mb-3">
-            <div className="w-8 h-8 rounded-[7px] bg-white/5 flex items-center justify-center text-[#1a6fff]">
-              <DollarSign className="w-4 h-4" />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
+          <div className="flex items-start gap-3 mb-4">
+            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#1a6fff] shrink-0">
+              <DollarSign className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-display font-medium text-[13px] text-white">Tasa USD → Bolívares</h3>
-              <p className="text-[11px] text-white/35 leading-[1.5] mt-2">
-                Actualiza la tasa que se muestra a los clientes cuando eligen Pago Móvil o transferencia en checkout.
+              <h3 className="font-display font-semibold text-sm text-white">Tasa USD → Bolívares</h3>
+              <p className="text-xs text-white/50 leading-relaxed mt-1">
+                Actualiza la tasa para Pago Móvil y transferencias.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col md:flex-row md:flex-wrap items-start md:items-center gap-2">
-              <span className="text-[12px] text-white/70">1 USD =</span>
-              <div className="flex items-center gap-2 w-full md:w-auto">
+          <div className="space-y-3">
+            <div>
+              <label className="text-xs font-medium text-white/60 mb-2 block">1 USD =</label>
+              <div className="flex items-center gap-2">
                 <input
                   type="number"
                   step="0.01"
                   value={rate}
                   onChange={e => setRate(e.target.value)}
-                  className="flex-1 md:w-[90px] bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-[6px] px-2.5 py-2 text-[12px] text-white outline-none focus:border-[#1a6fff] transition-colors"
+                  placeholder="0.00"
+                  className="flex-1 bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
                 />
-                <span className="text-[12px] text-white/70">Bs.</span>
+                <span className="text-xs font-medium text-white/60 w-10">Bs.</span>
               </div>
-              <button
-                type="button"
-                onClick={handleSaveRate}
-                disabled={savingRate}
-                className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
-              >
-                {savingRate ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                Guardar
-              </button>
             </div>
+            <button
+              type="button"
+              onClick={handleSaveRate}
+              disabled={savingRate}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {savingRate ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              Guardar
+            </button>
           </div>
         </div>
 
-        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-5">
-          <div className="flex items-start gap-3 mb-3">
-            <div className="w-8 h-8 rounded-[7px] bg-white/5 flex items-center justify-center text-[#22c55e]">
-              <MessageCircle className="w-4 h-4" />
+        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
+          <div className="flex items-start gap-3 mb-4">
+            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#22c55e] shrink-0">
+              <MessageCircle className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-display font-medium text-[13px] text-white">WhatsApp admin</h3>
-              <p className="text-[11px] text-white/35 leading-[1.5] mt-2">
-                Número de WhatsApp que usa el equipo para recibir comprobantes y mensajes de soporte administrativo.
+              <h3 className="font-display font-semibold text-sm text-white">WhatsApp Admin</h3>
+              <p className="text-xs text-white/50 leading-relaxed mt-1">
+                Para comprobantes y soporte administrativo.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-col md:flex-row md:flex-wrap items-start md:items-center gap-2">
-            <div className="flex items-center gap-2 w-full md:w-auto">
-              <span className="text-[12px] text-white/70">+</span>
-              <input
-                type="tel"
-                placeholder="58XXXXXXXXXX"
-                value={whatsapp}
-                onChange={e => setWhatsApp(e.target.value)}
-                className="flex-1 min-w-[160px] bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-[6px] px-2.5 py-2 text-[12px] text-white outline-none focus:border-[#1a6fff] transition-colors"
-              />
+          <div className="space-y-3">
+            <div>
+              <label className="text-xs font-medium text-white/60 mb-2 block">Número</label>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-white/60 w-6">+</span>
+                <input
+                  type="tel"
+                  placeholder="58XXXXXXXXXX"
+                  value={whatsapp}
+                  onChange={e => setWhatsApp(e.target.value)}
+                  className="flex-1 bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
+                />
+              </div>
             </div>
             <button
               type="button"
               onClick={handleSaveWhatsapp}
               disabled={savingWhatsapp}
-              className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
-              {savingWhatsapp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              {savingWhatsapp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               Guardar
             </button>
           </div>
