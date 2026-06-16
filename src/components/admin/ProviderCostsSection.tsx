@@ -350,10 +350,11 @@ export function ProviderCostsSection() {
         )}
       </motion.div>
 
-      <div className="admin-table-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table>
-            <thead>
+      <div className="overflow-x-auto">
+        <div className="min-w-[720px]">
+          <div className="admin-table-card">
+            <table className="w-full table-auto">
+              <thead>
               <tr>
                 <th>Servicio</th>
                 <th>Tipo</th>
