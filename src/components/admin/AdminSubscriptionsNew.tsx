@@ -742,22 +742,22 @@ export default function AdminSubscriptionsNew() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
-          <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-3">Suscripciones totales</p>
-          <p className="text-2xl font-bold text-white">{rows.length}</p>
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-3 sm:p-4">
+          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-2 sm:mb-3">Suscripciones totales</p>
+          <p className="text-xl sm:text-2xl font-bold text-white">{rows.length}</p>
         </div>
-        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
-          <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-3">Pendientes</p>
-          <p className="text-2xl font-bold text-white">{pendingCount}</p>
+        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-3 sm:p-4">
+          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-2 sm:mb-3">Pendientes</p>
+          <p className="text-xl sm:text-2xl font-bold text-white">{pendingCount}</p>
         </div>
-        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
-          <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-3">Vencen en 7 días</p>
-          <p className="text-2xl font-bold text-white">{dueSoonCount}</p>
+        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-3 sm:p-4">
+          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-2 sm:mb-3">Vencen en 7 días</p>
+          <p className="text-xl sm:text-2xl font-bold text-white">{dueSoonCount}</p>
         </div>
-        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
-          <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-3">Servicios distintos</p>
-          <p className="text-2xl font-bold text-white">{uniqueServicesCount}</p>
+        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-3 sm:p-4">
+          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-2 sm:mb-3">Servicios distintos</p>
+          <p className="text-xl sm:text-2xl font-bold text-white">{uniqueServicesCount}</p>
         </div>
       </div>
 
@@ -781,28 +781,28 @@ export default function AdminSubscriptionsNew() {
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-2 items-center justify-between">
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-wrap gap-2 overflow-x-auto pb-2 md:pb-0">
           <button
             type="button"
             onClick={expandAllUsers}
-            className="rounded-2xl bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+            className="rounded-2xl bg-white/5 px-3 sm:px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10 whitespace-nowrap flex-shrink-0"
           >
             Expandir todo
           </button>
           <button
             type="button"
             onClick={collapseAllUsers}
-            className="rounded-2xl bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+            className="rounded-2xl bg-white/5 px-3 sm:px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10 whitespace-nowrap flex-shrink-0"
           >
             Contraer todo
           </button>
         </div>
-        <div className="flex flex-wrap gap-1.5 sm:gap-2">
+        <div className="flex flex-wrap gap-1.5 sm:gap-2 overflow-x-auto pb-2 md:pb-0">
           <button
             type="button"
             onClick={() => setFilter('all')}
-            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all ${
+            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
               filter === 'all'
                 ? 'bg-primary text-primary-foreground shadow-[0_0_20px_hsl(var(--primary)/0.3)]'
                 : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
@@ -813,7 +813,7 @@ export default function AdminSubscriptionsNew() {
           <button
             type="button"
             onClick={() => setFilter('pending')}
-            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5 sm:gap-2 ${
+            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5 sm:gap-2 flex-shrink-0 whitespace-nowrap ${
               filter === 'pending'
                 ? 'bg-emerald-600 text-white shadow-[0_0_20px_rgba(16,185,129,0.35)]'
                 : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'

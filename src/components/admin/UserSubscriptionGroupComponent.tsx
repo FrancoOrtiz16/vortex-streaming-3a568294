@@ -36,16 +36,18 @@ export function UserSubscriptionGroupComponent({
 }: UserSubscriptionGroupProps) {
   return (
     <div className="overflow-hidden rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)]">
-      <div className="flex flex-col gap-3 px-4 py-4 sm:px-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-800 text-sm font-semibold text-white">{group.initials}</div>
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-white truncate">{group.display_name}</p>
-            <p className="text-xs text-slate-400 truncate">{group.email || 'No disponible'}</p>
+      <div className="flex flex-col gap-3 px-4 py-4 sm:px-5 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center md:gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-800 text-sm font-semibold text-white flex-shrink-0">{group.initials}</div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-white truncate">{group.display_name}</p>
+              <p className="text-xs text-slate-400 truncate">{group.email || 'No disponible'}</p>
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 md:gap-2">
           <span className="rounded-full bg-white/5 px-3 py-1 text-xs text-slate-300">{group.activeSubscriptionCount} suscripciones</span>
           {group.anyExpiringSoon && (
             <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-amber-200">
@@ -64,17 +66,17 @@ export function UserSubscriptionGroupComponent({
       </div>
 
       {isOpen && (
-        <div className="border-t border-border/50 bg-black/10 px-4 pb-4 pt-3">
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
+        <div className="border-t border-border/50 bg-black/10 px-4 pb-4 pt-3 overflow-x-auto">
+          <div className="overflow-x-auto min-w-full">
+            <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-white/10 text-left text-xs uppercase tracking-[0.24em] text-muted-foreground">
-                  <th className="px-4 py-3">Servicio</th>
-                  <th className="px-4 py-3">Estado</th>
-                  <th className="px-4 py-3">Próxima renovación</th>
-                  <th className="px-4 py-3">Semáforo</th>
-                  <th className="px-4 py-3">Contraseña</th>
-                  <th className="px-4 py-3 text-right">Acciones</th>
+                  <th className="px-2 sm:px-4 py-3 whitespace-nowrap">Servicio</th>
+                  <th className="hidden sm:table-cell px-4 py-3 whitespace-nowrap">Estado</th>
+                  <th className="hidden md:table-cell px-4 py-3 whitespace-nowrap">Próxima renovación</th>
+                  <th className="px-2 sm:px-4 py-3 whitespace-nowrap">Días</th>
+                  <th className="hidden md:table-cell px-4 py-3 whitespace-nowrap">Contraseña</th>
+                  <th className="px-2 sm:px-4 py-3 text-right whitespace-nowrap">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -86,21 +88,21 @@ export function UserSubscriptionGroupComponent({
                     : 'bg-amber-500/15 text-amber-100';
                   return (
                     <tr key={sub.id} className="border-b border-white/10 last:border-b-0">
-                      <td className="px-4 py-3 text-white">{sub.service_name}</td>
-                      <td className="px-4 py-3">
+                      <td className="px-2 sm:px-4 py-3 text-white text-sm">{sub.service_name}</td>
+                      <td className="hidden sm:table-cell px-4 py-3">
                         <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-semibold uppercase ${statusBadgeClasses(sub.status)}`}>
                           {sub.status?.replace('_', ' ') || 'Desconocido'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-slate-300">{formatDate(sub.next_renewal)}</td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-semibold ${trafficClass}`}>
-                          {days === null ? 'Sin fecha' : `${days} día${days === 1 ? '' : 's'}`}
+                      <td className="hidden md:table-cell px-4 py-3 text-slate-300 text-sm">{formatDate(sub.next_renewal)}</td>
+                      <td className="px-2 sm:px-4 py-3">
+                        <span className={`inline-flex rounded-full px-2 sm:px-3 py-1 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap ${trafficClass}`}>
+                          {days === null ? 'Sin fecha' : `${days}d`}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-slate-300">{sub.credential_password ? '••••••••' : 'No disponible'}</td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
+                      <td className="hidden md:table-cell px-4 py-3 text-slate-300">{sub.credential_password ? '••••••••' : 'No disponible'}</td>
+                      <td className="px-2 sm:px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1 sm:gap-2 flex-wrap justify-end">
                           <button
                             type="button"
                             onClick={() => openReceiptModal(sub.id, sub.user_id, sub.client_label)}
