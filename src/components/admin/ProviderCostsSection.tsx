@@ -209,7 +209,7 @@ export function ProviderCostsSection() {
         </button>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3 mb-6">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3 mb-6">
         <div className="admin-card">
           <div className="kpi-label">Servicios registrados</div>
           <div className="kpi-value">{kpiStats.count}</div>
@@ -351,18 +351,19 @@ export function ProviderCostsSection() {
       </motion.div>
 
       <div className="admin-table-card overflow-hidden">
-        <table>
-          <thead>
-            <tr>
-              <th>Servicio</th>
-              <th>Tipo</th>
-              <th>Costo/Cuenta</th>
-              <th>Perfiles</th>
-              <th>Costo/Perfil</th>
-              <th>Notas</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
+        <div className="overflow-x-auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Servicio</th>
+                <th>Tipo</th>
+                <th>Costo/Cuenta</th>
+                <th>Perfiles</th>
+                <th>Costo/Perfil</th>
+                <th className="hidden md:table-cell">Notas</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
           <tbody>
             {loading ? (
               <tr>
@@ -394,7 +395,7 @@ export function ProviderCostsSection() {
                   <td className="text-emerald-400 font-semibold">{formatMoney(cost.cost_per_account)}</td>
                   <td className="text-center">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
                   <td className="text-sky-400 font-semibold">{formatMoney(cost.cost_per_profile)}</td>
-                  <td className="max-w-[220px] truncate text-muted-foreground">{cost.notes || '—'}</td>
+                  <td className="hidden md:table-cell max-w-[220px] truncate text-muted-foreground">{cost.notes || '—'}</td>
                   <td>
                     <div className="flex items-center gap-2 justify-end">
                       <button
