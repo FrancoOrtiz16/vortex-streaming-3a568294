@@ -290,9 +290,9 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
             </div>
           </div>
 
-          <div className="search-row">
-            <span>Mostrando {currentProfiles.length} de {totalResults} usuarios</span>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="search-row flex flex-col gap-2 items-stretch sm:flex-row sm:items-center sm:justify-between">
+            <span className="break-words">Mostrando {currentProfiles.length} de {totalResults} usuarios</span>
+            <div className="flex flex-col gap-2 w-full sm:flex-row sm:w-auto">
               <button
                 type="button"
                 disabled={currentPage === 1}
@@ -308,8 +308,8 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div className="overflow-x-auto min-w-0">
+            <table className="w-full min-w-full text-sm table-auto">
               <thead>
                 <tr>
                   <th className="text-left">Usuario</th>
