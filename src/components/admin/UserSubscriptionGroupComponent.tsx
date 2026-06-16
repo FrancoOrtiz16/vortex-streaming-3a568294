@@ -22,6 +22,7 @@ interface UserSubscriptionGroupProps {
   openReceiptModal: (subscriptionId?: string, userId?: string, label?: string) => void;
   onEditSubscription: (sub: ServiceRowData) => void;
   onDeleteSubscription: (subId: string) => void;
+  onApprovePayment: (subId: string) => void;
 }
 
 export function UserSubscriptionGroupComponent({
@@ -33,6 +34,7 @@ export function UserSubscriptionGroupComponent({
   openReceiptModal,
   onEditSubscription,
   onDeleteSubscription,
+  onApprovePayment,
 }: UserSubscriptionGroupProps) {
   return (
     <div className="overflow-hidden rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)]">
@@ -83,6 +85,7 @@ export function UserSubscriptionGroupComponent({
                 {group.subscriptions.map((sub) => {
                   const days = sub.next_renewal ? getDaysUntilExpiry(sub.next_renewal) : null;
                   const isSoon = days !== null && days <= 5;
+                  const isPending = sub.status === 'pending_approval' || sub.status === 'procesando_credenciales';
                   const trafficClass = days !== null && days > 5
                     ? 'bg-emerald-500/15 text-emerald-100'
                     : 'bg-amber-500/15 text-amber-100';
@@ -90,8 +93,12 @@ export function UserSubscriptionGroupComponent({
                     <tr key={sub.id} className="border-b border-white/10 last:border-b-0">
                       <td className="px-2 sm:px-4 py-3 text-white text-sm">{sub.service_name}</td>
                       <td className="hidden sm:table-cell px-4 py-3">
-                        <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-semibold uppercase ${statusBadgeClasses(sub.status)}`}>
-                          {sub.status?.replace('_', ' ') || 'Desconocido'}
+                        <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-semibold uppercase ${
+                          isPending 
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' 
+                            : statusBadgeClasses(sub.status)
+                        }`}>
+                          {isPending ? 'Pago Pendiente' : (sub.status?.replace('_', ' ') || 'Desconocido')}
                         </span>
                       </td>
                       <td className="hidden md:table-cell px-4 py-3 text-slate-300 text-sm">{formatDate(sub.next_renewal)}</td>
@@ -127,6 +134,17 @@ export function UserSubscriptionGroupComponent({
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
+                          {isPending && (
+                            <button
+                              type="button"
+                              onClick={() => onApprovePayment(sub.id)}
+                              className="inline-flex items-center gap-2 rounded-2xl bg-emerald-500/15 px-3 py-2 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/25 border border-emerald-500/30"
+                              title="Aprobar pago y activar suscripcion"
+                            >
+                              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                              Aprobar Pago
+                            </button>
+                          )}
                           {isSoon && (
                             <button
                               type="button"

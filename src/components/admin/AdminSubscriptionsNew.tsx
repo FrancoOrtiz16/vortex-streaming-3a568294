@@ -6,7 +6,7 @@ import ReceiptImageViewer from './ReceiptImageViewer';
 import { resolveReceiptPublicUrl } from './receiptPreviewUtils';
 import { ManualSubscriptionModal } from './ManualSubscriptionModal';
 import { UserSubscriptionGroupComponent, type UserGroup } from './UserSubscriptionGroupComponent';
-import { syncOrderToSubscription } from '@/services/orderService';
+import { syncOrderToSubscription, approvePayment } from '@/services/orderService';
 import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
 import type { ServiceRowData } from './ServiceRow';
@@ -663,6 +663,20 @@ export default function AdminSubscriptionsNew() {
     }
   };
 
+  const handleApprovePayment = async (subId: string) => {
+    try {
+      const result = await approvePayment(subId);
+      if (result?.error) {
+        const errorMsg = typeof result.error === 'string' ? result.error : (result.error as any)?.message || 'Error aprobando pago';
+        throw new Error(errorMsg);
+      }
+      toast.success('Pago aprobado correctamente');
+      fetchAll();
+    } catch (err: any) {
+      toast.error(err?.message || 'Error aprobando pago');
+    }
+  };
+
   const handleExportExcel = async () => {
     try {
       setExportingExcel(true);
@@ -841,6 +855,7 @@ export default function AdminSubscriptionsNew() {
             openReceiptModal={openReceiptModal}
             onEditSubscription={handleEditSubscription}
             onDeleteSubscription={handleDeleteSubscription}
+            onApprovePayment={handleApprovePayment}
           />
         ))}
         {groupedUsers.length === 0 && (
