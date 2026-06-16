@@ -77,20 +77,20 @@ export function useAuth() {
     let isActive = true;
     let isInitialSessionApplied = false;
 
-    const applySession = (nextSession: Session | null) => {
+    const applySession = (nextSession: Session | null, isInitial = false) => {
       if (!isActive) return;
 
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
 
       if (nextSession?.user) {
-        setLoading(true);
+        // Only show loading spinner on initial mount, not on token refresh
+        if (isInitial) setLoading(true);
+        
         const profileTimeout = window.setTimeout(() => {
-          if (isActive) {
-            console.warn('[Auth] Profile timeout — continuing without blocking render');
-            setLoading(false);
-          }
+          if (isActive) setLoading(false);
         }, AUTH_READY_TIMEOUT_MS);
+
         void refreshProfile(nextSession.user.id).finally(() => {
           window.clearTimeout(profileTimeout);
           if (isActive) setLoading(false);
@@ -111,14 +111,15 @@ export function useAuth() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (_event, session) => {
         console.debug('[Auth] Auth state changed:', { event: _event, hasSession: !!session });
-        applySession(session);
+        // TOKEN_REFRESHED should never trigger loading state
+        applySession(session, false);
       }
     );
 
     // Initial session check
     supabase.auth.getSession().then(({ data: { session } }) => {
       console.debug('[Auth] Initial session check:', { hasSession: !!session });
-      applySession(session);
+      applySession(session, true);
       isInitialSessionApplied = true;
     }).catch((err) => {
       if (!isActive) return;
