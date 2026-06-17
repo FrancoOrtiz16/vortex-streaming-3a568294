@@ -7,6 +7,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { approvePayment } from '@/services/orderService';
 import PasswordViewer from './PasswordViewer';
+import ProfitBadge from './ProfitBadge';
+import useProfitCalculation from '@/hooks/useProfitCalculation';
+import { useAuth } from '@/hooks/useAuth';
 import { createSubscriptionExpirationNotification } from '@/integrations/supabase/subscriptions-helpers';
 import { getWhatsAppUrl } from '@/lib/whatsapp';
 import {
@@ -126,6 +129,14 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
     : getTrafficLightInfo(trafficLightStatus);
   const daysRemaining = !isPendingApproval && data.next_renewal ? getDaysUntilExpiry(data.next_renewal) : null;
 
+  const { isAdmin } = useAuth();
+
+  const { profit, loading } = useProfitCalculation({
+    serviceName: data.service_name,
+    salePrice: Number((data as any).price ?? 0),
+    credentialEmail: data.credential_email || undefined,
+  });
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
@@ -240,7 +251,14 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
     <>
       <TableRow className={`hover:bg-secondary/40 border-b border-border/40 transition-colors ${highlight ? 'animate-pulse bg-emerald-500/10' : ''}`}>
         <TableCell className="font-medium text-white text-sm">{data.client_label}</TableCell>
-        <TableCell className="font-bold text-white text-sm">{data.service_name}</TableCell>
+        <TableCell className="font-bold text-white text-sm">
+          <div className="flex items-center gap-2">
+            <span>{data.service_name}</span>
+            {isAdmin && (
+              <ProfitBadge profit={profit} loading={loading} />
+            )}
+          </div>
+        </TableCell>
         <TableCell>
           <Badge variant={statusVariant(data.status)} className="text-xs uppercase">
             {statusLabel(data.status)}
