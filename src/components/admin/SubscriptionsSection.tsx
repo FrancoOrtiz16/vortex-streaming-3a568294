@@ -8,6 +8,7 @@ import {
   getSubscriptionCredentials,
   createSubscriptionExpirationNotification,
 } from '@/integrations/supabase/subscriptions-helpers';
+import ComboSubscriptionCredentials from '@/components/admin/ComboSubscriptionCredentials';
 import { toast } from 'sonner';
 import { approvePayment } from '@/services/orderService';
 import { ExpiryBadge } from '@/components/ExpiryBadge';
@@ -970,6 +971,13 @@ export function SubscriptionsSection() {
                                   >
                                     <Pencil className="w-4 h-4" />
                                   </button>
+                                  {sub.service_name?.includes('+') && (
+                                    <ComboSubscriptionCredentials
+                                      subscriptionId={sub.id}
+                                      serviceName={sub.service_name}
+                                      triggerLabel="Credenciales"
+                                    />
+                                  )}
                                   {shouldShowWhatsApp && (
                                     <button
                                       type="button"

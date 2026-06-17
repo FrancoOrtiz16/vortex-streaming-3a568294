@@ -7,6 +7,7 @@ import { Service } from '@/hooks/useServices';
 import { toast } from 'sonner';
 import { Slider } from '@/components/ui/slider';
 import { PLAN_DURATION_OPTIONS } from '@/lib/durationVariants';
+import ComboServiceManager from '@/components/admin/ComboServiceManager';
 
 type Category = {
   id: string;
@@ -169,6 +170,15 @@ export function InventorySection() {
 
   const totalPages = Math.max(1, Math.ceil(filteredServices.length / ITEMS_PER_PAGE));
 
+  const isComboCategory = useMemo(() => {
+    if (!editing) return false;
+    if (editing.category === 'Combos') return true;
+    const categoryItem = categories.find((categoryItem) =>
+      categoryItem.id === editing.category || categoryItem.name === editing.category,
+    );
+    return categoryItem?.name === 'Combos';
+  }, [categories, editing]);
+
   const renderEditPanel = () => (
     <motion.div
       initial={{ height: 0, opacity: 0 }}
@@ -321,6 +331,14 @@ export function InventorySection() {
           <span className="text-muted-foreground">Disponible</span>
         </label>
       </div>
+
+      {isComboCategory && (
+        <ComboServiceManager
+          comboServiceId={editing?.id}
+          isCombo={isComboCategory}
+          services={services}
+        />
+      )}
 
       <button
         type="button"

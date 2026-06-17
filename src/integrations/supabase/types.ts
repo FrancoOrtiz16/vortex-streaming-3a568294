@@ -236,6 +236,27 @@ export type Database = {
         }
         Relationships: []
       }
+      combo_items: {
+        Row: {
+          id: string
+          combo_service_id: string
+          included_service_id: string
+          sort_order: number
+        }
+        Insert: {
+          id?: string
+          combo_service_id: string
+          included_service_id: string
+          sort_order?: number
+        }
+        Update: {
+          id?: string
+          combo_service_id?: string
+          included_service_id?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           id: string
