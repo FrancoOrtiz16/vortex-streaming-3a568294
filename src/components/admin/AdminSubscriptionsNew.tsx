@@ -81,9 +81,8 @@ export default function AdminSubscriptionsNew() {
     setSyncing(true);
     try {
       const { data: orders, error } = await supabase
-        .from('orders')
+        .from('orders_pending')
         .select('id, user_id, customer_email, product_name, total, status, created_at')
-        .eq('status', 'pending')
         .order('created_at', { ascending: false })
         .limit(50);
 
