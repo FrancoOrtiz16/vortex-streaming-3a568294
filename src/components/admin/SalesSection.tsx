@@ -27,6 +27,7 @@ interface ProviderCost {
   cost_per_account?: number;
   cost_per_profile?: number;
   is_active: boolean;
+  tipo?: string | null;
 }
 
 export function SalesSection() {
@@ -213,13 +214,26 @@ export function SalesSection() {
     return weekStart;
   }, [now]);
 
-  // Helper function to find provider cost by service name (case-insensitive)
-  // Use `cost_per_account` as the real cost to sum; `cost_per_profile` is a reference only.
   const getProviderCost = useCallback((serviceName: string): number => {
-    const cost = providerCosts.find(
-      (c) => c.is_active && c.service_name.toLowerCase() === serviceName.toLowerCase()
+    const matchingCosts = providerCosts.filter(
+      (c) => c.is_active && 
+      c.service_name.toLowerCase() === serviceName.toLowerCase()
     );
-    return cost ? (cost.cost_per_account ?? 0) : 0;
+    if (matchingCosts.length === 0) return 0;
+
+    const firstCost = matchingCosts[0];
+    
+    if (firstCost.tipo === 'profile' || !firstCost.tipo) {
+      // Perfil directo: cost_per_profile por cada venta
+      return firstCost.cost_per_profile ?? firstCost.cost_per_account ?? 0;
+    } else {
+      // Cuenta completa: costo fijo total dividido entre 
+      // el número de registros activos de ese servicio
+      const totalCost = matchingCosts.reduce(
+        (sum, c) => sum + (c.cost_per_account ?? 0), 0
+      );
+      return totalCost / matchingCosts.length;
+    }
   }, [providerCosts]);
 
   const monthlyRevenue = useMemo(() => {
@@ -249,6 +263,12 @@ export function SalesSection() {
     return (monthlyProfit / monthlyRevenue) * 100;
   }, [monthlyProfit, monthlyRevenue]);
 
+  const totalProviderCost = useMemo(() => {
+    return providerCosts
+      .filter(c => c.is_active)
+      .reduce((sum, c) => sum + (c.cost_per_account ?? 0), 0);
+  }, [providerCosts]);
+
   const pendingCount = useMemo(() => {
     return subscriptions.filter(
       (sub) => sub.status === 'pending_approval' || sub.status === 'pending'
@@ -276,7 +296,7 @@ export function SalesSection() {
 
   const weeklyData = useMemo(() => {
     const days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-    const dayData: { [key: string]: { ventas: number; costos: number } } = {};
+    const dayData: { [key: string]: { ventas: number; costos: number; ganancia: number } } = {};
 
     days.forEach((day, idx) => {
       const dayDate = new Date(thisWeekStart);
@@ -303,13 +323,18 @@ export function SalesSection() {
         return sum + cost;
       }, 0);
 
-      dayData[day] = { ventas: Math.round(daySales), costos: Math.round(dayCosts) };
+      dayData[day] = { 
+        ventas: Math.round(daySales), 
+        costos: Math.round(dayCosts),
+        ganancia: Math.round(daySales - dayCosts),
+      };
     });
 
     return ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((day) => ({
       day,
       ventas: dayData[day].ventas,
       costos: dayData[day].costos,
+      ganancia: dayData[day].ganancia,
     }));
   }, [subscriptions, servicePrices, thisWeekStart, getProviderCost]);
 
@@ -482,22 +507,29 @@ export function SalesSection() {
                   labelStyle={{ color: 'rgba(255,255,255,0.6)' }}
                   formatter={(value: number, name: string) => [
                     '$' + value.toFixed(2),
-                    name === 'ventas' ? 'Ingresos' : name === 'costos' ? 'Costos' : 'Ganancia'
+                    name === 'ventas' ? 'Ingresos' 
+                      : name === 'costos' ? 'Costos' 
+                      : 'Ganancia real'
                   ]}
                 />
                 <Legend
                   wrapperStyle={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)' }}
-                  formatter={(value) => value === 'ventas' ? 'Ingresos' : value === 'costos' ? 'Costos' : 'Ganancia'}
+                  formatter={(value) => 
+                    value === 'ventas' ? 'Ingresos' 
+                    : value === 'costos' ? 'Costos' 
+                    : 'Ganancia real'
+                  }
                 />
                 <Bar dataKey="ventas" fill="#1a6fff" opacity={0.8} radius={[3,3,0,0]} maxBarSize={32} />
                 <Bar dataKey="costos" fill="#ef4444" opacity={0.6} radius={[3,3,0,0]} maxBarSize={32} />
                 <Line
                   type="monotone"
-                  dataKey="ventas"
-                  stroke="#1a6fff"
+                  dataKey="ganancia"
+                  stroke="#22c55e"
                   strokeWidth={2}
                   dot={false}
                   activeDot={{ r: 4 }}
+                  strokeDasharray="4 2"
                 />
               </ComposedChart>
             </ResponsiveContainer>
