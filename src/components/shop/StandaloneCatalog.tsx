@@ -237,8 +237,8 @@ const StandaloneCatalog: React.FC = () => {
   const catParam = searchParams.get('cat');
   useEffect(() => {
     if (!catParam) return;
-    const validIds = categories.map((c) => c.id);
-    if (catParam === 'all' || validIds.includes(catParam)) {
+    const validNames = categories.map((c) => c.name);
+    if (catParam === 'all' || validNames.includes(catParam)) {
       setCategory(catParam);
     }
   }, [catParam, categories]);
@@ -280,7 +280,7 @@ const StandaloneCatalog: React.FC = () => {
     { label: 'Todo', value: 'all', color: '#64748b' },
     ...categories.map((categoryItem) => ({
       label: categoryItem.name,
-      value: categoryItem.id,
+      value: categoryItem.name,
       color: categoryItem.color || '#64748b',
     })),
   ];
@@ -400,7 +400,7 @@ const StandaloneCatalog: React.FC = () => {
                 // When showing all categories, group by category and add dividers
                 (() => {
                   const groupedByCategory = new Map<string, typeof grouped>();
-                  const categoryOrder = categories.map(i => i.id);
+                  const categoryOrder = categories.map(i => i.name);
                   
                   grouped.forEach(item => {
                     const cat = item.representative.category;
@@ -410,12 +410,12 @@ const StandaloneCatalog: React.FC = () => {
                     groupedByCategory.get(cat)!.push(item);
                   });
 
-                  return categoryOrder.flatMap(catId => {
-                    const items = groupedByCategory.get(catId) || [];
+                  return categoryOrder.flatMap(categoryName => {
+                    const items = groupedByCategory.get(categoryName) || [];
                     if (items.length === 0) return [];
-                    const cat = categories.find((c) => c.id === catId);
+                    const cat = categories.find((c) => c.name === categoryName);
                     return [
-                      <CategoryDivider key={`divider-${catId}`} label={cat?.name ?? catId} color={cat?.color ?? '#64748b'} />,
+                      <CategoryDivider key={`divider-${categoryName}`} label={cat?.name ?? categoryName} color={cat?.color ?? '#64748b'} />,
                       ...items.map((item, i) => {
                         const toHookProduct = (p: Product) => ({ ...p, image: p.image_url });
                         return (
