@@ -82,7 +82,7 @@ export default function AdminSubscriptionsNew() {
     try {
       const { data: orders, error } = await supabase
         .from('orders')
-        .select('id, user_id, customer_email, product_name, total, status, created_at, duration_days')
+        .select('id, user_id, customer_email, product_name, total, status, created_at')
         .eq('status', 'pending')
         .order('created_at', { ascending: false })
         .limit(50);
@@ -117,11 +117,6 @@ export default function AdminSubscriptionsNew() {
             throw new Error('No se pudo enlazar la orden a un usuario registrado');
           }
 
-          const durationDays = order.duration_days || parseDurationDaysFromProductName(order.product_name || '');
-          const now = new Date();
-          const nextRenewal = new Date(now);
-          nextRenewal.setDate(nextRenewal.getDate() + durationDays);
-
           const cleanServiceName = order.product_name?.replace(/\s*x\d+$/i, '').trim() || order.product_name;
 
           const { data: existingSubscriptions, error: subError } = await supabase
@@ -134,6 +129,14 @@ export default function AdminSubscriptionsNew() {
             .limit(1);
 
           if (subError) throw subError;
+
+          const durationFromSubscription = existingSubscriptions?.[0]?.duration_days;
+          const durationDays = Number.isFinite(Number(durationFromSubscription)) && durationFromSubscription > 0
+            ? durationFromSubscription
+            : 30;
+          const now = new Date();
+          const nextRenewal = new Date(now);
+          nextRenewal.setDate(nextRenewal.getDate() + durationDays);
 
           if (existingSubscriptions && existingSubscriptions.length > 0) {
             const [current] = existingSubscriptions;
