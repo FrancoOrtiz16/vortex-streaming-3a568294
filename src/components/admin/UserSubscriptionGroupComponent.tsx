@@ -23,6 +23,7 @@ interface UserSubscriptionGroupProps {
   onEditSubscription: (sub: ServiceRowData) => void;
   onDeleteSubscription: (subId: string) => void;
   onApprovePayment: (subId: string) => void;
+  isAdmin: boolean;
 }
 
 export function UserSubscriptionGroupComponent({
@@ -35,6 +36,7 @@ export function UserSubscriptionGroupComponent({
   onEditSubscription,
   onDeleteSubscription,
   onApprovePayment,
+  isAdmin,
 }: UserSubscriptionGroupProps) {
   return (
     <div className="overflow-hidden rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)]">
@@ -95,10 +97,10 @@ export function UserSubscriptionGroupComponent({
                         <div className="flex flex-col gap-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span>{sub.service_name}</span>
-                            {sub.service_id && (
+                            {isAdmin && sub.service_id && (
                               <span
                                 title={sub.service_id}
-                                className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-mono text-slate-300"
+                                className="rounded-[4px] border border-white/10 bg-slate-800/40 px-[5px] py-[1px] text-[10px] font-mono text-slate-400"
                               >
                                 {sub.service_id.slice(0, 8)}...
                               </span>

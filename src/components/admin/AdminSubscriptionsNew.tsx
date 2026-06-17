@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Loader2, Zap, Download, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import { UserSubscriptionGroupComponent, type UserGroup } from './UserSubscripti
 import { approvePayment } from '@/services/orderService';
 import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+import { useAuth } from '@/hooks/useAuth';
 import type { ServiceRowData } from './ServiceRow';
 /**
  * AdminSubscriptionsNew — Vista en tabla con filas independientes (Sandboxing).
@@ -760,6 +761,8 @@ export default function AdminSubscriptionsNew() {
     return status === 'active' || status === 'confirmed';
   };
 
+  const { isAdmin } = useAuth();
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     let list = rowsWithProfit;
@@ -1061,6 +1064,7 @@ export default function AdminSubscriptionsNew() {
             onEditSubscription={handleEditSubscription}
             onDeleteSubscription={handleDeleteSubscription}
             onApprovePayment={handleApprovePayment}
+            isAdmin={isAdmin}
           />
         ))}
         {groupedUsers.length === 0 && (
