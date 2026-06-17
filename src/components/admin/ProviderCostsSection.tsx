@@ -24,6 +24,7 @@ interface ProviderCost {
   tipo: string;
   account_email?: string | null;
   service_id?: string | null;
+  sale_price_per_profile?: number | null;
 }
 
 interface ProviderCostForm {
@@ -36,6 +37,7 @@ interface ProviderCostForm {
   tipo: string;
   account_email?: string | null;
   service_id?: string | null;
+  sale_price_per_profile?: number;
 }
 
 const emptyCost: ProviderCostForm = {
@@ -47,6 +49,7 @@ const emptyCost: ProviderCostForm = {
   tipo: 'account',
   account_email: '',
   service_id: null,
+  sale_price_per_profile: 0,
 };
 
 const formatMoney = (value: number) => `$${value.toFixed(2)}`;
@@ -95,7 +98,7 @@ export function ProviderCostsSection() {
     setLoading(true);
     const { data, error } = await supabase
       .from('provider_costs')
-      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id')
+      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id, sale_price_per_profile')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -245,6 +248,7 @@ export function ProviderCostsSection() {
         tipo: editing.tipo,
         account_email: editing.tipo === 'profile' ? null : (editing.account_email || null),
         service_id: editing.tipo === 'profile' ? editing.service_id || null : null,
+        sale_price_per_profile: editing.sale_price_per_profile || 0,
       };
 
       if (editing.id) {
@@ -278,6 +282,7 @@ export function ProviderCostsSection() {
       tipo: cost.tipo,
       account_email: cost.account_email ?? '',
       service_id: cost.service_id ?? null,
+      sale_price_per_profile: cost.sale_price_per_profile ?? 0,
     });
     setFormOpen(true);
   };
@@ -470,6 +475,22 @@ export function ProviderCostsSection() {
                 />
               </div>
             )}
+            {editing?.tipo === 'account' && (
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Precio de venta por perfil ($)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={editing?.sale_price_per_profile ?? 0}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, sale_price_per_profile: parseFloat(e.target.value) || 0 }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                />
+              </div>
+            )}
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Costo real por perfil ($)</label>
               <input
@@ -479,6 +500,22 @@ export function ProviderCostsSection() {
                 className="w-full px-3 py-2 rounded-xl bg-background/70 text-sm border border-border text-foreground cursor-not-allowed"
               />
             </div>
+            {editing?.tipo === 'profile' && (
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Precio de venta por perfil ($)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={editing?.sale_price_per_profile ?? 0}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, sale_price_per_profile: parseFloat(e.target.value) || 0 }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                />
+              </div>
+            )}
             <div className="md:col-span-3">
               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Notas</label>
               <textarea
@@ -597,10 +634,12 @@ export function ProviderCostsSection() {
                   {/* Ganancia por perfil */}
                   {cost.tipo === 'profile' ? (
                     (() => {
-                      const salePrice = cost.service_id ? (servicePricesById[cost.service_id] ?? 0) : (servicePricesByName[cost.service_name?.toLowerCase?.()] ?? 0);
+                      const salePrice = cost.sale_price_per_profile ?? 0;
                       const profit = salePrice - (cost.cost_per_profile || 0);
                       return (
-                        <td className="hidden md:table-cell text-sky-400 font-semibold">{formatMoney(profit)}</td>
+                        <td className="hidden md:table-cell">
+                          <div className={`font-semibold ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
+                        </td>
                       );
                     })()
                   ) : (
@@ -610,12 +649,12 @@ export function ProviderCostsSection() {
                       const totalProfiles = cost.profiles_per_account || 0;
                       const freeProfiles = Math.max(0, totalProfiles - active);
                       const activeForDiv = Math.max(1, active);
-                      const salePrice = servicePricesByName[cost.service_name?.toLowerCase?.()] ?? 0;
+                      const salePrice = cost.sale_price_per_profile ?? 0;
                       const perProfileCost = (cost.cost_per_account || 0) / activeForDiv;
                       const profit = salePrice - perProfileCost;
                       return (
                         <td className="hidden md:table-cell">
-                          <div className="text-sky-400 font-semibold">{formatMoney(profit)}</div>
+                          <div className={`font-semibold ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
                           <div className="text-[11px] text-muted-foreground mt-1">{active} activos / {freeProfiles} libres</div>
                         </td>
                       );
