@@ -7,7 +7,7 @@ import { resolveReceiptPublicUrl } from './receiptPreviewUtils';
 import { ManualSubscriptionModal } from './ManualSubscriptionModal';
 import { EditSubscriptionModal } from './EditSubscriptionModal';
 import { UserSubscriptionGroupComponent, type UserGroup } from './UserSubscriptionGroupComponent';
-import { syncOrderToSubscription, approvePayment } from '@/services/orderService';
+import { approvePayment } from '@/services/orderService';
 import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
 import type { ServiceRowData } from './ServiceRow';
@@ -68,22 +68,29 @@ export default function AdminSubscriptionsNew() {
   /**
    * Sincronizar órdenes completadas a suscripciones pendientes
    */
+  const parseDurationDaysFromProductName = (productName: string): number => {
+    const durationMatch = productName.match(/(\d{1,3})\s*(?:dí?as|days|d)\b/i);
+    if (durationMatch) {
+      const parsed = Number(durationMatch[1]);
+      if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+    }
+    return 30;
+  };
+
   const handleSyncOrders = async () => {
     setSyncing(true);
     try {
-      // Obtener órdenes completadas
       const { data: orders, error } = await supabase
         .from('orders')
-        .select('id, user_id, customer_email, product_name, total, status, created_at')
-        .eq('status', 'completed')
+        .select('id, user_id, customer_email, product_name, total, status, created_at, duration_days')
+        .eq('status', 'pending')
         .order('created_at', { ascending: false })
         .limit(50);
 
       if (error) throw error;
 
       if (!orders || orders.length === 0) {
-        toast.info('ℹ️ No hay órdenes completadas para sincronizar');
-        setSyncing(false);
+        toast.info('ℹ️ No hay órdenes pendientes para sincronizar');
         return;
       }
 
@@ -91,17 +98,93 @@ export default function AdminSubscriptionsNew() {
       let failed = 0;
 
       for (const order of orders) {
-        const result = await syncOrderToSubscription(order as any);
-        if (result.ok) {
+        try {
+          const userId = order.user_id || undefined;
+          let resolvedUserId = userId;
+
+          if (!resolvedUserId && order.customer_email) {
+            const { data: profile, error: profileError } = await supabase
+              .from('profiles')
+              .select('user_id')
+              .eq('email', order.customer_email)
+              .maybeSingle();
+
+            if (profileError) throw profileError;
+            if (profile?.user_id) resolvedUserId = profile.user_id;
+          }
+
+          if (!resolvedUserId) {
+            throw new Error('No se pudo enlazar la orden a un usuario registrado');
+          }
+
+          const durationDays = order.duration_days || parseDurationDaysFromProductName(order.product_name || '');
+          const now = new Date();
+          const nextRenewal = new Date(now);
+          nextRenewal.setDate(nextRenewal.getDate() + durationDays);
+
+          const cleanServiceName = order.product_name?.replace(/\s*x\d+$/i, '').trim() || order.product_name;
+
+          const { data: existingSubscriptions, error: subError } = await supabase
+            .from('subscriptions')
+            .select('id, next_renewal, duration_days, status')
+            .eq('user_id', resolvedUserId)
+            .eq('status', 'active')
+            .ilike('service_name', `%${cleanServiceName}%`)
+            .order('created_at', { ascending: false })
+            .limit(1);
+
+          if (subError) throw subError;
+
+          if (existingSubscriptions && existingSubscriptions.length > 0) {
+            const [current] = existingSubscriptions;
+            const baseDate = current.next_renewal ? new Date(current.next_renewal) : now;
+            const effectiveBase = Number.isNaN(baseDate.getTime()) ? now : baseDate;
+            const extensionDays = current.duration_days || durationDays;
+            const updatedRenewal = new Date(effectiveBase);
+            updatedRenewal.setDate(updatedRenewal.getDate() + extensionDays);
+
+            const { error: updateError } = await supabase
+              .from('subscriptions')
+              .update({
+                status: 'active',
+                last_renewal: now.toISOString(),
+                next_renewal: updatedRenewal.toISOString(),
+              })
+              .eq('id', current.id);
+
+            if (updateError) throw updateError;
+          } else {
+            const { error: insertError } = await supabase
+              .from('subscriptions')
+              .insert([{
+                user_id: resolvedUserId,
+                service_name: cleanServiceName,
+                status: 'active',
+                duration_days: durationDays,
+                last_renewal: now.toISOString(),
+                next_renewal: nextRenewal.toISOString(),
+              }]);
+
+            if (insertError) throw insertError;
+          }
+
+          const { error: orderUpdateError } = await supabase
+            .from('orders')
+            .update({ status: 'completed' })
+            .eq('id', order.id)
+            .eq('status', 'pending');
+
+          if (orderUpdateError) throw orderUpdateError;
+
           synced++;
-        } else {
+        } catch (orderErr: any) {
           failed++;
-          console.warn('[AdminSubscriptionsNew] Sync failed for order:', order.id, result.error);
+          console.warn('[AdminSubscriptionsNew] Sync failed for order:', order.id, orderErr?.message || orderErr);
         }
       }
 
       toast.success(`✅ Sincronización completada: ${synced} órdenes procesadas${failed > 0 ? `, ${failed} fallidas` : ''}`);
-      fetchAll(); // Recargar suscripciones
+      fetchAll();
     } catch (err: any) {
       console.error('[AdminSubscriptionsNew] Sync error:', err);
       toast.error(err?.message || 'Error sincronizando órdenes');
