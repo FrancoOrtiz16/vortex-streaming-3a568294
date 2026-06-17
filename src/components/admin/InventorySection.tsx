@@ -8,6 +8,13 @@ import { toast } from 'sonner';
 import { Slider } from '@/components/ui/slider';
 import { PLAN_DURATION_OPTIONS } from '@/lib/durationVariants';
 
+type Category = {
+  id: string;
+  name: string;
+  color: string;
+  sort_order: number;
+};
+
 const emptyService: Omit<Service, 'id'> & { id?: string } = {
   name: '',
   description: '',
@@ -25,11 +32,34 @@ const emptyService: Omit<Service, 'id'> & { id?: string } = {
 export function InventorySection() {
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [editing, setEditing] = useState<(Omit<Service, 'id'> & { id?: string }) | null>(null);
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const ITEMS_PER_PAGE = 8;
+
+  const fetchCategories = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('categories')
+        .select('id, name, color, sort_order')
+        .order('sort_order', { ascending: true });
+
+      if (error) {
+        console.error('[InventorySection] Error loading categories:', error);
+        setCategories([]);
+      } else {
+        setCategories((data as Category[]) || []);
+      }
+    } catch (err) {
+      console.error('[InventorySection] Fetch categories failed:', err);
+      setCategories([]);
+    } finally {
+      setCategoriesLoading(false);
+    }
+  };
 
   const fetchServices = async () => {
     const { data } = await supabase
@@ -40,7 +70,10 @@ export function InventorySection() {
     setLoading(false);
   };
 
-  useEffect(() => { fetchServices(); }, []);
+  useEffect(() => {
+    fetchCategories();
+    fetchServices();
+  }, []);
 
   const handleSave = async () => {
     if (!editing) return;
@@ -173,13 +206,19 @@ export function InventorySection() {
         <div>
           <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Categoría</label>
           <select
-            value={editing?.category ?? 'streaming'}
+            value={editing?.category ?? categories[0]?.id ?? 'streaming'}
             onChange={e => setEditing(prev => prev ? { ...prev, category: e.target.value } : null)}
             className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
           >
-            <option value="streaming">Streaming</option>
-            <option value="gaming">Gaming</option>
+            {categories.map((categoryItem) => (
+              <option key={categoryItem.id} value={categoryItem.id}>
+                {categoryItem.name}
+              </option>
+            ))}
           </select>
+          {categoriesLoading && (
+            <p className="text-[10px] text-muted-foreground mt-1">Cargando categorías...</p>
+          )}
         </div>
         <div>
           <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Tipo de Plan</label>

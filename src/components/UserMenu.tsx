@@ -64,7 +64,7 @@ const UserMenu = () => {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="rounded-lg cursor-pointer">
-          <Link to="/#catalogo" className="flex items-center gap-2">
+          <Link to="/" className="flex items-center gap-2">
             <Store className="w-4 h-4" />
             Ver Tienda
           </Link>

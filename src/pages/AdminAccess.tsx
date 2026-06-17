@@ -14,6 +14,7 @@ import { PaymentsSection } from '@/components/admin/PaymentsSection';
 import { ProviderCostsSection } from '@/components/admin/ProviderCostsSection';
 import AdminSubscriptionsNew from '@/components/admin/AdminSubscriptionsNew';
 import { InventorySection } from '@/components/admin/InventorySection';
+import { CategoriesSection } from '@/components/admin/CategoriesSection';
 import { SettingsSection } from '@/components/admin/SettingsSection';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
@@ -24,6 +25,7 @@ const adminPageConfig: Record<string, { title: string; subtitle: string; primary
   '/admin-access/sales': { title: 'Ventas', subtitle: 'Monitorizar ingresos y pedidos', primaryAction: 'Actualizar datos' },
   '/admin-access/payments': { title: 'Pagos', subtitle: 'Configurar canales de pago', primaryAction: 'Nuevo método' },
   '/admin-access/provider-costs': { title: 'Costos de Proveedor', subtitle: 'Registra lo que pagas al proveedor por cada servicio', primaryAction: 'Nuevo costo' },
+  '/admin-access/categories': { title: 'Categorías', subtitle: 'Gestión de categorías del catálogo', primaryAction: 'Nueva categoría' },
   '/admin-access/settings': { title: 'Ajustes', subtitle: 'Configurar tasas e información de contacto', primaryAction: 'Guardar cambios' },
 };
 
@@ -93,6 +95,7 @@ export default function AdminAccess() {
               <Route index element={<Navigate to="subscriptions" replace />} />
               <Route path="users" element={<UsersSection />} />
               <Route path="inventory" element={<InventorySection />} />
+              <Route path="categories" element={<CategoriesSection />} />
               <Route path="subscriptions" element={<ErrorBoundary><AdminSubscriptionsNew /></ErrorBoundary>} />
               <Route path="sales" element={<SalesSection />} />
               <Route path="products" element={<ProductsSection />} />

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Settings } from 'lucide-react';
+import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -29,7 +29,8 @@ const sidebarSections = [
     label: 'Catálogo',
     items: [
       { title: 'Inventario', url: '/admin-access/inventory', icon: Boxes },
-        { title: 'Costos de Proveedor', url: '/admin-access/provider-costs', icon: DollarSign },
+      { title: 'Categorías', url: '/admin-access/categories', icon: Tag },
+      { title: 'Costos de Proveedor', url: '/admin-access/provider-costs', icon: DollarSign },
       { title: 'Pagos', url: '/admin-access/payments', icon: CreditCard },
     ],
   },
@@ -97,7 +98,8 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
                     <SidebarMenuButton asChild>
                       <NavLink
                         to={item.url}
-                        className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                        className="nav-item"
+                        activeClassName="active"
                         onClick={() => {
                           if (isMobile) {
                             setOpenMobile(false);

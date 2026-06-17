@@ -236,6 +236,27 @@ export type Database = {
         }
         Relationships: []
       }
+      categories: {
+        Row: {
+          id: string
+          name: string
+          color: string
+          sort_order: number
+        }
+        Insert: {
+          id?: string
+          name: string
+          color: string
+          sort_order: number
+        }
+        Update: {
+          id?: string
+          name?: string
+          color?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
       subscriptions: {
         Row: {
           created_at: string

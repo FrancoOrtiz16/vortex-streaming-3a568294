@@ -5,18 +5,24 @@ import { fallbackProducts } from '@/data/fallbackProducts';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrency } from '@/context/CurrencyContext';
-import type { ProductCategory } from '@/data/products';
 import ProductCard from './ProductCard';
 import { AdminPreviewBar } from '../AdminPreviewBar';
-import { Tv, Gamepad2, LayoutGrid, AlertCircle } from 'lucide-react';
+import { LayoutGrid, AlertCircle } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+
+interface Category {
+  id: string;
+  name: string;
+  color: string;
+  sort_order: number;
+}
 
 interface Product {
   id: string;
   name: string;
   description: string;
   price: number;
-  category: ProductCategory;
+  category: string;
   image_url: string;
   image_scale?: number;
   badge: string | null;
@@ -37,7 +43,7 @@ const mapServiceToProduct = (item: any): Product => ({
   name: item.name || 'Sin nombre',
   description: item.description || '',
   price: Number(item.price ?? 0),
-  category: (item.category === 'gaming' ? 'gaming' : 'streaming') as ProductCategory,
+  category: item.category || 'streaming',
   image_url: item.image_url || '/placeholder.svg',
   image_scale: item.image_scale ?? 100,
   badge: item.badge ?? null,
@@ -47,6 +53,18 @@ const mapServiceToProduct = (item: any): Product => ({
   group_name: item.group_name ?? null,
 });
 
+const CategoryDivider: React.FC<{ label: string; color: string }> = ({ label, color }) => {
+  return (
+    <div className="col-span-2 md:col-span-5 py-4 flex items-center gap-3">
+      <div className="flex items-center gap-2">
+        <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
+        <span className="text-xs font-semibold uppercase tracking-widest text-white/35">{label}</span>
+      </div>
+      <div className="flex-1 h-px bg-white/10" />
+    </div>
+  );
+};
+
 const StandaloneCatalog: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -55,9 +73,11 @@ const StandaloneCatalog: React.FC = () => {
   const { refreshRate } = useCurrency();
   
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [category, setCategory] = useState<ProductCategory | 'all'>('all');
+  const [category, setCategory] = useState<string | 'all'>('all');
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [profileCreatedAt, setProfileCreatedAt] = useState<string | null>(null);
 
@@ -87,6 +107,25 @@ const StandaloneCatalog: React.FC = () => {
     }
   };
 
+  const fetchCategories = async (): Promise<Category[]> => {
+    try {
+      const { data, error } = await supabase
+        .from('categories')
+        .select('id, name, color, sort_order')
+        .order('sort_order', { ascending: true });
+
+      if (error) {
+        console.error('[StandaloneCatalog] Fetch categories failed:', error);
+        return [];
+      }
+
+      return (data as Category[]) || [];
+    } catch (err: any) {
+      console.error('[StandaloneCatalog] Fetch categories failed:', err);
+      return [];
+    }
+  };
+
   useEffect(() => {
     let isMounted = true;
 
@@ -99,13 +138,15 @@ const StandaloneCatalog: React.FC = () => {
         setError('Catálogo en modo de respaldo. Verifica VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.');
         setProducts(fallbackProducts as unknown as Product[]);
         setLoading(false);
+        setCategoriesLoading(false);
         return;
       }
 
       try {
-        const fresh = await fetchProducts();
+        const [fresh, loadedCategories] = await Promise.all([fetchProducts(), fetchCategories()]);
         if (!isMounted) return;
         setProducts(fresh);
+        setCategories(loadedCategories);
       } catch (err: any) {
         if (!isMounted) return;
         setError('No se pudo cargar el catálogo desde Supabase. Mostrando catálogo local de respaldo.');
@@ -113,6 +154,7 @@ const StandaloneCatalog: React.FC = () => {
       } finally {
         if (!isMounted) return;
         setLoading(false);
+        setCategoriesLoading(false);
       }
     };
 
@@ -194,10 +236,12 @@ const StandaloneCatalog: React.FC = () => {
 
   const catParam = searchParams.get('cat');
   useEffect(() => {
-    if (catParam && (catParam === 'streaming' || catParam === 'gaming')) {
-      setCategory(catParam as ProductCategory);
+    if (!catParam) return;
+    const validIds = categories.map((c) => c.id);
+    if (catParam === 'all' || validIds.includes(catParam)) {
+      setCategory(catParam);
     }
-  }, [catParam]);
+  }, [catParam, categories]);
 
   const filtered = category === 'all' ? products : products.filter(p => p.category === category);
 
@@ -233,9 +277,12 @@ const StandaloneCatalog: React.FC = () => {
   }, [filtered]);
 
   const filters = [
-    { label: 'Todo', value: 'all' as const, icon: LayoutGrid },
-    { label: 'Streaming', value: 'streaming' as const, icon: Tv },
-    { label: 'Gaming', value: 'gaming' as const, icon: Gamepad2 },
+    { label: 'Todo', value: 'all', color: '#64748b' },
+    ...categories.map((categoryItem) => ({
+      label: categoryItem.name,
+      value: categoryItem.id,
+      color: categoryItem.color || '#64748b',
+    })),
   ];
 
   const ProductCardSkeleton = () => (
@@ -317,19 +364,18 @@ const StandaloneCatalog: React.FC = () => {
 
           <div className="mb-8 flex flex-wrap items-center gap-3 pb-2">
             {filters.map(f => {
-              const Icon = f.icon;
               const active = category === f.value;
               return (
                 <button
                   key={f.value}
                   onClick={() => setCategory(f.value)}
-                  className={`flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold transition-all ${
+                  className={`rounded-2xl px-4 py-3 text-sm font-semibold transition-all ${
                     active
-                      ? 'bg-blue-600 text-white shadow-[0_0_20px_rgba(59,130,246,0.22)]'
+                      ? 'text-white shadow-[0_0_20px_rgba(59,130,246,0.22)]'
                       : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
                   }`}
+                  style={active ? { backgroundColor: f.color } : undefined}
                 >
-                  <Icon className={`h-4 w-4 ${active ? 'text-white' : 'text-slate-300'}`} />
                   {f.label}
                 </button>
               );
@@ -350,17 +396,54 @@ const StandaloneCatalog: React.FC = () => {
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
-              {grouped.map((item, i) => {
-                const toHookProduct = (p: Product) => ({ ...p, image: p.image_url });
-                return (
-                  <ProductCard
-                    key={`${item.representative.id}-${item.key}`}
-                    product={toHookProduct(item.representative) as any}
-                    variants={item.variants.map(toHookProduct) as any}
-                    index={i}
-                  />
-                );
-              })}
+              {category === 'all' ? (
+                // When showing all categories, group by category and add dividers
+                (() => {
+                  const groupedByCategory = new Map<string, typeof grouped>();
+                  const categoryOrder = categories.map(i => i.id);
+                  
+                  grouped.forEach(item => {
+                    const cat = item.representative.category;
+                    if (!groupedByCategory.has(cat)) {
+                      groupedByCategory.set(cat, []);
+                    }
+                    groupedByCategory.get(cat)!.push(item);
+                  });
+
+                  return categoryOrder.flatMap(catId => {
+                    const items = groupedByCategory.get(catId) || [];
+                    if (items.length === 0) return [];
+                    const cat = categories.find((c) => c.id === catId);
+                    return [
+                      <CategoryDivider key={`divider-${catId}`} label={cat?.name ?? catId} color={cat?.color ?? '#64748b'} />,
+                      ...items.map((item, i) => {
+                        const toHookProduct = (p: Product) => ({ ...p, image: p.image_url });
+                        return (
+                          <ProductCard
+                            key={`${item.representative.id}-${item.key}`}
+                            product={toHookProduct(item.representative) as any}
+                            variants={item.variants.map(toHookProduct) as any}
+                            index={i}
+                          />
+                        );
+                      }),
+                    ];
+                  });
+                })()
+              ) : (
+                // When showing a specific category, no dividers
+                grouped.map((item, i) => {
+                  const toHookProduct = (p: Product) => ({ ...p, image: p.image_url });
+                  return (
+                    <ProductCard
+                      key={`${item.representative.id}-${item.key}`}
+                      product={toHookProduct(item.representative) as any}
+                      variants={item.variants.map(toHookProduct) as any}
+                      index={i}
+                    />
+                  );
+                })
+              )}
             </div>
           )}
         </div>

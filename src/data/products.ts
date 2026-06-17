@@ -1,4 +1,4 @@
-export type ProductCategory = 'streaming' | 'gaming';
+export type ProductCategory = 'streaming' | 'gaming' | 'audio' | 'design';
 
 export interface Product {
   id: string;
