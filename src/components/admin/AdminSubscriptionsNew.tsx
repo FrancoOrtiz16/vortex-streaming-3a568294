@@ -24,7 +24,7 @@ export default function AdminSubscriptionsNew() {
   const [highlightedRows, setHighlightedRows] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'pending'>('all');
+  const [filter, setFilter] = useState<'all' | 'pending' | 'dueSoon'>('all');
   const MANUAL_MODAL_KEY = 'admin_manual_subscription_modal_open_v1';
   const [showManualModal, setShowManualModal] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -582,6 +582,13 @@ export default function AdminSubscriptionsNew() {
     if (filter === 'pending') {
       list = list.filter((r) => r.status === 'pending_approval' || r.status === 'procesando_credenciales');
     }
+    if (filter === 'dueSoon') {
+      list = list.filter((r) => {
+        if (!r.next_renewal) return false;
+        const days = getDaysUntilExpiry(r.next_renewal);
+        return days !== null && days <= 7;
+      });
+    }
     if (q) {
       list = list.filter((r) => {
         const email = r.profile_email || '';
@@ -826,6 +833,17 @@ export default function AdminSubscriptionsNew() {
             }`}
           >
             Todas ({rows.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilter('dueSoon')}
+            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+              filter === 'dueSoon'
+                ? 'bg-amber-500 text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.35)]'
+                : 'bg-amber-500/10 border border-amber-500/30 text-amber-200 hover:bg-amber-500/20'
+            }`}
+          >
+            Vence pronto ({dueSoonCount})
           </button>
           <button
             type="button"
