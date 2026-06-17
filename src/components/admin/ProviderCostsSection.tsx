@@ -51,6 +51,8 @@ const formatMoney = (value: number) => `$${value.toFixed(2)}`;
 export function ProviderCostsSection() {
   const [costs, setCosts] = useState<ProviderCost[]>([]);
   const [serviceOptions, setServiceOptions] = useState<Array<{ id: string; name: string }>>([]);
+  const [servicePricesById, setServicePricesById] = useState<Record<string, number>>({});
+  const [servicePricesByName, setServicePricesByName] = useState<Record<string, number>>({});
   const [accountsByService, setAccountsByService] = useState<Record<string, string>>({});
   const [activeCounts, setActiveCounts] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<ProviderCostForm | null>(null);
@@ -105,11 +107,21 @@ export function ProviderCostsSection() {
   const fetchServiceNames = async () => {
     const { data, error } = await supabase
       .from('services')
-      .select('id, name')
+      .select('id, name, price')
       .order('name', { ascending: true });
 
     if (!error && data) {
-      setServiceOptions((data as Array<{ id: string; name: string }>) || []);
+      const services = (data as Array<{ id: string; name: string; price?: number }> ) || [];
+      setServiceOptions(services.map((s) => ({ id: s.id, name: s.name })));
+      const byId: Record<string, number> = {};
+      const byName: Record<string, number> = {};
+      services.forEach((s) => {
+        const price = typeof s.price === 'number' ? s.price : 0;
+        byId[s.id] = price;
+        byName[s.name.toLowerCase()] = price;
+      });
+      setServicePricesById(byId);
+      setServicePricesByName(byName);
     }
   };
 
@@ -499,6 +511,7 @@ export function ProviderCostsSection() {
                 <th className="hidden md:table-cell">Perfiles libres</th>
                 <th className="hidden md:table-cell">Costo real/perfil</th>
                 <th className="hidden md:table-cell">Costo/Perfil</th>
+                <th className="hidden md:table-cell">Ganancia/perfil</th>
                 <th className="hidden md:table-cell">Notas</th>
                 <th>Acciones</th>
               </tr>
@@ -506,13 +519,13 @@ export function ProviderCostsSection() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={10} className="px-4 py-12 text-center text-muted-foreground">
+                <td colSpan={11} className="px-4 py-12 text-center text-muted-foreground">
                   Cargando...
                 </td>
               </tr>
             ) : costs.length === 0 ? (
               <tr>
-                <td colSpan={10} className="px-4 py-12 text-center text-muted-foreground">
+                <td colSpan={11} className="px-4 py-12 text-center text-muted-foreground">
                   No hay costos registrados.
                 </td>
               </tr>
@@ -564,6 +577,33 @@ export function ProviderCostsSection() {
                     })()
                   )}
                   <td className="hidden md:table-cell text-sky-400 font-semibold">{formatMoney(cost.cost_per_profile)}</td>
+                  {/* Ganancia por perfil */}
+                  {cost.tipo === 'profile' ? (
+                    (() => {
+                      const salePrice = cost.service_id ? (servicePricesById[cost.service_id] ?? 0) : (servicePricesByName[cost.service_name?.toLowerCase?.()] ?? 0);
+                      const profit = salePrice - (cost.cost_per_profile || 0);
+                      return (
+                        <td className="hidden md:table-cell text-sky-400 font-semibold">{formatMoney(profit)}</td>
+                      );
+                    })()
+                  ) : (
+                    (() => {
+                      const email = accountsByService[cost.service_name];
+                      const active = email ? activeCounts[email] || 0 : 0;
+                      const totalProfiles = cost.profiles_per_account || 0;
+                      const freeProfiles = Math.max(0, totalProfiles - active);
+                      const activeForDiv = Math.max(1, active);
+                      const salePrice = servicePricesByName[cost.service_name?.toLowerCase?.()] ?? 0;
+                      const perProfileCost = (cost.cost_per_account || 0) / activeForDiv;
+                      const profit = salePrice - perProfileCost;
+                      return (
+                        <td className="hidden md:table-cell">
+                          <div className="text-sky-400 font-semibold">{formatMoney(profit)}</div>
+                          <div className="text-[11px] text-muted-foreground mt-1">{active} activos / {freeProfiles} libres</div>
+                        </td>
+                      );
+                    })()
+                  )}
                   <td className="hidden md:table-cell max-w-[220px] truncate text-muted-foreground">{cost.notes || '—'}</td>
                   <td>
                     <div className="flex items-center gap-2 justify-end">
