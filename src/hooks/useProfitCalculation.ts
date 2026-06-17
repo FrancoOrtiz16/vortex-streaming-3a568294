@@ -42,8 +42,9 @@ export const useProfitCalculation = (
         }
 
         const tipo = (pcData as any).tipo as string | undefined;
+        const tipoLower = String(tipo ?? '').toLowerCase();
 
-        if (tipo === 'Perfil') {
+        if (tipoLower === 'perfil' || tipoLower === 'profile') {
           const cost = Number((pcData as any).cost_per_profile ?? null);
           const computedProviderCost = Number.isFinite(cost) ? cost : null;
           const computedProfit = computedProviderCost !== null ? salePrice - computedProviderCost : null;
@@ -52,8 +53,9 @@ export const useProfitCalculation = (
             setProfit(computedProfit);
             setProfitType('perfil');
           }
-        } else if (tipo === 'Cuenta') {
-          if (!credentialEmail) {
+        } else if (tipoLower === 'cuenta' || tipoLower === 'account') {
+          const accountEmail = (pcData as any).account_email as string | null;
+          if (!accountEmail) {
             if (mounted) {
               setProviderCost(null);
               setProfit(null);
@@ -63,7 +65,7 @@ export const useProfitCalculation = (
             const { data: subsData, error: subsError } = await supabase
               .from('subscriptions')
               .select('id', { count: 'exact', head: false })
-              .eq('credential_email', credentialEmail)
+              .eq('credential_email', accountEmail)
               .eq('status', 'active');
 
             if (subsError) {
@@ -72,8 +74,6 @@ export const useProfitCalculation = (
               return;
             }
 
-            // supabase count comes in "count" on the response when head:true or select with count
-            // But when not using head:true, data is array and we can use length
             let count = 0;
             if (Array.isArray(subsData)) count = subsData.length;
 

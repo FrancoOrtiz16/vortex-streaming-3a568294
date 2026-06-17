@@ -22,6 +22,7 @@ interface ProviderCost {
   is_active: boolean;
   created_at: string;
   tipo: string;
+  account_email?: string | null;
   service_id?: string | null;
 }
 
@@ -33,6 +34,7 @@ interface ProviderCostForm {
   notes: string;
   is_active: boolean;
   tipo: string;
+  account_email?: string | null;
   service_id?: string | null;
 }
 
@@ -43,6 +45,7 @@ const emptyCost: ProviderCostForm = {
   notes: '',
   is_active: true,
   tipo: 'account',
+  account_email: '',
   service_id: null,
 };
 
@@ -92,7 +95,7 @@ export function ProviderCostsSection() {
     setLoading(true);
     const { data, error } = await supabase
       .from('provider_costs')
-      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, service_id')
+      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -240,6 +243,7 @@ export function ProviderCostsSection() {
         notes: editing.notes || null,
         is_active: editing.is_active,
         tipo: editing.tipo,
+        account_email: editing.tipo === 'profile' ? null : (editing.account_email || null),
         service_id: editing.tipo === 'profile' ? editing.service_id || null : null,
       };
 
@@ -272,6 +276,7 @@ export function ProviderCostsSection() {
       notes: cost.notes || '',
       is_active: cost.is_active,
       tipo: cost.tipo,
+      account_email: cost.account_email ?? '',
       service_id: cost.service_id ?? null,
     });
     setFormOpen(true);
@@ -452,6 +457,18 @@ export function ProviderCostsSection() {
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
             </div>
+            )}
+            {editing?.tipo === 'account' && (
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Correo de la cuenta</label>
+                <input
+                  type="email"
+                  placeholder="cuenta@ejemplo.com"
+                  value={editing?.account_email ?? ''}
+                  onChange={(e) => setEditing((prev) => prev && ({ ...prev, account_email: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                />
+              </div>
             )}
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Costo real por perfil ($)</label>
