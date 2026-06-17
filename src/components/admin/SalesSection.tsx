@@ -378,12 +378,7 @@ export function SalesSection() {
     return (monthlyProfit / monthlyRevenue) * 100;
   }, [monthlyProfit, monthlyRevenue]);
 
-  const totalProviderCost = useMemo(() => {
-    return subscriptions.reduce((total, sub) => {
-      const cost = getProviderCost(sub as any);
-      return total + cost;
-    }, 0);
-  }, [subscriptions, getProviderCost]);
+  // totalProviderCost is managed via state and updated by recomputeTotals
 
   const pendingCount = useMemo(() => {
     return subscriptions.filter(
