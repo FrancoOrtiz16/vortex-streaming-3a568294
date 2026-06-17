@@ -24,8 +24,9 @@ interface ServicePrice {
 interface ProviderCost {
   id: string;
   service_name: string;
-  cost_per_account?: number;
-  cost_per_profile?: number;
+  cost_per_account?: number | null;
+  cost_per_profile?: number | null;
+  profiles_per_account?: number | null;
   is_active: boolean;
   tipo?: string | null;
 }
@@ -71,7 +72,7 @@ export function SalesSection() {
       ] = await Promise.all([
         supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at').order('created_at', { ascending: false }),
         supabase.from('services').select('name, price'),
-        supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, is_active'),
+        supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active'),
         supabase.from('profiles').select('user_id, display_name, email'),
       ]);
 
@@ -215,25 +216,32 @@ export function SalesSection() {
   }, [now]);
 
   const getProviderCost = useCallback((serviceName: string): number => {
-    const matchingCosts = providerCosts.filter(
-      (c) => c.is_active && 
-      c.service_name.toLowerCase() === serviceName.toLowerCase()
-    );
-    if (matchingCosts.length === 0) return 0;
-
-    const firstCost = matchingCosts[0];
+    const serviceNameLower = serviceName.toLowerCase();
     
-    if (firstCost.tipo === 'profile' || !firstCost.tipo) {
-      // Perfil directo: cost_per_profile por cada venta
-      return firstCost.cost_per_profile ?? firstCost.cost_per_account ?? 0;
-    } else {
-      // Cuenta completa: costo fijo total dividido entre 
-      // el número de registros activos de ese servicio
-      const totalCost = matchingCosts.reduce(
-        (sum, c) => sum + (c.cost_per_account ?? 0), 0
+    // Try exact match first
+    let match = providerCosts.find(
+      (c) => c.is_active && 
+      c.service_name.toLowerCase() === serviceNameLower
+    );
+    
+    // If no exact match, try partial match
+    // (e.g. "Netflix" matches "Netflix Perfil", "Netflix Perfil Extra")
+    if (!match) {
+      match = providerCosts.find(
+        (c) => c.is_active && (
+          serviceNameLower.includes(c.service_name.toLowerCase()) ||
+          c.service_name.toLowerCase().includes(serviceNameLower.split(' ')[0])
+        )
       );
-      return totalCost / matchingCosts.length;
     }
+    
+    if (!match) return 0;
+    
+    // Always use cost_per_profile — it represents the real cost 
+    // per active subscription regardless of account type.
+    // For "account" type: cost_per_profile = cost_per_account / profiles_per_account
+    // For "profile" type: cost_per_profile = cost_per_account (same value)
+    return match.cost_per_profile ?? match.cost_per_account ?? 0;
   }, [providerCosts]);
 
   const monthlyRevenue = useMemo(() => {
@@ -264,10 +272,11 @@ export function SalesSection() {
   }, [monthlyProfit, monthlyRevenue]);
 
   const totalProviderCost = useMemo(() => {
-    return providerCosts
-      .filter(c => c.is_active)
-      .reduce((sum, c) => sum + (c.cost_per_account ?? 0), 0);
-  }, [providerCosts]);
+    return subscriptions.reduce((total, sub) => {
+      const cost = getProviderCost(sub.service_name);
+      return total + cost;
+    }, 0);
+  }, [subscriptions, getProviderCost]);
 
   const pendingCount = useMemo(() => {
     return subscriptions.filter(
@@ -277,17 +286,23 @@ export function SalesSection() {
 
   const top3Services = useMemo(() => {
     if (subscriptions.length === 0) return [];
-    const map: Record<string, { count: number; revenue: number; profit: number }> = {};
+    const map: Record<string, { 
+      count: number; revenue: number; profit: number 
+    }> = {};
+    
     subscriptions.forEach((sub) => {
       const price = servicePrices[sub.service_name.toLowerCase()] || 0;
       const cost = getProviderCost(sub.service_name);
+      const profit = price - cost;
+      
       if (!map[sub.service_name]) {
         map[sub.service_name] = { count: 0, revenue: 0, profit: 0 };
       }
       map[sub.service_name].count += 1;
       map[sub.service_name].revenue += price;
-      map[sub.service_name].profit += (price - cost);
+      map[sub.service_name].profit += profit;
     });
+    
     return Object.entries(map)
       .sort((a, b) => b[1].count - a[1].count)
       .slice(0, 3)
