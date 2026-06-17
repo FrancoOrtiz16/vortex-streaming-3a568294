@@ -36,6 +36,7 @@ export function SalesSection() {
   const [servicePrices, setServicePrices] = useState<ServicePrice>({});
   const [profileMap, setProfileMap] = useState<Map<string, string>>(new Map());
   const [providerCosts, setProviderCosts] = useState<ProviderCost[]>([]);
+  const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [loading, setLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState('synced');
   const isMountedRef = useRef(true);
@@ -69,17 +70,20 @@ export function SalesSection() {
         { data: servicesData, error: servicesError },
         { data: costsData, error: costsError },
         { data: profilesData, error: profilesError },
+        { data: accountsData, error: accountsError },
       ] = await Promise.all([
         supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at').order('created_at', { ascending: false }),
         supabase.from('services').select('name, price'),
-        supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active'),
+        supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id'),
         supabase.from('profiles').select('user_id, display_name, email'),
+        supabase.from('provider_accounts').select('service_name, credential_email'),
       ]);
 
       if (subsError) throw subsError;
       if (servicesError) throw servicesError;
       if (costsError) throw costsError;
       if (profilesError) throw profilesError;
+      if (accountsError) throw accountsError;
 
       if (isMountedRef.current) {
         clearTimeout(timeoutId);
@@ -109,21 +113,17 @@ export function SalesSection() {
           }
         });
         setProfileMap(pMap);
-      }
-
-      const prices: ServicePrice = {};
-      type ServiceRow = { name: string; price: number };
-      (servicesData as ServiceRow[] | null || []).forEach((s) => {
-        if (!s) return;
-        prices[s.name.toLowerCase()] = s.price;
-      });
-      if (isMountedRef.current) setServicePrices(prices);
-
-      if (isMountedRef.current) {
         setProviderCosts((costsData as ProviderCost[] | null) || []);
-      }
+        setProviderAccounts((accountsData as Array<{ service_name: string; credential_email: string | null }> | null) || []);
 
-      if (isMountedRef.current) {
+        const prices: ServicePrice = {};
+        type ServiceRow = { name: string; price: number };
+        (servicesData as ServiceRow[] | null || []).forEach((s) => {
+          if (!s) return;
+          prices[s.name.toLowerCase()] = s.price;
+        });
+        setServicePrices(prices);
+
         setSyncStatus('synced');
         setLoading(false);
       }
@@ -215,34 +215,59 @@ export function SalesSection() {
     return weekStart;
   }, [now]);
 
-  const getProviderCost = useCallback((serviceName: string): number => {
-    const serviceNameLower = serviceName.toLowerCase();
-    
-    // Try exact match first
-    let match = providerCosts.find(
-      (c) => c.is_active && 
-      c.service_name.toLowerCase() === serviceNameLower
-    );
-    
-    // If no exact match, try partial match
-    // (e.g. "Netflix" matches "Netflix Perfil", "Netflix Perfil Extra")
-    if (!match) {
-      match = providerCosts.find(
-        (c) => c.is_active && (
-          serviceNameLower.includes(c.service_name.toLowerCase()) ||
-          c.service_name.toLowerCase().includes(serviceNameLower.split(' ')[0])
+  const activeSubscriptionCountByEmail = useMemo(() => {
+    const counts: Record<string, number> = {};
+    subscriptions.forEach((sub) => {
+      const email = (sub as any).credential_email?.trim?.().toLowerCase?.() || '';
+      if (!email) return;
+      if (sub.status === 'active' || sub.status === 'confirmed') {
+        counts[email] = (counts[email] || 0) + 1;
+      }
+    });
+    return counts;
+  }, [subscriptions]);
+
+  const getProviderCost = useCallback((subscription: Subscription & { credential_email?: string | null; service_id?: string | null }): number => {
+    const name = subscription.service_name?.toLowerCase() || '';
+    const email = subscription.credential_email?.trim().toLowerCase() || '';
+
+    const profileCost = subscription.service_id
+      ? providerCosts.find(
+          (c) => c.is_active && c.tipo === 'profile' && c.service_id === subscription.service_id
         )
-      );
+      : null;
+
+    if (profileCost) {
+      return profileCost.cost_per_profile ?? profileCost.cost_per_account ?? 0;
     }
-    
-    if (!match) return 0;
-    
-    // Always use cost_per_profile — it represents the real cost 
-    // per active subscription regardless of account type.
-    // For "account" type: cost_per_profile = cost_per_account / profiles_per_account
-    // For "profile" type: cost_per_profile = cost_per_account (same value)
-    return match.cost_per_profile ?? match.cost_per_account ?? 0;
-  }, [providerCosts]);
+
+    let accountCost: ProviderCost | null = null;
+    if (email) {
+      const accountEntry = providerAccounts.find((acc) => acc.credential_email?.trim().toLowerCase() === email);
+      if (accountEntry) {
+        accountCost = providerCosts.find(
+          (c) => c.is_active && c.tipo === 'account' && c.service_name?.toLowerCase() === accountEntry.service_name?.toLowerCase()
+        ) || null;
+      }
+    }
+
+    if (accountCost) {
+      const activeCount = Math.max(1, activeSubscriptionCountByEmail[email] || 1);
+      return (accountCost.cost_per_account ?? 0) / activeCount;
+    }
+
+    const exactCost = providerCosts.find(
+      (c) => c.is_active && c.service_name?.toLowerCase() === name
+    );
+    if (exactCost) {
+      return exactCost.cost_per_profile ?? exactCost.cost_per_account ?? 0;
+    }
+
+    const partialCost = providerCosts.find(
+      (c) => c.is_active && name.includes(c.service_name?.toLowerCase() || '')
+    );
+    return partialCost ? (partialCost.cost_per_profile ?? partialCost.cost_per_account ?? 0) : 0;
+  }, [activeSubscriptionCountByEmail, providerAccounts, providerCosts]);
 
   const monthlyRevenue = useMemo(() => {
     return subscriptions
@@ -257,7 +282,7 @@ export function SalesSection() {
     return subscriptions
       .filter((sub) => new Date(sub.created_at) >= thisMonth)
       .reduce((sum, sub) => {
-        const cost = getProviderCost(sub.service_name);
+        const cost = getProviderCost(sub as any);
         return sum + cost;
       }, 0);
   }, [subscriptions, getProviderCost, thisMonth]);
@@ -273,7 +298,7 @@ export function SalesSection() {
 
   const totalProviderCost = useMemo(() => {
     return subscriptions.reduce((total, sub) => {
-      const cost = getProviderCost(sub.service_name);
+      const cost = getProviderCost(sub as any);
       return total + cost;
     }, 0);
   }, [subscriptions, getProviderCost]);
@@ -292,7 +317,7 @@ export function SalesSection() {
     
     subscriptions.forEach((sub) => {
       const price = servicePrices[sub.service_name.toLowerCase()] || 0;
-      const cost = getProviderCost(sub.service_name);
+      const cost = getProviderCost(sub as any);
       const profit = price - cost;
       
       if (!map[sub.service_name]) {
@@ -334,7 +359,7 @@ export function SalesSection() {
       }, 0);
 
       const dayCosts = daySubs.reduce((sum, sub) => {
-        const cost = getProviderCost(sub.service_name);
+        const cost = getProviderCost(sub as any);
         return sum + cost;
       }, 0);
 

@@ -40,6 +40,8 @@ export interface ServiceRowData {
   receipt_url?: string | null;
   phone?: string | null;
   profile_phone?: string | null;
+  service_id?: string | null;
+  profit?: number | null;
   client_label: string;
   order_id?: string | null;
 }

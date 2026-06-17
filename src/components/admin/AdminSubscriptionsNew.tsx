@@ -31,6 +31,8 @@ export default function AdminSubscriptionsNew() {
     return window.sessionStorage.getItem(MANUAL_MODAL_KEY) === 'true';
   });
   const [services, setServices] = useState<Array<{ id: string; name: string; price: number; plan_type: string | null }>>([]);
+  const [providerCosts, setProviderCosts] = useState<Array<{ id: string; service_name: string; cost_per_account: number | null; cost_per_profile: number | null; profiles_per_account: number | null; tipo: string | null; is_active: boolean; service_id?: string | null }>>([]);
+  const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [syncing, setSyncing] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [editingSubscription, setEditingSubscription] = useState<ServiceRowData | null>(null);
@@ -203,6 +205,97 @@ export default function AdminSubscriptionsNew() {
     return profile?.display_name || profile?.email || subscription.user_id?.slice(0, 8) || 'Desconocido';
   };
 
+  const getServicePrice = (serviceName: string) => {
+    if (!serviceName) return 0;
+    const match = services.find((service) => service.name?.toLowerCase() === serviceName.toLowerCase());
+    return match?.price ?? 0;
+  };
+
+  const activeSubscriptionCountByEmail = useMemo(() => {
+    const counts: Record<string, number> = {};
+    rows.forEach((row) => {
+      const email = row.credential_email?.trim().toLowerCase();
+      if (!email) return;
+      if (row.status === 'active' || row.status === 'confirmed') {
+        counts[email] = (counts[email] || 0) + 1;
+      }
+    });
+    return counts;
+  }, [rows]);
+
+  const findProviderCostForSubscription = useCallback((subscription: ServiceRowData) => {
+    const email = subscription.credential_email?.trim().toLowerCase() || '';
+
+    if (subscription.service_id) {
+      const profileCost = providerCosts.find(
+        (cost) => cost.is_active && cost.tipo === 'profile' && cost.service_id === subscription.service_id
+      );
+      if (profileCost) return profileCost;
+    }
+
+    if (email) {
+      let accountCost = providerCosts.find(
+        (cost) =>
+          cost.is_active &&
+          cost.tipo === 'account' &&
+          cost.credential_email?.trim().toLowerCase() === email
+      );
+
+      if (!accountCost) {
+        const accountEntry = providerAccounts.find((acc) => acc.credential_email?.trim().toLowerCase() === email);
+        if (accountEntry) {
+          accountCost = providerCosts.find(
+            (cost) =>
+              cost.is_active &&
+              cost.tipo === 'account' &&
+              cost.service_name?.toLowerCase() === accountEntry.service_name?.toLowerCase()
+          );
+        }
+      }
+
+      if (accountCost) return accountCost;
+    }
+
+    const exactCost = providerCosts.find(
+      (cost) => cost.is_active && cost.service_name?.toLowerCase() === subscription.service_name?.toLowerCase()
+    );
+    if (exactCost) return exactCost;
+
+    return providerCosts.find(
+      (cost) => cost.is_active && subscription.service_name?.toLowerCase().includes(cost.service_name?.toLowerCase() || '')
+    ) || null;
+  }, [providerAccounts, providerCosts]);
+
+  const calculateSubscriptionProfit = useCallback((subscription: ServiceRowData): number | null => {
+    const price = getServicePrice(subscription.service_name);
+    if (!subscription.service_name || price === 0) return null;
+
+    const providerCost = findProviderCostForSubscription(subscription);
+    if (!providerCost) return null;
+
+    if (providerCost.tipo === 'profile') {
+      const cost = providerCost.cost_per_profile ?? providerCost.cost_per_account ?? 0;
+      return price - cost;
+    }
+
+    if (providerCost.tipo === 'account') {
+      const email = subscription.credential_email?.trim().toLowerCase() || '';
+      const activeCount = Math.max(1, activeSubscriptionCountByEmail[email] || 1);
+      const realCost = (providerCost.cost_per_account ?? 0) / activeCount;
+      return price - realCost;
+    }
+
+    const cost = providerCost.cost_per_profile ?? providerCost.cost_per_account ?? 0;
+    return price - cost;
+  }, [findProviderCostForSubscription, getServicePrice, activeSubscriptionCountByEmail]);
+
+  const rowsWithProfit = useMemo(() => {
+    return rows.map((row) => ({
+      ...row,
+      profit: calculateSubscriptionProfit(row),
+    }));
+  }, [calculateSubscriptionProfit, rows]);
+
   const clearHighlightTimer = (id: string) => {
     const existing = highlightTimerRef.current[id];
     if (existing) {
@@ -259,6 +352,7 @@ export default function AdminSubscriptionsNew() {
       profile_phone: prof?.profile_phone ?? prof?.phone ?? undefined,
       profile_display_name: prof?.display_name ?? null,
       profile_email: prof?.email ?? null,
+      service_id: subscription.service_id ?? null,
       client_label: getProfileLabel(prof, subscription),
       order_id: null,
     };
@@ -268,12 +362,14 @@ export default function AdminSubscriptionsNew() {
     try {
       setFetchError(null);
       setLoading(true);
-      const [subsRes, profilesRes] = await Promise.all([
+      const [subsRes, profilesRes, costsRes, accountsRes] = await Promise.all([
         supabase
           .from('subscriptions')
-          .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, profile_name, profile_pin, receipt_url')
+          .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, profile_name, profile_pin, receipt_url, service_id')
           .order('created_at', { ascending: false }),
         supabase.from('profiles').select('user_id, display_name, email, phone, profile_phone'),
+        supabase.from('provider_costs').select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, tipo, is_active, service_id'),
+        supabase.from('provider_accounts').select('service_name, credential_email'),
       ]);
 
       if (subsRes.error) {
@@ -291,6 +387,8 @@ export default function AdminSubscriptionsNew() {
         profile_phone: p.profile_phone,
       }));
       profileCacheRef.current = profileMap;
+      setProviderCosts((costsRes.data as any[]) || []);
+      setProviderAccounts((accountsRes.data as any[]) || []);
 
       const mapped: ServiceRowData[] = (subsRes.data || []).map((s: any) => {
         const prof = profileMap.get(s.user_id) ?? null;
@@ -664,7 +762,7 @@ export default function AdminSubscriptionsNew() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let list = rows;
+    let list = rowsWithProfit;
     if (filter === 'pending') {
       list = list.filter((r) => r.status === 'pending_approval' || r.status === 'procesando_credenciales');
     }

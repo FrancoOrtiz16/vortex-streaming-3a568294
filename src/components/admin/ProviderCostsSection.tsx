@@ -22,6 +22,7 @@ interface ProviderCost {
   is_active: boolean;
   created_at: string;
   tipo: string;
+  service_id?: string | null;
 }
 
 interface ProviderCostForm {
@@ -32,6 +33,7 @@ interface ProviderCostForm {
   notes: string;
   is_active: boolean;
   tipo: string;
+  service_id?: string | null;
 }
 
 const emptyCost: ProviderCostForm = {
@@ -41,13 +43,16 @@ const emptyCost: ProviderCostForm = {
   notes: '',
   is_active: true,
   tipo: 'account',
+  service_id: null,
 };
 
 const formatMoney = (value: number) => `$${value.toFixed(2)}`;
 
 export function ProviderCostsSection() {
   const [costs, setCosts] = useState<ProviderCost[]>([]);
-  const [serviceOptions, setServiceOptions] = useState<string[]>([]);
+  const [serviceOptions, setServiceOptions] = useState<Array<{ id: string; name: string }>>([]);
+  const [accountsByService, setAccountsByService] = useState<Record<string, string>>({});
+  const [activeCounts, setActiveCounts] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<ProviderCostForm | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -85,7 +90,7 @@ export function ProviderCostsSection() {
     setLoading(true);
     const { data, error } = await supabase
       .from('provider_costs')
-      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo')
+      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, service_id')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -100,18 +105,68 @@ export function ProviderCostsSection() {
   const fetchServiceNames = async () => {
     const { data, error } = await supabase
       .from('services')
-      .select('name')
+      .select('id, name')
       .order('name', { ascending: true });
 
     if (!error && data) {
-      const names = Array.from(new Set((data as { name: string }[]).map((item) => item.name).filter(Boolean)));
-      setServiceOptions(names);
+      setServiceOptions((data as Array<{ id: string; name: string }>) || []);
     }
+  };
+
+  const fetchProviderAccountsAndActiveCounts = async () => {
+    // fetch provider accounts to map service_name -> credential_email (first found)
+    const { data: accountsData, error: accErr } = await supabase
+      .from('provider_accounts')
+      .select('service_name, credential_email');
+
+    if (accErr || !accountsData) {
+      setAccountsByService({});
+      setActiveCounts({});
+      return;
+    }
+
+    const map: Record<string, string> = {};
+    const emails: string[] = [];
+    (accountsData as { service_name: string; credential_email: string | null }[]).forEach((row) => {
+      const email = row.credential_email || '';
+      if (!email) return;
+      if (!map[row.service_name]) map[row.service_name] = email; // take first account email for service
+      if (!emails.includes(email)) emails.push(email);
+    });
+
+    setAccountsByService(map);
+
+    if (emails.length === 0) {
+      setActiveCounts({});
+      return;
+    }
+
+    // fetch active subscriptions for those emails
+    const { data: subs, error: subsErr } = await supabase
+      .from('subscriptions')
+      .select('credential_email')
+      .in('credential_email', emails)
+      .eq('status', 'active');
+
+    if (subsErr || !subs) {
+      setActiveCounts({});
+      return;
+    }
+
+    const counts: Record<string, number> = {};
+    (subs as { credential_email: string | null }[]).forEach((s) => {
+      const email = s.credential_email || '';
+      if (!email) return;
+      counts[email] = (counts[email] || 0) + 1;
+    });
+
+    setActiveCounts(counts);
   };
 
   useEffect(() => {
     fetchCosts();
     fetchServiceNames();
+    fetchProviderAccountsAndActiveCounts();
   }, []);
 
   const activeCosts = useMemo(() => costs.filter((cost) => cost.is_active), [costs]);
@@ -159,6 +214,10 @@ export function ProviderCostsSection() {
       toast.error('Perfiles por cuenta debe ser al menos 1');
       return;
     }
+    if (editing.tipo === 'profile' && !editing.service_id) {
+      toast.error('Selecciona un servicio vinculado para el tipo Perfil');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -169,6 +228,7 @@ export function ProviderCostsSection() {
         notes: editing.notes || null,
         is_active: editing.is_active,
         tipo: editing.tipo,
+        service_id: editing.tipo === 'profile' ? editing.service_id || null : null,
       };
 
       if (editing.id) {
@@ -200,6 +260,7 @@ export function ProviderCostsSection() {
       notes: cost.notes || '',
       is_active: cost.is_active,
       tipo: cost.tipo,
+      service_id: cost.service_id ?? null,
     });
     setFormOpen(true);
   };
@@ -315,10 +376,29 @@ export function ProviderCostsSection() {
               />
               <datalist id="provider-cost-service-options">
                 {serviceOptions.map((service) => (
-                  <option key={service} value={service} />
+                  <option key={service.id} value={service.name} />
                 ))}
               </datalist>
             </div>
+            {editing?.tipo === 'profile' && (
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio vinculado</label>
+                <select
+                  value={editing.service_id ?? ''}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, service_id: e.target.value || null }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                >
+                  <option value="">Selecciona un servicio</option>
+                  {serviceOptions.map((service) => (
+                    <option key={service.id} value={service.id}>
+                      {service.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Tipo de costo</label>
               <select
@@ -415,6 +495,9 @@ export function ProviderCostsSection() {
                 <th>Tipo</th>
                 <th>Costo/Cuenta</th>
                 <th className="hidden md:table-cell">Perfiles</th>
+                <th className="hidden md:table-cell">Perfiles activos</th>
+                <th className="hidden md:table-cell">Perfiles libres</th>
+                <th className="hidden md:table-cell">Costo real/perfil</th>
                 <th className="hidden md:table-cell">Costo/Perfil</th>
                 <th className="hidden md:table-cell">Notas</th>
                 <th>Acciones</th>
@@ -423,20 +506,27 @@ export function ProviderCostsSection() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
+                <td colSpan={10} className="px-4 py-12 text-center text-muted-foreground">
                   Cargando...
                 </td>
               </tr>
             ) : costs.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
+                <td colSpan={10} className="px-4 py-12 text-center text-muted-foreground">
                   No hay costos registrados.
                 </td>
               </tr>
             ) : (
               costs.map((cost) => (
                 <tr key={cost.id} className={cost.is_active ? '' : 'opacity-60'}>
-                  <td className="font-medium text-foreground">{cost.service_name}</td>
+                  <td className="font-medium text-foreground">
+                {cost.service_name}
+                {cost.tipo === 'profile' && (
+                  <div className="text-[11px] text-muted-foreground mt-1">
+                    {serviceOptions.find((svc) => svc.id === cost.service_id)?.name || 'Sin servicio vinculado'}
+                  </div>
+                )}
+              </td>
                   <td>
                     <span
                       className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium"
@@ -450,6 +540,29 @@ export function ProviderCostsSection() {
                   </td>
                   <td className="text-emerald-400 font-semibold">{formatMoney(cost.cost_per_account)}</td>
                   <td className="hidden md:table-cell text-center">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
+                  {/* Dynamic calculations only for Cuenta rows */}
+                  {cost.tipo === 'profile' ? (
+                    <>
+                      <td className="hidden md:table-cell">—</td>
+                      <td className="hidden md:table-cell">—</td>
+                      <td className="hidden md:table-cell">—</td>
+                    </>
+                  ) : (
+                    (() => {
+                      const email = accountsByService[cost.service_name];
+                      const active = email ? activeCounts[email] || 0 : 0;
+                      const totalProfiles = cost.profiles_per_account || 0;
+                      const freeProfiles = Math.max(0, totalProfiles - active);
+                      const realCost = active > 0 ? cost.cost_per_account / active : null;
+                      return (
+                        <>
+                          <td className="hidden md:table-cell text-center">{active}</td>
+                          <td className="hidden md:table-cell text-center">{freeProfiles}</td>
+                          <td className="hidden md:table-cell text-sky-400 font-semibold">{realCost === null ? '—' : formatMoney(realCost)}</td>
+                        </>
+                      );
+                    })()
+                  )}
                   <td className="hidden md:table-cell text-sky-400 font-semibold">{formatMoney(cost.cost_per_profile)}</td>
                   <td className="hidden md:table-cell max-w-[220px] truncate text-muted-foreground">{cost.notes || '—'}</td>
                   <td>

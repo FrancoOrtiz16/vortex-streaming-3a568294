@@ -91,7 +91,26 @@ export function UserSubscriptionGroupComponent({
                     : 'bg-amber-500/15 text-amber-100';
                   return (
                     <tr key={sub.id} className="border-b border-white/10 last:border-b-0">
-                      <td className="px-2 sm:px-4 py-3 text-white text-sm">{sub.service_name}</td>
+                      <td className="px-2 sm:px-4 py-3 text-white text-sm">
+                        <div className="flex flex-col gap-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span>{sub.service_name}</span>
+                            {sub.service_id && (
+                              <span
+                                title={sub.service_id}
+                                className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-mono text-slate-300"
+                              >
+                                {sub.service_id.slice(0, 8)}...
+                              </span>
+                            )}
+                          </div>
+                          {typeof sub.profit === 'number' && (
+                            <span className={`text-xs font-semibold ${sub.profit >= 0 ? 'text-emerald-400' : 'text-destructive'}`}>
+                              Ganancia: {sub.profit >= 0 ? '+' : '-'}${Math.abs(sub.profit).toFixed(2)}
+                            </span>
+                          )}
+                        </div>
+                      </td>
                       <td className="hidden sm:table-cell px-4 py-3">
                         <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-semibold uppercase ${
                           isPending 
