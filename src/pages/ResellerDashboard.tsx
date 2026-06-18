@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { format, isValid, parseISO, addDays } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import Header from '@/components/Header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -131,6 +132,7 @@ const ResellerDashboard = () => {
   const [editName, setEditName] = useState('');
   const [editPin, setEditPin] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [expandedSubscriptionIds, setExpandedSubscriptionIds] = useState<string[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadDashboardData = useCallback(async () => {
@@ -244,9 +246,12 @@ const ResellerDashboard = () => {
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-4 py-20 text-white">
-        <div className="rounded-3xl border border-border bg-[#09090f] px-8 py-10 text-center shadow-lg shadow-black/20">
-          <p className="text-lg font-semibold">Cargando panel de reseller...</p>
+      <div className="min-h-screen flex flex-col">
+        <Header />
+        <div className="flex-1 flex items-center justify-center bg-background px-4 py-20 text-white">
+          <div className="rounded-3xl border border-border bg-[#09090f] px-8 py-10 text-center shadow-lg shadow-black/20">
+            <p className="text-lg font-semibold">Cargando panel de reseller...</p>
+          </div>
         </div>
       </div>
     );
@@ -254,12 +259,15 @@ const ResellerDashboard = () => {
 
   if (!user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-4 py-20 text-white">
-        <div className="rounded-3xl border border-border bg-[#09090f] px-8 py-10 text-center shadow-lg shadow-black/20">
-          <p className="text-lg font-semibold">Debes iniciar sesión para acceder a este panel.</p>
-          <Link to="/auth" className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:bg-primary/90">
-            Iniciar sesión
-          </Link>
+      <div className="min-h-screen flex flex-col">
+        <Header />
+        <div className="flex-1 flex items-center justify-center bg-background px-4 py-20 text-white">
+          <div className="rounded-3xl border border-border bg-[#09090f] px-8 py-10 text-center shadow-lg shadow-black/20">
+            <p className="text-lg font-semibold">Debes iniciar sesión para acceder a este panel.</p>
+            <Link to="/auth" className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:bg-primary/90">
+              Iniciar sesión
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -267,24 +275,29 @@ const ResellerDashboard = () => {
 
   if (!isReseller) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-4 py-20 text-white">
-        <div className="rounded-3xl border border-border bg-[#09090f] px-8 py-10 text-center shadow-lg shadow-black/20">
-          <p className="text-lg font-semibold">No tienes permiso para acceder a este panel.</p>
-          <p className="mt-2 text-sm text-muted-foreground">Este espacio está reservado para usuarios con rol de reseller.</p>
+      <div className="min-h-screen flex flex-col">
+        <Header />
+        <div className="flex-1 flex items-center justify-center bg-background px-4 py-20 text-white">
+          <div className="rounded-3xl border border-border bg-[#09090f] px-8 py-10 text-center shadow-lg shadow-black/20">
+            <p className="text-lg font-semibold">No tienes permiso para acceder a este panel.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Este espacio está reservado para usuarios con rol de reseller.</p>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <main className="min-h-screen bg-background px-4 py-10 text-white sm:px-6 lg:px-8">
+    <div className="min-h-screen flex flex-col">
+      <Header />
+      <main className="flex-1 bg-background px-4 py-8 text-white sm:px-6 lg:px-8 pt-24">
       <div className="mx-auto max-w-7xl space-y-8">
-        <section className="rounded-3xl border border-border bg-[#09090f]/95 p-8 shadow-lg shadow-black/20">
-          <div className="sm:flex sm:items-end sm:justify-between sm:gap-6">
+        <section className="rounded-3xl border border-border bg-[#09090f]/95 p-6 sm:p-8 shadow-lg shadow-black/20">
+          <div className="space-y-3 sm:flex sm:items-end sm:justify-between sm:gap-6 sm:space-y-0">
             <div>
               <p className="text-sm uppercase tracking-[0.3em] text-primary">Reseller</p>
-              <h1 className="mt-3 text-3xl font-bold tracking-tight text-white">Mi Panel de Reseller</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Gestiona tus clientes y suscripciones</p>
+              <h1 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">Mi Panel de Reseller</h1>
+              <p className="mt-2 max-w-full text-sm text-muted-foreground sm:text-base">Gestiona tus clientes y suscripciones</p>
             </div>
           </div>
         </section>
@@ -304,8 +317,8 @@ const ResellerDashboard = () => {
           </div>
         </section>
 
-        <section className="rounded-3xl border border-border bg-[#09090f]/95 p-6 shadow-lg">
-          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <section className="rounded-3xl border border-border bg-[#09090f]/95 p-4 sm:p-6 shadow-lg">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-xl font-semibold text-white">Suscripciones</h2>
               <p className="mt-1 text-sm text-muted-foreground">Listado de suscripciones asignadas a tu cuenta de reseller.</p>
@@ -321,42 +334,101 @@ const ResellerDashboard = () => {
               No tienes suscripciones disponibles en este momento.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-border text-left text-sm">
-                <thead>
-                  <tr>
-                    <th className="px-4 py-3 font-medium text-muted-foreground">Cliente</th>
-                    <th className="px-4 py-3 font-medium text-muted-foreground">Servicio</th>
-                    <th className="px-4 py-3 font-medium text-muted-foreground">Vence</th>
-                    <th className="px-4 py-3 font-medium text-muted-foreground">Estado</th>
-                    <th className="px-4 py-3 font-medium text-muted-foreground">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {subscriptions.map((subscription) => (
-                    <tr key={subscription.id} className="hover:bg-white/5 transition-colors">
-                      <td className="px-4 py-4 text-sm text-white">{subscription.profile_name || 'Sin nombre'}</td>
-                      <td className="px-4 py-4 text-sm text-white">{subscription.service_name}</td>
-                      <td className="px-4 py-4 text-sm text-muted-foreground">{formatRenewal(subscription.next_renewal)}</td>
-                      <td className="px-4 py-4">
-                        <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
-                          {statusLabel(subscription.status)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => handleOpenEdit(subscription)}
-                        >
-                          Editar
-                        </Button>
-                      </td>
+            <>
+              <div className="space-y-4 sm:hidden">
+                {subscriptions.map((subscription) => {
+                  const isExpanded = expandedSubscriptionIds.includes(subscription.id);
+                  return (
+                    <div key={subscription.id} className="overflow-hidden rounded-3xl border border-border bg-[#09090f]/95 shadow-sm">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedSubscriptionIds((current) =>
+                            current.includes(subscription.id)
+                              ? current.filter((id) => id !== subscription.id)
+                              : [...current, subscription.id],
+                          )
+                        }
+                        className="w-full px-4 py-4 text-left"
+                        aria-expanded={isExpanded}
+                      >
+                        <div className="flex items-center justify-between gap-4">
+                          <div>
+                            <p className="text-sm font-semibold text-white">{subscription.profile_name || 'Sin nombre'}</p>
+                            <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusBadge(subscription.status)}`}>
+                              {statusLabel(subscription.status)}
+                            </span>
+                          </div>
+                          <span className="text-sm font-semibold text-muted-foreground">
+                            {isExpanded ? 'Ocultar' : 'Ver detalles'}
+                          </span>
+                        </div>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="border-t border-border bg-slate-950/80 px-4 py-4 space-y-3">
+                          <div>
+                            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Servicio</p>
+                            <p className="mt-1 text-sm text-white">{subscription.service_name}</p>
+                          </div>
+                          <div>
+                            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Vence</p>
+                            <p className="mt-1 text-sm text-white">{formatRenewal(subscription.next_renewal)}</p>
+                          </div>
+                          <div className="pt-2">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="w-full"
+                              onClick={() => handleOpenEdit(subscription)}
+                            >
+                              Editar
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="min-w-full divide-y divide-border text-left text-sm">
+                  <thead>
+                    <tr>
+                      <th className="px-4 py-3 font-medium text-muted-foreground">Cliente</th>
+                      <th className="px-4 py-3 font-medium text-muted-foreground">Servicio</th>
+                      <th className="px-4 py-3 font-medium text-muted-foreground">Vence</th>
+                      <th className="px-4 py-3 font-medium text-muted-foreground">Estado</th>
+                      <th className="px-4 py-3 font-medium text-muted-foreground">Acciones</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {subscriptions.map((subscription) => (
+                      <tr key={subscription.id} className="hover:bg-white/5 transition-colors">
+                        <td className="px-4 py-4 text-sm text-white">{subscription.profile_name || 'Sin nombre'}</td>
+                        <td className="px-4 py-4 text-sm text-white">{subscription.service_name}</td>
+                        <td className="px-4 py-4 text-sm text-muted-foreground">{formatRenewal(subscription.next_renewal)}</td>
+                        <td className="px-4 py-4">
+                          <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
+                            {statusLabel(subscription.status)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-4">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleOpenEdit(subscription)}
+                          >
+                            Editar
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       </div>
@@ -397,7 +469,8 @@ const ResellerDashboard = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </main>
+      </main>
+    </div>
   );
 };
 
