@@ -407,6 +407,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                                 RESELLER
                               </span>
                             )}
+                            </div>
                           </div>
                           <div>
                             <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Servicio</div>
