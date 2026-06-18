@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle, XCircle, Shield, Trash2, Copy, CheckCircle2, Search } from 'lucide-react';
+import { CheckCircle, XCircle, Shield, Trash2, Copy, CheckCircle2, Search, MoreVertical } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
@@ -20,6 +21,7 @@ function getServiceStatus(activeSubscriptionUserIds: Set<string>, userId: string
 export function UsersSection() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeSubscriptionUserIds, setActiveSubscriptionUserIds] = useState<Set<string>>(new Set());
+  const [resellerUserIds, setResellerUserIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -66,6 +68,77 @@ export function UsersSection() {
     } catch (error: unknown) {
       console.warn('[UsersSection] active subscription fetch failed:', error);
       setActiveSubscriptionUserIds(new Set());
+    }
+  };
+
+  const fetchResellerRolesForVisibleUsers = async (userIds: string[]) => {
+    if (userIds.length === 0) {
+      setResellerUserIds(new Set());
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('user_roles')
+        .select('user_id')
+        .in('user_id', userIds)
+        .eq('role', 'reseller' as any);
+
+      if (error) {
+        throw new Error('Error cargando roles de reseller');
+      }
+
+      const resellerIds = new Set<string>(((data || []) as Array<{ user_id: string }>).map((row) => row.user_id));
+      setResellerUserIds(resellerIds);
+    } catch (error: unknown) {
+      console.warn('[UsersSection] reseller roles fetch failed:', error);
+      setResellerUserIds(new Set());
+    }
+  };
+
+  const toggleResellerRole = async (profile: Profile) => {
+    try {
+      const isReseller = resellerUserIds.has(profile.user_id);
+
+      if (isReseller) {
+        const { error } = await supabase
+          .from('user_roles')
+          .delete()
+          .eq('user_id', profile.user_id)
+          .eq('role', 'reseller' as any);
+
+        if (error) {
+          throw new Error(error.message);
+        }
+
+        setResellerUserIds((prev) => {
+          const next = new Set(prev);
+          next.delete(profile.user_id);
+          return next;
+        });
+        toast.success('Reseller eliminado');
+        return;
+      }
+
+      const { error } = await supabase.from('user_roles').insert([
+        {
+          user_id: profile.user_id,
+          role: 'reseller' as any,
+        },
+      ]);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      setResellerUserIds((prev) => {
+        const next = new Set(prev);
+        next.add(profile.user_id);
+        return next;
+      });
+      toast.success('Reseller agregado');
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : 'Error desconocido');
     }
   };
 
@@ -140,6 +213,7 @@ export function UsersSection() {
   useEffect(() => {
     const visibleUserIds = currentProfiles.map((profile) => profile.user_id).filter(Boolean);
     void fetchActiveSubscriptionsForVisibleUsers(visibleUserIds);
+    void fetchResellerRolesForVisibleUsers(visibleUserIds);
   }, [currentProfiles]);
 
   useEffect(() => {
@@ -326,7 +400,13 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                         <div className="grid gap-3">
                           <div>
                             <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Email</div>
-                            <div className="mt-1 text-sm truncate max-w-[120px]">{p.email || '—'}</div>
+                            <div className="mt-1 flex flex-wrap items-center gap-2">
+                            <span className="text-sm truncate max-w-[120px] block">{p.email || '—'}</span>
+                            {resellerUserIds.has(p.user_id) && (
+                              <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200">
+                                RESELLER
+                              </span>
+                            )}
                           </div>
                           <div>
                             <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Servicio</div>
@@ -407,6 +487,11 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                       <td className="text-muted-foreground">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="max-w-[120px] truncate">{p.email || '—'}</span>
+                          {resellerUserIds.has(p.user_id) && (
+                            <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200">
+                              RESELLER
+                            </span>
+                          )}
                           {p.email && (
                             <button
                               type="button"
@@ -441,14 +526,32 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                         )}
                       </td>
                       <td className="text-center">
-                        <button
-                          onClick={() => deleteUserFromWeb(p)}
-                          disabled={deletingUserId === p.id}
-                          className="icon-btn danger"
-                          aria-label="Eliminar usuario de la web"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="inline-flex items-center justify-center gap-2">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                aria-label="Abrir acciones de usuario"
+                              >
+                                <MoreVertical className="w-4 h-4" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onSelect={() => toggleResellerRole(p)}>
+                                {resellerUserIds.has(p.user_id) ? 'Quitar Reseller' : 'Hacer Reseller'}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                          <button
+                            onClick={() => deleteUserFromWeb(p)}
+                            disabled={deletingUserId === p.id}
+                            className="icon-btn danger"
+                            aria-label="Eliminar usuario de la web"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </motion.tr>
                   );
