@@ -213,18 +213,83 @@ export default function ResellerPricesManager({ resellerUser, open, onOpenChange
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="glass border border-border sm:rounded-2xl max-w-6xl">
-        <DialogHeader>
-          <DialogTitle className="font-display text-lg text-white">
+      <DialogContent className="glass border border-border sm:rounded-2xl w-[95vw] md:max-w-4xl max-h-[80vh] overflow-y-auto p-4 md:p-6">
+        <DialogHeader className="sticky top-0 z-10 bg-gradient-to-b from-[#0a0a0f] to-[#0a0a0f]/80 -m-4 md:-m-6 px-4 md:px-6 pt-4 md:pt-6 pb-4">
+          <DialogTitle className="font-display text-base md:text-lg text-white">
             Precios especiales — {resellerUser.display_name || resellerUser.email || resellerUser.user_id}
           </DialogTitle>
-          <DialogDescription className="text-sm text-muted-foreground">
+          <DialogDescription className="text-xs md:text-sm text-muted-foreground">
             Ajusta precios especiales por servicio para este reseller.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="mt-6 overflow-x-auto rounded-3xl border border-white/10 bg-[#07070f]/80 p-1">
-          <table className="w-full min-w-[840px] table-auto text-sm">
+        {/* Mobile Card Layout - visible only on mobile */}
+        <div className="md:hidden mt-4 space-y-3">
+          {(servicesLoading || loadingPrices) && (
+            <div className="px-4 py-8 text-center text-muted-foreground text-sm">
+              Cargando precios...
+            </div>
+          )}
+          {!servicesLoading && !loadingPrices && serviceRows.length === 0 && (
+            <div className="px-4 py-8 text-center text-muted-foreground text-sm">
+              No hay servicios activos disponibles.
+            </div>
+          )}
+          {!servicesLoading && !loadingPrices && serviceRows.map(({ service, row, effectivePrice }) => (
+            <div key={service.id} className="rounded-xl border border-white/10 bg-[#07070f]/80 p-3 space-y-3">
+              <div>
+                <h3 className="font-semibold text-foreground text-sm">{service.name}</h3>
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground block mb-1">Precio regular</label>
+                <div className="text-sm text-muted-foreground">{formatCurrency(service.price)}</div>
+              </div>
+              <div>
+                <label htmlFor={`custom-${service.id}`} className="text-xs text-muted-foreground block mb-1">Precio personalizado</label>
+                <input
+                  id={`custom-${service.id}`}
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={row.custom_price}
+                  onChange={(e) => handleFieldChange(service.id, 'custom_price', e.target.value)}
+                  placeholder="Ej. 12.99"
+                  className="w-full rounded-lg border border-white/10 bg-transparent px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                />
+              </div>
+              <div>
+                <label htmlFor={`discount-${service.id}`} className="text-xs text-muted-foreground block mb-1">Descuento %</label>
+                <input
+                  id={`discount-${service.id}`}
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="100"
+                  value={row.discount_percent}
+                  onChange={(e) => handleFieldChange(service.id, 'discount_percent', e.target.value)}
+                  placeholder="Ej. 15"
+                  className="w-full rounded-lg border border-white/10 bg-transparent px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground block mb-1">Precio efectivo</label>
+                <div className="text-sm font-semibold text-foreground">{formatCurrency(effectivePrice)}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleSave(service.id)}
+                disabled={row.saving}
+                className="w-full admin-btn rounded-lg bg-primary text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60 text-sm py-2"
+              >
+                {row.saving ? 'Guardando...' : 'Guardar'}
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop Table Layout - visible only on desktop */}
+        <div className="hidden md:block mt-6 overflow-x-auto rounded-3xl border border-white/10 bg-[#07070f]/80 p-1">
+          <table className="w-full min-w-[700px] table-auto text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-[0.16em] text-muted-foreground">
                 <th className="px-4 py-3">Servicio</th>
@@ -296,11 +361,11 @@ export default function ResellerPricesManager({ resellerUser, open, onOpenChange
           </table>
         </div>
 
-        <div className="mt-6 flex justify-end">
+        <div className="mt-6 flex justify-end gap-2">
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="admin-btn bg-white/5 text-white hover:bg-white/10"
+            className="admin-btn bg-white/5 text-white hover:bg-white/10 text-sm"
           >
             Cerrar
           </button>
