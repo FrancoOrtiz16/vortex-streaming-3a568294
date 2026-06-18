@@ -19,6 +19,7 @@ const AuthPage = lazy(() => import("./pages/AuthPage"));
 const CartPage = lazy(() => import("./pages/CartPage"));
 const Catalog = lazy(() => import("./pages/Catalog"));
 const ProfilePage = lazy(() => import("./pages/Profile"));
+const ResellerDashboard = lazy(() => import("./pages/ResellerDashboard"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
@@ -115,6 +116,11 @@ const App = () => {
                     <Route path="/dashboard" element={
                       <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
                         <ClientDashboard />
+                      </Suspense>
+                    } />
+                    <Route path="/reseller" element={
+                      <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando panel de reseller...</div>}>
+                        <ResellerDashboard />
                       </Suspense>
                     } />
                     <Route path="/profile" element={

@@ -9,6 +9,7 @@ export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isReseller, setIsReseller] = useState(false);
   const [isBanned, setIsBanned] = useState(false);
 
   const refreshProfile = async (userId: string | null) => {
@@ -49,15 +50,18 @@ export function useAuth() {
       // Validar role desde user_roles
       const userRole = roles.includes('admin') ? 'admin' : (roles[0] ?? null);
       const isActive = data?.is_active ?? true;
+      const isUserReseller = roles.includes('reseller');
 
       console.debug('[Auth] Profile loaded:', {
         role: userRole,
         is_active: isActive,
-        isAdmin: userRole === 'admin'
+        isAdmin: userRole === 'admin',
+        isReseller: isUserReseller,
       });
 
       // Establecer estado de admin si role === 'admin' (case-sensitive)
       setIsAdmin(userRole === 'admin');
+      setIsReseller(isUserReseller);
       
       // Establecer estado de ban si is_active === false
       setIsBanned(isActive === false);
@@ -97,6 +101,7 @@ export function useAuth() {
         });
       } else {
         setIsAdmin(false);
+        setIsReseller(false);
         setIsBanned(false);
         setLoading(false);
       }
@@ -150,5 +155,5 @@ export function useAuth() {
     }
   };
 
-  return { user, session, loading, isAdmin, isBanned, signOut, refreshProfile };
+  return { user, session, loading, isAdmin, isReseller, isBanned, signOut, refreshProfile };
 }

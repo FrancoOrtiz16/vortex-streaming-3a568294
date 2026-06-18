@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 
 const UserMenu = () => {
-  const { user, isAdmin, signOut } = useAuth();
+  const { user, isAdmin, isReseller, signOut } = useAuth();
   const navigate = useNavigate();
 
   const handleSignOut = async () => {
@@ -69,6 +69,14 @@ const UserMenu = () => {
             Ver Tienda
           </Link>
         </DropdownMenuItem>
+        {isReseller && (
+          <DropdownMenuItem asChild className="rounded-lg cursor-pointer">
+            <Link to="/reseller" className="flex items-center gap-2">
+              <Store className="w-4 h-4" />
+              Mi Panel
+            </Link>
+          </DropdownMenuItem>
+        )}
         {isAdmin && (
           <DropdownMenuItem asChild className="rounded-lg cursor-pointer">
             <Link to="/admin-access" className="flex items-center gap-2">
