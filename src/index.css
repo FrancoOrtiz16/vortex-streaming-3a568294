@@ -452,3 +452,9 @@
     pointer-events: none !important;
   }
 }
+
+@media (max-width: 768px) {
+  html {
+    zoom: 0.96;
+  }
+}

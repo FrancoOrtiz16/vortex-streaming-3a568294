@@ -25,7 +25,7 @@ export default function AdminSubscriptionsNew() {
   const [highlightedRows, setHighlightedRows] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'pending' | 'dueSoon'>('all');
+  const [filter, setFilter] = useState<'all' | 'pending' | 'dueSoon' | 'expired' | 'cancelled'>('all');
   const MANUAL_MODAL_KEY = 'admin_manual_subscription_modal_open_v1';
   const [showManualModal, setShowManualModal] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -736,6 +736,16 @@ export default function AdminSubscriptionsNew() {
     }).length;
   }, [rows]);
 
+  const expiredCount = useMemo(
+    () => rows.filter((r) => r.status === 'expired').length,
+    [rows]
+  );
+
+  const cancelledCount = useMemo(
+    () => rows.filter((r) => r.status === 'cancelled').length,
+    [rows]
+  );
+
   const uniqueServicesCount = useMemo(
     () => new Set(rows.map((r) => r.service_name)).size,
     [rows]
@@ -777,10 +787,17 @@ export default function AdminSubscriptionsNew() {
     }
     if (filter === 'dueSoon') {
       list = list.filter((r) => {
+        if (r.status === 'expired' || r.status === 'cancelled') return false;
         if (!r.next_renewal) return false;
         const days = getDaysUntilExpiry(r.next_renewal);
         return days !== null && days <= 7;
       });
+    }
+    if (filter === 'expired') {
+      list = list.filter((r) => r.status === 'expired');
+    }
+    if (filter === 'cancelled') {
+      list = list.filter((r) => r.status === 'cancelled');
     }
     if (q) {
       list = list.filter((r) => {
@@ -1047,12 +1064,29 @@ export default function AdminSubscriptionsNew() {
                 : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
             }`}
           >
-            Confirmaciones Pendientes
-            {pendingCount > 0 && (
-              <span className="inline-flex h-4 sm:h-5 min-w-[18px] sm:min-w-[20px] items-center justify-center rounded-full bg-white/20 px-1 sm:px-1.5 text-[9px] sm:text-[10px]">
-                {pendingCount}
-              </span>
-            )}
+            Confirmaciones Pendientes ({pendingCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilter('expired')}
+            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+              filter === 'expired'
+                ? 'bg-gray-600 text-white shadow-[0_0_20px_rgba(75,85,99,0.35)]'
+                : 'bg-gray-500/10 border border-gray-500/30 text-gray-300 hover:bg-gray-500/20'
+            }`}
+          >
+            Expirados ({expiredCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilter('cancelled')}
+            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+              filter === 'cancelled'
+                ? 'bg-red-600 text-white shadow-[0_0_20px_rgba(220,38,38,0.35)]'
+                : 'bg-red-500/10 border border-red-500/30 text-red-300 hover:bg-red-500/20'
+            }`}
+          >
+            Cancelados ({cancelledCount})
           </button>
         </div>
       </div>
