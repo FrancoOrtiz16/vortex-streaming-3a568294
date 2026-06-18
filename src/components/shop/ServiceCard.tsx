@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { ShoppingCart } from 'lucide-react';
 import { Service } from '@/hooks/useServices';
 import { useCart } from '@/hooks/useCart';
+import { useResellerPrice } from '@/hooks/useResellerPrice';
 import { useResponsive } from '@/hooks/useResponsive';
 import { toast } from 'sonner';
 
@@ -12,13 +13,15 @@ interface ServiceCardProps {
 
 const ServiceCard = ({ service, index }: ServiceCardProps) => {
   const { addItem } = useCart();
+  const { isReseller, getPrice } = useResellerPrice();
+  const effectivePrice = getPrice(service.id, service.price);
 
   const handleAdd = () => {
     addItem({
       id: service.id,
       name: service.name,
       description: service.description,
-      price: service.price,
+      price: effectivePrice,
       category: service.category as 'streaming' | 'gaming',
       image: service.image_url,
       badge: service.badge || undefined,
@@ -71,9 +74,15 @@ const ServiceCard = ({ service, index }: ServiceCardProps) => {
           {service.description}
         </p>
 
-        <div className="font-display font-bold text-3xl mb-4 neon-text">
-          ${service.price.toFixed(2)}
+        <div className="font-display font-bold text-3xl mb-2 neon-text">
+          ${effectivePrice.toFixed(2)}
         </div>
+
+        {isReseller && effectivePrice !== service.price && (
+          <div className="text-[11px] font-semibold text-purple-300 uppercase tracking-[0.2em] mb-3">
+            PRECIO RESELLER
+          </div>
+        )}
 
         <button
           onClick={handleAdd}
