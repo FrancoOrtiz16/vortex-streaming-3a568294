@@ -96,10 +96,13 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
 
   // ✅ SEGURIDAD: Bloqueo solo cuando vence hoy o ya está vencido
   const isVencido = isExpired || credentials?.status === 'expired';
+  const isCancelledStatus = credentials?.status === 'cancelled';
+  const isExpiredStatus = credentials?.status === 'expired';
+  const isInactiveService = isCancelledStatus || isExpiredStatus;
 
   // Estado visual del icono
   const getKeyState = () => {
-    if (isVencido) return 'expired'; // Rojo/candado - BLOQUEADO
+    if (isInactiveService || isVencido) return 'expired'; // Rojo/candado - BLOQUEADO
     if (hasCredentials && !isExpired) return 'active'; // Mantener acceso mientras la suscripción sigue vigente
     if (isActiveStatus && hasCredentials) return 'active'; // Azul/neón - ACCESO PERMITIDO
     return 'pending'; // Gris - EN PREPARACIÓN
@@ -153,6 +156,9 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
 
   // Tooltip basado en estado
   const getTooltip = () => {
+    if (isCancelledStatus) {
+      return 'Este servicio no está activo. Contáctanos para renovar tu suscripción.';
+    }
     if (keyState === 'expired') {
       if (credentials?.status === 'pending_approval') {
         return 'Acceso bloqueado. Tu pago está pendiente de confirmación. El admin actualizará el estado pronto.';
@@ -173,9 +179,9 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
         if (keyState === 'expired') {
           if (credentials?.status === 'pending_approval') {
             toast.error('⏳ Acceso bloqueado. Tu pago está pendiente de confirmación por el administrador.');
-          } else {
-            toast.error('🔒 Acceso bloqueado. Renueva tu suscripción para ver las credenciales');
+            return;
           }
+          setIsOpen(true);
           return;
         }
         if (keyState === 'pending') {
@@ -188,13 +194,13 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
       }}
       className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl font-semibold transition-all duration-300 ${
         keyState === 'expired'
-          ? 'bg-red-500/20 text-red-400 border border-red-500/30 cursor-not-allowed opacity-60 hover:opacity-60'
+          ? 'bg-red-500/20 text-red-400 border border-red-500/30 opacity-90'
           : keyState === 'active'
           ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 hover:bg-cyan-500/30 hover:shadow-lg hover:shadow-cyan-500/25 opacity-100'
           : 'bg-gray-500/20 text-gray-400 border border-gray-500/30 cursor-not-allowed opacity-60 hover:opacity-60'
       } ${variant === 'icon-only' ? 'p-2' : 'text-sm'}`}
       title={getTooltip()}
-      disabled={keyState === 'expired' || keyState === 'pending'}
+      disabled={keyState === 'pending'}
       aria-label={getTooltip()}
       data-credential-blocked={keyState === 'expired'}
     >
@@ -262,8 +268,23 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
             </motion.div>
           )}
 
-          {/* Suscripción vencida */}
-          {keyState === 'expired' && (
+          {/* Suscripción cancelada o expirada */}
+          {(isCancelledStatus || isExpiredStatus) && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="rounded-3xl border border-slate-500/20 bg-slate-950/80 p-6 text-center text-slate-400"
+            >
+              <div className="text-5xl mb-3">{isCancelledStatus ? '🚫' : '⏰'}</div>
+              <p className="text-sm font-semibold text-slate-100 mb-1">Este servicio no está activo.</p>
+              <p className="text-xs text-slate-400">
+                Contáctanos para renovar tu suscripción.
+              </p>
+            </motion.div>
+          )}
+
+          {/* Suscripción vencida por fecha */}
+          {!isCancelledStatus && !isExpiredStatus && keyState === 'expired' && (
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
