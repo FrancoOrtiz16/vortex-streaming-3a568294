@@ -722,8 +722,14 @@ export default function AdminSubscriptionsNew() {
     [rows]
   );
 
+  const activeSubscriptionsCount = useMemo(
+    () => rows.filter((r) => r.status === 'active' || r.status === 'confirmed').length,
+    [rows]
+  );
+
   const dueSoonCount = useMemo(() => {
     return rows.filter((r) => {
+      if (r.status !== 'active' && r.status !== 'confirmed') return false;
       if (!r.next_renewal) return false;
       const days = getDaysUntilExpiry(r.next_renewal);
       return days !== null && days <= 7;
@@ -956,7 +962,7 @@ export default function AdminSubscriptionsNew() {
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-3 sm:p-4">
           <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-2 sm:mb-3">Suscripciones totales</p>
-          <p className="text-xl sm:text-2xl font-bold text-white">{rows.length}</p>
+          <p className="text-xl sm:text-2xl font-bold text-white">{activeSubscriptionsCount}</p>
         </div>
         <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-3 sm:p-4">
           <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-2 sm:mb-3">Pendientes</p>

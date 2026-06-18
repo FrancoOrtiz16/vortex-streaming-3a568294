@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { X } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
 import type { ServiceRowData } from './ServiceRow';
 
 interface EditSubscriptionModalProps {
@@ -17,6 +18,7 @@ export function EditSubscriptionModal({
   onClose,
   onSuccess,
 }: EditSubscriptionModalProps) {
+  const { isAdmin } = useAuth();
   const [form, setForm] = useState({
     credential_email: '',
     credential_password: '',
@@ -24,8 +26,10 @@ export function EditSubscriptionModal({
     profile_pin: '',
     next_renewal: '',
     status: 'active',
+    subscription_code: '',
   });
   const [saving, setSaving] = useState(false);
+  const [durationDays, setDurationDays] = useState<number | null>(null);
 
   useEffect(() => {
     if (subscription) {
@@ -51,7 +55,32 @@ export function EditSubscriptionModal({
             })()
           : '',
         status: subscription.status || 'active',
+        subscription_code: subscription.subscription_code || '',
       });
+      
+      // Fetch duration_days from database
+      const fetchDuration = async () => {
+        try {
+          const { data, error } = await supabase
+            .from('subscriptions')
+            .select('duration_days')
+            .eq('id', subscription.id)
+            .single();
+          
+          if (error) {
+            console.warn('Error fetching duration_days:', error);
+            return;
+          }
+          
+          if (data?.duration_days) {
+            setDurationDays(data.duration_days);
+          }
+        } catch (err) {
+          console.warn('Error fetching duration:', err);
+        }
+      };
+      
+      fetchDuration();
     }
   }, [subscription]);
 
@@ -88,6 +117,25 @@ export function EditSubscriptionModal({
 
   if (!isOpen || !subscription) return null;
 
+  const getDurationLabel = (days: number | null): string => {
+    if (!days) return '';
+    switch (days) {
+      case 15:
+        return '15 Días';
+      case 30:
+        return '1 Mes';
+      case 90:
+        return '3 Meses';
+      case 180:
+        return '6 Meses';
+      case 365:
+        return '1 Año';
+      default:
+        return `${days} Días`;
+    }
+  };
+
+  const durationLabel = getDurationLabel(durationDays);
   const inputClass = "w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-primary transition";
   const labelClass = "text-xs text-slate-400 mb-1 block";
 
@@ -98,7 +146,11 @@ export function EditSubscriptionModal({
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div>
             <p className="text-sm font-semibold text-white">Editar Suscripcion</p>
-            <p className="text-xs text-slate-400">{subscription.service_name} — {subscription.client_label || subscription.user_id}</p>
+            {isAdmin && durationLabel ? (
+              <p className="text-xs text-slate-400">{subscription.service_name} — {durationLabel}</p>
+            ) : (
+              <p className="text-xs text-slate-400">{subscription.service_name} — {subscription.client_label || subscription.user_id}</p>
+            )}
           </div>
           <button type="button" onClick={onClose} className="rounded-full p-2 text-slate-300 hover:bg-white/10 transition">
             <X className="w-4 h-4" />
@@ -115,6 +167,12 @@ export function EditSubscriptionModal({
               <label className={labelClass}>Contrasena</label>
               <input className={inputClass} value={form.credential_password} onChange={e => setForm(f => ({...f, credential_password: e.target.value}))} placeholder="••••••••" />
             </div>
+            {isAdmin && (
+              <div>
+                <label className={labelClass}>ID Externo</label>
+                <input className={inputClass} value={form.subscription_code} onChange={e => setForm(f => ({...f, subscription_code: e.target.value}))} placeholder="ID-Externo" />
+              </div>
+            )}
             <div>
               <label className={labelClass}>Nombre del perfil</label>
               <input className={inputClass} value={form.profile_name} onChange={e => setForm(f => ({...f, profile_name: e.target.value}))} placeholder="Perfil 1" />

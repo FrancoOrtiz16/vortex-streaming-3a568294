@@ -92,11 +92,23 @@ export function UserSubscriptionGroupComponent({
                     ? 'bg-emerald-500/15 text-emerald-100'
                     : 'bg-amber-500/15 text-amber-100';
                   return (
-                    <tr key={sub.id} className="border-b border-white/10 last:border-b-0">
+                    <tr key={sub.id} className={`border-b border-white/10 last:border-b-0 ${
+                      sub.status === 'cancelled' ? 'bg-red-950/20 opacity-75' : sub.status === 'expired' ? 'bg-gray-950/20 opacity-75' : ''
+                    }`}>
                       <td className="px-2 sm:px-4 py-3 text-white text-sm">
                         <div className="flex flex-col gap-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span>{sub.service_name}</span>
+                            {sub.status === 'cancelled' && (
+                              <span className="rounded-full bg-red-500/20 border border-red-500/40 px-2 py-0.5 text-[9px] font-semibold uppercase text-red-300">
+                                Cancelada
+                              </span>
+                            )}
+                            {sub.status === 'expired' && (
+                              <span className="rounded-full bg-gray-500/20 border border-gray-500/40 px-2 py-0.5 text-[9px] font-semibold uppercase text-gray-300">
+                                Expirada
+                              </span>
+                            )}
                             {isAdmin && sub.service_id && (
                               <span
                                 title={sub.service_id}
