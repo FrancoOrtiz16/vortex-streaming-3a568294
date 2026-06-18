@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle, XCircle, Shield, Trash2, Copy, CheckCircle2, Search, MoreVertical } from 'lucide-react';
+import { CheckCircle, XCircle, Shield, Trash2, Copy, CheckCircle2, Search, MoreVertical, X } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import ResellerPricesManager from '@/components/admin/ResellerPricesManager';
 
 type Profile = Tables<'profiles'>;
 
@@ -25,6 +26,8 @@ export function UsersSection() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [resellerPricesOpen, setResellerPricesOpen] = useState(false);
+  const [selectedResellerForPrices, setSelectedResellerForPrices] = useState<{ user_id: string; display_name?: string | null; email?: string | null } | null>(null);
   const channelsRef = useRef<RealtimeChannel[]>([]);
   const scrollKey = 'usersSectionScrollY';
   const rowsPerPage = 15;
@@ -403,9 +406,23 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                             <div className="mt-1 flex flex-wrap items-center gap-2">
                             <span className="text-sm truncate max-w-[120px] block">{p.email || '—'}</span>
                             {resellerUserIds.has(p.user_id) && (
-                              <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200">
-                                RESELLER
-                              </span>
+                              <>
+                                <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200">
+                                  RESELLER
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedResellerForPrices({ user_id: p.user_id, display_name: p.display_name, email: p.email });
+                                    setResellerPricesOpen(true);
+                                  }}
+                                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs font-semibold text-violet-300 hover:bg-violet-500/20 hover:border-violet-500/60 transition"
+                                  title="Gestionar precios de reseller"
+                                  aria-label={`Ver precios de ${p.display_name}`}
+                                >
+                                  💲 Precios
+                                </button>
+                              </>
                             )}
                             </div>
                           </div>
@@ -489,9 +506,23 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="max-w-[120px] truncate">{p.email || '—'}</span>
                           {resellerUserIds.has(p.user_id) && (
-                            <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200">
-                              RESELLER
-                            </span>
+                            <>
+                              <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200">
+                                RESELLER
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedResellerForPrices({ user_id: p.user_id, display_name: p.display_name, email: p.email });
+                                  setResellerPricesOpen(true);
+                                }}
+                                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs font-semibold text-violet-300 hover:bg-violet-500/20 hover:border-violet-500/60 transition"
+                                title="Gestionar precios de reseller"
+                                aria-label={`Ver precios de ${p.display_name}`}
+                              >
+                                💲 Precios
+                              </button>
+                            </>
                           )}
                           {p.email && (
                             <button
@@ -567,6 +598,12 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
           </div>
         </div>
       </div>
+
+      <ResellerPricesManager
+        resellerUser={selectedResellerForPrices}
+        open={resellerPricesOpen}
+        onOpenChange={setResellerPricesOpen}
+      />
     </div>
   );
 }
