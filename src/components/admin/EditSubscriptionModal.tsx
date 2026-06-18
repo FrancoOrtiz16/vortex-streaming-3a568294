@@ -30,6 +30,7 @@ export function EditSubscriptionModal({
   });
   const [saving, setSaving] = useState(false);
   const [durationDays, setDurationDays] = useState<number | null>(null);
+  const [phone, setPhone] = useState<string | null>(null);
 
   useEffect(() => {
     if (subscription) {
@@ -79,8 +80,32 @@ export function EditSubscriptionModal({
           console.warn('Error fetching duration:', err);
         }
       };
+
+      const fetchPhone = async () => {
+        try {
+          const { data, error } = await supabase
+            .from('profiles')
+            .select('phone')
+            .eq('user_id', subscription.user_id)
+            .single();
+
+          if (error) {
+            console.warn('Error fetching profile phone:', error);
+            return;
+          }
+
+          if (data?.phone) {
+            setPhone(data.phone);
+          }
+        } catch (err) {
+          console.warn('Error fetching profile phone:', err);
+        }
+      };
       
       fetchDuration();
+      fetchPhone();
+    } else {
+      setPhone(null);
     }
   }, [subscription]);
 
@@ -113,6 +138,30 @@ export function EditSubscriptionModal({
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleNotifyCancellation = () => {
+    if (!phone) {
+      toast.error('No se encontró el teléfono del cliente');
+      return;
+    }
+
+    const cleanPhone = phone.replace(/[\s()+-.]/g, '');
+    const message = '🚫 SERVICIO CANCELADO 🚫\n' +
+      'Hola ' + (subscription.profile_name || '') + ',\n' +
+      'Su servicio de ' + (subscription.service_name || '').toUpperCase() + '\n' +
+      'ha sido cortado por expiración.\n' +
+      '📧 Cuenta: ' + (subscription.credential_email || '') + '\n' +
+      'Para renovar, póngase en contacto con su proveedor.';
+
+    const encoded = encodeURIComponent(message);
+    const nativeUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+    const webUrl = 'https://wa.me/' + cleanPhone + '?text=' + encoded;
+
+    window.location.href = nativeUrl;
+    window.setTimeout(() => {
+      window.location.href = webUrl;
+    }, 1000);
   };
 
   if (!isOpen || !subscription) return null;
@@ -194,6 +243,15 @@ export function EditSubscriptionModal({
                 <option value="expired">Expirado</option>
                 <option value="cancelled">Cancelado</option>
               </select>
+              {form.status === 'cancelled' && (
+                <button
+                  type="button"
+                  onClick={handleNotifyCancellation}
+                  className="mt-3 w-full rounded-2xl bg-green-500/10 border border-green-500/20 px-4 py-2 text-sm font-semibold text-green-100 hover:bg-green-500/15 transition"
+                >
+                  📲 Notificar cancelación al cliente
+                </button>
+              )}
             </div>
           </div>
 
