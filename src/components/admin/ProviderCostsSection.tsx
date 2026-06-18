@@ -132,38 +132,38 @@ export function ProviderCostsSection() {
   };
 
   const fetchProviderAccountsAndActiveCounts = async () => {
-    // fetch provider accounts to map service_name -> credential_email (first found)
-    const { data: accountsData, error: accErr } = await supabase
-      .from('provider_accounts')
-      .select('service_name, credential_email');
+    // Fetch unique account_emails from provider_costs where tipo = 'account'
+    // to get real-time active subscription counts
+    const { data: costsData, error: costsErr } = await supabase
+      .from('provider_costs')
+      .select('account_email')
+      .eq('tipo', 'account');
 
-    if (accErr || !accountsData) {
+    if (costsErr || !costsData) {
       setAccountsByService({});
       setActiveCounts({});
       return;
     }
 
-    const map: Record<string, string> = {};
-    const emails: string[] = [];
-    (accountsData as { service_name: string; credential_email: string | null }[]).forEach((row) => {
-      const email = row.credential_email || '';
-      if (!email) return;
-      if (!map[row.service_name]) map[row.service_name] = email; // take first account email for service
-      if (!emails.includes(email)) emails.push(email);
+    // Collect unique emails (excluding null/empty)
+    const emails = new Set<string>();
+    (costsData as { account_email: string | null }[]).forEach((row) => {
+      const email = row.account_email || '';
+      if (email) emails.add(email);
     });
 
-    setAccountsByService(map);
+    setAccountsByService({});
 
-    if (emails.length === 0) {
+    if (emails.size === 0) {
       setActiveCounts({});
       return;
     }
 
-    // fetch active subscriptions for those emails
+    // Fetch active subscription count for each email in real-time
     const { data: subs, error: subsErr } = await supabase
       .from('subscriptions')
       .select('credential_email')
-      .in('credential_email', emails)
+      .in('credential_email', Array.from(emails))
       .eq('status', 'active');
 
     if (subsErr || !subs) {
@@ -616,7 +616,8 @@ export function ProviderCostsSection() {
                     </>
                   ) : (
                     (() => {
-                      const email = accountsByService[cost.service_name];
+                      // For Cuenta type, use real-time count from subscriptions
+                      const email = cost.account_email;
                       const active = email ? activeCounts[email] || 0 : 0;
                       const totalProfiles = cost.profiles_per_account || 0;
                       const freeProfiles = Math.max(0, totalProfiles - active);
@@ -644,7 +645,8 @@ export function ProviderCostsSection() {
                     })()
                   ) : (
                     (() => {
-                      const email = accountsByService[cost.service_name];
+                      // For Cuenta type, use real-time count from subscriptions
+                      const email = cost.account_email;
                       const active = email ? activeCounts[email] || 0 : 0;
                       const totalProfiles = cost.profiles_per_account || 0;
                       const freeProfiles = Math.max(0, totalProfiles - active);
