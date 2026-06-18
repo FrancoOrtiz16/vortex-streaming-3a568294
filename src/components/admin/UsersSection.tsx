@@ -9,34 +9,17 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 
 type Profile = Tables<'profiles'>;
 
-interface OrderInfo {
-  user_id: string;
-  expiry_date: string | null;
-  status: string;
-  product_name: string;
-}
-
-function getServiceStatus(orders: OrderInfo[], userId: string): { label: string; className: string } {
-  const now = Date.now();
-  const activeOrders = orders
-    .filter(o => o.user_id === userId && o.status === 'completed' && o.expiry_date && new Date(o.expiry_date).getTime() > now);
-
-  if (activeOrders.length === 0) {
-    return { label: 'Sin servicio', className: 'status-chip neutral' };
+function getServiceStatus(activeSubscriptionUserIds: Set<string>, userId: string): { label: string; className: string } {
+  if (activeSubscriptionUserIds.has(userId)) {
+    return { label: 'Activo', className: 'status-chip success' };
   }
 
-  const latestOrder = activeOrders.reduce((latest, order) => {
-    const currentExpiry = new Date(order.expiry_date!).getTime();
-    const latestExpiry = new Date(latest.expiry_date!).getTime();
-    return currentExpiry > latestExpiry ? order : latest;
-  }, activeOrders[0]);
-
-  return { label: latestOrder.product_name || 'Servicio activo', className: 'status-chip info' };
+  return { label: 'Sin servicio', className: 'status-chip neutral' };
 }
 
 export function UsersSection() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [orders, setOrders] = useState<OrderInfo[]>([]);
+  const [activeSubscriptionUserIds, setActiveSubscriptionUserIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -46,26 +29,43 @@ export function UsersSection() {
 
   const fetchData = async () => {
     try {
-      const [profilesRes, ordersRes] = await Promise.all([
-        supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-        supabase.from('orders').select('user_id, expiry_date, status, product_name'),
-      ]);
+      const profilesRes = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
 
       if (profilesRes.error) {
         throw new Error('Error cargando usuarios');
       }
 
-      if (ordersRes.error) {
-        throw new Error('Error cargando órdenes');
-      }
-
       setProfiles((profilesRes.data as Profile[]) ?? []);
-      setOrders((ordersRes.data as OrderInfo[]) ?? []);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Error desconocido';
       toast.error(message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchActiveSubscriptionsForVisibleUsers = async (userIds: string[]) => {
+    if (userIds.length === 0) {
+      setActiveSubscriptionUserIds(new Set());
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('subscriptions')
+        .select('user_id')
+        .eq('status', 'active')
+        .in('user_id', userIds);
+
+      if (error) {
+        throw new Error('Error cargando estados de servicio');
+      }
+
+      const activeIds = new Set<string>((data as Array<{ user_id: string }> | []).map((row) => row.user_id));
+      setActiveSubscriptionUserIds(activeIds);
+    } catch (error: unknown) {
+      console.warn('[UsersSection] active subscription fetch failed:', error);
+      setActiveSubscriptionUserIds(new Set());
     }
   };
 
@@ -116,17 +116,9 @@ export function UsersSection() {
       })
       .subscribe();
 
-    const ordersChannel = supabase
-      .channel('orders-changes')
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, (payload) => {
-        setOrders(prev => prev.map(o => o.user_id === (payload.new as OrderInfo).user_id ? (payload.new as OrderInfo) : o));
-      })
-      .subscribe();
-
-    channelsRef.current = [profilesChannel, ordersChannel];
+    channelsRef.current = [profilesChannel];
     return () => {
       supabase.removeChannel(profilesChannel);
-      supabase.removeChannel(ordersChannel);
     };
   }, [profiles.length]);
 
@@ -144,6 +136,11 @@ export function UsersSection() {
   const totalResults = filteredProfiles.length;
   const totalPages = Math.max(1, Math.ceil(totalResults / rowsPerPage));
   const currentProfiles = filteredProfiles.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
+
+  useEffect(() => {
+    const visibleUserIds = currentProfiles.map((profile) => profile.user_id).filter(Boolean);
+    void fetchActiveSubscriptionsForVisibleUsers(visibleUserIds);
+  }, [currentProfiles]);
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -312,7 +309,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
           <div className="md:hidden">
             <Accordion type="multiple" className="space-y-2">
               {currentProfiles.map((p) => {
-                const svcStatus = getServiceStatus(orders, p.user_id);
+                const svcStatus = getServiceStatus(activeSubscriptionUserIds, p.user_id);
                 return (
                   <AccordionItem key={p.id} value={p.id}>
                     <AccordionTrigger className="w-full rounded-xl border border-white/10 bg-[#0d0d14] px-3">
@@ -398,7 +395,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
               </thead>
               <tbody>
                 {currentProfiles.map((p, i) => {
-                  const svcStatus = getServiceStatus(orders, p.user_id);
+                  const svcStatus = getServiceStatus(activeSubscriptionUserIds, p.user_id);
                   return (
                     <motion.tr
                       key={p.id}
