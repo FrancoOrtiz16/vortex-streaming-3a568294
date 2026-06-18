@@ -298,6 +298,11 @@ export function ProviderCostsSection() {
   };
 
   const toggleActive = async (cost: ProviderCost) => {
+    // Update UI immediately (optimistic update)
+    setCosts((prevCosts) =>
+      prevCosts.map((c) => (c.id === cost.id ? { ...c, is_active: !c.is_active } : c))
+    );
+
     const { error } = await supabase
       .from('provider_costs')
       .update({ is_active: !cost.is_active })
@@ -305,9 +310,13 @@ export function ProviderCostsSection() {
 
     if (error) {
       toast.error('Error al cambiar el estado');
+      // Revert the optimistic update on error
+      setCosts((prevCosts) =>
+        prevCosts.map((c) => (c.id === cost.id ? { ...c, is_active: cost.is_active } : c))
+      );
       return;
     }
-    fetchCosts();
+    toast.success(cost.is_active ? 'Costo desactivado' : 'Costo activado');
   };
 
   return (
@@ -585,7 +594,7 @@ export function ProviderCostsSection() {
               </tr>
             ) : (
               costs.map((cost) => (
-                <tr key={cost.id} className={cost.is_active ? '' : 'opacity-60'}>
+                <tr key={cost.id} className={!cost.is_active ? 'hidden' : ''}>
                   <td className="font-medium text-foreground">
                 {cost.service_name}
                 {cost.tipo === 'profile' && (
