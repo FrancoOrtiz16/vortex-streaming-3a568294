@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle, XCircle, Shield, Trash2, Copy, CheckCircle2, Search, MoreVertical, X } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -23,6 +23,7 @@ export function UsersSection() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeSubscriptionUserIds, setActiveSubscriptionUserIds] = useState<Set<string>>(new Set());
   const [resellerUserIds, setResellerUserIds] = useState<Set<string>>(new Set());
+  const [adminUserIds, setAdminUserIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -96,6 +97,31 @@ export function UsersSection() {
     } catch (error: unknown) {
       console.warn('[UsersSection] reseller roles fetch failed:', error);
       setResellerUserIds(new Set());
+    }
+  };
+
+  const fetchAdminRolesForVisibleUsers = async (userIds: string[]) => {
+    if (userIds.length === 0) {
+      setAdminUserIds(new Set());
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('user_roles')
+        .select('user_id')
+        .in('user_id', userIds)
+        .eq('role', 'admin' as any);
+
+      if (error) {
+        throw new Error('Error cargando roles de admin');
+      }
+
+      const adminIds = new Set<string>(((data || []) as Array<{ user_id: string }>).map((row) => row.user_id));
+      setAdminUserIds(adminIds);
+    } catch (error: unknown) {
+      console.warn('[UsersSection] admin roles fetch failed:', error);
+      setAdminUserIds(new Set());
     }
   };
 
@@ -201,23 +227,37 @@ export function UsersSection() {
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
   const [copiedEmailId, setCopiedEmailId] = useState<string | null>(null);
 
-  const filteredProfiles = profiles.filter((profile) => {
+  const filteredProfiles = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return true;
-    const name = profile.display_name?.toLowerCase() || '';
-    const email = profile.email?.toLowerCase() || '';
-    return name.includes(query) || email.includes(query);
-  });
+    if (!query) return profiles;
+    return profiles.filter((profile) => {
+      const name = profile.display_name?.toLowerCase() || '';
+      const email = profile.email?.toLowerCase() || '';
+      return name.includes(query) || email.includes(query);
+    });
+  }, [profiles, searchQuery]);
+
+  const currentProfiles = useMemo(
+    () => filteredProfiles.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage),
+    [filteredProfiles, currentPage],
+  );
 
   const totalResults = filteredProfiles.length;
   const totalPages = Math.max(1, Math.ceil(totalResults / rowsPerPage));
-  const currentProfiles = filteredProfiles.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
+
+  const visibleUserIds = useMemo(
+    () => currentProfiles.map((profile) => profile.user_id).filter(Boolean),
+    [currentProfiles],
+  );
+
+  const hasResellerRole = useCallback((userId: string) => resellerUserIds.has(userId), [resellerUserIds]);
+  const hasAdminRole = useCallback((userId: string) => adminUserIds.has(userId), [adminUserIds]);
 
   useEffect(() => {
-    const visibleUserIds = currentProfiles.map((profile) => profile.user_id).filter(Boolean);
     void fetchActiveSubscriptionsForVisibleUsers(visibleUserIds);
     void fetchResellerRolesForVisibleUsers(visibleUserIds);
-  }, [currentProfiles]);
+    void fetchAdminRolesForVisibleUsers(visibleUserIds);
+  }, [visibleUserIds]);
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -402,28 +442,25 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                       <div className="space-y-3 rounded-xl border border-white/10 bg-[#07070f] p-3">
                         <div className="grid gap-3">
                           <div>
-                            <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Email</div>
+                                            <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Email</div>
                             <div className="mt-1 flex flex-wrap items-center gap-2">
-                            <span className="text-sm truncate max-w-[120px] block">{p.email || '—'}</span>
-                            {resellerUserIds.has(p.user_id) && (
-                              <>
+                              <span className="text-sm truncate max-w-[120px] block">{p.email || '—'}</span>
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Rol</div>
+                            <div className="mt-1">
+                              {hasAdminRole(p.user_id) ? (
+                                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-200">
+                                  ADMIN
+                                </span>
+                              ) : hasResellerRole(p.user_id) ? (
                                 <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200">
                                   RESELLER
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedResellerForPrices({ user_id: p.user_id, display_name: p.display_name, email: p.email });
-                                    setResellerPricesOpen(true);
-                                  }}
-                                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs font-semibold text-violet-300 hover:bg-violet-500/20 hover:border-violet-500/60 transition"
-                                  title="Gestionar precios de reseller"
-                                  aria-label={`Ver precios de ${p.display_name}`}
-                                >
-                                  💲 Precios
-                                </button>
-                              </>
-                            )}
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
                             </div>
                           </div>
                           <div>
@@ -484,6 +521,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                 <tr>
                   <th className="text-left">Usuario</th>
                   <th className="text-left">Email</th>
+                  <th className="text-left">Rol</th>
                   <th className="hidden md:table-cell text-left">Registro</th>
                   <th className="text-center">Servicio</th>
                   <th className="text-center">Estado</th>
@@ -505,25 +543,6 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                       <td className="text-muted-foreground">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="max-w-[120px] truncate">{p.email || '—'}</span>
-                          {resellerUserIds.has(p.user_id) && (
-                            <>
-                              <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200">
-                                RESELLER
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedResellerForPrices({ user_id: p.user_id, display_name: p.display_name, email: p.email });
-                                  setResellerPricesOpen(true);
-                                }}
-                                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs font-semibold text-violet-300 hover:bg-violet-500/20 hover:border-violet-500/60 transition"
-                                title="Gestionar precios de reseller"
-                                aria-label={`Ver precios de ${p.display_name}`}
-                              >
-                                💲 Precios
-                              </button>
-                            </>
-                          )}
                           {p.email && (
                             <button
                               type="button"
@@ -540,6 +559,19 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                             </button>
                           )}
                         </div>
+                      </td>
+                      <td className="text-left">
+                        {hasAdminRole(p.user_id) ? (
+                          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-200">
+                            ADMIN
+                          </span>
+                        ) : hasResellerRole(p.user_id) ? (
+                          <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200">
+                            RESELLER
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                       </td>
                       <td className="hidden md:table-cell text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</td>
                       <td className="text-center">
@@ -570,8 +602,18 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                               </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
+                              {hasResellerRole(p.user_id) && (
+                                <DropdownMenuItem
+                                  onSelect={() => {
+                                    setSelectedResellerForPrices({ user_id: p.user_id, display_name: p.display_name, email: p.email });
+                                    setResellerPricesOpen(true);
+                                  }}
+                                >
+                                  💲 Configurar precios
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuItem onSelect={() => toggleResellerRole(p)}>
-                                {resellerUserIds.has(p.user_id) ? 'Quitar Reseller' : 'Hacer Reseller'}
+                                {hasResellerRole(p.user_id) ? 'Quitar Reseller' : 'Hacer Reseller'}
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -590,7 +632,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                 })}
                 {currentProfiles.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">No hay usuarios registrados</td>
+                    <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">No hay usuarios registrados</td>
                   </tr>
                 )}
               </tbody>
