@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { CheckCircle, XCircle, Shield, Trash2, Copy, CheckCircle2, Search, MoreVertical, X } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
@@ -226,6 +227,12 @@ export function UsersSection() {
 
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
   const [copiedEmailId, setCopiedEmailId] = useState<string | null>(null);
+  const [pwdModalOpen, setPwdModalOpen] = useState(false);
+  const [pwdModalUser, setPwdModalUser] = useState<Profile | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
 
   const filteredProfiles = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -374,6 +381,45 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
       toast.success(nextActive ? 'Usuario activado' : 'Usuario desactivado (baneado)');
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Error desconocido');
+    }
+  };
+
+  const handleSavePassword = async () => {
+    setPasswordError('');
+    if (!pwdModalUser) return;
+    if (newPassword.length < 8) {
+      setPasswordError('La contraseña debe tener al menos 8 caracteres');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Las contraseñas no coinciden');
+      return;
+    }
+
+    try {
+      setSavingPassword(true);
+      const { data, error } = await supabase.functions.invoke('admin-reset-password', {
+        body: {
+          user_id: pwdModalUser.user_id,
+          new_password: newPassword,
+        },
+      });
+
+      if (error) {
+        toast.error('❌ Error: ' + (error.message ?? String(error)));
+        return;
+      }
+
+      toast.success('✅ Contraseña actualizada correctamente');
+      setPwdModalOpen(false);
+      setPwdModalUser(null);
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordError('');
+    } catch (err: unknown) {
+      toast.error('❌ Error: ' + (err instanceof Error ? err.message : 'Error desconocido'));
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -612,6 +658,17 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                                   💲 Configurar precios
                                 </DropdownMenuItem>
                               )}
+                              <DropdownMenuItem
+                                onSelect={() => {
+                                  setPwdModalUser(p);
+                                  setPwdModalOpen(true);
+                                  setNewPassword('');
+                                  setConfirmPassword('');
+                                  setPasswordError('');
+                                }}
+                              >
+                                🔐 Cambiar contraseña
+                              </DropdownMenuItem>
                               <DropdownMenuItem onSelect={() => toggleResellerRole(p)}>
                                 {hasResellerRole(p.user_id) ? 'Quitar Reseller' : 'Hacer Reseller'}
                               </DropdownMenuItem>
@@ -646,6 +703,71 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
         open={resellerPricesOpen}
         onOpenChange={setResellerPricesOpen}
       />
+      <Dialog open={pwdModalOpen} onOpenChange={(open) => {
+        setPwdModalOpen(open);
+        if (!open) {
+          setPwdModalUser(null);
+          setNewPassword('');
+          setConfirmPassword('');
+          setPasswordError('');
+        }
+      }}>
+        <DialogContent className="glass border-border sm:rounded-2xl max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display text-lg">Cambiar contraseña</DialogTitle>
+            <DialogDescription className="text-sm text-muted-foreground">{pwdModalUser?.email ?? ''}</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 mt-4">
+            <div>
+              <label className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Nueva contraseña</label>
+              <input
+                type="password"
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="mt-2 w-full rounded-xl bg-secondary/60 border border-border px-3 py-2 text-sm"
+                placeholder="Nueva contraseña"
+                aria-label="Nueva contraseña"
+              />
+            </div>
+
+            <div>
+              <label className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Confirmar contraseña</label>
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="mt-2 w-full rounded-xl bg-secondary/60 border border-border px-3 py-2 text-sm"
+                placeholder="Confirmar contraseña"
+                aria-label="Confirmar contraseña"
+              />
+            </div>
+
+            {passwordError && <p className="text-sm text-red-400">{passwordError}</p>}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPwdModalOpen(false);
+                }}
+                className="admin-btn bg-transparent"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleSavePassword}
+                disabled={savingPassword}
+                className="admin-btn"
+              >
+                Guardar
+              </button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
