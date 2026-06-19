@@ -398,16 +398,27 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
 
     try {
       setSavingPassword(true);
-      const { data, error } = await supabase.functions.invoke('admin-reset-password', {
-        body: {
-          user_id: pwdModalUser.user_id,
-          new_password: newPassword,
-        },
-      });
+      const { data: { session } } = await supabase.auth.getSession();
 
-      if (error) {
-        toast.error('❌ Error: ' + (error.message ?? String(error)));
-        return;
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-reset-password`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${session?.access_token}`,
+          },
+          body: JSON.stringify({
+            user_id: pwdModalUser.user_id,
+            new_password: newPassword,
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || 'Error al cambiar contraseña');
       }
 
       toast.success('✅ Contraseña actualizada correctamente');
