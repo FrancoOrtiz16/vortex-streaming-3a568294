@@ -426,7 +426,19 @@ const ResellerDashboard = () => {
     } else if (subscription.status === 'active' && daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3) {
       const daysText = getDaysText(daysRemaining);
       const renewalDate = formatRenewal(subscription.next_renewal);
-      message = `✨ ¡Hola ${profileName}, tu paso a recordarte que tu entretenimiento favorito ${daysText}! ✨\n¡Hola, hola! 💖 Te escribimos para recordarte con mucho cariño que tu suscripción de ${subscription.service_name} ${daysText}\nCorreo: ${email}  expira: ${renewalDate}. 📆 \nPerfil: ${profileName}\n¡Pero no te preocupes! La diversión no tiene por qué detenerse aquí. 🥳🎉\nNo dejes a medias tus series favoritas renueva y sigue disfrutando del entretenimiento. 🎬🍿 \n¡Muchísimas gracias por tu hermosa preferencia y por seguir siendo parte de nuestra gran familia! 🎀🌈`;
+      message = `✨ ¡Hola ${profileName}! ✨
+
+💖 Te recordamos con cariño que tu suscripción de *${subscription.service_name}* ${daysText}.
+
+📧 Correo: ${email}
+📆 Fecha de expiración: ${renewalDate}
+👤 Perfil: ${profileName}
+
+¡Pero no te preocupes! La diversión no tiene por qué detenerse. 🥳🎉
+
+No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
+
+¡Muchas gracias por tu preferencia y por ser parte de nuestra familia! 🎀🌈`;
     } else if (subscription.status === 'active' && Number(subscription.duration_days) === 30) {
       const renewalDate = formatRenewal(subscription.next_renewal);
       message = `_❤️Muchas gracias por su confianza, a continuación les dejaré sus datos; con lo cual podrá ingresar a su PANTALLA   *${subscription.service_name}*_*❤️\n*Correo:* ${email}\n🥳 *Contraseña:* ${password}\n🌀  _Su pantalla que va a usar se encuentran identificada como:_   \n👤 Perfil: ${profileName}\n✅ _Pin:_ *${profilePin}*\n🕒_Su fecha de renovación será el dia: *${renewalDate}*\n-----------------------------------------\n _*TÉRMINOS Y CONDICIONES*_\n 🤝🏻  _*Ten en cuenta que estás adquiriendo 1 PANTALLA, Por ende solo la puedes utilizar en 1 DISPOSITIVO en caso de dectectar 2 dispositivos se suspende el servicio perdiendo la garantía*._ ✅  \n      ❤️ _Disfruta en familia_ ❤️\n*#No olvides Recomendarnos🙏🏻*`;
