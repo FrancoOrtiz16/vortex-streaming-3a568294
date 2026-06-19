@@ -65,7 +65,7 @@ export default function ResellerPricesManager({ resellerUser, open, onOpenChange
       const { data, error } = await supabase
         .from('reseller_prices')
         .select('id,service_id,custom_price,discount_percent')
-        .eq('reseller_user_id', resellerUser.user_id);
+        .eq('reseller_id', resellerUser.user_id);
 
       if (!isMounted) return;
       if (error) {
@@ -151,7 +151,7 @@ export default function ResellerPricesManager({ resellerUser, open, onOpenChange
         }
 
         const payload = {
-          reseller_user_id: resellerUser.user_id,
+          reseller_id: resellerUser.user_id,
           service_id: serviceId,
           custom_price: customPrice,
           discount_percent: discountPercent,
