@@ -54,7 +54,7 @@ export default function useResellerPrice(): UseResellerPriceResult {
       const { data: pricesData, error: pricesError } = await supabase
         .from('reseller_prices')
         .select('service_id, custom_price, discount_percent')
-        .eq('user_id', user.id);
+        .eq('reseller_id', user.id);
 
       if (!isMounted) return;
 
