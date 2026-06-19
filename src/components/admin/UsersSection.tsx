@@ -399,14 +399,13 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
     try {
       setSavingPassword(true);
       const { data: { session } } = await supabase.auth.getSession();
-      const selectedUser = pwdModalUser;
-      console.log('Sending user_id:', selectedUser.user_id);
+      console.log('Sending user_id:', pwdModalUser.user_id);
 
       const { data, error } = await supabase.functions.invoke(
         'admin-reset-password',
         {
           body: {
-            user_id: selectedUser.user_id,
+            user_id: pwdModalUser.user_id,
             new_password: newPassword,
           },
           headers: {
