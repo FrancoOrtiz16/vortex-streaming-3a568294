@@ -63,7 +63,7 @@ export function ResellerDashboardSidebarLink() {
   );
 }
 
-type ResellerSubscription = Database['public']['Tables']['subscriptions']['Row'];
+type ResellerSubscription = Database['public']['Tables']['subscriptions']['Row'] & { client_phone?: string | null };
 
 const formatRenewal = (renewal: string | null) => {
   if (!renewal) {
@@ -128,7 +128,7 @@ const ResellerDashboard = () => {
   const [saving, setSaving] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const [openCredentialPanels, setOpenCredentialPanels] = useState<string[]>([]);
-  const [editFields, setEditFields] = useState<Record<string, { name: string; pin: string; saving?: boolean }>>({});
+  const [editFields, setEditFields] = useState<Record<string, { name: string; pin: string; phone: string; saving?: boolean }>>({});
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'all' | 'soon' | 'pending' | 'expired' | 'cancelled'>('all');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -143,7 +143,7 @@ const ResellerDashboard = () => {
       supabase.from('user_roles').select('role').eq('user_id', user.id),
       supabase
         .from('subscriptions')
-        .select('id, profile_name, profile_pin, service_name, status, next_renewal, user_id, credential_email, credential_password')
+        .select('id, profile_name, profile_pin, service_name, status, next_renewal, user_id, credential_email, credential_password, client_phone')
         .eq('user_id', user.id)
         .order('next_renewal', { ascending: true }),
     ]);
@@ -166,7 +166,7 @@ const ResellerDashboard = () => {
       return;
     }
 
-    setSubscriptions((subsRes.data as ResellerSubscription[]) || []);
+    setSubscriptions(((subsRes.data as unknown) as ResellerSubscription[]) || []);
     setLoading(false);
   }, [user?.id]);
 
@@ -283,22 +283,55 @@ const ResellerDashboard = () => {
     setOpenCredentialPanels((prev) => (prev.includes(id) ? prev.filter((panelId) => panelId !== id) : [...prev, id]));
   };
 
-  const handleInlineChange = (id: string, field: 'name' | 'pin', value: string) => {
-    setEditFields((prev) => ({ ...prev, [id]: { ...(prev[id] || { name: '', pin: '' }), [field]: value } }));
+  const copyToClipboard = async (value: string, label: string) => {
+    if (!value) {
+      toast.error(`No hay ${label.toLowerCase()} para copiar.`);
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copiada`);
+    } catch (error) {
+      console.error('[ResellerDashboard] Clipboard copy failed:', error);
+      toast.error('No se pudo copiar al portapapeles.');
+    }
+  };
+
+  const handleSendWhatsApp = (subscription: ResellerSubscription) => {
+    const phone = subscription.client_phone?.trim();
+    if (!phone) {
+      toast.error('Añade el número del cliente primero');
+      return;
+    }
+
+    const message = encodeURIComponent('Hola, te escribimos de Vortex Streaming.');
+    window.location.href = `whatsapp://send?phone=${encodeURIComponent(phone)}&text=${message}`;
+  };
+
+  const handleInlineChange = (id: string, field: 'name' | 'pin' | 'phone', value: string) => {
+    setEditFields((prev) => ({ ...prev, [id]: { ...(prev[id] || { name: '', pin: '', phone: '' }), [field]: value } }));
   };
 
   const handleInlineSave = async (id: string) => {
     const data = editFields[id];
     if (!data) return;
     setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: true } }));
-    const { error } = await supabase.from('subscriptions').update({ profile_name: data.name, profile_pin: data.pin }).eq('id', id);
+    const { error } = await supabase
+      .from('subscriptions')
+      .update({ profile_name: data.name, profile_pin: data.pin, client_phone: data.phone })
+      .eq('id', id);
     if (error) {
       console.error('[ResellerDashboard] Inline update error:', error);
       setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: false } }));
       toast.error('No se pudo guardar los cambios.');
       return;
     }
-    setSubscriptions((current) => current.map((s) => (s.id === id ? { ...s, profile_name: data.name, profile_pin: data.pin } : s)));
+    setSubscriptions((current) =>
+      current.map((s) =>
+        s.id === id ? { ...s, profile_name: data.name, profile_pin: data.pin, client_phone: data.phone } : s,
+      ),
+    );
     setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: false } }));
     toast.success('Cambios guardados');
   };
@@ -524,10 +557,10 @@ const ResellerDashboard = () => {
                         {subs.map((subscription) => {
                           const credentialOpen = openCredentialPanels.includes(subscription.id);
                           const days = getDaysRemaining(subscription.next_renewal);
-                          const ef = editFields[subscription.id] || { name: subscription.profile_name ?? '', pin: subscription.profile_pin ?? '' };
-                          const maskEmail = (e?: string | null) => {
-                            if (!e) return '-';
-                            return e.length <= 3 ? `${e}***` : `${e.slice(0, 3)}***`;
+                          const ef = editFields[subscription.id] || {
+                            name: subscription.profile_name ?? '',
+                            pin: subscription.profile_pin ?? '',
+                            phone: subscription.client_phone ?? '',
                           };
 
                           return (
@@ -558,23 +591,43 @@ const ResellerDashboard = () => {
                                 <div className="mt-4 rounded-3xl border border-border bg-[#0c1726] p-4">
                                   <div className="grid gap-4 lg:grid-cols-2">
                                     <div className="space-y-3">
-                                      <div>
-                                        <p className="text-xs text-muted-foreground">Email de acceso</p>
-                                        <p className="text-sm text-white">{maskEmail(subscription.credential_email)}</p>
-                                      </div>
-                                      <div>
-                                        <p className="text-xs text-muted-foreground">Contraseña</p>
-                                        <p className="text-sm text-white">••••••••</p>
-                                      </div>
-                                      <div>
-                                        <p className="text-xs text-muted-foreground">Próxima renovación</p>
-                                        <p className="text-sm text-white">{formatRenewal(subscription.next_renewal)}</p>
-                                      </div>
-                                      <div>
-                                        <p className="text-xs text-muted-foreground">Estado</p>
-                                        <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
-                                          {statusLabel(subscription.status)}
-                                        </span>
+                                      <div className="space-y-4">
+                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                          <div className="min-w-0">
+                                            <p className="text-xs text-muted-foreground">Email de acceso</p>
+                                            <p className="text-sm text-white break-words">{subscription.credential_email || '-'}</p>
+                                          </div>
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => copyToClipboard(subscription.credential_email || '', 'Email de acceso')}
+                                          >
+                                            Copiar
+                                          </Button>
+                                        </div>
+                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                          <div className="min-w-0">
+                                            <p className="text-xs text-muted-foreground">Contraseña</p>
+                                            <p className="text-sm text-white break-words">{subscription.credential_password || '-'}</p>
+                                          </div>
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => copyToClipboard(subscription.credential_password || '', 'Contraseña')}
+                                          >
+                                            Copiar
+                                          </Button>
+                                        </div>
+                                        <div>
+                                          <p className="text-xs text-muted-foreground">Próxima renovación</p>
+                                          <p className="text-sm text-white">{formatRenewal(subscription.next_renewal)}</p>
+                                        </div>
+                                        <div>
+                                          <p className="text-xs text-muted-foreground">Estado</p>
+                                          <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
+                                            {statusLabel(subscription.status)}
+                                          </span>
+                                        </div>
                                       </div>
                                     </div>
 
@@ -587,6 +640,15 @@ const ResellerDashboard = () => {
                                         <label className="block text-xs text-muted-foreground">PIN del perfil</label>
                                         <Input value={ef.pin} onChange={(e) => handleInlineChange(subscription.id, 'pin', e.target.value)} />
                                       </div>
+                                      <div>
+                                        <label className="block text-xs text-muted-foreground">Número WhatsApp del cliente</label>
+                                        <Input
+                                          type="tel"
+                                          value={ef.phone}
+                                          onChange={(e) => handleInlineChange(subscription.id, 'phone', e.target.value)}
+                                          placeholder="+34123456789"
+                                        />
+                                      </div>
                                     </div>
                                   </div>
 
@@ -597,7 +659,7 @@ const ResellerDashboard = () => {
                                     <Button size="sm" variant="ghost" onClick={() => renewToCart(subscription)}>
                                       Renovar servicio
                                     </Button>
-                                    <Button size="sm" variant="outline" onClick={() => toast('Próximamente')}>
+                                    <Button size="sm" variant="outline" onClick={() => handleSendWhatsApp(subscription)}>
                                       Enviar WhatsApp
                                     </Button>
                                   </div>
