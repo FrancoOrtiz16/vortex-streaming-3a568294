@@ -398,24 +398,14 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
 
     try {
       setSavingPassword(true);
-      const { data: { session } } = await supabase.auth.getSession();
       console.log('Sending user_id:', pwdModalUser.user_id);
 
-      const { data, error } = await supabase.functions.invoke(
-        'admin-reset-password',
-        {
-          body: {
-            user_id: pwdModalUser.user_id,
-            new_password: newPassword,
-          },
-          headers: {
-            Authorization: `Bearer ${session?.access_token}`,
-          },
-        },
-      );
+      const { error } = await supabase.rpc('reset_user_password', {
+        target_user_id: pwdModalUser.user_id,
+        new_password: newPassword,
+      });
 
       if (error) throw new Error(error.message);
-      if (data?.error) throw new Error(data.error);
 
       toast.success('✅ Contraseña actualizada correctamente');
       setPwdModalOpen(false);
