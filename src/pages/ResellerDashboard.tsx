@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, Fragment } from 'react';
 import { Link } from 'react-router-dom';
-import { format, isValid, parseISO, addDays } from 'date-fns';
+import { format, isValid, parseISO, addDays, differenceInCalendarDays } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import Header from '@/components/Header';
@@ -98,7 +98,9 @@ const statusBadge = (status: string) => {
   const normalized = status?.toLowerCase();
   switch (normalized) {
     case 'active':
-      return 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      return 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-200';
+    case 'pending':
+      return 'bg-sky-600/10 border border-sky-600/30 text-sky-300';
     case 'expired':
       return 'bg-slate-700/30 text-slate-100 border border-slate-600';
     case 'cancelled':
@@ -113,6 +115,8 @@ const statusLabel = (status: string) => {
   switch (normalized) {
     case 'active':
       return 'Activo';
+    case 'pending':
+      return 'Pendiente';
     case 'expired':
       return 'Vencido';
     case 'cancelled':
@@ -133,6 +137,7 @@ const ResellerDashboard = () => {
   const [editPin, setEditPin] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [expandedSubscriptionIds, setExpandedSubscriptionIds] = useState<string[]>([]);
+  const [activeTab, setActiveTab] = useState<'all' | 'soon' | 'pending' | 'expired' | 'cancelled'>('all');
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadDashboardData = useCallback(async () => {
@@ -180,24 +185,89 @@ const ResellerDashboard = () => {
     void loadDashboardData();
   }, [user?.id, authLoading, loadDashboardData]);
 
-  const activeCount = useMemo(
-    () => subscriptions.filter((subscription) => subscription.status === 'active').length,
+  // Realtime updates: reflect changes made by admin or other actors
+  useEffect(() => {
+    const channel = supabase.channel('reseller-subscriptions-realtime');
+
+    const handleSubscriptionChange = (payload: any) => {
+      const { eventType, new: newRow, old: oldRow } = payload;
+      setSubscriptions((prev) => {
+        const next = [...prev];
+        if (eventType === 'INSERT' && newRow) {
+          // insert at front
+          return [newRow as ResellerSubscription, ...next];
+        }
+        if (eventType === 'UPDATE' && newRow) {
+          const idx = next.findIndex((r) => r.id === newRow.id);
+          if (idx >= 0) {
+            next[idx] = newRow as ResellerSubscription;
+            return next;
+          }
+          return [newRow as ResellerSubscription, ...next];
+        }
+        if (eventType === 'DELETE' && oldRow) {
+          return next.filter((r) => r.id !== oldRow.id);
+        }
+        return prev;
+      });
+    };
+
+    channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'subscriptions' }, handleSubscriptionChange)
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const activeCount = useMemo(() => subscriptions.filter((s) => s.status === 'active').length, [subscriptions]);
+
+  const soonCount = useMemo(
+    () => subscriptions.filter((s) => s.status === 'active' && isSoonRenewal(s.next_renewal)).length,
     [subscriptions],
   );
 
-  const soonCount = useMemo(
-    () =>
-      subscriptions.filter(
-        (subscription) =>
-          subscription.status === 'active' && isSoonRenewal(subscription.next_renewal),
-      ).length,
-    [subscriptions],
-  );
+  const pendingCount = useMemo(() => subscriptions.filter((s) => s.status === 'pending').length, [subscriptions]);
+
+  const totalCount = useMemo(() => subscriptions.length, [subscriptions]);
 
   const totalServices = useMemo(
     () => new Set(subscriptions.map((subscription) => subscription.service_name || '')).size,
     [subscriptions],
   );
+
+  const filteredSubscriptions = useMemo(() => {
+    switch (activeTab) {
+      case 'soon':
+        return subscriptions.filter((s) => s.status === 'active' && isSoonRenewal(s.next_renewal));
+      case 'pending':
+        return subscriptions.filter((s) => s.status === 'pending');
+      case 'expired':
+        return subscriptions.filter((s) => s.status === 'expired');
+      case 'cancelled':
+        return subscriptions.filter((s) => s.status === 'cancelled');
+      default:
+        return subscriptions;
+    }
+  }, [subscriptions, activeTab]);
+
+  const groupedByProfile = useMemo(() => {
+    const map: Record<string, ResellerSubscription[]> = {};
+    filteredSubscriptions.forEach((s) => {
+      const key = s.profile_name || 'Sin nombre';
+      if (!map[key]) map[key] = [];
+      map[key].push(s);
+    });
+    return map;
+  }, [filteredSubscriptions]);
+
+  const getDaysRemaining = (renewal: string | null) => {
+    if (!renewal) return null;
+    const parsed = parseISO(renewal);
+    if (!isValid(parsed)) return null;
+    return differenceInCalendarDays(parsed, new Date());
+  };
 
   const handleOpenEdit = (subscription: ResellerSubscription) => {
     setSelectedSubscription(subscription);
@@ -302,18 +372,22 @@ const ResellerDashboard = () => {
           </div>
         </section>
 
-        <section className="grid gap-4 lg:grid-cols-3">
+        <section className="grid gap-4 lg:grid-cols-4">
           <div className="rounded-3xl border border-border bg-[#09090f]/95 p-6 shadow-sm">
-            <p className="text-sm uppercase tracking-[0.3em] text-muted-foreground">Suscripciones activas</p>
+            <p className="text-sm uppercase tracking-[0.3em] text-muted-foreground">Suscripciones Activas</p>
             <p className="mt-4 text-4xl font-semibold text-white">{activeCount}</p>
           </div>
           <div className="rounded-3xl border border-border bg-[#09090f]/95 p-6 shadow-sm">
-            <p className="text-sm uppercase tracking-[0.3em] text-muted-foreground">Vencen pronto</p>
+            <p className="text-sm uppercase tracking-[0.3em] text-amber-400">Vence Pronto</p>
             <p className="mt-4 text-4xl font-semibold text-white">{soonCount}</p>
           </div>
           <div className="rounded-3xl border border-border bg-[#09090f]/95 p-6 shadow-sm">
-            <p className="text-sm uppercase tracking-[0.3em] text-muted-foreground">Total servicios</p>
-            <p className="mt-4 text-4xl font-semibold text-white">{totalServices}</p>
+            <p className="text-sm uppercase tracking-[0.3em] text-sky-400">Confirmaciones Pendientes</p>
+            <p className="mt-4 text-4xl font-semibold text-white">{pendingCount}</p>
+          </div>
+          <div className="rounded-3xl border border-border bg-[#09090f]/95 p-6 shadow-sm">
+            <p className="text-sm uppercase tracking-[0.3em] text-muted-foreground">Total</p>
+            <p className="mt-4 text-4xl font-semibold text-white">{totalCount}</p>
           </div>
         </section>
 
@@ -323,73 +397,85 @@ const ResellerDashboard = () => {
               <h2 className="text-xl font-semibold text-white">Suscripciones</h2>
               <p className="mt-1 text-sm text-muted-foreground">Listado de suscripciones asignadas a tu cuenta de reseller.</p>
             </div>
+            <div className="mt-3 sm:mt-0 flex gap-2 items-center">
+              <button
+                type="button"
+                onClick={() => setActiveTab('all')}
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'all' ? 'bg-secondary text-primary' : 'bg-transparent text-muted-foreground border border-border'}`}>
+                TODAS ({totalCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('soon')}
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'soon' ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30' : 'bg-transparent text-muted-foreground border border-border'}`}>
+                VENCE PRONTO ({soonCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('pending')}
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'pending' ? 'bg-sky-600/10 text-sky-300 border border-sky-600/30' : 'bg-transparent text-muted-foreground border border-border'}`}>
+                CONFIRMACIONES PENDIENTES ({pendingCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('expired')}
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'expired' ? 'bg-slate-700/20 text-slate-200 border border-slate-700/30' : 'bg-transparent text-muted-foreground border border-border'}`}>
+                EXPIRADOS ({subscriptions.filter((s) => s.status === 'expired').length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('cancelled')}
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'cancelled' ? 'bg-destructive/10 text-destructive border border-destructive/30' : 'bg-transparent text-muted-foreground border border-border'}`}>
+                CANCELADOS ({subscriptions.filter((s) => s.status === 'cancelled').length})
+              </button>
+            </div>
           </div>
 
           {loadError ? (
             <div className="rounded-3xl border border-destructive/40 bg-destructive/10 p-6 text-sm text-destructive">
               {loadError}
             </div>
-          ) : subscriptions.length === 0 ? (
+          ) : Object.keys(groupedByProfile).length === 0 ? (
             <div className="rounded-3xl border border-border bg-muted/20 p-8 text-center text-sm text-muted-foreground">
               No tienes suscripciones disponibles en este momento.
             </div>
           ) : (
             <>
               <div className="space-y-4 sm:hidden">
-                {subscriptions.map((subscription) => {
-                  const isExpanded = expandedSubscriptionIds.includes(subscription.id);
-                  return (
-                    <div key={subscription.id} className="overflow-hidden rounded-3xl border border-border bg-[#09090f]/95 shadow-sm">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedSubscriptionIds((current) =>
-                            current.includes(subscription.id)
-                              ? current.filter((id) => id !== subscription.id)
-                              : [...current, subscription.id],
-                          )
-                        }
-                        className="w-full px-4 py-4 text-left"
-                        aria-expanded={isExpanded}
-                      >
-                        <div className="flex items-center justify-between gap-4">
-                          <div>
-                            <p className="text-sm font-semibold text-white">{subscription.profile_name || 'Sin nombre'}</p>
-                            <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusBadge(subscription.status)}`}>
-                              {statusLabel(subscription.status)}
-                            </span>
-                          </div>
-                          <span className="text-sm font-semibold text-muted-foreground">
-                            {isExpanded ? 'Ocultar' : 'Ver detalles'}
-                          </span>
+                {Object.entries(groupedByProfile).map(([profileName, subs]) => (
+                  <div key={profileName} className="overflow-hidden rounded-3xl border border-border bg-[#09090f]/95 shadow-sm">
+                    <div className="w-full px-4 py-4">
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <p className="text-sm font-semibold text-white">{profileName}</p>
+                          <p className="text-xs text-muted-foreground">{subs.length} servicios</p>
                         </div>
-                      </button>
-
-                      {isExpanded && (
-                        <div className="border-t border-border bg-slate-950/80 px-4 py-4 space-y-3">
-                          <div>
-                            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Servicio</p>
-                            <p className="mt-1 text-sm text-white">{subscription.service_name}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Vence</p>
-                            <p className="mt-1 text-sm text-white">{formatRenewal(subscription.next_renewal)}</p>
-                          </div>
-                          <div className="pt-2">
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              className="w-full"
-                              onClick={() => handleOpenEdit(subscription)}
-                            >
-                              Editar
-                            </Button>
-                          </div>
-                        </div>
-                      )}
+                        <span className="text-sm font-semibold text-muted-foreground">Ver servicios</span>
+                      </div>
                     </div>
-                  );
-                })}
+                    <div className="border-t border-border bg-slate-950/80 px-4 py-4 space-y-3">
+                      {subs.map((subscription) => (
+                        <div key={subscription.id} className="py-2">
+                          <div className="flex items-center justify-between gap-4">
+                            <div>
+                              <p className="text-sm font-medium text-white">{subscription.service_name}</p>
+                              <p className="text-xs text-muted-foreground">Vence: {formatRenewal(subscription.next_renewal)}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {isSoonRenewal(subscription.next_renewal) && (
+                                <span className="inline-flex rounded-full bg-amber-500/15 px-2 py-1 text-xs font-semibold text-amber-300">VENCE PRONTO</span>
+                              )}
+                              <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
+                                {statusLabel(subscription.status)}
+                              </span>
+                              <Button variant="secondary" size="sm" onClick={() => handleOpenEdit(subscription)}>Editar</Button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
 
               <div className="hidden sm:block overflow-x-auto">
@@ -399,31 +485,42 @@ const ResellerDashboard = () => {
                       <th className="px-4 py-3 font-medium text-muted-foreground">Cliente</th>
                       <th className="px-4 py-3 font-medium text-muted-foreground">Servicio</th>
                       <th className="px-4 py-3 font-medium text-muted-foreground">Vence</th>
+                      <th className="px-4 py-3 font-medium text-muted-foreground">Días</th>
                       <th className="px-4 py-3 font-medium text-muted-foreground">Estado</th>
                       <th className="px-4 py-3 font-medium text-muted-foreground">Acciones</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {subscriptions.map((subscription) => (
-                      <tr key={subscription.id} className="hover:bg-white/5 transition-colors">
-                        <td className="px-4 py-4 text-sm text-white">{subscription.profile_name || 'Sin nombre'}</td>
-                        <td className="px-4 py-4 text-sm text-white">{subscription.service_name}</td>
-                        <td className="px-4 py-4 text-sm text-muted-foreground">{formatRenewal(subscription.next_renewal)}</td>
-                        <td className="px-4 py-4">
-                          <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
-                            {statusLabel(subscription.status)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-4">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleOpenEdit(subscription)}
-                          >
-                            Editar
-                          </Button>
-                        </td>
-                      </tr>
+                    {Object.entries(groupedByProfile).map(([profileName, subs]) => (
+                      <Fragment key={profileName}>
+                        <tr className="bg-[#071024]">
+                          <td colSpan={6} className="px-4 py-3 font-medium text-white">{profileName} — {subs.length} servicio(s)</td>
+                        </tr>
+                        {subs.map((subscription) => (
+                          <tr key={subscription.id} className="hover:bg-white/5 transition-colors">
+                            <td className="px-4 py-4 text-sm text-white">{subscription.profile_name || 'Sin nombre'}</td>
+                            <td className="px-4 py-4 text-sm text-white">{subscription.service_name}</td>
+                            <td className="px-4 py-4 text-sm text-muted-foreground">{formatRenewal(subscription.next_renewal)}</td>
+                            <td className="px-4 py-4 text-sm text-muted-foreground">{(() => {
+                              const days = getDaysRemaining(subscription.next_renewal);
+                              return days === null ? '-' : `${days} día(s)`;
+                            })()}</td>
+                            <td className="px-4 py-4">
+                              <div className="flex items-center gap-2">
+                                {isSoonRenewal(subscription.next_renewal) && (
+                                  <span className="inline-flex rounded-full bg-amber-500/15 px-2 py-1 text-xs font-semibold text-amber-300">VENCE PRONTO</span>
+                                )}
+                                <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
+                                  {statusLabel(subscription.status)}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-4 py-4">
+                              <Button variant="secondary" size="sm" onClick={() => handleOpenEdit(subscription)}>Editar</Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
