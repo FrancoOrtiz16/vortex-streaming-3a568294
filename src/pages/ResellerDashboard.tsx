@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { format, isValid, parseISO, addDays, differenceInCalendarDays } from 'date-fns';
+import { es } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import Header from '@/components/Header';
@@ -65,6 +66,17 @@ export function ResellerDashboardSidebarLink() {
 
 type ResellerSubscription = Database['public']['Tables']['subscriptions']['Row'] & { client_phone?: string | null };
 
+type PendingCredentialChange = {
+  id: string;
+  subscription_id: string;
+  old_email?: string | null;
+  credential_email?: string | null;
+  credential_password?: string | null;
+  profile_name?: string | null;
+  profile_pin?: string | null;
+  next_renewal?: string | null;
+} & Record<string, any>;
+
 const formatRenewal = (renewal: string | null) => {
   if (!renewal) {
     return '-';
@@ -76,6 +88,25 @@ const formatRenewal = (renewal: string | null) => {
   }
 
   return format(parsed, 'dd/MM/yyyy');
+};
+
+const formatRenewalLong = (renewal: string | null) => {
+  if (!renewal) return '-';
+  const parsed = parseISO(renewal);
+  if (!isValid(parsed)) return '-';
+  return format(parsed, "EEEE, dd 'de' MMMM 'de' yyyy", { locale: es });
+};
+
+const getDaysBadge = (days: number | null) => {
+  if (days === null) return null;
+  const baseClasses = 'inline-flex rounded-full px-3 py-1 text-xs font-semibold';
+  if (days > 7) {
+    return <span className={`${baseClasses} bg-emerald-500/15 text-emerald-200 border border-emerald-500/20`}>{days} día{days === 1 ? '' : 's'}</span>;
+  }
+  if (days >= 1) {
+    return <span className={`${baseClasses} bg-amber-500/15 text-amber-300 border border-amber-500/30`}>{days} día{days === 1 ? '' : 's'}</span>;
+  }
+  return <span className={`${baseClasses} bg-destructive/15 text-destructive border border-destructive/30`}>{days} día{days === 1 ? '' : 's'}</span>;
 };
 
 const isSoonRenewal = (renewal: string | null) => {
@@ -129,6 +160,7 @@ const ResellerDashboard = () => {
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const [openCredentialPanels, setOpenCredentialPanels] = useState<string[]>([]);
   const [editFields, setEditFields] = useState<Record<string, { name: string; pin: string; phone: string; saving?: boolean }>>({});
+  const [pendingChanges, setPendingChanges] = useState<Record<string, PendingCredentialChange>>({});
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'all' | 'soon' | 'pending' | 'expired' | 'cancelled'>('all');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -143,7 +175,9 @@ const ResellerDashboard = () => {
       supabase.from('user_roles').select('role').eq('user_id', user.id),
       supabase
         .from('subscriptions')
-        .select('id, profile_name, profile_pin, service_name, status, next_renewal, user_id, credential_email, credential_password, client_phone')
+        .select(
+          'id, profile_name, profile_pin, service_name, status, next_renewal, duration_days, user_id, credential_email, credential_password, client_phone',
+        )
         .eq('user_id', user.id)
         .order('next_renewal', { ascending: true }),
     ]);
@@ -152,6 +186,7 @@ const ResellerDashboard = () => {
       setLoadError('No se pudo cargar el panel. Intenta de nuevo más tarde.');
       setIsReseller(false);
       setSubscriptions([]);
+      setPendingChanges({});
       setLoading(false);
       return;
     }
@@ -162,11 +197,41 @@ const ResellerDashboard = () => {
 
     if (!resellerRole) {
       setSubscriptions([]);
+      setPendingChanges({});
       setLoading(false);
       return;
     }
 
-    setSubscriptions(((subsRes.data as unknown) as ResellerSubscription[]) || []);
+    const subscriptionsData = ((subsRes.data as unknown) as ResellerSubscription[]) || [];
+    setSubscriptions(subscriptionsData);
+
+    const subscriptionIds = subscriptionsData.map((subscription) => subscription.id).filter(Boolean);
+    if (subscriptionIds.length > 0) {
+      const changesRes = await (supabase as any)
+        .from('credential_changes')
+        .select('*')
+        .in('subscription_id', subscriptionIds)
+        .is('notified_at', null)
+        .order('created_at', { ascending: false });
+
+      if (!changesRes.error && changesRes.data) {
+        const pendingMap = (changesRes.data as PendingCredentialChange[]).reduce(
+          (acc, change) => {
+            if (!acc[change.subscription_id]) {
+              acc[change.subscription_id] = change;
+            }
+            return acc;
+          },
+          {} as Record<string, PendingCredentialChange>,
+        );
+        setPendingChanges(pendingMap);
+      } else {
+        setPendingChanges({});
+      }
+    } else {
+      setPendingChanges({});
+    }
+
     setLoading(false);
   }, [user?.id]);
 
@@ -213,6 +278,34 @@ const ResellerDashboard = () => {
       supabase.removeChannel(channel);
     };
   }, []);
+
+  useEffect(() => {
+    const subscriptionIds = subscriptions.map((subscription) => subscription.id).filter(Boolean);
+    if (subscriptionIds.length === 0) return undefined;
+
+    const channel = supabase.channel('reseller-credential-changes-realtime');
+    const quotedIds = subscriptionIds.map((id) => `'${id.replace(/'/g, "''")}'`).join(',');
+    const filter = `subscription_id=in.(${quotedIds})`;
+
+    const handleCredentialChangeInsert = (payload: any) => {
+      const change = payload.new as PendingCredentialChange;
+      if (!change?.subscription_id) return;
+
+      setPendingChanges((prev) => ({ ...prev, [change.subscription_id]: change }));
+
+      const subscription = subscriptions.find((sub) => sub.id === change.subscription_id);
+      const serviceName = subscription?.service_name || 'tu servicio';
+      toast.success(`🔐 Se actualizaron las credenciales de ${serviceName}`);
+    };
+
+    channel
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'credential_changes', filter }, handleCredentialChangeInsert)
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [subscriptions]);
 
   const activeCount = useMemo(() => subscriptions.filter((s) => s.status === 'active').length, [subscriptions]);
 
@@ -298,15 +391,66 @@ const ResellerDashboard = () => {
     }
   };
 
-  const handleSendWhatsApp = (subscription: ResellerSubscription) => {
+  const getDaysText = (days: number | null) => {
+    if (days === null) return '';
+    if (days === 0) return 'vence hoy';
+    if (days === 1) return 'vence mañana';
+    if (days === 2 || days === 3) return `vence en ${days} días`;
+    return '';
+  };
+
+  const handleSendWhatsApp = async (subscription: ResellerSubscription) => {
     const phone = subscription.client_phone?.trim();
     if (!phone) {
       toast.error('Añade el número del cliente primero');
       return;
     }
 
-    const message = encodeURIComponent('Hola, te escribimos de Vortex Streaming.');
-    window.location.href = `whatsapp://send?phone=${encodeURIComponent(phone)}&text=${message}`;
+    const pendingChange = pendingChanges[subscription.id];
+    const daysRemaining = getDaysRemaining(subscription.next_renewal);
+    const serviceName = subscription.service_name?.toUpperCase() ?? 'SERVICIO';
+    const profileName = subscription.profile_name || 'Cliente';
+    const profilePin = subscription.profile_pin || '-';
+    const email = pendingChange?.credential_email ?? subscription.credential_email ?? '-';
+    const password = pendingChange?.credential_password ?? subscription.credential_password ?? '-';
+
+    let message = '';
+    let isCredentialMessage = false;
+
+    if (pendingChange) {
+      isCredentialMessage = true;
+      const oldEmailLine = pendingChange.old_email ? `📧 Correo Viejo: ${pendingChange.old_email}\n` : '';
+      const nextRenewalText = formatRenewalLong(pendingChange.next_renewal ?? subscription.next_renewal);
+
+      message = `🔐 NUEVAS CREDENCIALES 🔐\n\nHola estimado(a), le informamos que las credenciales de su servicio ${serviceName} han sido actualizadas.\n${oldEmailLine}📧 Correo Nuevo: ${email}\n🔑 Nueva contraseña: ${password}\n⚠️ IMPORTANTE: Su nombre de perfil y su PIN siguen siendo los mismos.\n🆔 INFORMACIÓN DEL PERFIL\n👤 Perfil: ${profileName}\n🔢 PIN: ${profilePin}\n\n🗓️ Fecha de expiración: ${nextRenewalText}.\n\n🔄 Para seguir disfrutando de su servicio, renueve antes de la fecha de expiración contactando a su proveedor.\n✅ *¡Gracias por su comprensión!*`;
+    } else if (subscription.status === 'active' && daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3) {
+      const daysText = getDaysText(daysRemaining);
+      const renewalDate = formatRenewal(subscription.next_renewal);
+      message = `✨ ¡Hola ${profileName}, tu paso a recordarte que tu entretenimiento favorito ${daysText}! ✨\n¡Hola, hola! 💖 Te escribimos para recordarte con mucho cariño que tu suscripción de ${subscription.service_name} ${daysText}\nCorreo: ${email}  expira: ${renewalDate}. 📆 \nPerfil: ${profileName}\n¡Pero no te preocupes! La diversión no tiene por qué detenerse aquí. 🥳🎉\nNo dejes a medias tus series favoritas renueva y sigue disfrutando del entretenimiento. 🎬🍿 \n¡Muchísimas gracias por tu hermosa preferencia y por seguir siendo parte de nuestra gran familia! 🎀🌈`;
+    } else if (subscription.status === 'active' && Number(subscription.duration_days) === 30) {
+      const renewalDate = formatRenewal(subscription.next_renewal);
+      message = `_❤️Muchas gracias por su confianza, a continuación les dejaré sus datos; con lo cual podrá ingresar a su PANTALLA   *${subscription.service_name}*_*❤️\n*Correo:* ${email}\n🥳 *Contraseña:* ${password}\n🌀  _Su pantalla que va a usar se encuentran identificada como:_   \n👤 Perfil: ${profileName}\n✅ _Pin:_ *${profilePin}*\n🕒_Su fecha de renovación será el dia: *${renewalDate}*\n-----------------------------------------\n _*TÉRMINOS Y CONDICIONES*_\n 🤝🏻  _*Ten en cuenta que estás adquiriendo 1 PANTALLA, Por ende solo la puedes utilizar en 1 DISPOSITIVO en caso de dectectar 2 dispositivos se suspende el servicio perdiendo la garantía*._ ✅  \n      ❤️ _Disfruta en familia_ ❤️\n*#No olvides Recomendarnos🙏🏻*`;
+    } else {
+      message = `Hola, te escribimos de Vortex Streaming.`;
+    }
+
+    const encodedMessage = encodeURIComponent(message);
+    window.location.href = `whatsapp://send?phone=${encodeURIComponent(phone)}&text=${encodedMessage}`;
+
+    if (isCredentialMessage && pendingChange?.id) {
+      const { error } = await (supabase as any)
+        .from('credential_changes')
+        .update({ notified_at: new Date().toISOString() })
+        .eq('id', pendingChange.id);
+
+      if (!error) {
+        setPendingChanges((prev) => {
+          const next = { ...prev };
+          delete next[subscription.id];
+          return next;
+        });
+      }
+    }
   };
 
   const handleInlineChange = (id: string, field: 'name' | 'pin' | 'phone', value: string) => {
@@ -340,18 +484,6 @@ const ResellerDashboard = () => {
     setActiveTab(tab);
     setExpandedGroups([]);
     setOpenCredentialPanels([]);
-  };
-
-  const getDaysBadge = (days: number | null) => {
-    if (days === null) return null;
-    const baseClasses = 'inline-flex rounded-full px-3 py-1 text-xs font-semibold';
-    if (days > 7) {
-      return <span className={`${baseClasses} bg-emerald-500/15 text-emerald-200 border border-emerald-500/20`}>{days} día{days === 1 ? '' : 's'}</span>;
-    }
-    if (days >= 1) {
-      return <span className={`${baseClasses} bg-amber-500/15 text-amber-300 border border-amber-500/30`}>{days} día{days === 1 ? '' : 's'}</span>;
-    }
-    return <span className={`${baseClasses} bg-destructive/15 text-destructive border border-destructive/30`}>{days} día{days === 1 ? '' : 's'}</span>;
   };
 
   const renewToCart = async (subscription: ResellerSubscription) => {
@@ -569,6 +701,11 @@ const ResellerDashboard = () => {
                                 <div className="space-y-2">
                                   <div className="flex flex-wrap items-center gap-2">
                                     <p className="text-sm font-semibold text-white">{subscription.service_name}</p>
+                                    {pendingChanges[subscription.id] && (
+                                      <span className="inline-flex animate-pulse rounded-full bg-amber-400/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-200">
+                                        🔐 Credenciales actualizadas
+                                      </span>
+                                    )}
                                     {isSoonRenewal(subscription.next_renewal) && (
                                       <span className="inline-flex rounded-full bg-amber-500/15 px-2 py-1 text-xs font-semibold text-amber-300">VENCE PRONTO</span>
                                     )}
