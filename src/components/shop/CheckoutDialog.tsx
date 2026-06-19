@@ -22,6 +22,7 @@ import { useCurrencyConverter, formatConvertedAmount, shouldUseVES } from '@/hoo
 import { useCurrency } from '@/context/CurrencyContext';
 import { getWhatsAppUrl } from '@/lib/whatsapp';
 import { formatDurationLabel } from '@/lib/durationVariants';
+import useResellerPrice from '@/hooks/useResellerPrice';
 
 const CHECKOUT_SESSION_KEY = 'vortex_checkout_session_state_v1';
 
@@ -65,6 +66,7 @@ interface CheckoutDialogProps {
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user } = useAuth();
   const { items, total, subtotal, discount, clear } = useCart();
+  const { isReseller, getPrice: getResellerPrice } = useResellerPrice();
   const { currency, setCurrency, refreshRate } = useCurrency();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
@@ -200,6 +202,10 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       
       // Step 1: Create order
       const formatDurationForOrder = (days?: number) => formatDurationLabel(days ?? 30);
+      const orderTotal = isReseller
+        ? items.reduce((sum, item) => sum + getResellerPrice(item.product.id, item.product.price) * item.quantity, 0)
+        : total;
+      const orderNotes = isReseller ? `reseller_price:${Number(orderTotal.toFixed(2))}` : undefined;
 
       const productNames = items
         .map(i => i.product.renewal
@@ -207,13 +213,15 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
           : `${i.product.name}${i.product.duration_days ? ` (${formatDurationForOrder(i.product.duration_days)})` : ''} x${i.quantity}`
         )
         .join(', ');
-      const { error: orderErr } = await supabase.from('orders').insert({
+      const orderPayload = {
         user_id: user.id,
         customer_email: user.email || '',
         product_name: productNames,
-        total,
+        total: orderTotal,
         status: 'pending',
-      });
+        notes: orderNotes,
+      } as any;
+      const { error: orderErr } = await supabase.from('orders').insert(orderPayload);
 
       if (orderErr) {
         throw new Error(`Order error: ${orderErr.message}`);

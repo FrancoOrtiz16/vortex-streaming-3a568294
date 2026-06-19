@@ -80,19 +80,38 @@ export default function AdminSubscriptionsNew() {
     return 30;
   };
 
+  const extractResellerPriceFromNotes = (notes?: string | null): number | null => {
+    if (!notes) return null;
+    const match = notes.match(/reseller_price:\s*([0-9]+(?:\.[0-9]+)?)/i);
+    if (!match) return null;
+    const parsed = Number(match[1]);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
   const handleSyncOrders = async () => {
     setSyncing(true);
     try {
-      const { data: orders, error } = await supabase
+      const { data, error } = await supabase
         .from('orders')
-        .select('id, user_id, customer_email, product_name, total, status, created_at')
+        .select('id, user_id, customer_email, product_name, total, notes, status, created_at' as any)
         .eq('status', 'pending')
         .order('created_at', { ascending: false })
         .limit(50);
 
       if (error) throw error;
 
-      if (!orders || orders.length === 0) {
+      const orders = ((data as any) ?? []) as Array<{
+        id: string;
+        user_id: string;
+        customer_email: string;
+        product_name: string;
+        total: number;
+        notes?: string | null;
+        status: string;
+        created_at: string;
+      }>;
+
+      if (orders.length === 0) {
         toast.info('ℹ️ No hay órdenes pendientes para sincronizar');
         return;
       }
@@ -140,6 +159,7 @@ export default function AdminSubscriptionsNew() {
           const now = new Date();
           const nextRenewal = new Date(now);
           nextRenewal.setDate(nextRenewal.getDate() + durationDays);
+          const resellerPrice = extractResellerPriceFromNotes(order.notes);
 
           if (existingSubscriptions && existingSubscriptions.length > 0) {
             const [current] = existingSubscriptions;
@@ -149,13 +169,18 @@ export default function AdminSubscriptionsNew() {
             const updatedRenewal = new Date(effectiveBase);
             updatedRenewal.setDate(updatedRenewal.getDate() + extensionDays);
 
+            const updateData: Record<string, any> = {
+              status: 'active',
+              last_renewal: now.toISOString(),
+              next_renewal: updatedRenewal.toISOString(),
+            };
+            if (resellerPrice !== null) {
+              updateData.custom_price = resellerPrice;
+            }
+
             const { error: updateError } = await supabase
               .from('subscriptions')
-              .update({
-                status: 'active',
-                last_renewal: now.toISOString(),
-                next_renewal: updatedRenewal.toISOString(),
-              })
+              .update(updateData)
               .eq('id', current.id);
 
             if (updateError) throw updateError;
@@ -169,6 +194,7 @@ export default function AdminSubscriptionsNew() {
                 duration_days: durationDays,
                 last_renewal: now.toISOString(),
                 next_renewal: nextRenewal.toISOString(),
+                custom_price: resellerPrice,
               }]);
 
             if (insertError) throw insertError;
