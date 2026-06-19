@@ -5,6 +5,7 @@ import { fallbackProducts } from '@/data/fallbackProducts';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrency } from '@/context/CurrencyContext';
+import useResellerPrice from '@/hooks/useResellerPrice';
 import ProductCard from './ProductCard';
 import { AdminPreviewBar } from '../AdminPreviewBar';
 import { LayoutGrid, AlertCircle } from 'lucide-react';
@@ -71,6 +72,7 @@ const StandaloneCatalog: React.FC = () => {
   const { isAdmin, user } = useAuth();
   const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
   const { refreshRate } = useCurrency();
+  const { isReseller, getPrice } = useResellerPrice();
   
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -417,13 +419,18 @@ const StandaloneCatalog: React.FC = () => {
                     return [
                       <CategoryDivider key={`divider-${categoryName}`} label={cat?.name ?? categoryName} color={cat?.color ?? '#64748b'} />,
                       ...items.map((item, i) => {
-                        const toHookProduct = (p: Product) => ({ ...p, image: p.image_url });
+                        const toHookProduct = (p: Product) => ({ 
+                          ...p, 
+                          image: p.image_url,
+                          price: getPrice(p.id, p.price)
+                        });
                         return (
                           <ProductCard
                             key={`${item.representative.id}-${item.key}`}
                             product={toHookProduct(item.representative) as any}
                             variants={item.variants.map(toHookProduct) as any}
                             index={i}
+                            isResellerPrice={isReseller && getPrice(item.representative.id, item.representative.price) !== item.representative.price}
                           />
                         );
                       }),
@@ -433,13 +440,18 @@ const StandaloneCatalog: React.FC = () => {
               ) : (
                 // When showing a specific category, no dividers
                 grouped.map((item, i) => {
-                  const toHookProduct = (p: Product) => ({ ...p, image: p.image_url });
+                  const toHookProduct = (p: Product) => ({ 
+                    ...p, 
+                    image: p.image_url,
+                    price: getPrice(p.id, p.price)
+                  });
                   return (
                     <ProductCard
                       key={`${item.representative.id}-${item.key}`}
                       product={toHookProduct(item.representative) as any}
                       variants={item.variants.map(toHookProduct) as any}
                       index={i}
+                      isResellerPrice={isReseller && getPrice(item.representative.id, item.representative.price) !== item.representative.price}
                     />
                   );
                 })
