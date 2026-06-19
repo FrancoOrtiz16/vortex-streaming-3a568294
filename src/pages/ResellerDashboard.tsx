@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, Fragment } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { format, isValid, parseISO, addDays, differenceInCalendarDays } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
@@ -6,14 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import Header from '@/components/Header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { toast } from 'sonner';
 import { NavLink } from '@/components/NavLink';
 import type { Database } from '@/integrations/supabase/types';
 import { addToCart } from '@/store/cartStore';
@@ -119,7 +112,7 @@ const statusLabel = (status: string) => {
     case 'pending':
       return 'Pendiente';
     case 'expired':
-      return 'Vencido';
+      return 'Expirado';
     case 'cancelled':
       return 'Cancelado';
     default:
@@ -133,11 +126,8 @@ const ResellerDashboard = () => {
   const [isReseller, setIsReseller] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [selectedSubscription, setSelectedSubscription] = useState<ResellerSubscription | null>(null);
-  const [editName, setEditName] = useState('');
-  const [editPin, setEditPin] = useState('');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [expandedSubscriptionIds, setExpandedSubscriptionIds] = useState<string[]>([]);
+  const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
+  const [openCredentialPanels, setOpenCredentialPanels] = useState<string[]>([]);
   const [editFields, setEditFields] = useState<Record<string, { name: string; pin: string; saving?: boolean }>>({});
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'all' | 'soon' | 'pending' | 'expired' | 'cancelled'>('all');
@@ -241,18 +231,21 @@ const ResellerDashboard = () => {
   );
 
   const filteredSubscriptions = useMemo(() => {
-    switch (activeTab) {
-      case 'soon':
-        return subscriptions.filter((s) => s.status === 'active' && isSoonRenewal(s.next_renewal));
-      case 'pending':
-        return subscriptions.filter((s) => s.status === 'pending');
-      case 'expired':
-        return subscriptions.filter((s) => s.status === 'expired');
-      case 'cancelled':
-        return subscriptions.filter((s) => s.status === 'cancelled');
-      default:
-        return subscriptions;
-    }
+    const matched = subscriptions.filter((s) => {
+      switch (activeTab) {
+        case 'soon':
+          return s.status === 'active' && isSoonRenewal(s.next_renewal);
+        case 'pending':
+          return s.status === 'pending';
+        case 'expired':
+          return s.status === 'expired';
+        case 'cancelled':
+          return s.status === 'cancelled';
+        default:
+          return true;
+      }
+    });
+    return matched;
   }, [subscriptions, activeTab]);
 
   const groupedByProfile = useMemo(() => {
@@ -272,23 +265,22 @@ const ResellerDashboard = () => {
     return differenceInCalendarDays(parsed, new Date());
   };
 
-  const handleOpenEdit = (subscription: ResellerSubscription) => {
-    setSelectedSubscription(subscription);
-    setEditName(subscription.profile_name ?? '');
-    setEditPin(subscription.profile_pin ?? '');
-    setModalOpen(true);
+  const getProfileInitials = (profileName?: string | null) => {
+    const name = (profileName || 'SN').trim();
+    const initials = name
+      .split(' ')
+      .filter(Boolean)
+      .map((word) => word[0].toUpperCase())
+      .join('');
+    return initials.slice(0, 2) || name.slice(0, 2).toUpperCase();
   };
 
-  const toggleExpand = (id: string, subscription?: ResellerSubscription) => {
-    setExpandedSubscriptionIds((prev) => {
-      const exists = prev.includes(id);
-      if (exists) return prev.filter((p) => p !== id);
-      // initialize edit fields for this subscription
-      if (subscription) {
-        setEditFields((ef) => ({ ...ef, [id]: { name: subscription.profile_name ?? '', pin: subscription.profile_pin ?? '' } }));
-      }
-      return [...prev, id];
-    });
+  const toggleGroup = (profileName: string) => {
+    setExpandedGroups((prev) => (prev.includes(profileName) ? prev.filter((name) => name !== profileName) : [...prev, profileName]));
+  };
+
+  const toggleCredentialPanel = (id: string) => {
+    setOpenCredentialPanels((prev) => (prev.includes(id) ? prev.filter((panelId) => panelId !== id) : [...prev, id]));
   };
 
   const handleInlineChange = (id: string, field: 'name' | 'pin', value: string) => {
@@ -303,10 +295,30 @@ const ResellerDashboard = () => {
     if (error) {
       console.error('[ResellerDashboard] Inline update error:', error);
       setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: false } }));
+      toast.error('No se pudo guardar los cambios.');
       return;
     }
     setSubscriptions((current) => current.map((s) => (s.id === id ? { ...s, profile_name: data.name, profile_pin: data.pin } : s)));
     setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: false } }));
+    toast.success('Cambios guardados');
+  };
+
+  const setActiveFilter = (tab: 'all' | 'soon' | 'pending' | 'expired' | 'cancelled') => {
+    setActiveTab(tab);
+    setExpandedGroups([]);
+    setOpenCredentialPanels([]);
+  };
+
+  const getDaysBadge = (days: number | null) => {
+    if (days === null) return null;
+    const baseClasses = 'inline-flex rounded-full px-3 py-1 text-xs font-semibold';
+    if (days > 7) {
+      return <span className={`${baseClasses} bg-emerald-500/15 text-emerald-200 border border-emerald-500/20`}>{days} día{days === 1 ? '' : 's'}</span>;
+    }
+    if (days >= 1) {
+      return <span className={`${baseClasses} bg-amber-500/15 text-amber-300 border border-amber-500/30`}>{days} día{days === 1 ? '' : 's'}</span>;
+    }
+    return <span className={`${baseClasses} bg-destructive/15 text-destructive border border-destructive/30`}>{days} día{days === 1 ? '' : 's'}</span>;
   };
 
   const renewToCart = async (subscription: ResellerSubscription) => {
@@ -346,45 +358,6 @@ const ResellerDashboard = () => {
       console.error('[ResellerDashboard] Renew to cart error:', err);
     }
   };
-
-  const handleCloseModal = () => {
-    setModalOpen(false);
-    setSelectedSubscription(null);
-    setEditName('');
-    setEditPin('');
-  };
-
-  const handleSave = async () => {
-    if (!selectedSubscription) return;
-
-    setSaving(true);
-
-    const { error } = await supabase
-      .from('subscriptions')
-      .update({ profile_name: editName, profile_pin: editPin })
-      .eq('id', selectedSubscription.id);
-
-    if (error) {
-      console.error('[ResellerDashboard] Error updating subscription:', error);
-      setSaving(false);
-      return;
-    }
-
-    setSubscriptions((current) =>
-      current.map((subscription) =>
-        subscription.id === selectedSubscription.id
-          ? { ...subscription, profile_name: editName, profile_pin: editPin }
-          : subscription,
-      ),
-    );
-
-    setSelectedSubscription((current) =>
-      current ? { ...current, profile_name: editName, profile_pin: editPin } : null,
-    );
-    setSaving(false);
-    setModalOpen(false);
-  };
-
   if (authLoading || loading) {
     return (
       <div className="min-h-screen flex flex-col">
@@ -468,34 +441,34 @@ const ResellerDashboard = () => {
               <h2 className="text-xl font-semibold text-white">Suscripciones</h2>
               <p className="mt-1 text-sm text-muted-foreground">Listado de suscripciones asignadas a tu cuenta de reseller.</p>
             </div>
-            <div className="mt-3 sm:mt-0 flex gap-2 items-center">
+            <div className="mt-3 sm:mt-0 flex flex-wrap gap-2 items-center">
               <button
                 type="button"
-                onClick={() => setActiveTab('all')}
+                onClick={() => setActiveFilter('all')}
                 className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'all' ? 'bg-secondary text-primary' : 'bg-transparent text-muted-foreground border border-border'}`}>
                 TODAS ({totalCount})
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('soon')}
+                onClick={() => setActiveFilter('soon')}
                 className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'soon' ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30' : 'bg-transparent text-muted-foreground border border-border'}`}>
                 VENCE PRONTO ({soonCount})
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('pending')}
+                onClick={() => setActiveFilter('pending')}
                 className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'pending' ? 'bg-sky-600/10 text-sky-300 border border-sky-600/30' : 'bg-transparent text-muted-foreground border border-border'}`}>
                 CONFIRMACIONES PENDIENTES ({pendingCount})
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('expired')}
+                onClick={() => setActiveFilter('expired')}
                 className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'expired' ? 'bg-slate-700/20 text-slate-200 border border-slate-700/30' : 'bg-transparent text-muted-foreground border border-border'}`}>
                 EXPIRADOS ({subscriptions.filter((s) => s.status === 'expired').length})
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('cancelled')}
+                onClick={() => setActiveFilter('cancelled')}
                 className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'cancelled' ? 'bg-destructive/10 text-destructive border border-destructive/30' : 'bg-transparent text-muted-foreground border border-border'}`}>
                 CANCELADOS ({subscriptions.filter((s) => s.status === 'cancelled').length})
               </button>
@@ -508,120 +481,49 @@ const ResellerDashboard = () => {
             </div>
           ) : Object.keys(groupedByProfile).length === 0 ? (
             <div className="rounded-3xl border border-border bg-muted/20 p-8 text-center text-sm text-muted-foreground">
-              No tienes suscripciones disponibles en este momento.
+              No hay suscripciones que coincidan con el filtro seleccionado.
             </div>
           ) : (
-            <>
-              <div className="space-y-4 sm:hidden">
-                {Object.entries(groupedByProfile).map(([profileName, subs]) => (
+            <div className="space-y-4">
+              {Object.entries(groupedByProfile).map(([profileName, subs]) => {
+                const groupOpen = expandedGroups.includes(profileName);
+                const hasSoon = subs.some((sub) => sub.status === 'active' && isSoonRenewal(sub.next_renewal));
+
+                return (
                   <div key={profileName} className="overflow-hidden rounded-3xl border border-border bg-[#09090f]/95 shadow-sm">
-                    <div className="w-full px-4 py-4">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(profileName)}
+                      className="w-full px-4 py-4 text-left"
+                    >
                       <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <p className="text-sm font-semibold text-white">{profileName}</p>
-                          <p className="text-xs text-muted-foreground">{subs.length} servicios</p>
-                        </div>
-                        <span className="text-sm font-semibold text-muted-foreground">Ver servicios</span>
-                      </div>
-                    </div>
-                    <div className="border-t border-border bg-slate-950/80 px-4 py-4 space-y-3">
-                      {subs.map((subscription) => {
-                        const expanded = expandedSubscriptionIds.includes(subscription.id);
-                        const ef = editFields[subscription.id] || { name: subscription.profile_name ?? '', pin: subscription.profile_pin ?? '' };
-                        const maskEmail = (e?: string | null) => {
-                          if (!e) return '-';
-                          return e.length <= 3 ? `${e}***` : `${e.slice(0, 3)}***`;
-                        };
-
-                        return (
-                          <div key={subscription.id} className="py-2">
-                            <div className="flex items-center justify-between gap-4">
-                              <div>
-                                <p className="text-sm font-medium text-white">{subscription.service_name}</p>
-                                <p className="text-xs text-muted-foreground">Vence: {formatRenewal(subscription.next_renewal)}</p>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <button type="button" onClick={() => toggleExpand(subscription.id, subscription)} className="text-sm text-muted-foreground">{expanded ? 'Ocultar' : 'Detalles'}</button>
-                                {isSoonRenewal(subscription.next_renewal) && (
-                                  <span className="inline-flex rounded-full bg-amber-500/15 px-2 py-1 text-xs font-semibold text-amber-300">VENCE PRONTO</span>
-                                )}
-                                <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
-                                  {statusLabel(subscription.status)}
-                                </span>
-                                <Button variant="secondary" size="sm" onClick={() => handleOpenEdit(subscription)}>Editar</Button>
-                              </div>
-                            </div>
-
-                            {expanded && (
-                              <div className="mt-3 rounded-lg border border-border bg-[#071024]/80 p-3 text-sm">
-                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                  <div>
-                                    <p className="text-xs text-muted-foreground">Servicio</p>
-                                    <p className="text-sm text-white">{subscription.service_name}</p>
-                                  </div>
-                                  <div>
-                                    <p className="text-xs text-muted-foreground">Estado</p>
-                                    <p className="text-sm text-white inline-flex items-center gap-2"><span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${statusBadge(subscription.status)}`}>{statusLabel(subscription.status)}</span></p>
-                                  </div>
-                                  <div>
-                                    <p className="text-xs text-muted-foreground">Próxima renovación</p>
-                                    <p className="text-sm text-white">{formatRenewal(subscription.next_renewal)}</p>
-                                  </div>
-                                  <div>
-                                    <p className="text-xs text-muted-foreground">Correo (credencial)</p>
-                                    <p className="text-sm text-white">{maskEmail(subscription.credential_email)}</p>
-                                  </div>
-                                  <div>
-                                    <p className="text-xs text-muted-foreground">Contraseña (credencial)</p>
-                                    <p className="text-sm text-white">{'••••••••'}</p>
-                                  </div>
-                                </div>
-
-                                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                  <div className="sm:col-span-2">
-                                    <label className="block text-xs text-muted-foreground">Nombre del cliente</label>
-                                    <Input value={ef.name} onChange={(e) => handleInlineChange(subscription.id, 'name', e.target.value)} />
-                                  </div>
-                                  <div>
-                                    <label className="block text-xs text-muted-foreground">PIN</label>
-                                    <Input value={ef.pin} onChange={(e) => handleInlineChange(subscription.id, 'pin', e.target.value)} />
-                                  </div>
-                                </div>
-
-                                <div className="mt-3 flex items-center gap-2">
-                                  <Button size="sm" onClick={() => handleInlineSave(subscription.id)} disabled={!!ef.saving}>{ef.saving ? 'Guardando...' : 'Guardar'}</Button>
-                                  <Button size="sm" variant="ghost" onClick={() => renewToCart(subscription)}>🔄 Renovar servicio</Button>
-                                </div>
-                              </div>
-                            )}
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-800 text-lg font-semibold text-white">
+                            {getProfileInitials(profileName)}
                           </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
+                          <div>
+                            <p className="text-sm font-semibold text-white">{profileName}</p>
+                            <p className="text-xs text-muted-foreground">{subs.length} suscripción{subs.length === 1 ? '' : 'es'}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {hasSoon && (
+                            <span className="inline-flex rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300">VENCE PRONTO</span>
+                          )}
+                          <span className={`inline-flex items-center justify-center transition-transform ${groupOpen ? 'rotate-180' : 'rotate-0'}`}>
+                            <svg className="h-4 w-4 text-muted-foreground" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                              <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.08 1.04l-4.25 4.25a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+                    </button>
 
-              <div className="hidden sm:block overflow-x-auto">
-                <table className="min-w-full divide-y divide-border text-left text-sm">
-                  <thead>
-                    <tr>
-                      <th className="px-4 py-3 font-medium text-muted-foreground">Cliente</th>
-                      <th className="px-4 py-3 font-medium text-muted-foreground">Servicio</th>
-                      <th className="px-4 py-3 font-medium text-muted-foreground">Vence</th>
-                      <th className="px-4 py-3 font-medium text-muted-foreground">Días</th>
-                      <th className="px-4 py-3 font-medium text-muted-foreground">Estado</th>
-                      <th className="px-4 py-3 font-medium text-muted-foreground">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {Object.entries(groupedByProfile).map(([profileName, subs]) => (
-                      <Fragment key={profileName}>
-                        <tr className="bg-[#071024]">
-                          <td colSpan={6} className="px-4 py-3 font-medium text-white">{profileName} — {subs.length} servicio(s)</td>
-                        </tr>
+                    {groupOpen && (
+                      <div className="border-t border-border bg-slate-950/95 px-4 py-4 space-y-4">
                         {subs.map((subscription) => {
-                          const expanded = expandedSubscriptionIds.includes(subscription.id);
+                          const credentialOpen = openCredentialPanels.includes(subscription.id);
+                          const days = getDaysRemaining(subscription.next_renewal);
                           const ef = editFields[subscription.id] || { name: subscription.profile_name ?? '', pin: subscription.profile_pin ?? '' };
                           const maskEmail = (e?: string | null) => {
                             if (!e) return '-';
@@ -629,129 +531,91 @@ const ResellerDashboard = () => {
                           };
 
                           return (
-                            <Fragment key={subscription.id}>
-                              <tr className="hover:bg-white/5 transition-colors">
-                                <td className="px-4 py-4 text-sm text-white">{subscription.profile_name || 'Sin nombre'}</td>
-                                <td className="px-4 py-4 text-sm text-white flex items-center justify-between">
-                                  <span>{subscription.service_name}</span>
-                                  <button type="button" onClick={() => toggleExpand(subscription.id, subscription)} className="text-sm text-muted-foreground">{expanded ? 'Ocultar' : 'Detalles'}</button>
-                                </td>
-                                <td className="px-4 py-4 text-sm text-muted-foreground">{formatRenewal(subscription.next_renewal)}</td>
-                                <td className="px-4 py-4 text-sm text-muted-foreground">{(() => {
-                                  const days = getDaysRemaining(subscription.next_renewal);
-                                  return days === null ? '-' : `${days} día(s)`;
-                                })()}</td>
-                                <td className="px-4 py-4">
-                                  <div className="flex items-center gap-2">
+                            <div key={subscription.id} className="rounded-3xl border border-border bg-[#071024]/90 p-4">
+                              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                <div className="space-y-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <p className="text-sm font-semibold text-white">{subscription.service_name}</p>
                                     {isSoonRenewal(subscription.next_renewal) && (
                                       <span className="inline-flex rounded-full bg-amber-500/15 px-2 py-1 text-xs font-semibold text-amber-300">VENCE PRONTO</span>
                                     )}
-                                    <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
-                                      {statusLabel(subscription.status)}
-                                    </span>
                                   </div>
-                                </td>
-                                <td className="px-4 py-4">
-                                  <div className="flex items-center gap-2">
-                                    <Button variant="secondary" size="sm" onClick={() => handleOpenEdit(subscription)}>Editar</Button>
-                                    <Button size="sm" variant="ghost" onClick={() => renewToCart(subscription)}>🔄 Renovar servicio</Button>
-                                  </div>
-                                </td>
-                              </tr>
+                                  <p className="text-xs text-muted-foreground">Vence: {formatRenewal(subscription.next_renewal)}</p>
+                                </div>
 
-                              {expanded && (
-                                <tr className="bg-[#071024]/70">
-                                  <td colSpan={6} className="px-4 py-3">
-                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {getDaysBadge(days)}
+                                  <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
+                                    {statusLabel(subscription.status)}
+                                  </span>
+                                  <Button size="sm" variant="secondary" onClick={() => toggleCredentialPanel(subscription.id)}>
+                                    {credentialOpen ? 'Ocultar' : 'Ver'}
+                                  </Button>
+                                </div>
+                              </div>
+
+                              {credentialOpen && (
+                                <div className="mt-4 rounded-3xl border border-border bg-[#0c1726] p-4">
+                                  <div className="grid gap-4 lg:grid-cols-2">
+                                    <div className="space-y-3">
                                       <div>
-                                        <p className="text-xs text-muted-foreground">Servicio</p>
-                                        <p className="text-sm text-white">{subscription.service_name}</p>
+                                        <p className="text-xs text-muted-foreground">Email de acceso</p>
+                                        <p className="text-sm text-white">{maskEmail(subscription.credential_email)}</p>
                                       </div>
                                       <div>
-                                        <p className="text-xs text-muted-foreground">Estado</p>
-                                        <p className="text-sm text-white inline-flex items-center gap-2"><span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${statusBadge(subscription.status)}`}>{statusLabel(subscription.status)}</span></p>
+                                        <p className="text-xs text-muted-foreground">Contraseña</p>
+                                        <p className="text-sm text-white">••••••••</p>
                                       </div>
                                       <div>
                                         <p className="text-xs text-muted-foreground">Próxima renovación</p>
                                         <p className="text-sm text-white">{formatRenewal(subscription.next_renewal)}</p>
                                       </div>
                                       <div>
-                                        <p className="text-xs text-muted-foreground">Correo (credencial)</p>
-                                        <p className="text-sm text-white">{maskEmail(subscription.credential_email)}</p>
-                                      </div>
-                                      <div>
-                                        <p className="text-xs text-muted-foreground">Contraseña (credencial)</p>
-                                        <p className="text-sm text-white">{'••••••••'}</p>
-                                      </div>
-                                      <div className="sm:col-span-3">
-                                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-                                          <div className="sm:col-span-2">
-                                            <label className="block text-xs text-muted-foreground">Nombre del cliente</label>
-                                            <Input value={ef.name} onChange={(e) => handleInlineChange(subscription.id, 'name', e.target.value)} />
-                                          </div>
-                                          <div>
-                                            <label className="block text-xs text-muted-foreground">PIN</label>
-                                            <Input value={ef.pin} onChange={(e) => handleInlineChange(subscription.id, 'pin', e.target.value)} />
-                                          </div>
-                                          <div className="flex items-end gap-2">
-                                            <Button size="sm" onClick={() => handleInlineSave(subscription.id)} disabled={!!ef.saving}>{ef.saving ? 'Guardando...' : 'Guardar'}</Button>
-                                            <Button size="sm" variant="ghost" onClick={() => renewToCart(subscription)}>🔄 Renovar servicio</Button>
-                                          </div>
-                                        </div>
+                                        <p className="text-xs text-muted-foreground">Estado</p>
+                                        <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
+                                          {statusLabel(subscription.status)}
+                                        </span>
                                       </div>
                                     </div>
-                                  </td>
-                                </tr>
+
+                                    <div className="space-y-4">
+                                      <div>
+                                        <label className="block text-xs text-muted-foreground">Nombre del cliente</label>
+                                        <Input value={ef.name} onChange={(e) => handleInlineChange(subscription.id, 'name', e.target.value)} />
+                                      </div>
+                                      <div>
+                                        <label className="block text-xs text-muted-foreground">PIN del perfil</label>
+                                        <Input value={ef.pin} onChange={(e) => handleInlineChange(subscription.id, 'pin', e.target.value)} />
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="mt-4 flex flex-wrap gap-2">
+                                    <Button size="sm" onClick={() => handleInlineSave(subscription.id)} disabled={!!ef.saving}>
+                                      {ef.saving ? 'Guardando...' : 'Guardar cambios'}
+                                    </Button>
+                                    <Button size="sm" variant="ghost" onClick={() => renewToCart(subscription)}>
+                                      Renovar servicio
+                                    </Button>
+                                    <Button size="sm" variant="outline" onClick={() => toast('Próximamente')}>
+                                      Enviar WhatsApp
+                                    </Button>
+                                  </div>
+                                </div>
                               )}
-                            </Fragment>
+                            </div>
                           );
                         })}
-                      </Fragment>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </section>
       </div>
 
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="glass border border-border sm:rounded-2xl max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Editar datos del cliente</DialogTitle>
-            <DialogDescription>Solo puedes actualizar el nombre del cliente y el pin.</DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 pt-4">
-            <div>
-              <label className="block text-sm font-medium text-white">Nombre del cliente</label>
-              <Input
-                value={editName}
-                onChange={(event) => setEditName(event.target.value)}
-                placeholder="Nombre del cliente"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-white">PIN</label>
-              <Input
-                value={editPin}
-                onChange={(event) => setEditPin(event.target.value)}
-                placeholder="PIN del cliente"
-              />
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="ghost" onClick={handleCloseModal} type="button">
-              Cancelar
-            </Button>
-            <Button variant="default" onClick={handleSave} disabled={saving} type="button">
-              {saving ? 'Guardando...' : 'Guardar cambios'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
       </main>
     </div>
   );
