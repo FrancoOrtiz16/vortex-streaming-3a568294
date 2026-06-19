@@ -2,6 +2,7 @@ import { useState, type ChangeEvent, type FC } from 'react';
 import { motion } from 'framer-motion';
 import { ShoppingCart, ChevronDown } from 'lucide-react';
 import { Product } from '@/hooks/useProducts';
+import useResellerPrice from '@/hooks/useResellerPrice';
 import { useCart } from '@/hooks/useCart';
 import { useResponsive } from '@/hooks/useResponsive';
 import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
@@ -132,7 +133,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const { addItem } = useCart();
   const [selected, setSelected] = useState<Product>(product);
   const hasVariants = !!variants && variants.length > 1;
-  const priceText = formatPrice(selected.price);
+  const { isReseller, getPrice } = useResellerPrice();
+  const displayPrice = getPrice(selected.id, selected.price);
+  const priceText = formatPrice(displayPrice);
   const scale = (selected.image_scale ?? 100) / 100;
   const serviceName = selected.group_name || selected.name;
   const serviceStyles = getServiceStyles(serviceName);
@@ -140,11 +143,11 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const handleAdd = () => {
     const durationDays = getDurationDaysFromLabel(selected.plan_type);
 
-    addItem({
+      addItem({
       id: selected.id,
       name: selected.name,
       description: selected.description,
-      price: selected.price,
+      price: getPrice(selected.id, selected.price),
       category: selected.category,
       image: selected.image,
       badge: selected.badge || undefined,
@@ -218,7 +221,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
             >
               {variants!.map(v => (
                 <option key={v.id} value={v.id} className="bg-[#040617] text-white">
-                  {v.plan_type || v.name} — {formatPrice(v.price)}
+                  {v.plan_type || v.name} — {formatPrice(getPrice(v.id, v.price))}
                 </option>
               ))}
             </select>
@@ -245,6 +248,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
             {priceText}
           </span>
         </div>
+
+        {isReseller && displayPrice !== selected.price && (
+          <span style={{fontSize:'10px', color:'#a855f7', fontWeight:500}}>PRECIO RESELLER</span>
+        )}
 
         {/* Botón responsivo */}
         <button
