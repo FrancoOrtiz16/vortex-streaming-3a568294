@@ -3,7 +3,6 @@ import { motion } from 'framer-motion';
 import { DollarSign, Clock, TrendingUp, Package } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import useProfitCalculation from '@/hooks/useProfitCalculation';
 import {
   ComposedChart, Bar, Line, XAxis, YAxis,
   CartesianGrid, Tooltip, ResponsiveContainer, Legend
@@ -30,6 +29,7 @@ interface ProviderCost {
   profiles_per_account?: number | null;
   is_active: boolean;
   tipo?: string | null;
+  service_id?: string | null;
 }
 
 export function SalesSection() {
@@ -78,11 +78,11 @@ export function SalesSection() {
         { data: profilesData, error: profilesError },
         { data: accountsData, error: accountsError },
       ] = await Promise.all([
-        supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at').order('created_at', { ascending: false }),
-        supabase.from('services').select('name, price'),
-        supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id'),
-        supabase.from('profiles').select('user_id, display_name, email'),
-        supabase.from('provider_accounts').select('service_name, credential_email'),
+        supabase.from('subscriptions' as any).select('id, user_id, service_name, status, next_renewal, created_at').order('created_at', { ascending: false }),
+        supabase.from('services' as any).select('name, price'),
+        supabase.from('provider_costs' as any).select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id'),
+        supabase.from('profiles' as any).select('user_id, display_name, email'),
+        supabase.from('provider_accounts' as any).select('service_name, credential_email'),
       ]);
 
       if (subsError) throw subsError;
@@ -119,8 +119,8 @@ export function SalesSection() {
           }
         });
         setProfileMap(pMap);
-        setProviderCosts((costsData as ProviderCost[] | null) || []);
-        setProviderAccounts((accountsData as Array<{ service_name: string; credential_email: string | null }> | null) || []);
+        setProviderCosts((costsData as unknown as ProviderCost[] | null) || []);
+        setProviderAccounts((accountsData as unknown as Array<{ service_name: string; credential_email: string | null }> | null) || []);
 
         const prices: ServicePrice = {};
         type ServiceRow = { name: string; price: number };
@@ -146,15 +146,15 @@ export function SalesSection() {
   useEffect(() => {
     isMountedRef.current = true;
     fetchSubscriptionsAndPrices();
-    // fetch active subscriptions separately for the profit worker
+    // fetch active subscriptions separately for KPI calculations
     const fetchActive = async () => {
       try {
         const { data, error } = await supabase
-          .from('subscriptions')
+          .from('subscriptions' as any)
           .select('id, user_id, service_name, status, created_at, credential_email, service_id')
           .eq('status', 'active');
         if (error) throw error;
-        if (isMountedRef.current) setActiveSubscriptions((data as Subscription[]) || []);
+        if (isMountedRef.current) setActiveSubscriptions((data as unknown as Subscription[]) || []);
       } catch (err) {
         console.error('[SalesSection] fetchActive error', err);
       }
@@ -170,11 +170,11 @@ export function SalesSection() {
     const fetchActive = async () => {
       try {
         const { data, error } = await supabase
-          .from('subscriptions')
+          .from('subscriptions' as any)
           .select('id, user_id, service_name, status, created_at, credential_email, service_id')
           .eq('status', 'active');
         if (error) throw error;
-        if (isMountedRef.current) setActiveSubscriptions((data as Subscription[]) || []);
+        if (isMountedRef.current) setActiveSubscriptions((data as unknown as Subscription[]) || []);
       } catch (err) {
         console.error('[SalesSection] fetchActive error', err);
       }
@@ -306,22 +306,38 @@ export function SalesSection() {
     return partialCost ? (partialCost.cost_per_profile ?? partialCost.cost_per_account ?? 0) : 0;
   }, [activeSubscriptionCountByEmail, providerAccounts, providerCosts]);
 
-  // Map to store last reported provider cost per active subscription
-  const providerCostMapRef = useRef<Map<string, number | null>>(new Map());
+  const calculateProviderCostTotal = useCallback((activeSubs: Subscription[]) => {
+    let providerCostSum = 0;
+
+    providerCosts.forEach((cost) => {
+      if (!cost.is_active) return;
+
+      const costName = cost.service_name?.trim().toLowerCase();
+      if (!costName) return;
+
+      const activeCount = activeSubs.reduce((count, sub) => {
+        const serviceName = sub.service_name?.trim().toLowerCase() || '';
+        return count + (serviceName.includes(costName) ? 1 : 0);
+      }, 0);
+
+      if (activeCount === 0) return;
+
+      const unitCost = cost.cost_per_profile ?? cost.cost_per_account ?? 0;
+      providerCostSum += unitCost * activeCount;
+    });
+
+    return providerCostSum;
+  }, [providerCosts]);
 
   const recomputeTotals = useCallback((activeSubs: Subscription[]) => {
     let revenue = 0;
-    let providerCostSum = 0;
 
     activeSubs.forEach((sub) => {
       const price = servicePrices[sub.service_name.toLowerCase()] || 0;
       revenue += price;
-
-      const reported = providerCostMapRef.current.get(sub.id);
-      const cost = typeof reported === 'number' ? reported : getProviderCost(sub as any);
-      providerCostSum += cost || 0;
     });
 
+    const providerCostSum = calculateProviderCostTotal(activeSubs);
     const profit = revenue - providerCostSum;
     const marginPct = revenue === 0 ? 0 : (profit / revenue) * 100;
 
@@ -329,27 +345,11 @@ export function SalesSection() {
     setTotalProviderCost(providerCostSum);
     setRealProfit(profit);
     setMargin(marginPct);
-  }, [servicePrices, getProviderCost]);
+  }, [servicePrices, calculateProviderCostTotal]);
 
-  // Report handler from ProfitWorker child components
-  const handleProfitReport = useCallback((subscription: Subscription, providerCost: number | null) => {
-    providerCostMapRef.current.set(subscription.id, providerCost);
+  useEffect(() => {
     recomputeTotals(activeSubscriptions);
   }, [activeSubscriptions, recomputeTotals]);
-
-  // Worker component that reuses the hook for each active subscription
-  function ProfitWorker({ subscription }: { subscription: Subscription }) {
-    const price = servicePrices[subscription.service_name.toLowerCase()] || 0;
-    const { providerCost } = useProfitCalculation(subscription.service_name, price, (subscription as any).credential_email);
-
-    useEffect(() => {
-      // report whenever providerCost changes (could be null while loading)
-      handleProfitReport(subscription, providerCost ?? null);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [providerCost]);
-
-    return null;
-  }
 
   const monthlyRevenue = useMemo(() => {
     return subscriptions
@@ -583,13 +583,6 @@ export function SalesSection() {
             ))
           )}
         </motion.div>
-      </div>
-
-      {/* Hidden profit workers: reuse hook per active subscription to compute provider costs in realtime */}
-      <div style={{ display: 'none' }}>
-        {activeSubscriptions.map((sub) => (
-          <ProfitWorker key={sub.id} subscription={sub} />
-        ))}
       </div>
 
       {/* Formula display */}
