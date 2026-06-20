@@ -13,6 +13,7 @@ interface ProviderAccount {
   expiry_date: string | null;
   notes: string | null;
   created_at: string;
+  total_profiles: number;
 }
 
 interface AccountForm {
@@ -23,10 +24,20 @@ interface AccountForm {
   provider_id?: string;
   expiry_date?: string | null;
   notes?: string;
+  total_profiles: number;
+}
+
+interface ProviderStock {
+  id: string;
+  credential_email: string;
+  total_profiles: number;
+  profiles_used: number;
+  profiles_available: number;
 }
 
 export function ProviderAccountsSection() {
   const [accounts, setAccounts] = useState<ProviderAccount[]>([]);
+  const [stock, setStock] = useState<Record<string, ProviderStock>>({});
   const [serviceOptions, setServiceOptions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
@@ -48,6 +59,22 @@ export function ProviderAccountsSection() {
       setAccounts((data as ProviderAccount[]) || []);
     }
     setLoading(false);
+  };
+
+  const fetchStock = async () => {
+    const { data, error } = await supabase
+      .from('provider_stock')
+      .select('*');
+    if (error) {
+      console.error('Error fetching provider_stock:', error);
+      setStock({});
+    } else {
+      const stockMap: Record<string, ProviderStock> = {};
+      (data as ProviderStock[]).forEach(item => {
+        stockMap[item.credential_email] = item;
+      });
+      setStock(stockMap);
+    }
   };
 
   const fetchServiceNames = async () => {
@@ -75,6 +102,7 @@ export function ProviderAccountsSection() {
 
   useEffect(() => {
     fetchAccounts();
+    fetchStock();
     fetchServiceNames();
     fetchLinkCounts();
 
@@ -86,7 +114,7 @@ export function ProviderAccountsSection() {
   }, []);
 
   const openNewAccountForm = () => {
-    setEditing({ service_name: '', credential_email: '', credential_password: '', provider_id: '', expiry_date: null, notes: '' });
+    setEditing({ service_name: '', credential_email: '', credential_password: '', provider_id: '', expiry_date: null, notes: '', total_profiles: 1 });
     setFormOpen(true);
   };
 
@@ -104,6 +132,7 @@ export function ProviderAccountsSection() {
       provider_id: acc.provider_id || '',
       expiry_date: acc.expiry_date || null,
       notes: acc.notes || '',
+      total_profiles: acc.total_profiles || 1,
     });
     setFormOpen(true);
   };
@@ -179,6 +208,7 @@ export function ProviderAccountsSection() {
         provider_id: editing.provider_id || null,
         expiry_date: editing.expiry_date || null,
         notes: editing.notes || null,
+        total_profiles: editing.total_profiles || 1,
       };
 
       if (editing.id) {
@@ -195,6 +225,7 @@ export function ProviderAccountsSection() {
       }
 
       await fetchAccounts();
+      await fetchStock();
       await fetchLinkCounts();
       closeForm();
     } catch (err) {
@@ -300,6 +331,17 @@ export function ProviderAccountsSection() {
                 />
               </div>
 
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Perfiles totales</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={editing.total_profiles || 1}
+                  onChange={(e) => setEditing((p) => p && ({ ...p, total_profiles: parseInt(e.target.value) || 1 }))}
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+
               <div className="sm:col-span-2">
                 <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Notas (opcional)</label>
                 <textarea
@@ -333,13 +375,14 @@ export function ProviderAccountsSection() {
       </motion.div>
 
       <div className="overflow-x-auto">
-        <div className="min-w-[900px]">
+        <div className="min-w-[1050px]">
           <div className="admin-table-card">
             <table className="w-full table-auto">
               <thead>
                 <tr>
                   <th>Servicio</th>
                   <th>Correo</th>
+                  <th>Stock</th>
                   <th>Contraseña</th>
                   <th>ID Proveedor</th>
                   <th>Vencimiento</th>
@@ -350,16 +393,23 @@ export function ProviderAccountsSection() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">Cargando...</td>
+                    <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">Cargando...</td>
                   </tr>
                 ) : accounts.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">No hay cuentas registradas.</td>
+                    <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">No hay cuentas registradas.</td>
                   </tr>
                 ) : (
                   accounts.map((acc) => {
                     const sem = semaforo(acc.expiry_date);
                     const linked = linkCounts[acc.credential_email] || 0;
+                    const stockData = stock[acc.credential_email];
+                    const profilesUsed = stockData?.profiles_used ?? 0;
+                    const totalProfiles = stockData?.total_profiles ?? acc.total_profiles ?? 1;
+                    const profilesAvailable = stockData?.profiles_available ?? (totalProfiles - profilesUsed);
+                    const isExhausted = profilesAvailable <= 0;
+                    const progressPercent = totalProfiles > 0 ? (profilesUsed / totalProfiles) * 100 : 0;
+                    
                     return (
                       <tr key={acc.id} className="">
                         <td className="font-medium text-foreground">{acc.service_name}</td>
@@ -367,6 +417,26 @@ export function ProviderAccountsSection() {
                           <div className="flex items-center gap-2">
                             <div>{acc.credential_email}</div>
                             <div className="text-xs text-muted-foreground">{linked} perfiles vinculados</div>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1">
+                              <div className="relative h-1.5 bg-secondary rounded-full overflow-hidden mb-1">
+                                <div
+                                  className={`h-full transition-all ${isExhausted ? 'bg-red-500' : 'bg-green-500'}`}
+                                  style={{ width: `${Math.min(progressPercent, 100)}%` }}
+                                />
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                {profilesUsed}/{totalProfiles} perfiles
+                              </div>
+                            </div>
+                            {isExhausted && (
+                              <span className="inline-flex px-2 py-1 rounded-full text-xs font-medium bg-red-500/10 text-red-500 whitespace-nowrap">
+                                Agotado
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td>
