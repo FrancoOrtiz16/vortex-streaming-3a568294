@@ -197,8 +197,8 @@ export function EditSubscriptionModal({
 
   const normalizePhone = (rawPhone: string) => {
     const cleaned = rawPhone.replace(/[\s+\-]/g, '');
-    if (cleaned.startsWith('04')) {
-      return '58' + cleaned.slice(2);
+    if (cleaned.startsWith('0')) {
+      return '58' + cleaned.slice(1);
     }
     return cleaned;
   };
