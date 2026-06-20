@@ -17,7 +17,7 @@
 import { supabase } from './client';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { getWhatsAppUrl } from '@/lib/whatsapp';
-import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+import { getDaysUntilExpiry, formatUTCDate } from '@/lib/trafficLightUtils';
 
 async function isUserAdmin(userId: string | null) {
   if (!userId) return false;
@@ -363,7 +363,7 @@ export async function createSubscriptionExpirationNotification(
       }
     }
 
-    const expiryDate = nextRenewal ? new Date(nextRenewal).toLocaleDateString('es-VE', { timeZone: 'America/Caracas' }) : 'pronto';
+    const expiryDate = nextRenewal ? formatUTCDate(nextRenewal) : 'pronto';
 
     // Compute days remaining using existing util to respect VET timezone semantics
     const daysLeft = getDaysUntilExpiry(nextRenewal);

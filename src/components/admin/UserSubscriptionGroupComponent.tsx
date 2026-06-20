@@ -1,6 +1,6 @@
 import { ChevronDown, Eye, Pencil, Trash2, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+import { getDaysUntilExpiry, formatUTCDate } from '@/lib/trafficLightUtils';
 import type { ServiceRowData } from './ServiceRow';
 
 export type UserGroup = {
@@ -190,11 +190,7 @@ export function UserSubscriptionGroupComponent({
                                   : null;
 
                                 const expiryDate = sub.next_renewal
-                                  ? new Date(sub.next_renewal).toLocaleDateString('es-ES', {
-                                      day: 'numeric',
-                                      month: 'numeric',
-                                      year: 'numeric',
-                                    })
+                                  ? formatUTCDate(sub.next_renewal)
                                   : 'proximamente';
 
                                 const credentialLine = credentialEmail

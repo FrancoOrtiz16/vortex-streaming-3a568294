@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { NavLink } from '@/components/NavLink';
 import type { Database } from '@/integrations/supabase/types';
 import { addToCart } from '@/store/cartStore';
+import { getDaysUntilExpiry, parseUTCDate, getTodayUTC } from '@/lib/trafficLightUtils';
 
 export const resellerDashboardRoute = '/reseller';
 
@@ -82,19 +83,23 @@ const formatRenewal = (renewal: string | null) => {
     return '-';
   }
 
-  const parsed = parseISO(renewal);
-  if (!isValid(parsed)) {
+  try {
+    const parsed = parseUTCDate(renewal);
+    return `${String(parsed.getUTCDate()).padStart(2, '0')}/${String(parsed.getUTCMonth() + 1).padStart(2, '0')}/${parsed.getUTCFullYear()}`;
+  } catch {
     return '-';
   }
-
-  return format(parsed, 'dd/MM/yyyy');
 };
 
 const formatRenewalLong = (renewal: string | null) => {
   if (!renewal) return '-';
-  const parsed = parseISO(renewal);
-  if (!isValid(parsed)) return '-';
-  return format(parsed, "EEEE, dd 'de' MMMM 'de' yyyy", { locale: es });
+
+  try {
+    const parsed = parseUTCDate(renewal);
+    return `${parsed.getUTCDate()} de ${new Intl.DateTimeFormat('es-ES', { month: 'long', timeZone: 'UTC' }).format(parsed)} de ${parsed.getUTCFullYear()}`;
+  } catch {
+    return '-';
+  }
 };
 
 const getDaysBadge = (days: number | null) => {
@@ -111,12 +116,15 @@ const getDaysBadge = (days: number | null) => {
 
 const isSoonRenewal = (renewal: string | null) => {
   if (!renewal) return false;
-  const parsed = parseISO(renewal);
-  if (!isValid(parsed)) return false;
 
-  const today = new Date();
-  const lastDay = addDays(today, 7);
-  return parsed >= today && parsed <= lastDay;
+  try {
+    const parsed = parseUTCDate(renewal);
+    const today = getTodayUTC();
+    const lastDay = addDays(today, 7);
+    return parsed >= today && parsed <= lastDay;
+  } catch {
+    return false;
+  }
 };
 
 const statusBadge = (status: string) => {
@@ -353,9 +361,7 @@ const ResellerDashboard = () => {
 
   const getDaysRemaining = (renewal: string | null) => {
     if (!renewal) return null;
-    const parsed = parseISO(renewal);
-    if (!isValid(parsed)) return null;
-    return differenceInCalendarDays(parsed, new Date());
+    return getDaysUntilExpiry(renewal);
   };
 
   const getProfileInitials = (profileName?: string | null) => {

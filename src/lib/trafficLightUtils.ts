@@ -18,6 +18,26 @@ const DEFAULT_CONFIG: TrafficLightConfig = {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+export const parseUTCDate = (dateStr: string): Date => {
+  const d = new Date(dateStr);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+};
+
+export const getTodayUTC = (): Date => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+};
+
+export const formatUTCDate = (value: string | Date | null | undefined): string => {
+  if (!value) return '';
+
+  const date = typeof value === 'string'
+    ? parseUTCDate(value)
+    : new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+};
+
 /**
  * Extrae la fecha local en Venezuela (sin hora) de un Date.
  */
@@ -81,25 +101,22 @@ export function getVETDateString(date: Date = new Date()): string {
 }
 
 export function getDaysUntilExpiry(expiryDate: string | Date | null | undefined): number {
-  if (!expiryDate) return -999; // Indefinido, considerar como vencido
+  if (!expiryDate) return -999;
 
-  const expiry = typeof expiryDate === 'string' ? new Date(expiryDate) : new Date(expiryDate.getTime());
+  const expiry = typeof expiryDate === 'string'
+    ? parseUTCDate(expiryDate)
+    : new Date(Date.UTC(expiryDate.getUTCFullYear(), expiryDate.getUTCMonth(), expiryDate.getUTCDate()));
+
   if (Number.isNaN(expiry.getTime())) return -999;
 
-  // Si la fecha es más de 50 años en el futuro, es un marcador "pendiente"
-  // Retorna Infinity para indicar "esperando aprobación"
-  const yearDiff = expiry.getFullYear() - new Date().getFullYear();
+  const today = getTodayUTC();
+  const yearDiff = expiry.getUTCFullYear() - today.getUTCFullYear();
   if (yearDiff > 50) {
     return Infinity;
   }
 
-  const todayStart = getVETStartOfDay();
-  const expiryStart = getVETStartOfDay(expiry);
-
-  const diffTime = expiryStart.getTime() - todayStart.getTime();
-  const diffDays = Math.ceil(diffTime / MS_PER_DAY);
-
-  return diffDays;
+  const diffTime = expiry.getTime() - today.getTime();
+  return Math.ceil(diffTime / MS_PER_DAY);
 }
 
 export function getTrafficLightStatus(

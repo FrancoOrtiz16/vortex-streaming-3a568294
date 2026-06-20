@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { getDaysUntilExpiry } from './trafficLightUtils';
+import { getDaysUntilExpiry, parseUTCDate, formatUTCDate } from './trafficLightUtils';
 
 export interface SubscriptionReportRow {
   cliente: string;
@@ -30,8 +30,11 @@ export interface SubscriptionExportItem {
 
 const formatDate = (value?: string | null) => {
   if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString().split('T')[0];
+  try {
+    return formatUTCDate(value);
+  } catch {
+    return '';
+  }
 };
 
 const getCustomerLabel = (item: SubscriptionExportItem) => {
@@ -65,7 +68,7 @@ export function buildSubscriptionReportRows(rows: SubscriptionExportItem[]): Sub
       diasRestantes: Number.isFinite(daysLeft) ? daysLeft : 0,
       estadoVisual: getTrafficLightLabel(daysLeft),
       color,
-      _sortDate: item.next_renewal ? new Date(item.next_renewal).getTime() : Number.MAX_SAFE_INTEGER,
+      _sortDate: item.next_renewal ? parseUTCDate(item.next_renewal).getTime() : Number.MAX_SAFE_INTEGER,
     };
   });
 

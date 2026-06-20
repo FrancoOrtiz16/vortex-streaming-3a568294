@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { formatUTCDate } from '@/lib/trafficLightUtils';
 import type { ServiceRowData } from './ServiceRow';
 
 interface EditSubscriptionModalProps {
@@ -40,22 +41,7 @@ export function EditSubscriptionModal({
         credential_password: subscription.credential_password || '',
         profile_name: subscription.profile_name || '',
         profile_pin: subscription.profile_pin || '',
-        next_renewal: subscription.next_renewal
-          ? (() => {
-              const d = new Date(subscription.next_renewal);
-              const formatter = new Intl.DateTimeFormat('en-US', {
-                timeZone: 'America/Caracas',
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-              });
-              const parts = formatter.formatToParts(d).reduce(
-                (acc, p) => ({ ...acc, [p.type]: p.value }),
-                {} as Record<string, string>
-              );
-              return parts.year + '-' + parts.month + '-' + parts.day;
-            })()
-          : '',
+        next_renewal: subscription.next_renewal ? formatUTCDate(subscription.next_renewal) : '',
         status: subscription.status || 'active',
         subscription_code: subscription.subscription_code || '',
       });
@@ -119,29 +105,7 @@ export function EditSubscriptionModal({
     if (!dateString) return '';
     try {
       const date = new Date(dateString);
-      const formatter = new Intl.DateTimeFormat('es-VE', {
-        timeZone: 'America/Caracas',
-        weekday: 'long',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      });
-
-      const parts = formatter.formatToParts(date).reduce(
-        (acc, part) => ({ ...acc, [part.type]: part.value }),
-        {} as Record<string, string>
-      );
-
-      const weekday = parts.weekday || '';
-      const day = parts.day || '';
-      const month = parts.month || '';
-      const year = parts.year || '';
-
-      if (!weekday || !day || !month || !year) {
-        return formatter.format(date);
-      }
-
-      return `${weekday}, ${day} de ${month} de ${year}`;
+      return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
     } catch {
       return '';
     }
@@ -182,14 +146,7 @@ export function EditSubscriptionModal({
     if (!dateString) return '';
     try {
       const date = new Date(dateString);
-      const formatter = new Intl.DateTimeFormat('es-VE', {
-        timeZone: 'America/Caracas',
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: '2-digit',
-      });
-      return formatter.format(date);
+      return `${String(date.getUTCDate()).padStart(2, '0')}/${String(date.getUTCMonth() + 1).padStart(2, '0')}/${date.getUTCFullYear()}`;
     } catch {
       return '';
     }

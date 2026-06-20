@@ -13,7 +13,7 @@ import { toast } from 'sonner';
 import { approvePayment } from '@/services/orderService';
 import { ExpiryBadge } from '@/components/ExpiryBadge';
 import ReceiptImageViewer from '@/components/admin/ReceiptImageViewer';
-import { getVETDateInputISO, getVETDateString, getTrafficLightStatus, getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+import { getVETDateInputISO, getVETDateString, getTrafficLightStatus, getDaysUntilExpiry, formatUTCDate } from '@/lib/trafficLightUtils';
 import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
 import { getWhatsAppUrl } from '@/lib/whatsapp';
 import { resolveReceiptPublicUrl } from '@/components/admin/receiptPreviewUtils';
@@ -132,7 +132,7 @@ export function SubscriptionsSection() {
 
   const startInlineDateEdit = (sub: Subscription) => {
     setInlineDateEditingId(sub.id);
-    setInlineDateValue(sub.next_renewal ? getVETDateString(new Date(sub.next_renewal)) : getVETDateString(new Date()));
+    setInlineDateValue(sub.next_renewal ? formatUTCDate(sub.next_renewal) : formatUTCDate(new Date()));
   };
 
   const cancelInlineDateEdit = () => {
@@ -313,7 +313,7 @@ export function SubscriptionsSection() {
         perfil: sub.profile_name || '',
         pin: sub.profile_pin || '',
       });
-      setDateForm(sub.next_renewal ? getVETDateString(new Date(sub.next_renewal)) : '');
+      setDateForm(sub.next_renewal ? formatUTCDate(sub.next_renewal) : '');
       setDurationForm(sub.duration_days ?? 30);
     } catch (err) {
       console.error('[Admin] startEdit error:', err);
@@ -422,7 +422,7 @@ export function SubscriptionsSection() {
         const clientName = profile?.display_name || profile?.email?.split('@')[0] || 'Cliente';
         const days = getDaysUntilExpiry(sub.next_renewal);
         const expiryDate = sub.next_renewal
-          ? new Date(sub.next_renewal).toLocaleDateString('es-VE', { timeZone: 'America/Caracas' })
+          ? formatUTCDate(sub.next_renewal)
           : 'pronto';
         const dayLabel = days === 0 ? 'hoy' : days === 1 ? 'mañana' : `en ${days} días`;
         const message =
@@ -944,7 +944,7 @@ export function SubscriptionsSection() {
                                   {statusLabel(sub.status)}
                                 </span>
                               </td>
-                              <td className="px-4 py-3 text-muted-foreground text-xs">{sub.next_renewal ? new Date(sub.next_renewal).toLocaleDateString() : 'No disponible'}</td>
+                              <td className="px-4 py-3 text-muted-foreground text-xs">{sub.next_renewal ? formatUTCDate(sub.next_renewal) : 'No disponible'}</td>
                               <td className="px-4 py-3 text-center">
                                 <span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[10px] font-semibold ${expiresSoon ? 'bg-amber-500/10 text-amber-300' : 'bg-emerald-500/10 text-emerald-300'}`}>
                                   <span className={`h-1.5 w-1.5 rounded-full ${expiresSoon ? 'bg-amber-300' : 'bg-emerald-300'}`} />
@@ -985,11 +985,7 @@ export function SubscriptionsSection() {
                                         const clientName = sub.profile?.display_name || sub.profile?.email || 'Cliente';
                                         const serviceName = sub.service_name || 'tu servicio';
                                         const expiryDate = sub.next_renewal
-                                          ? new Date(sub.next_renewal).toLocaleDateString('es-ES', {
-                                              day: 'numeric',
-                                              month: 'long',
-                                              year: 'numeric',
-                                            })
+                                          ? formatUTCDate(sub.next_renewal)
                                           : 'próximamente';
 
                                         const message = `Hola ${clientName} 👋, te recordamos que tu suscripción de *${serviceName}* vence el *${expiryDate}*. Para renovar y continuar disfrutando del servicio, contáctanos. ¡Gracias por preferirnos! 🎬`;

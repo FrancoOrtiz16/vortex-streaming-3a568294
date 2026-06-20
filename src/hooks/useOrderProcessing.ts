@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
 
 /**
  * Hook centralizado para la gestión de Suscripciones (Ex-Pedidos)
@@ -52,8 +53,7 @@ export const useOrderProcessing = () => {
   // Lógica de "Semáforo" para días restantes
   const getDaysRemaining = (expiryDate: string | null) => {
     if (!expiryDate) return null;
-    const diff = new Date(expiryDate).getTime() - new Date().getTime();
-    return Math.ceil(diff / (1000 * 60 * 60 * 24));
+    return getDaysUntilExpiry(expiryDate);
   };
 
   const approveOrder = async (orderId: string, userId: string, serviceName: string) => {
