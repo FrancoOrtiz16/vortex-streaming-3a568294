@@ -35,6 +35,7 @@ export default function AdminSubscriptionsNew() {
   const [services, setServices] = useState<Array<{ id: string; name: string; price: number; plan_type: string | null }>>([]);
   const [providerCosts, setProviderCosts] = useState<Array<{ id: string; service_name: string; cost_per_account: number | null; cost_per_profile: number | null; profiles_per_account: number | null; tipo: string | null; is_active: boolean; service_id?: string | null }>>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
+  const [resellerPrices, setResellerPrices] = useState<Array<{ user_id: string; service_id: string; custom_price: number | null }>>([]);
   const [syncing, setSyncing] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [editingSubscription, setEditingSubscription] = useState<ServiceRowData | null>(null);
@@ -233,11 +234,6 @@ export default function AdminSubscriptionsNew() {
     return profile?.display_name || profile?.email || subscription.user_id?.slice(0, 8) || 'Desconocido';
   };
 
-  const getServicePrice = (serviceName: string) => {
-    if (!serviceName) return 0;
-    const match = services.find((service) => service.name?.toLowerCase() === serviceName.toLowerCase());
-    return match?.price ?? 0;
-  };
 
   const activeSubscriptionCountByEmail = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -295,27 +291,37 @@ export default function AdminSubscriptionsNew() {
   }, [providerAccounts, providerCosts]);
 
   const calculateSubscriptionProfit = useCallback((subscription: ServiceRowData): number | null => {
-    const price = getServicePrice(subscription.service_name);
-    if (!subscription.service_name || price === 0) return null;
+    if (!subscription.service_id) return null;
 
-    const providerCost = findProviderCostForSubscription(subscription);
-    if (!providerCost) return null;
+    const providerCost = providerCosts.find(
+      (cost) =>
+        cost.is_active &&
+        cost.tipo === 'profile' &&
+        cost.service_id === subscription.service_id
+    );
 
-    if (providerCost.tipo === 'profile') {
-      const cost = providerCost.cost_per_profile ?? providerCost.cost_per_account ?? 0;
-      return price - cost;
+    if (!providerCost || providerCost.cost_per_profile == null) return null;
+
+    const costPerProfile = Number(providerCost.cost_per_profile) || 0;
+    const resellerPrice = resellerPrices.find(
+      (row) =>
+        row.user_id === subscription.user_id &&
+        row.service_id === subscription.service_id
+    );
+
+    if (
+      resellerPrice &&
+      resellerPrice.custom_price !== null &&
+      resellerPrice.custom_price !== undefined
+    ) {
+      return Number(resellerPrice.custom_price) - costPerProfile;
     }
 
-    if (providerCost.tipo === 'account') {
-      const email = subscription.credential_email?.trim().toLowerCase() || '';
-      const activeCount = Math.max(1, activeSubscriptionCountByEmail[email] || 1);
-      const realCost = (providerCost.cost_per_account ?? 0) / activeCount;
-      return price - realCost;
-    }
+    const servicePrice = services.find((service) => service.id === subscription.service_id)?.price;
+    if (typeof servicePrice !== 'number') return null;
 
-    const cost = providerCost.cost_per_profile ?? providerCost.cost_per_account ?? 0;
-    return price - cost;
-  }, [findProviderCostForSubscription, getServicePrice, activeSubscriptionCountByEmail]);
+    return servicePrice - costPerProfile;
+  }, [providerCosts, resellerPrices, services]);
 
   const rowsWithProfit = useMemo(() => {
     return rows.map((row) => ({
@@ -390,7 +396,7 @@ export default function AdminSubscriptionsNew() {
     try {
       setFetchError(null);
       setLoading(true);
-      const [subsRes, profilesRes, costsRes, accountsRes] = await Promise.all([
+      const [subsRes, profilesRes, costsRes, accountsRes, resellerPricesRes] = await Promise.all([
         supabase
           .from('subscriptions')
           .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, profile_name, profile_pin, receipt_url, service_id')
@@ -398,6 +404,7 @@ export default function AdminSubscriptionsNew() {
         supabase.from('profiles').select('user_id, display_name, email, phone, profile_phone'),
         supabase.from('provider_costs').select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, tipo, is_active, service_id'),
         supabase.from('provider_accounts').select('service_name, credential_email'),
+        supabase.from('reseller_prices').select('user_id, service_id, custom_price'),
       ]);
 
       if (subsRes.error) {
@@ -417,6 +424,7 @@ export default function AdminSubscriptionsNew() {
       profileCacheRef.current = profileMap;
       setProviderCosts((costsRes.data as any[]) || []);
       setProviderAccounts((accountsRes.data as any[]) || []);
+      setResellerPrices((resellerPricesRes.data as any[]) || []);
 
       const mapped: ServiceRowData[] = (subsRes.data || []).map((s: any) => {
         const prof = profileMap.get(s.user_id) ?? null;

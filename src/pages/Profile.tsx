@@ -81,7 +81,7 @@ const ProfilePage = () => {
       const { error } = await saveProfileWhatsAppPhone(user.id, phone);
       if (error) throw error;
       toast.success('Número guardado');
-      navigate('/catalog');
+      navigate('/');
     } catch (err: any) {
       console.error('[Profile] Save error', err);
       toast.error(err?.message || 'Error guardando número');
