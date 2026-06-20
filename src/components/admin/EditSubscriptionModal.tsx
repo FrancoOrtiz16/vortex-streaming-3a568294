@@ -140,6 +140,72 @@ export function EditSubscriptionModal({
     }
   };
 
+  const formatExpiryDate = (dateString: string | null | undefined) => {
+    if (!dateString) return '';
+    try {
+      const date = new Date(dateString);
+      const formatter = new Intl.DateTimeFormat('es-VE', {
+        timeZone: 'America/Caracas',
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: '2-digit',
+      });
+      return formatter.format(date);
+    } catch {
+      return '';
+    }
+  };
+
+  const normalizePhone = (rawPhone: string) => {
+    const cleaned = rawPhone.replace(/[\s+\-]/g, '');
+    if (cleaned.startsWith('04')) {
+      return '58' + cleaned.slice(2);
+    }
+    return cleaned;
+  };
+
+  const handleSendCredentials = () => {
+    if (!phone) {
+      toast.error('No se encontró el teléfono del cliente');
+      return;
+    }
+
+    const cleanPhone = normalizePhone(phone);
+    if (!cleanPhone) {
+      toast.error('No se encontró un teléfono válido');
+      return;
+    }
+
+    const expiryDate = formatExpiryDate(subscription.next_renewal);
+    const message =
+      '\u{1F4E6} INFORMACIÓN DE SU PEDIDO\n' +
+      '\u{1F6D2} Servicio: ' + (subscription.service_name || '') + '\n' +
+      '\u{1F4E7} Correo: ' + (subscription.credential_email || '') + '\n' +
+      '\u{1F511} Contraseña: ' + (subscription.credential_password || '') + '\n' +
+      '\u{1F4FA} Tipo de servicio: ' + (subscription.profile_name || '') + '\n' +
+      '\u{1F4C5} Fecha de expiración: ' + expiryDate + '\n' +
+      '\u{1F504} Renovable: Sí\n' +
+      '\u{1F464} PERFIL ASIGNADO\n' +
+      '\u{1F194} Nombre: ' + (subscription.profile_name || '') + '\n' +
+      '\u{1F194} PIN: ' + (subscription.profile_pin || '') + '\n' +
+      '\u{1F389} ¡GRACIAS POR TU COMPRA!\n' +
+      '\u{1F4DC} Términos y Condiciones:\n' +
+      '\u{1F389} ¡GRACIAS POR SU COMPRA!\n' +
+      '\u{1F4DC} ⚠️ Por favor no compartir la clave de no cumplir se le ‼️suspenderá‼️ la cuenta sin derecho a reembolso, perfil extra solo permite la reproducción de un dispositivo a la vez';
+
+    const encoded = encodeURIComponent(message);
+    const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+
+    const anchor = document.createElement('a');
+    anchor.href = whatsappUrl;
+    anchor.target = '_blank';
+    anchor.rel = 'noreferrer noopener';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+  };
+
   const handleNotifyCancellation = () => {
     if (!phone) {
       toast.error('No se encontró el teléfono del cliente');
@@ -258,7 +324,7 @@ export function EditSubscriptionModal({
           <div className="rounded-3xl border border-white/10 bg-white/5 p-4">
             <p className="text-[11px] uppercase tracking-[0.18em] text-slate-400 mb-3">Notificaciones WhatsApp</p>
             <div className="flex flex-col gap-2">
-              <button type="button" className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-left transition hover:bg-emerald-500/15">
+              <button type="button" onClick={handleSendCredentials} className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-left transition hover:bg-emerald-500/15">
                 <div className="flex items-center gap-3">
                   <span className="text-xl">📦</span>
                   <div>
@@ -297,7 +363,7 @@ export function EditSubscriptionModal({
             <button type="button" onClick={onClose} className="w-full px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-slate-300 hover:bg-white/10 transition">
               Cancelar
             </button>
-x|            <button type="button" onClick={handleSave} disabled={saving} className="w-full px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50 hover:bg-primary/90 transition">
+            <button type="button" onClick={handleSave} disabled={saving} className="w-full px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50 hover:bg-primary/90 transition">
               {saving ? 'Guardando...' : 'Guardar cambios'}
             </button>
           </div>
