@@ -26,6 +26,7 @@ export default function AdminSubscriptionsNew() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'pending' | 'dueSoon' | 'expired' | 'cancelled'>('all');
+  const [pendingRenewalScope, setPendingRenewalScope] = useState<'all' | 'renewals'>('all');
   const MANUAL_MODAL_KEY = 'admin_manual_subscription_modal_open_v1';
   const [showManualModal, setShowManualModal] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -810,6 +811,12 @@ export default function AdminSubscriptionsNew() {
     let list = rowsWithProfit;
     if (filter === 'pending') {
       list = list.filter((r) => r.status === 'pending_approval' || r.status === 'procesando_credenciales');
+      if (pendingRenewalScope === 'renewals') {
+        list = list.filter((r) => {
+          const serviceName = (r.service_name || '').toLowerCase();
+          return serviceName.includes('renovación') || serviceName.includes('renovacion');
+        });
+      }
     }
     if (filter === 'dueSoon') {
       list = list.filter((r) => {
@@ -1058,62 +1065,88 @@ export default function AdminSubscriptionsNew() {
             Contraer todo
           </button>
         </div>
-        <div className="flex flex-wrap gap-1.5 sm:gap-2 overflow-x-auto pb-2 md:pb-0">
-          <button
-            type="button"
-            onClick={() => setFilter('all')}
-            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
-              filter === 'all'
-                ? 'bg-primary text-primary-foreground shadow-[0_0_20px_hsl(var(--primary)/0.3)]'
-                : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
-            }`}
-          >
-            Todas ({rows.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('dueSoon')}
-            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
-              filter === 'dueSoon'
-                ? 'bg-amber-500 text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.35)]'
-                : 'bg-amber-500/10 border border-amber-500/30 text-amber-200 hover:bg-amber-500/20'
-            }`}
-          >
-            Vence pronto ({dueSoonCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('pending')}
-            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5 sm:gap-2 flex-shrink-0 whitespace-nowrap ${
-              filter === 'pending'
-                ? 'bg-emerald-600 text-white shadow-[0_0_20px_rgba(16,185,129,0.35)]'
-                : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
-            }`}
-          >
-            Confirmaciones Pendientes ({pendingCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('expired')}
-            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
-              filter === 'expired'
-                ? 'bg-gray-600 text-white shadow-[0_0_20px_rgba(75,85,99,0.35)]'
-                : 'bg-gray-500/10 border border-gray-500/30 text-gray-300 hover:bg-gray-500/20'
-            }`}
-          >
-            Expirados ({expiredCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('cancelled')}
-            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
-              filter === 'cancelled'
-                ? 'bg-red-600 text-white shadow-[0_0_20px_rgba(220,38,38,0.35)]'
-                : 'bg-red-500/10 border border-red-500/30 text-red-300 hover:bg-red-500/20'
-            }`}
-          >
-            Cancelados ({cancelledCount})
-          </button>
+        <div className="flex flex-col gap-3 sm:gap-2 sm:flex-row sm:items-center">
+          {filter === 'pending' && (
+            <div className="inline-flex rounded-3xl border border-white/10 bg-white/5 p-1">
+              <button
+                type="button"
+                onClick={() => setPendingRenewalScope('all')}
+                className={`px-3 py-2 rounded-2xl text-xs font-semibold transition ${pendingRenewalScope === 'all'
+                  ? 'bg-[#1a6fff] text-white shadow-[0_0_20px_rgba(26,111,255,0.35)]'
+                  : 'text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                Todos los pendientes
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingRenewalScope('renewals')}
+                className={`px-3 py-2 rounded-2xl text-xs font-semibold transition ${pendingRenewalScope === 'renewals'
+                  ? 'bg-[#1a6fff] text-white shadow-[0_0_20px_rgba(26,111,255,0.35)]'
+                  : 'text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                Solo renovaciones
+              </button>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-1.5 sm:gap-2 overflow-x-auto pb-2 md:pb-0">
+            <button
+              type="button"
+              onClick={() => setFilter('all')}
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+                filter === 'all'
+                  ? 'bg-primary text-primary-foreground shadow-[0_0_20px_hsl(var(--primary)/0.3)]'
+                  : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
+              }`}
+            >
+              Todas ({rows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('dueSoon')}
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+                filter === 'dueSoon'
+                  ? 'bg-amber-500 text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.35)]'
+                  : 'bg-amber-500/10 border border-amber-500/30 text-amber-200 hover:bg-amber-500/20'
+              }`}
+            >
+              Vence pronto ({dueSoonCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('pending')}
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5 sm:gap-2 flex-shrink-0 whitespace-nowrap ${
+                filter === 'pending'
+                  ? 'bg-emerald-600 text-white shadow-[0_0_20px_rgba(16,185,129,0.35)]'
+                  : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
+              }`}
+            >
+              Confirmaciones Pendientes ({pendingCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('expired')}
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+                filter === 'expired'
+                  ? 'bg-gray-600 text-white shadow-[0_0_20px_rgba(75,85,99,0.35)]'
+                  : 'bg-gray-500/10 border border-gray-500/30 text-gray-300 hover:bg-gray-500/20'
+              }`}
+            >
+              Expirados ({expiredCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('cancelled')}
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+                filter === 'cancelled'
+                  ? 'bg-red-600 text-white shadow-[0_0_20px_rgba(220,38,38,0.35)]'
+                  : 'bg-red-500/10 border border-red-500/30 text-red-300 hover:bg-red-500/20'
+              }`}
+            >
+              Cancelados ({cancelledCount})
+            </button>
+          </div>
         </div>
       </div>
 
