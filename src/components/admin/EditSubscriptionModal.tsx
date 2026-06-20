@@ -31,6 +31,7 @@ export function EditSubscriptionModal({
   const [saving, setSaving] = useState(false);
   const [durationDays, setDurationDays] = useState<number | null>(null);
   const [phone, setPhone] = useState<string | null>(null);
+  const [clientDisplayName, setClientDisplayName] = useState<string | null>(null);
 
   useEffect(() => {
     if (subscription) {
@@ -85,7 +86,7 @@ export function EditSubscriptionModal({
         try {
           const { data, error } = await supabase
             .from('profiles')
-            .select('phone')
+            .select('phone, display_name')
             .eq('user_id', subscription.user_id)
             .single();
 
@@ -97,6 +98,10 @@ export function EditSubscriptionModal({
           if (data?.phone) {
             setPhone(data.phone);
           }
+
+          if (data?.display_name) {
+            setClientDisplayName(data.display_name);
+          }
         } catch (err) {
           console.warn('Error fetching profile phone:', err);
         }
@@ -106,8 +111,41 @@ export function EditSubscriptionModal({
       fetchPhone();
     } else {
       setPhone(null);
+      setClientDisplayName(null);
     }
   }, [subscription]);
+
+  const formatRenewalExpiryDate = (dateString: string | null | undefined) => {
+    if (!dateString) return '';
+    try {
+      const date = new Date(dateString);
+      const formatter = new Intl.DateTimeFormat('es-VE', {
+        timeZone: 'America/Caracas',
+        weekday: 'long',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+
+      const parts = formatter.formatToParts(date).reduce(
+        (acc, part) => ({ ...acc, [part.type]: part.value }),
+        {} as Record<string, string>
+      );
+
+      const weekday = parts.weekday || '';
+      const day = parts.day || '';
+      const month = parts.month || '';
+      const year = parts.year || '';
+
+      if (!weekday || !day || !month || !year) {
+        return formatter.format(date);
+      }
+
+      return `${weekday}, ${day} de ${month} de ${year}`;
+    } catch {
+      return '';
+    }
+  };
 
   const handleSave = async () => {
     if (!subscription?.id) return;
@@ -309,6 +347,44 @@ export function EditSubscriptionModal({
     }, 1000);
   };
 
+  const handleNotifyRenewal = () => {
+    if (!subscription) return;
+    if (!phone) {
+      toast.error('No se encontró el teléfono del cliente');
+      return;
+    }
+
+    const cleanPhone = normalizePhone(phone);
+    if (!cleanPhone) {
+      toast.error('No se encontró un teléfono válido');
+      return;
+    }
+
+    const clientName = clientDisplayName || subscription.profile_display_name || subscription.client_label || subscription.user_id || 'Cliente';
+    const durationLabel = getDurationLabel(durationDays) || 'N/A';
+    const expiryDate = formatRenewalExpiryDate(subscription.next_renewal) || 'N/A';
+
+    const message =
+      '\u2672\uFE0F \u00A1RENOVACI\u00D3N EXITOSA! \u2672\uFE0F\n\n' +
+      'Hola ' + clientName + ', tu renovación se ha procesado correctamente.\n\n' +
+      '\u{1F4CC} DETALLE DEL SERVICIO:\n' +
+      '\u{1F3A5} Servicio: ' + (subscription.service_name || '') + '\n' +
+      '\u{1F4E7} Correo: ' + (subscription.credential_email || form.credential_email || '') + '\n' +
+      '\u{1F4C5} Tiempo: ' + durationLabel + '\n' +
+      '\u{1F4C6} Nueva Exp: ' + expiryDate + '\n\n' +
+      '\u2728 ¡Gracias por tu preferencia!';
+
+    const encoded = encodeURIComponent(message);
+    const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+    const anchor = document.createElement('a');
+    anchor.href = whatsappUrl;
+    anchor.target = '_blank';
+    anchor.rel = 'noreferrer noopener';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+  };
+
   if (!isOpen || !subscription) return null;
 
   const getDurationLabel = (days: number | null): string => {
@@ -425,7 +501,7 @@ export function EditSubscriptionModal({
                 <span className="ti-brand-whatsapp text-lg text-amber-300" aria-hidden="true" />
               </button>
 
-              <button type="button" className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-sky-400/30 bg-sky-500/10 px-4 py-3 text-left transition hover:bg-sky-500/15">
+              <button type="button" onClick={handleNotifyRenewal} className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-sky-400/30 bg-sky-500/10 px-4 py-3 text-left transition hover:bg-sky-500/15">
                 <div className="flex items-center gap-3">
                   <span className="text-xl">♻️</span>
                   <div>
