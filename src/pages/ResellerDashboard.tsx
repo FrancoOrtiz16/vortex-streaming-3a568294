@@ -159,7 +159,7 @@ const ResellerDashboard = () => {
   const [saving, setSaving] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const [openCredentialPanels, setOpenCredentialPanels] = useState<string[]>([]);
-  const [editFields, setEditFields] = useState<Record<string, { name: string; pin: string; phone: string; saving?: boolean }>>({});
+  const [editFields, setEditFields] = useState<Record<string, { name: string; pin: string; saving?: boolean }>>({});
   const [pendingChanges, setPendingChanges] = useState<Record<string, PendingCredentialChange>>({});
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'all' | 'soon' | 'pending' | 'expired' | 'cancelled'>('all');
@@ -465,17 +465,20 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
     }
   };
 
-  const handleInlineChange = (id: string, field: 'name' | 'pin' | 'phone', value: string) => {
-    setEditFields((prev) => ({ ...prev, [id]: { ...(prev[id] || { name: '', pin: '', phone: '' }), [field]: value } }));
+  const handleInlineChange = (id: string, field: 'name' | 'pin', value: string) => {
+    setEditFields((prev) => ({ ...prev, [id]: { ...(prev[id] || { name: '', pin: '' }), [field]: value } }));
   };
 
   const handleInlineSave = async (id: string) => {
     const data = editFields[id];
     if (!data) return;
     setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: true } }));
+    const newProfileName = data.name;
+    const newProfilePin = data.pin;
+
     const { error } = await supabase
       .from('subscriptions')
-      .update({ profile_name: data.name, profile_pin: data.pin, client_phone: data.phone })
+      .update({ profile_name: newProfileName, profile_pin: newProfilePin })
       .eq('id', id);
     if (error) {
       console.error('[ResellerDashboard] Inline update error:', error);
@@ -483,13 +486,16 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
       toast.error('No se pudo guardar los cambios.');
       return;
     }
-    setSubscriptions((current) =>
-      current.map((s) =>
-        s.id === id ? { ...s, profile_name: data.name, profile_pin: data.pin, client_phone: data.phone } : s,
-      ),
-    );
+
     setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: false } }));
     toast.success('Cambios guardados');
+
+    // Refrescar la lista de suscripciones para reflejar los cambios de forma segura
+    try {
+      await loadDashboardData();
+    } catch (err) {
+      console.error('[ResellerDashboard] Error reloading dashboard data after inline save:', err);
+    }
   };
 
   const setActiveFilter = (tab: 'all' | 'soon' | 'pending' | 'expired' | 'cancelled') => {
@@ -704,7 +710,6 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                           const ef = editFields[subscription.id] || {
                             name: subscription.profile_name ?? '',
                             pin: subscription.profile_pin ?? '',
-                            phone: subscription.client_phone ?? '',
                           };
 
                           return (
@@ -788,15 +793,6 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                                       <div>
                                         <label className="block text-xs text-muted-foreground">PIN del perfil</label>
                                         <Input value={ef.pin} onChange={(e) => handleInlineChange(subscription.id, 'pin', e.target.value)} />
-                                      </div>
-                                      <div>
-                                        <label className="block text-xs text-muted-foreground">Número WhatsApp del cliente</label>
-                                        <Input
-                                          type="tel"
-                                          value={ef.phone}
-                                          onChange={(e) => handleInlineChange(subscription.id, 'phone', e.target.value)}
-                                          placeholder="+34123456789"
-                                        />
                                       </div>
                                     </div>
                                   </div>
