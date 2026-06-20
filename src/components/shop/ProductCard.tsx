@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FC } from 'react';
+import { useEffect, useState, type ChangeEvent, type FC } from 'react';
 import { motion } from 'framer-motion';
 import { ShoppingCart, ChevronDown } from 'lucide-react';
 import { Product } from '@/hooks/useProducts';
@@ -8,6 +8,7 @@ import { useResponsive } from '@/hooks/useResponsive';
 import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
 import { toast } from 'sonner';
 import { getDurationDaysFromLabel } from '@/lib/durationVariants';
+import { supabase } from '@/integrations/supabase/client';
 
 interface ProductCardProps {
   product: Product;
@@ -132,6 +133,7 @@ const getServiceStyles = (serviceName: string) => {
 const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const { addItem } = useCart();
   const [selected, setSelected] = useState<Product>(product);
+  const [isOutOfStock, setIsOutOfStock] = useState(false);
   const hasVariants = !!variants && variants.length > 1;
   const { isReseller, getPrice } = useResellerPrice();
   const displayPrice = getPrice(selected.id, selected.price);
@@ -140,10 +142,50 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const serviceName = selected.group_name || selected.name;
   const serviceStyles = getServiceStyles(serviceName);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    const checkStock = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('provider_stock')
+          .select('service_name, profiles_available')
+          .eq('service_name', serviceName);
+
+        if (!isMounted) return;
+
+        if (error) {
+          console.error('[ProductCard] Error loading provider_stock:', error);
+          setIsOutOfStock(false);
+          return;
+        }
+
+        const hasAvailableProfiles = (data ?? []).some(
+          (item: { profiles_available?: number | null }) => (item.profiles_available ?? 0) > 0
+        );
+
+        setIsOutOfStock(!hasAvailableProfiles);
+      } catch (err) {
+        if (isMounted) {
+          console.error('[ProductCard] Error checking provider_stock:', err);
+          setIsOutOfStock(false);
+        }
+      }
+    };
+
+    void checkStock();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [serviceName]);
+
   const handleAdd = () => {
+    if (isOutOfStock) return;
+
     const durationDays = getDurationDaysFromLabel(selected.plan_type);
 
-      addItem({
+    addItem({
       id: selected.id,
       name: selected.name,
       description: selected.description,
@@ -183,6 +225,12 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
       {selected.badge && (
         <span className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[0.625rem] sm:text-[10px] font-bold uppercase tracking-wider gradient-neon text-primary-foreground">
           {selected.badge}
+        </span>
+      )}
+
+      {isOutOfStock && (
+        <span className="absolute left-2 top-2 z-10 rounded-full bg-slate-500/80 px-2 py-1 text-[0.625rem] font-semibold uppercase tracking-[0.18em] text-slate-100 sm:left-3 sm:top-3">
+          Agotado
         </span>
       )}
 
@@ -256,17 +304,18 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
         {/* Botón responsivo */}
         <button
           onClick={handleAdd}
-          className="w-full flex h-8 sm:h-9 md:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-[rgba(255,255,255,0.25)] bg-[rgba(255,255,255,0.12)] text-[0.625rem] sm:text-xs font-semibold text-white transition-all duration-300 will-change-transform hover:bg-[rgba(255,255,255,0.2)] hover:border-[rgba(255,255,255,0.4)] hover:opacity-90 active:scale-95"
+          disabled={isOutOfStock}
+          className="w-full flex h-8 sm:h-9 md:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-[rgba(255,255,255,0.25)] bg-[rgba(255,255,255,0.12)] text-[0.625rem] sm:text-xs font-semibold text-white transition-all duration-300 will-change-transform hover:bg-[rgba(255,255,255,0.2)] hover:border-[rgba(255,255,255,0.4)] hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[rgba(255,255,255,0.12)] disabled:hover:border-[rgba(255,255,255,0.25)]"
           style={{
-            backgroundColor: 'rgba(255,255,255,0.12)',
-            borderColor: 'rgba(255,255,255,0.25)',
-            color: '#ffffff',
+            backgroundColor: isOutOfStock ? 'rgba(100,116,139,0.15)' : 'rgba(255,255,255,0.12)',
+            borderColor: isOutOfStock ? 'rgba(148,163,184,0.25)' : 'rgba(255,255,255,0.25)',
+            color: isOutOfStock ? '#cbd5e1' : '#ffffff',
             backdropFilter: 'blur(4px)',
           }}
         >
           <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[rgba(255,255,255,0.7)]" />
-          <span className="hidden sm:inline">Añadir al Carrito</span>
-          <span className="sm:hidden">Añadir</span>
+          <span className="hidden sm:inline">{isOutOfStock ? 'Agotado' : 'Añadir al Carrito'}</span>
+          <span className="sm:hidden">{isOutOfStock ? 'Agotado' : 'Añadir'}</span>
         </button>
       </div>
     </motion.div>
