@@ -409,6 +409,12 @@ export function ProviderAccountsSection() {
                     const profilesAvailable = stockData?.profiles_available ?? (totalProfiles - profilesUsed);
                     const isExhausted = profilesAvailable <= 0;
                     const progressPercent = totalProfiles > 0 ? (profilesUsed / totalProfiles) * 100 : 0;
+                    const expiryDisplay = acc.expiry_date
+                      ? (() => {
+                          const d = new Date(acc.expiry_date);
+                          return `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()}`;
+                        })()
+                      : '—';
                     
                     return (
                       <tr key={acc.id} className="">
@@ -451,7 +457,7 @@ export function ProviderAccountsSection() {
                           </div>
                         </td>
                         <td>{acc.provider_id || '—'}</td>
-                        <td>{acc.expiry_date ? new Date(acc.expiry_date).toLocaleDateString() : '—'}</td>
+                        <td>{expiryDisplay}</td>
                         <td>
                           <span className={`inline-flex px-2 py-1 rounded-full text-xs font-medium ${sem.color === 'green' ? 'bg-green-100 text-green-700' : sem.color === 'amber' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
                             {sem.label}
