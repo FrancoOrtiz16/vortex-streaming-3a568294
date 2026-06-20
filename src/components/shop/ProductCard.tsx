@@ -148,9 +148,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
     const checkStock = async () => {
       try {
         const { data, error } = await supabase
-          .from('provider_stock')
-          .select('service_name, profiles_available')
-          .eq('service_name', serviceName);
+          .from('provider_stock' as any)
+          .select('service_name, profiles_available');
 
         if (!isMounted) return;
 
@@ -160,11 +159,30 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
           return;
         }
 
-        const hasAvailableProfiles = (data ?? []).some(
-          (item: { profiles_available?: number | null }) => (item.profiles_available ?? 0) > 0
-        );
+        const normalizedServiceName = serviceName.toLowerCase();
+        const providerStock = (data ?? []) as Array<{
+          service_name?: string | null;
+          profiles_available?: number | null;
+        }>;
 
-        setIsOutOfStock(!hasAvailableProfiles);
+        const hasStock = providerStock.some((item) => {
+          const stockName = (item.service_name ?? '').toLowerCase();
+          const hasAvailableProfiles = (item.profiles_available ?? 0) > 0;
+          return hasAvailableProfiles && (
+            normalizedServiceName.includes(stockName) ||
+            stockName.includes(normalizedServiceName)
+          );
+        });
+
+        const hasAnyMatch = providerStock.some((item) => {
+          const stockName = (item.service_name ?? '').toLowerCase();
+          return (
+            normalizedServiceName.includes(stockName) ||
+            stockName.includes(normalizedServiceName)
+          );
+        });
+
+        setIsOutOfStock(hasAnyMatch && !hasStock);
       } catch (err) {
         if (isMounted) {
           console.error('[ProductCard] Error checking provider_stock:', err);
