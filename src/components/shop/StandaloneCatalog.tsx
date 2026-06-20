@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
-import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
+import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
@@ -69,7 +69,7 @@ const CategoryDivider: React.FC<{ label: string; color: string }> = ({ label, co
 const StandaloneCatalog: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { isAdmin, user } = useAuth();
+  const { isAdmin, user, session } = useAuth();
   const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
   const { refreshRate } = useCurrency();
   const { isReseller, getPrice } = useResellerPrice();
@@ -82,6 +82,12 @@ const StandaloneCatalog: React.FC = () => {
   const [category, setCategory] = useState<string | 'all'>('all');
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [profileCreatedAt, setProfileCreatedAt] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [isSavingOnboarding, setIsSavingOnboarding] = useState(false);
+  const [nameError, setNameError] = useState('');
+  const [phoneError, setPhoneError] = useState('');
+  const [shouldAskName, setShouldAskName] = useState(false);
 
   // Detectar si estamos en modo previsualización admin
   const isAdminPreview = searchParams.get('preview') === 'admin' && isAdmin;
@@ -89,6 +95,20 @@ const StandaloneCatalog: React.FC = () => {
   const handleReturnToPanel = () => {
     // Volver al panel de administración
     window.history.back();
+  };
+
+  const isLikelyEmailDerived = (value: string | null | undefined) => {
+    if (!value) return false;
+    const normalized = value.trim().toLowerCase();
+    if (normalized.includes('@')) return true;
+
+    const commonDomains = [
+      'com', 'es', 'net', 'org', 'io', 'co', 'cl', 'mx', 'ar', 'uy', 'pe', 've', 'ec', 'bo', 'cr', 'gt', 'sv', 'hn', 'ni', 'pa', 'do', 'pr', 'uk', 'de', 'fr', 'it', 'nl', 'info', 'app', 'dev', 'ai'
+    ];
+
+    if (!normalized.includes('.')) return false;
+    const suffix = normalized.split('.').pop();
+    return suffix ? commonDomains.includes(suffix) : false;
   };
 
   const fetchProducts = async (): Promise<Product[]> => {
@@ -211,7 +231,7 @@ const StandaloneCatalog: React.FC = () => {
       try {
         const { data } = await supabase
           .from('profiles')
-          .select('created_at')
+          .select('created_at, display_name, email')
           .eq('user_id', user.id)
           .limit(1)
           .single();
@@ -219,6 +239,11 @@ const StandaloneCatalog: React.FC = () => {
         const phone = await fetchProfileWhatsAppPhone(user.id);
         setProfilePhone(phone);
         setProfileCreatedAt(data?.created_at || null);
+        setDisplayName(data?.display_name || '');
+        setPhoneInput(phone || '');
+
+        const shouldPromptName = !data?.display_name || isLikelyEmailDerived(data.display_name);
+        setShouldAskName(shouldPromptName);
 
         if (!phone && data?.created_at) {
           const created = new Date(data.created_at).getTime();
@@ -244,6 +269,57 @@ const StandaloneCatalog: React.FC = () => {
       setCategory(catParam);
     }
   }, [catParam, categories]);
+
+  const handleSaveOnboarding = async () => {
+    const trimmedName = displayName.trim();
+    const trimmedPhone = phoneInput.trim();
+
+    setNameError('');
+    setPhoneError('');
+
+    if (shouldAskName && trimmedName.length < 2) {
+      setNameError('Tu nombre debe tener al menos 2 caracteres.');
+      return;
+    }
+
+    if (!trimmedPhone) {
+      setPhoneError('Ingresa tu número de WhatsApp.');
+      return;
+    }
+
+    if (!user?.id || !session?.user?.id) {
+      setPhoneError('No se pudo validar tu sesión.');
+      return;
+    }
+
+    setIsSavingOnboarding(true);
+
+    try {
+      if (shouldAskName) {
+        const nombreIngresado = trimmedName;
+        const { error: nameErrorResult } = await supabase
+          .from('profiles')
+          .update({ display_name: nombreIngresado })
+          .eq('user_id', session.user.id);
+
+        if (nameErrorResult) throw nameErrorResult;
+      }
+
+      const { error: phoneErrorResult } = await saveProfileWhatsAppPhone(user.id, trimmedPhone);
+      if (phoneErrorResult) throw phoneErrorResult;
+
+      setProfilePhone(trimmedPhone);
+      setPhoneInput(trimmedPhone);
+      setShowWhatsAppModal(false);
+      setNameError('');
+      setPhoneError('');
+    } catch (err: any) {
+      console.error('[StandaloneCatalog] Error saving onboarding data:', err);
+      setPhoneError(err?.message || 'No se pudieron guardar los datos.');
+    } finally {
+      setIsSavingOnboarding(false);
+    }
+  };
 
   const filtered = category === 'all' ? products : products.filter(p => p.category === category);
 
@@ -333,14 +409,47 @@ const StandaloneCatalog: React.FC = () => {
       {showWhatsAppModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
           <div className="max-w-md w-full glass rounded-2xl p-6 text-center">
-            <h3 className="font-display text-lg font-bold mb-2">Te falta añadir un número de WhatsApp</h3>
-            <p className="text-sm text-muted-foreground mb-4">Para procesar compras y recibir soporte necesitamos tu número de WhatsApp. Añádelo en tu perfil para continuar.</p>
-            <div className="flex gap-3 justify-center">
+            <h3 className="font-display text-lg font-bold mb-2">
+              {shouldAskName ? 'Completa tu perfil' : 'Te falta añadir un número de WhatsApp'}
+            </h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              {shouldAskName
+                ? 'Necesitamos tu nombre y tu número para continuar.'
+                : 'Para procesar compras y recibir soporte necesitamos tu número de WhatsApp.'}
+            </p>
+            <div className="space-y-3 text-left">
+              {shouldAskName && (
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1.5 block">Tu nombre</label>
+                  <input
+                    type="text"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="¿Cómo te llamamos?"
+                    className="w-full px-4 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-neon focus:outline-none focus:ring-1 focus:ring-neon transition-colors"
+                  />
+                  {nameError && <p className="mt-1 text-xs text-red-400">{nameError}</p>}
+                </div>
+              )}
+              <div>
+                <label className="text-xs text-muted-foreground mb-1.5 block">Número de WhatsApp</label>
+                <input
+                  type="tel"
+                  value={phoneInput}
+                  onChange={(e) => setPhoneInput(e.target.value)}
+                  placeholder="+58 412 1234567"
+                  className="w-full px-4 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-neon focus:outline-none focus:ring-1 focus:ring-neon transition-colors"
+                />
+                {phoneError && <p className="mt-1 text-xs text-red-400">{phoneError}</p>}
+              </div>
+            </div>
+            <div className="flex gap-3 justify-center mt-5">
               <button
-                onClick={() => { navigate('/profile'); }}
-                className="px-4 py-2 rounded-xl bg-primary text-primary-foreground font-semibold"
+                onClick={handleSaveOnboarding}
+                disabled={isSavingOnboarding}
+                className="px-4 py-2 rounded-xl bg-primary text-primary-foreground font-semibold disabled:opacity-50"
               >
-                Ir a mi perfil
+                {isSavingOnboarding ? 'Guardando...' : 'Guardar'}
               </button>
               <button
                 onClick={() => setShowWhatsAppModal(false)}
