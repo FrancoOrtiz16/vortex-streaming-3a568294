@@ -207,7 +207,7 @@ export function EditSubscriptionModal({
         </div>
 
         <div className="p-5 space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4 max-[480px]:grid-cols-1">
             <div>
               <label className={labelClass}>Email de acceso</label>
               <input className={inputClass} value={form.credential_email} onChange={e => setForm(f => ({...f, credential_email: e.target.value}))} placeholder="email@servicio.com" />
@@ -255,11 +255,49 @@ export function EditSubscriptionModal({
             </div>
           </div>
 
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-slate-300 hover:bg-white/10 transition">
+          <div className="rounded-3xl border border-white/10 bg-white/5 p-4">
+            <p className="text-[11px] uppercase tracking-[0.18em] text-slate-400 mb-3">Notificaciones WhatsApp</p>
+            <div className="flex flex-col gap-2">
+              <button type="button" className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-left transition hover:bg-emerald-500/15">
+                <div className="flex items-center gap-3">
+                  <span className="text-xl">📦</span>
+                  <div>
+                    <p className="text-sm font-semibold text-white">Enviar credenciales</p>
+                    <p className="text-xs text-slate-400">Envía los datos de acceso al cliente</p>
+                  </div>
+                </div>
+                <span className="ti-brand-whatsapp text-lg text-emerald-300" aria-hidden="true" />
+              </button>
+
+              <button type="button" className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-amber-400/30 bg-amber-500/10 px-4 py-3 text-left transition hover:bg-amber-500/15">
+                <div className="flex items-center gap-3">
+                  <span className="text-xl">🔐</span>
+                  <div>
+                    <p className="text-sm font-semibold text-white">Cambio de credenciales</p>
+                    <p className="text-xs text-slate-400">Notifica correo/contraseña actualizada</p>
+                  </div>
+                </div>
+                <span className="ti-brand-whatsapp text-lg text-amber-300" aria-hidden="true" />
+              </button>
+
+              <button type="button" className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-sky-400/30 bg-sky-500/10 px-4 py-3 text-left transition hover:bg-sky-500/15">
+                <div className="flex items-center gap-3">
+                  <span className="text-xl">♻️</span>
+                  <div>
+                    <p className="text-sm font-semibold text-white">Notificar renovación</p>
+                    <p className="text-xs text-slate-400">Confirma renovación exitosa al cliente</p>
+                  </div>
+                </div>
+                <span className="ti-brand-whatsapp text-lg text-sky-300" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 pt-2">
+            <button type="button" onClick={onClose} className="w-full px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-slate-300 hover:bg-white/10 transition">
               Cancelar
             </button>
-            <button type="button" onClick={handleSave} disabled={saving} className="flex-1 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50 hover:bg-primary/90 transition">
+x|            <button type="button" onClick={handleSave} disabled={saving} className="w-full px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50 hover:bg-primary/90 transition">
               {saving ? 'Guardando...' : 'Guardar cambios'}
             </button>
           </div>
