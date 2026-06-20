@@ -206,6 +206,85 @@ export function EditSubscriptionModal({
     document.body.removeChild(anchor);
   };
 
+  const handleCredentialChangeNotification = async () => {
+    if (!subscription?.id) return;
+
+    try {
+      const { data: credentialChange, error: credentialError } = await supabase
+        .from('credential_changes')
+        .select('old_email,new_email,new_password')
+        .eq('subscription_id', subscription.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (credentialError) throw credentialError;
+      if (!credentialChange) {
+        toast.error('No se encontró un registro de cambios de credenciales');
+        return;
+      }
+
+      const { data: profileData, error: profileError } = await supabase
+        .from('profiles')
+        .select('phone')
+        .eq('user_id', subscription.user_id)
+        .single();
+
+      if (profileError) throw profileError;
+      if (!profileData?.phone) {
+        toast.error('No se encontró el teléfono del cliente');
+        return;
+      }
+
+      const cleanPhone = normalizePhone(profileData.phone);
+      if (!cleanPhone) {
+        toast.error('No se encontró un teléfono válido');
+        return;
+      }
+
+      const expiryDate = formatExpiryDate(subscription.next_renewal);
+      const oldEmail = credentialChange.old_email || '';
+      const newEmail = credentialChange.new_email || '';
+      const credentialEmail = newEmail || subscription.credential_email || oldEmail;
+      const password = credentialChange.new_password || '';
+
+      let message =
+        '\u{1F512} NUEVAS CREDENCIALES \u{1F512}\n\n' +
+        'Hola estimado(a), le informamos que las credenciales de su servicio ' +
+        (subscription.service_name || '') + ' han sido actualizadas.\n';
+
+      if (oldEmail && newEmail && oldEmail !== newEmail) {
+        message +=
+          '\u{1F4E7} Correo Viejo: ' + oldEmail + '\n' +
+          '\u{1F4E7} Correo Nuevo: ' + newEmail + '\n';
+      } else {
+        message += '\u{1F4E7} Correo: ' + credentialEmail + '\n';
+      }
+
+      message +=
+        '\u{1F511} Nueva contraseña: ' + password + '\n' +
+        '\u26A0\uFE0F IMPORTANTE: Su nombre de perfil y su PIN siguen siendo los mismos.\n' +
+        '\u{1F5A4} INFORMACIÓN DEL PERFIL\n' +
+        '\u{1F464} Perfil: ' + (subscription.profile_name || '') + '\n' +
+        '\u{1F522} PIN: ' + (subscription.profile_pin || '') + '\n\n' +
+        '\u{1F4C5} Fecha de expiración: ' + expiryDate + '.\n\n' +
+        '\u{1F504} Para seguir disfrutando de su servicio, renueve antes de la fecha de expiración contactando a su proveedor.\n' +
+        '\u2705 ¡Gracias por su comprensión!';
+
+      const encoded = encodeURIComponent(message);
+      const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+      const anchor = document.createElement('a');
+      anchor.href = whatsappUrl;
+      anchor.target = '_blank';
+      anchor.rel = 'noreferrer noopener';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+    } catch (err: any) {
+      toast.error(err?.message || 'Error enviando notificación de cambio de credenciales');
+    }
+  };
+
   const handleNotifyCancellation = () => {
     if (!phone) {
       toast.error('No se encontró el teléfono del cliente');
@@ -335,7 +414,7 @@ export function EditSubscriptionModal({
                 <span className="ti-brand-whatsapp text-lg text-emerald-300" aria-hidden="true" />
               </button>
 
-              <button type="button" className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-amber-400/30 bg-amber-500/10 px-4 py-3 text-left transition hover:bg-amber-500/15">
+              <button type="button" onClick={handleCredentialChangeNotification} className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-amber-400/30 bg-amber-500/10 px-4 py-3 text-left transition hover:bg-amber-500/15">
                 <div className="flex items-center gap-3">
                   <span className="text-xl">🔐</span>
                   <div>
