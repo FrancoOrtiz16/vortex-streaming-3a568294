@@ -364,15 +364,17 @@ export function EditSubscriptionModal({
     const durationLabel = getDurationLabel(durationDays) || 'N/A';
     const expiryDate = formatRenewalExpiryDate(subscription.next_renewal) || 'N/A';
 
-    const message =
-      '\u2672\uFE0F \u00A1RENOVACI\u00D3N EXITOSA! \u2672\uFE0F\n\n' +
-      'Hola ' + clientName + ', tu renovación se ha procesado correctamente.\n\n' +
-      '\u{1F4CC} DETALLE DEL SERVICIO:\n' +
-      '\u{1F3A5} Servicio: ' + (subscription.service_name || '') + '\n' +
-      '\u{1F4E7} Correo: ' + (subscription.credential_email || form.credential_email || '') + '\n' +
-      '\u{1F4C5} Tiempo: ' + durationLabel + '\n' +
-      '\u{1F4C6} Nueva Exp: ' + expiryDate + '\n\n' +
-      '\u2728 ¡Gracias por tu preferencia!';
+    const message = `♻️ ¡RENOVACIÓN EXITOSA! ♻️
+
+  Hola ${clientName}, tu renovación se ha procesado correctamente.
+
+  📌 DETALLE DEL SERVICIO:
+  🎥 Servicio: ${subscription.service_name || ''}
+  📧 Correo: ${subscription.credential_email || form.credential_email || ''}
+  📅 Tiempo: ${durationLabel}
+  📆 Nueva Exp: ${expiryDate}
+
+  ✨ ¡Gracias por tu preferencia!`;
 
     const encoded = encodeURIComponent(message);
     const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
