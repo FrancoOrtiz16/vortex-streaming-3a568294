@@ -164,10 +164,10 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
   try {
     console.debug('[orderService] Aprobando pago de suscripción:', subscriptionId);
 
-    // Obtener la suscripción actual para conocer la duración
+    // Obtener la suscripción actual para conocer la duración y la fecha vigente de renovación
     const { data: currentSub, error: fetchError } = await supabase
       .from('subscriptions')
-      .select('duration_days')
+      .select('duration_days, next_renewal')
       .eq('id', subscriptionId)
       .maybeSingle();
 
@@ -183,21 +183,33 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     const durationDays = currentSub.duration_days || 30;
     const nowVET = getVETStartOfDay();
 
-    // Base para renovaciones acumulativas: usar la fecha de vencimiento actual
-    // si existe; de lo contrario, arrancar desde hoy.
-    let baseExpiryDate = nowVET;
+    // Detectar si es una renovación basada en un next_renewal válido existente.
+    // El marcador de pendiente de aprobación se guarda como una fecha muy lejana,
+    // por lo que solo consideramos como renovación las fechas dentro de un rango plausible.
+    const MS_PER_DAY = 24 * 60 * 60 * 1000;
+    let nextRenewDate = addVETDays(nowVET, durationDays);
+
     if (currentSub.next_renewal) {
       const parsedExpiry = new Date(currentSub.next_renewal);
       if (!Number.isNaN(parsedExpiry.getTime())) {
         const expiryStart = getVETStartOfDay(parsedExpiry);
         const yearDiff = expiryStart.getFullYear() - nowVET.getFullYear();
+
         if (yearDiff <= 50) {
-          baseExpiryDate = expiryStart;
+          const isExpired = expiryStart.getTime() < nowVET.getTime();
+          const baseDate = isExpired ? nowVET : expiryStart;
+
+          if (isExpired) {
+            const daysDifference = Math.ceil((expiryStart.getTime() - nowVET.getTime()) / MS_PER_DAY);
+            const candidateDate = addVETDays(nowVET, durationDays + daysDifference);
+            const minimumDate = addVETDays(nowVET, durationDays);
+            nextRenewDate = candidateDate.getTime() < minimumDate.getTime() ? minimumDate : candidateDate;
+          } else {
+            nextRenewDate = addVETDays(baseDate, durationDays);
+          }
         }
       }
     }
-
-    const nextRenewDate = addVETDays(baseExpiryDate, durationDays);
 
     // Usar el mismo timestamp para both last_renewal y como referencia
     const { data, error } = await supabase
