@@ -470,6 +470,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
             <Accordion type="multiple" className="space-y-2">
               {currentProfiles.map((p) => {
                 const svcStatus = getServiceStatus(activeSubscriptionUserIds, p.user_id);
+                const hasPhone = Boolean(p.phone && p.phone.trim());
                 return (
                   <AccordionItem key={p.id} value={p.id}>
                     <AccordionTrigger className="w-full rounded-xl border border-white/10 bg-[#0d0d14] px-3">
@@ -521,6 +522,35 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                             </div>
                           </div>
                         </div>
+
+                        <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPwdModalUser(p);
+                              setPwdModalOpen(true);
+                              setNewPassword('');
+                              setConfirmPassword('');
+                              setPasswordError('');
+                            }}
+                            className="inline-flex items-center justify-center rounded-md border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white hover:bg-white/10 transition"
+                          >
+                            Cambiar contraseña
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleResellerRole(p)}
+                            className="inline-flex items-center justify-center rounded-md border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white hover:bg-white/10 transition"
+                          >
+                            {hasResellerRole(p.user_id) ? 'Quitar reseller' : 'Hacer reseller'}
+                          </button>
+                          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium ${hasPhone ? 'bg-emerald-500/10 text-emerald-200 border border-emerald-400/15' : 'bg-red-500/10 text-red-200 border border-red-400/15'}`}>
+                            <span className={`h-2 w-2 rounded-full ${hasPhone ? 'bg-emerald-400' : 'bg-red-400'}`} />
+                            WhatsApp
+                            <span className="ml-1">{hasPhone ? 'Activo' : 'Sin número'}</span>
+                          </span>
+                        </div>
+
                         <div className="flex items-center gap-2">
                           {p.email && (
                             <button
