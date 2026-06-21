@@ -498,7 +498,7 @@ export function SalesSection() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6 gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4 sm:mb-6">
         <div className="flex items-center gap-3">
           <TrendingUp className="w-5 h-5 text-primary" />
           <div>
@@ -524,7 +524,7 @@ export function SalesSection() {
         </div>
       </div>
 
-      <div className="admin-kpi-grid">
+      <div className="admin-kpi-grid grid-cols-2 xl:grid-cols-4">
         {metrics.map((metric, index) => {
           const Icon = metric.icon;
 
@@ -534,7 +534,7 @@ export function SalesSection() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.08 }}
-              className="admin-card relative overflow-hidden"
+              className="admin-card relative overflow-hidden p-3 sm:p-4"
             >
               {syncStatus === 'updated' && (
                 <motion.div
@@ -556,13 +556,13 @@ export function SalesSection() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: metrics.length * 0.08 }}
-          className="admin-card relative overflow-hidden"
+          className="admin-card relative overflow-hidden w-full p-3 sm:p-4"
           style={{
             background: 'rgba(255,255,255,0.03)',
             border: '0.5px solid rgba(255,255,255,0.07)',
             borderRadius: '8px',
-            padding: '12px 14px',
-            gridColumn: 'span 2',
+            gridColumn: '1 / -1',
+            minWidth: 0,
           }}
         >
           <div style={{ fontSize: '10px', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: '10px' }}>
@@ -572,11 +572,21 @@ export function SalesSection() {
             <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)' }}>Sin datos</span>
           ) : (
             top3Services.map((svc, i) => (
-              <div key={svc.name} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: i < top3Services.length - 1 ? '8px' : 0 }}>
-                <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.3)', width: '14px' }}>{i + 1}</span>
-                <span style={{ fontSize: '12px', color: '#fff', flex: 1, fontWeight: 500 }}>{svc.name}</span>
-                <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)' }}>{svc.count} ventas</span>
-                <span style={{ fontSize: '12px', color: '#22c55e', fontWeight: 500 }}>
+              <div
+                key={svc.name}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  marginBottom: i < top3Services.length - 1 ? '8px' : 0,
+                  flexWrap: 'wrap',
+                  minWidth: 0,
+                }}
+              >
+                <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.3)', width: '14px', flexShrink: 0 }}>{i + 1}</span>
+                <span style={{ fontSize: '12px', color: '#fff', flex: '1 1 140px', fontWeight: 500, minWidth: 0, wordBreak: 'break-word' }}>{svc.name}</span>
+                <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)', whiteSpace: 'nowrap' }}>{svc.count} ventas</span>
+                <span style={{ fontSize: '12px', color: '#22c55e', fontWeight: 500, whiteSpace: 'nowrap' }}>
                   ${svc.profit.toFixed(2)}
                 </span>
               </div>
@@ -586,21 +596,21 @@ export function SalesSection() {
       </div>
 
       {/* Formula display */}
-      <div className="mt-4 text-xs text-muted-foreground px-2">
+      <div className="mt-3 sm:mt-4 text-xs text-muted-foreground px-1 sm:px-2">
         Ganancia = Ingresos (${monthlyRevenue.toFixed(2)}) - Costos proveedor ($
         {monthlyCosts.toFixed(2)})
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr] mt-4">
+      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr] mt-3 sm:mt-4">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.4 }}
-          className="admin-card p-4"
+          className="admin-card p-3 sm:p-4"
         >
-          <h3 className="font-display font-semibold text-sm mb-4">Tendencia — última semana</h3>
-          <div className="h-[160px]">
-            <ResponsiveContainer width="100%" height={160}>
+          <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Tendencia — última semana</h3>
+          <div className="h-[200px] sm:h-[160px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={weeklyData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
                 <XAxis
@@ -630,7 +640,13 @@ export function SalesSection() {
                   ]}
                 />
                 <Legend
-                  wrapperStyle={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)' }}
+                  wrapperStyle={{
+                    fontSize: '11px',
+                    color: 'rgba(255,255,255,0.4)',
+                    width: '100%',
+                    paddingTop: '6px',
+                  }}
+                  iconSize={8}
                   formatter={(value) => 
                     value === 'ventas' ? 'Ingresos' 
                     : value === 'costos' ? 'Costos' 
@@ -667,26 +683,26 @@ export function SalesSection() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.5 }}
-          className="admin-card p-4"
+          className="admin-card p-3 sm:p-4"
         >
-          <h3 className="font-display font-semibold text-sm mb-4">Suscripciones recientes</h3>
+          <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Suscripciones recientes</h3>
           <div className="overflow-x-auto">
-            <table className="min-w-full border-separate border-spacing-0">
+            <table className="min-w-[420px] sm:min-w-full border-separate border-spacing-0">
               <thead>
                 <tr className="border-b border-border/50">
-                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                  <th className="text-left px-2 sm:px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
                     Servicio
                   </th>
-                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                  <th className="text-left px-2 sm:px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
                     Usuario
                   </th>
-                  <th className="text-right px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                  <th className="text-right px-2 sm:px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
                     Precio
                   </th>
-                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                  <th className="hidden sm:table-cell text-left px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
                     Fecha
                   </th>
-                  <th className="text-center px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                  <th className="text-center px-2 sm:px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
                     Estado
                   </th>
                 </tr>
@@ -707,13 +723,13 @@ export function SalesSection() {
 
                   return (
                     <tr key={subscription.id} className="border-b border-white/5 last:border-0">
-                      <td className="px-3 py-3 text-sm text-foreground">{subscription.service_name}</td>
-                      <td className="px-3 py-3 text-sm text-muted-foreground">{clientName}</td>
-                      <td className="px-3 py-3 text-right font-semibold text-[#1a6fff]">${price.toFixed(2)}</td>
-                      <td className="px-3 py-3 text-sm text-muted-foreground">
+                      <td className="px-2 sm:px-3 py-3 text-sm text-foreground max-w-[140px] break-words">{subscription.service_name}</td>
+                      <td className="px-2 sm:px-3 py-3 text-sm text-muted-foreground max-w-[140px] break-words">{clientName}</td>
+                      <td className="px-2 sm:px-3 py-3 text-right font-semibold text-[#1a6fff] whitespace-nowrap">${price.toFixed(2)}</td>
+                      <td className="hidden sm:table-cell px-3 py-3 text-sm text-muted-foreground whitespace-nowrap">
                         {new Date(subscription.created_at).toLocaleDateString()}
                       </td>
-                      <td className="px-3 py-3 text-center">
+                      <td className="px-2 sm:px-3 py-3 text-center">
                         <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${statusClass}`}>
                           {statusLabel}
                         </span>
