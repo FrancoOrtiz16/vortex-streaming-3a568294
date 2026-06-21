@@ -320,8 +320,8 @@ export function ProviderCostsSection() {
   };
 
   return (
-    <div>
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
+    <div className="px-3 sm:px-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
           <h2 className="font-display font-bold text-xl">Costos de Proveedor</h2>
           <p className="text-sm text-muted-foreground mt-1">Registra lo que pagas al proveedor por cada servicio</p>
@@ -329,14 +329,14 @@ export function ProviderCostsSection() {
         <button
           type="button"
           onClick={openNewForm}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors"
+          className="inline-flex w-full items-center justify-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors sm:w-auto"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Nuevo costo</span>
+          <span>Nuevo costo</span>
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3 mb-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-6">
         <div className="admin-card">
           <div className="kpi-label">Servicios registrados</div>
           <div className="kpi-value">{kpiStats.count}</div>
@@ -560,153 +560,263 @@ export function ProviderCostsSection() {
         </div>
       )}
 
-      <div className="overflow-x-auto">
+      <div className="hidden sm:block overflow-x-auto">
         <div className="min-w-[720px]">
           <div className="admin-table-card">
             <table className="w-full table-auto">
               <thead>
-              <tr>
-                <th>Servicio</th>
-                <th>Tipo</th>
-                <th>Costo/Cuenta</th>
-                <th className="hidden md:table-cell">Perfiles</th>
-                <th className="hidden md:table-cell">Perfiles activos</th>
-                <th className="hidden md:table-cell">Perfiles libres</th>
-                <th className="hidden md:table-cell">Costo real/perfil</th>
-                <th className="hidden md:table-cell">Costo/Perfil</th>
-                <th className="hidden md:table-cell">Ganancia/perfil</th>
-                <th className="hidden md:table-cell">Notas</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={11} className="px-4 py-12 text-center text-muted-foreground">
-                  Cargando...
-                </td>
-              </tr>
-            ) : costs.length === 0 ? (
-              <tr>
-                <td colSpan={11} className="px-4 py-12 text-center text-muted-foreground">
-                  No hay costos registrados.
-                </td>
-              </tr>
-            ) : (
-              costs.map((cost) => (
-                <tr key={cost.id} className={!cost.is_active ? 'hidden' : ''}>
-                  <td className="font-medium text-foreground">
-                {cost.service_name}
-                {cost.tipo === 'profile' && (
-                  <div className="text-[11px] text-muted-foreground mt-1">
-                    {serviceOptions.find((svc) => svc.id === cost.service_id)?.name || 'Sin servicio vinculado'}
-                  </div>
-                )}
-              </td>
-                  <td>
-                    <span
-                      className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium"
-                      style={{
-                        backgroundColor: cost.tipo === 'profile' ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
-                        color: cost.tipo === 'profile' ? '#4ade80' : '#60a5fa',
-                      }}
-                    >
-                      {cost.tipo === 'profile' ? 'Perfil' : 'Cuenta'}
-                    </span>
-                  </td>
-                  <td className="text-emerald-400 font-semibold">{formatMoney(cost.cost_per_account)}</td>
-                  <td className="hidden md:table-cell text-center">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
-                  {/* Dynamic calculations only for Cuenta rows */}
-                  {cost.tipo === 'profile' ? (
-                    <>
-                      <td className="hidden md:table-cell">—</td>
-                      <td className="hidden md:table-cell">—</td>
-                      <td className="hidden md:table-cell">—</td>
-                    </>
-                  ) : (
-                    (() => {
-                      // For Cuenta type, use real-time count from subscriptions
-                      const email = cost.account_email;
-                      const active = email ? activeCounts[email] || 0 : 0;
-                      const totalProfiles = cost.profiles_per_account || 0;
-                      const freeProfiles = Math.max(0, totalProfiles - active);
-                      const realCost = active > 0 ? cost.cost_per_account / active : null;
-                      return (
-                        <>
-                          <td className="hidden md:table-cell text-center">{active}</td>
-                          <td className="hidden md:table-cell text-center">{freeProfiles}</td>
-                          <td className="hidden md:table-cell text-sky-400 font-semibold">{realCost === null ? '—' : formatMoney(realCost)}</td>
-                        </>
-                      );
-                    })()
-                  )}
-                  <td className="hidden md:table-cell text-sky-400 font-semibold">{formatMoney(cost.cost_per_profile)}</td>
-                  {/* Ganancia por perfil */}
-                  {cost.tipo === 'profile' ? (
-                    (() => {
-                      const salePrice = cost.sale_price_per_profile ?? 0;
-                      const profit = salePrice - (cost.cost_per_profile || 0);
-                      return (
-                        <td className="hidden md:table-cell">
-                          <div className={`font-semibold ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
-                        </td>
-                      );
-                    })()
-                  ) : (
-                    (() => {
-                      // For Cuenta type, use real-time count from subscriptions
-                      const email = cost.account_email;
-                      const active = email ? activeCounts[email] || 0 : 0;
-                      const totalProfiles = cost.profiles_per_account || 0;
-                      const freeProfiles = Math.max(0, totalProfiles - active);
-                      const activeForDiv = Math.max(1, active);
-                      const salePrice = cost.sale_price_per_profile ?? 0;
-                      const perProfileCost = (cost.cost_per_account || 0) / activeForDiv;
-                      const profit = salePrice - perProfileCost;
-                      return (
-                        <td className="hidden md:table-cell">
-                          <div className={`font-semibold ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
-                          <div className="text-[11px] text-muted-foreground mt-1">{active} activos / {freeProfiles} libres</div>
-                        </td>
-                      );
-                    })()
-                  )}
-                  <td className="hidden md:table-cell max-w-[220px] truncate text-muted-foreground">{cost.notes || '—'}</td>
-                  <td>
-                    <div className="flex items-center gap-2 justify-end">
-                      <button
-                        type="button"
-                        onClick={() => handleEdit(cost)}
-                        className="icon-btn"
-                        title="Editar costo"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => toggleActive(cost)}
-                        className="icon-btn"
-                        title={cost.is_active ? 'Desactivar costo' : 'Activar costo'}
-                      >
-                        {cost.is_active ? <ToggleLeft className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(cost.id)}
-                        className="icon-btn danger"
-                        title="Eliminar costo"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </td>
+                <tr>
+                  <th>Servicio</th>
+                  <th>Tipo</th>
+                  <th>Costo/Cuenta</th>
+                  <th className="hidden md:table-cell">Perfiles</th>
+                  <th className="hidden md:table-cell">Perfiles activos</th>
+                  <th className="hidden md:table-cell">Perfiles libres</th>
+                  <th className="hidden md:table-cell">Costo real/perfil</th>
+                  <th className="hidden md:table-cell">Costo/Perfil</th>
+                  <th className="hidden md:table-cell">Ganancia/perfil</th>
+                  <th className="hidden md:table-cell">Notas</th>
+                  <th>Acciones</th>
                 </tr>
-              ))
-            )}
-          </tbody>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr>
+                    <td colSpan={11} className="px-4 py-12 text-center text-muted-foreground">
+                      Cargando...
+                    </td>
+                  </tr>
+                ) : costs.length === 0 ? (
+                  <tr>
+                    <td colSpan={11} className="px-4 py-12 text-center text-muted-foreground">
+                      No hay costos registrados.
+                    </td>
+                  </tr>
+                ) : (
+                  costs.map((cost) => (
+                    <tr key={cost.id} className={!cost.is_active ? 'hidden' : ''}>
+                      <td className="font-medium text-foreground">
+                        {cost.service_name}
+                        {cost.tipo === 'profile' && (
+                          <div className="text-[11px] text-muted-foreground mt-1">
+                            {serviceOptions.find((svc) => svc.id === cost.service_id)?.name || 'Sin servicio vinculado'}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <span
+                          className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium"
+                          style={{
+                            backgroundColor: cost.tipo === 'profile' ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
+                            color: cost.tipo === 'profile' ? '#4ade80' : '#60a5fa',
+                          }}
+                        >
+                          {cost.tipo === 'profile' ? 'Perfil' : 'Cuenta'}
+                        </span>
+                      </td>
+                      <td className="text-emerald-400 font-semibold">{formatMoney(cost.cost_per_account)}</td>
+                      <td className="hidden md:table-cell text-center">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
+                      {/* Dynamic calculations only for Cuenta rows */}
+                      {cost.tipo === 'profile' ? (
+                        <>
+                          <td className="hidden md:table-cell">—</td>
+                          <td className="hidden md:table-cell">—</td>
+                          <td className="hidden md:table-cell">—</td>
+                        </>
+                      ) : (
+                        (() => {
+                          // For Cuenta type, use real-time count from subscriptions
+                          const email = cost.account_email;
+                          const active = email ? activeCounts[email] || 0 : 0;
+                          const totalProfiles = cost.profiles_per_account || 0;
+                          const freeProfiles = Math.max(0, totalProfiles - active);
+                          const realCost = active > 0 ? cost.cost_per_account / active : null;
+                          return (
+                            <>
+                              <td className="hidden md:table-cell text-center">{active}</td>
+                              <td className="hidden md:table-cell text-center">{freeProfiles}</td>
+                              <td className="hidden md:table-cell text-sky-400 font-semibold">{realCost === null ? '—' : formatMoney(realCost)}</td>
+                            </>
+                          );
+                        })()
+                      )}
+                      <td className="hidden md:table-cell text-sky-400 font-semibold">{formatMoney(cost.cost_per_profile)}</td>
+                      {/* Ganancia por perfil */}
+                      {cost.tipo === 'profile' ? (
+                        (() => {
+                          const salePrice = cost.sale_price_per_profile ?? 0;
+                          const profit = salePrice - (cost.cost_per_profile || 0);
+                          return (
+                            <td className="hidden md:table-cell">
+                              <div className={`font-semibold ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
+                            </td>
+                          );
+                        })()
+                      ) : (
+                        (() => {
+                          // For Cuenta type, use real-time count from subscriptions
+                          const email = cost.account_email;
+                          const active = email ? activeCounts[email] || 0 : 0;
+                          const totalProfiles = cost.profiles_per_account || 0;
+                          const freeProfiles = Math.max(0, totalProfiles - active);
+                          const activeForDiv = Math.max(1, active);
+                          const salePrice = cost.sale_price_per_profile ?? 0;
+                          const perProfileCost = (cost.cost_per_account || 0) / activeForDiv;
+                          const profit = salePrice - perProfileCost;
+                          return (
+                            <td className="hidden md:table-cell">
+                              <div className={`font-semibold ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
+                              <div className="text-[11px] text-muted-foreground mt-1">{active} activos / {freeProfiles} libres</div>
+                            </td>
+                          );
+                        })()
+                      )}
+                      <td className="hidden md:table-cell max-w-[220px] truncate text-muted-foreground">{cost.notes || '—'}</td>
+                      <td>
+                        <div className="flex items-center gap-2 justify-end">
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(cost)}
+                            className="icon-btn"
+                            title="Editar costo"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleActive(cost)}
+                            className="icon-btn"
+                            title={cost.is_active ? 'Desactivar costo' : 'Activar costo'}
+                          >
+                            {cost.is_active ? <ToggleLeft className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(cost.id)}
+                            className="icon-btn danger"
+                            title="Eliminar costo"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
             </table>
           </div>
         </div>
+      </div>
+
+      <div className="space-y-3 sm:hidden">
+        {loading ? (
+          <div className="admin-card p-4 text-center text-sm text-muted-foreground">Cargando...</div>
+        ) : costs.length === 0 ? (
+          <div className="admin-card p-4 text-center text-sm text-muted-foreground">No hay costos registrados.</div>
+        ) : (
+          costs.map((cost) => {
+            if (!cost.is_active) return null;
+
+            const email = cost.account_email;
+            const active = email ? activeCounts[email] || 0 : 0;
+            const totalProfiles = cost.profiles_per_account || 0;
+            const freeProfiles = Math.max(0, totalProfiles - active);
+            const realCost = cost.tipo === 'profile' || active <= 0 ? null : cost.cost_per_account / active;
+            const salePrice = cost.sale_price_per_profile ?? 0;
+            const perProfileCost = cost.tipo === 'profile' ? (cost.cost_per_profile || 0) : (cost.cost_per_account || 0) / Math.max(1, active);
+            const profit = salePrice - perProfileCost;
+
+            return (
+              <div key={cost.id} className="admin-card p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-sm leading-5">{cost.service_name}</div>
+                    {cost.tipo === 'profile' && (
+                      <div className="text-[11px] text-muted-foreground mt-1">
+                        {serviceOptions.find((svc) => svc.id === cost.service_id)?.name || 'Sin servicio vinculado'}
+                      </div>
+                    )}
+                  </div>
+                  <span
+                    className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium shrink-0"
+                    style={{
+                      backgroundColor: cost.tipo === 'profile' ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
+                      color: cost.tipo === 'profile' ? '#4ade80' : '#60a5fa',
+                    }}
+                  >
+                    {cost.tipo === 'profile' ? 'Perfil' : 'Cuenta'}
+                  </span>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                  <div className="rounded-lg bg-secondary/50 p-2">
+                    <div className="text-[11px] text-muted-foreground">Costo/Cuenta</div>
+                    <div className="font-semibold text-emerald-400">{formatMoney(cost.cost_per_account)}</div>
+                  </div>
+                  <div className="rounded-lg bg-secondary/50 p-2">
+                    <div className="text-[11px] text-muted-foreground">Perfiles</div>
+                    <div className="font-semibold">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</div>
+                  </div>
+                  <div className="rounded-lg bg-secondary/50 p-2">
+                    <div className="text-[11px] text-muted-foreground">Perfiles Activos</div>
+                    <div className="font-semibold">{cost.tipo === 'profile' ? '—' : active}</div>
+                  </div>
+                  <div className="rounded-lg bg-secondary/50 p-2">
+                    <div className="text-[11px] text-muted-foreground">Perfiles Libres</div>
+                    <div className="font-semibold">{cost.tipo === 'profile' ? '—' : freeProfiles}</div>
+                  </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
+                  <div className="rounded-lg bg-secondary/40 p-2">
+                    <div className="text-[11px] text-muted-foreground">Costo real/perfil</div>
+                    <div className="font-semibold text-sky-400">{realCost === null ? '—' : formatMoney(realCost)}</div>
+                  </div>
+                  <div className="rounded-lg bg-secondary/40 p-2">
+                    <div className="text-[11px] text-muted-foreground">Costo/perfil</div>
+                    <div className="font-semibold text-sky-400">{formatMoney(cost.cost_per_profile)}</div>
+                  </div>
+                  <div className="rounded-lg bg-secondary/40 p-2">
+                    <div className="text-[11px] text-muted-foreground">Ganancia/perfil</div>
+                    <div className={`font-semibold ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex items-center gap-2">
+                  <div className="text-xs text-muted-foreground line-clamp-1">{cost.notes || '—'}</div>
+                </div>
+
+                <div className="mt-3 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(cost)}
+                    className="icon-btn"
+                    title="Editar costo"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleActive(cost)}
+                    className="icon-btn"
+                    title={cost.is_active ? 'Desactivar costo' : 'Activar costo'}
+                  >
+                    {cost.is_active ? <ToggleLeft className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(cost.id)}
+                    className="icon-btn danger"
+                    title="Eliminar costo"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
 
       {/* Provider accounts section (separate table) */}
