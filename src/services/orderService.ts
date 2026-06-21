@@ -164,10 +164,9 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
   try {
     console.debug('[orderService] Aprobando pago de suscripción:', subscriptionId);
 
-    // Obtener la suscripción actual para conocer la duración y la fecha vigente de renovación
     const { data: currentSub, error: fetchError } = await supabase
       .from('subscriptions')
-      .select('duration_days, next_renewal')
+      .select('id, service_id, duration_days, next_renewal')
       .eq('id', subscriptionId)
       .maybeSingle();
 
@@ -178,45 +177,76 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       return { ok: false, error: 'Suscripción no encontrada o no accesible para el usuario actual' };
     }
 
-    // ⚠️ IMPORTANTE: Usar VET timezone para consistencia
-    const { getVETStartOfDay, addVETDays } = await import('@/lib/trafficLightUtils');
-    const durationDays = currentSub.duration_days || 30;
-    const nowVET = getVETStartOfDay();
+    let durationDays = currentSub.duration_days ?? null;
+    if (!durationDays && currentSub.service_id) {
+      const { data: serviceData, error: serviceError } = await supabase
+        .from('services')
+        .select('duration_days')
+        .eq('id', currentSub.service_id)
+        .maybeSingle();
 
-    // Detectar si es una renovación basada en un next_renewal válido existente.
-    // El marcador de pendiente de aprobación se guarda como una fecha muy lejana,
-    // por lo que solo consideramos como renovación las fechas dentro de un rango plausible.
-    const MS_PER_DAY = 24 * 60 * 60 * 1000;
-    let nextRenewDate = addVETDays(nowVET, durationDays);
-
-    if (currentSub.next_renewal) {
-      const parsedExpiry = new Date(currentSub.next_renewal);
-      if (!Number.isNaN(parsedExpiry.getTime())) {
-        const expiryStart = getVETStartOfDay(parsedExpiry);
-        const yearDiff = expiryStart.getFullYear() - nowVET.getFullYear();
-
-        if (yearDiff <= 50) {
-          const isExpired = expiryStart.getTime() < nowVET.getTime();
-          const baseDate = isExpired ? nowVET : expiryStart;
-
-          if (isExpired) {
-            const daysDifference = Math.ceil((expiryStart.getTime() - nowVET.getTime()) / MS_PER_DAY);
-            const candidateDate = addVETDays(nowVET, durationDays + daysDifference);
-            const minimumDate = addVETDays(nowVET, durationDays);
-            nextRenewDate = candidateDate.getTime() < minimumDate.getTime() ? minimumDate : candidateDate;
-          } else {
-            nextRenewDate = addVETDays(baseDate, durationDays);
-          }
-        }
+      if (serviceError) {
+        throw serviceError;
       }
+
+      durationDays = serviceData?.duration_days ?? null;
     }
 
-    // Usar el mismo timestamp para both last_renewal y como referencia
+    if (!durationDays || durationDays <= 0) {
+      return {
+        ok: false,
+        error: 'No se pudo determinar la duración del servicio para esta suscripción',
+      };
+    }
+
+    const MS_PER_DAY = 24 * 60 * 60 * 1000;
+    const today = new Date();
+    const todayUtc = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+    );
+
+    const toUtcDayOnly = (value: Date) =>
+      new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+
+    const addUtcDays = (value: Date, amount: number) =>
+      new Date(Date.UTC(
+        value.getUTCFullYear(),
+        value.getUTCMonth(),
+        value.getUTCDate() + amount,
+      ));
+
+    const isPendingMarker = (value: Date) => {
+      const yearDiff = value.getUTCFullYear() - todayUtc.getUTCFullYear();
+      return yearDiff >= 50;
+    };
+
+    let nextRenewDate: Date;
+    let lastRenewDate: Date;
+
+    if (currentSub.next_renewal && !isPendingMarker(new Date(currentSub.next_renewal))) {
+      const parsedExpiry = toUtcDayOnly(new Date(currentSub.next_renewal));
+      const daysOverdue = Math.max(
+        0,
+        Math.floor((todayUtc.getTime() - parsedExpiry.getTime()) / MS_PER_DAY),
+      );
+
+      if (daysOverdue > 0) {
+        const adjustedDays = Math.max(1, durationDays - daysOverdue);
+        nextRenewDate = addUtcDays(todayUtc, adjustedDays);
+      } else {
+        nextRenewDate = addUtcDays(parsedExpiry, durationDays);
+      }
+    } else {
+      nextRenewDate = addUtcDays(todayUtc, durationDays);
+    }
+
+    lastRenewDate = todayUtc;
+
     const { data, error } = await supabase
       .from('subscriptions')
       .update({
         status: 'active',
-        last_renewal: nowVET.toISOString(),
+        last_renewal: lastRenewDate.toISOString(),
         next_renewal: nextRenewDate.toISOString(),
       })
       .eq('id', subscriptionId)
