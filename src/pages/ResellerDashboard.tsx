@@ -167,7 +167,7 @@ const ResellerDashboard = () => {
   const [saving, setSaving] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const [openCredentialPanels, setOpenCredentialPanels] = useState<string[]>([]);
-  const [editFields, setEditFields] = useState<Record<string, { name: string; pin: string; saving?: boolean }>>({});
+  const [editFields, setEditFields] = useState<Record<string, { name: string; phone: string; pin: string; saving?: boolean }>>({});
   const [pendingChanges, setPendingChanges] = useState<Record<string, PendingCredentialChange>>({});
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'all' | 'soon' | 'pending' | 'expired' | 'cancelled'>('all');
@@ -471,8 +471,14 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
     }
   };
 
-  const handleInlineChange = (id: string, field: 'name' | 'pin', value: string) => {
-    setEditFields((prev) => ({ ...prev, [id]: { ...(prev[id] || { name: '', pin: '' }), [field]: value } }));
+  const handleInlineChange = (id: string, field: 'name' | 'pin' | 'phone', value: string) => {
+    setEditFields((prev) => ({
+      ...prev,
+      [id]: {
+        ...(prev[id] || { name: '', pin: '', phone: '' }),
+        [field]: value,
+      },
+    }));
   };
 
   const handleInlineSave = async (id: string) => {
@@ -481,10 +487,15 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
     setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: true } }));
     const newProfileName = data.name;
     const newProfilePin = data.pin;
+    const newClientPhone = data.phone;
 
     const { error } = await supabase
       .from('subscriptions')
-      .update({ profile_name: newProfileName, profile_pin: newProfilePin })
+      .update({
+        profile_name: newProfileName,
+        profile_pin: newProfilePin,
+        client_phone: newClientPhone,
+      })
       .eq('id', id);
     if (error) {
       console.error('[ResellerDashboard] Inline update error:', error);
@@ -715,6 +726,7 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                           const days = getDaysRemaining(subscription.next_renewal);
                           const ef = editFields[subscription.id] || {
                             name: subscription.profile_name ?? '',
+                            phone: subscription.client_phone ?? '',
                             pin: subscription.profile_pin ?? '',
                           };
 
@@ -795,6 +807,14 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                                       <div>
                                         <label className="block text-xs text-muted-foreground">Nombre del cliente</label>
                                         <Input value={ef.name} onChange={(e) => handleInlineChange(subscription.id, 'name', e.target.value)} />
+                                      </div>
+                                      <div>
+                                        <label className="block text-xs text-muted-foreground">WhatsApp del cliente</label>
+                                        <Input
+                                          value={ef.phone}
+                                          onChange={(e) => handleInlineChange(subscription.id, 'phone', e.target.value)}
+                                          placeholder="04XXXXXXXXX"
+                                        />
                                       </div>
                                       <div>
                                         <label className="block text-xs text-muted-foreground">PIN del perfil</label>
