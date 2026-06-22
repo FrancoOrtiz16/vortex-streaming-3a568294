@@ -402,7 +402,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
 
         {/* Tutorial en 3 pasos para cambiar duración */}
         <Dialog open={tutorialOpen} onOpenChange={setTutorialOpen}>
-          <DialogContent className="glass border-border sm:rounded-2xl max-w-lg" style={{ background: '#0d0d1a', color: '#fff' }}>
+          <DialogContent
+            className="glass border-border sm:rounded-2xl mx-auto max-w-[320px] sm:max-w-lg px-4 sm:px-6"
+            style={{ background: '#0d0d1a', color: '#fff' }}
+          >
             <DialogHeader>
               <DialogTitle className="font-display">Cómo cambiar la duración</DialogTitle>
               <DialogDescription className="text-sm text-[hsl(var(--foreground)/0.7)]">Sigue estos 3 pasos rápidos</DialogDescription>
