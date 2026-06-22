@@ -271,7 +271,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
       {/* Contenedor de información responsivo */}
       <div className="px-3 sm:px-4 md:px-5 pb-3 sm:pb-4 md:pb-5 flex flex-col flex-1 text-center">
         <h3 className="font-display font-bold text-sm sm:text-base md:text-lg text-foreground mb-0.5 line-clamp-2">
-          {hasVariants ? selected.group_name : selected.name}
+          {selected.name}
         </h3>
         <p className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-4">
           Premium Mensual
