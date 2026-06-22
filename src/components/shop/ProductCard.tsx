@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FC } from 'react';
 import { motion } from 'framer-motion';
-import { ShoppingCart, ChevronDown } from 'lucide-react';
+import { ShoppingCart, ChevronDown, AlertTriangle } from 'lucide-react';
 import { Product } from '@/hooks/useProducts';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { useCart } from '@/hooks/useCart';
@@ -9,6 +9,15 @@ import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
 import { toast } from 'sonner';
 import { getDurationDaysFromLabel } from '@/lib/durationVariants';
 import { supabase } from '@/integrations/supabase/client';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  DialogClose,
+} from '@/components/ui/dialog';
 
 interface ProductCardProps {
   product: Product;
@@ -132,6 +141,8 @@ const getServiceStyles = (serviceName: string) => {
 
 const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const { addItem } = useCart();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [selected, setSelected] = useState<Product>(product);
   const [isOutOfStock, setIsOutOfStock] = useState(false);
   const hasVariants = !!variants && variants.length > 1;
@@ -203,6 +214,11 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
 
     const durationDays = getDurationDaysFromLabel(selected.plan_type);
 
+    if (durationDays < 30) {
+      setConfirmOpen(true);
+      return;
+    }
+
     addItem({
       id: selected.id,
       name: selected.name,
@@ -214,6 +230,24 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
       duration_days: durationDays,
       cart_key: `${selected.id}-${durationDays}`,
     });
+    toast.success(`${selected.name} añadido al carrito`);
+  };
+
+  const handleConfirmContinue = () => {
+    const durationDays = getDurationDaysFromLabel(selected.plan_type);
+
+    addItem({
+      id: selected.id,
+      name: selected.name,
+      description: selected.description,
+      price: getPrice(selected.id, selected.price),
+      category: selected.category,
+      image: selected.image,
+      badge: selected.badge || undefined,
+      duration_days: durationDays,
+      cart_key: `${selected.id}-${durationDays}`,
+    });
+    setConfirmOpen(false);
     toast.success(`${selected.name} añadido al carrito`);
   };
 
@@ -335,6 +369,80 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
           <span className="hidden sm:inline">{isOutOfStock ? 'Agotado' : 'Añadir al Carrito'}</span>
           <span className="sm:hidden">{isOutOfStock ? 'Agotado' : 'Añadir'}</span>
         </button>
+        {/* Confirmación para duraciones menores a 30 días */}
+        <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <DialogContent className="glass border-border sm:rounded-2xl max-w-md" style={{ background: '#0d0d1a', color: '#fff' }}>
+            <DialogHeader>
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 text-amber-400" />
+                <DialogTitle className="font-display">Confirma tu compra</DialogTitle>
+              </div>
+            </DialogHeader>
+
+            <div className="mt-3 text-sm">
+              <div className="flex items-center justify-between">
+                <div className="font-semibold">{selected.name}</div>
+                <span style={{ background: '#f59e0b', color: '#0d0d0d' }} className="px-2 py-0.5 rounded-full text-xs font-medium">{getDurationDaysFromLabel(selected.plan_type)} días</span>
+              </div>
+
+              <div className="mt-3 p-3 rounded" style={{ background: '#92400e', color: '#fff' }}>
+                Estás adquiriendo {selected.name} por {getDurationDaysFromLabel(selected.plan_type)} días de servicio, no por 1 mes completo. ¿Estás de acuerdo?
+              </div>
+            </div>
+
+            <DialogFooter>
+              <div className="flex gap-2 w-full">
+                <button onClick={handleConfirmContinue} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-md py-2 font-semibold">Sí, continuar</button>
+                <button onClick={() => { setConfirmOpen(false); setTutorialOpen(true); }} className="flex-1 border border-slate-400 text-slate-200 bg-transparent rounded-md py-2 font-semibold">No, cambiar duración</button>
+              </div>
+            </DialogFooter>
+            <DialogClose />
+          </DialogContent>
+        </Dialog>
+
+        {/* Tutorial en 3 pasos para cambiar duración */}
+        <Dialog open={tutorialOpen} onOpenChange={setTutorialOpen}>
+          <DialogContent className="glass border-border sm:rounded-2xl max-w-lg" style={{ background: '#0d0d1a', color: '#fff' }}>
+            <DialogHeader>
+              <DialogTitle className="font-display">Cómo cambiar la duración</DialogTitle>
+              <DialogDescription className="text-sm text-[hsl(var(--foreground)/0.7)]">Sigue estos 3 pasos rápidos</DialogDescription>
+            </DialogHeader>
+
+            <div className="mt-4 space-y-4 text-sm">
+              <div>
+                <div className="font-semibold mb-2">Paso 1: Busca el selector en la tarjeta</div>
+                <div className="w-full max-w-xs bg-[#071029] border border-slate-700 rounded-lg p-3">
+                  <div className="flex items-center justify-between text-white">
+                    <div>15 días — {formatPrice(getPrice(selected.id, selected.price))}</div>
+                    <ChevronDown className="w-4 h-4 text-slate-400" />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="font-semibold mb-2">Paso 2: Selecciona 1 Mes</div>
+                <div className="w-full max-w-xs bg-[#071029] border border-slate-700 rounded-lg p-3">
+                  <div className="flex flex-col">
+                    <div className="text-slate-400 text-sm">15 días — {formatPrice(getPrice(selected.id, selected.price))}</div>
+                    <div className="mt-2 bg-blue-600 text-white px-2 py-1 rounded-md font-medium">1 Mes — {formatPrice(getPrice(selected.id, selected.price))}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="font-semibold mb-2">Paso 3: Añade al carrito</div>
+                <div className="w-full max-w-xs">
+                  <button className="w-full bg-emerald-600 text-white py-2 rounded-md font-semibold">Añadir al carrito</button>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end">
+              <button onClick={() => setTutorialOpen(false)} className="px-4 py-2 rounded-md bg-slate-700 text-white">Entendido</button>
+            </div>
+            <DialogClose />
+          </DialogContent>
+        </Dialog>
       </div>
     </motion.div>
   );
