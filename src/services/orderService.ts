@@ -1,10 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/subscriptionManager';
 
-function parseDurationDaysFromProductName(productName: string) {
-  return 30;
-}
-
 /**
  * orderService — Lógica aislada de pagos/órdenes (Sandboxing).
  * Maneja:
@@ -118,7 +114,14 @@ export async function syncOrderToSubscription(
     const quantity = quantityMatch ? Number(quantityMatch[1]) : 1;
     const cleanServiceName = order.product_name.replace(/\s*x\d+$/i, '').trim();
 
-    const durationDays = parseDurationDaysFromProductName(order.product_name);
+    const { data: serviceData, error: serviceDataError } = await supabase
+      .from('services')
+      .select('id, duration_days')
+      .ilike('name', cleanServiceName)
+      .maybeSingle();
+    if (serviceDataError) throw serviceDataError;
+
+    const durationDays = serviceData?.duration_days ?? 30;
 
     const { data: comboService, error: comboServiceError } = await supabase
       .from('services')
