@@ -103,7 +103,11 @@ const ClientDashboard = () => {
         supabase.from('orders').select('id, product_name, status, total, created_at').eq('user_id', user.id).order('created_at', { ascending: false }),
       ]);
 
+      console.log('[DEBUG] Promise.all done. subsData:', subsData?.length, 'subsError:', subsError, 'ordersError:', ordersRes?.error);
+
       if (!isMountedRef.current) return;
+
+      console.log('[DEBUG] About to check errors. subsData length:', (subsData as any)?.length);
 
       if (subsError) {
         console.error('[ClientDashboard] Subscriptions query error:', subsError);
