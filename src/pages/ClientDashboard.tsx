@@ -556,53 +556,51 @@ const ClientDashboard = () => {
                         </div>
                         <ExpiryBadge nextRenewal={sub.status === 'active' || sub.status === 'confirmed' ? sub.next_renewal : null} />
                       </div>
-                      <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <span className={`text-xs px-2 py-1 rounded-full ${statusColor(sub?.status)}`}>
                             {statusLabel(sub?.status)}
                           </span>
                         </div>
-                        <div className="flex flex-col gap-2 w-full">
-                          {comboItemsMap[sub.id]?.length > 0 ? (
-                            <div className="flex flex-col gap-2 mt-1">
-                              {comboItemsMap[sub.id].map(item => (
-                                <div key={item.id} className="flex items-center justify-between bg-white/5 rounded-xl px-3 py-2">
-                                  <span className="text-xs text-muted-foreground font-medium">{item.service_name}</span>
-                                  {item.credential_email ? (
-                                    <CredentialService
-                                      subscriptionId={sub.id}
-                                      serviceName={item.service_name}
-                                      triggerLabel="🔑 Ver"
-                                      variant="button"
-                                    />
-                                  ) : (
-                                    <span className="text-xs text-amber-400 font-medium">Pendiente de entrega</span>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="flex gap-2">
-                              {sub?.id && (
-                                <CredentialService
-                                  subscriptionId={sub?.id}
-                                  serviceName={sub?.service_name}
-                                  triggerLabel="🔑 Credenciales"
-                                  variant="button"
-                                />
-                              )}
-                              {sub?.id && (
-                                <button
-                                  onClick={() => handleRenew(sub)}
-                                  disabled={renewing === sub?.id}
-                                  className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
-                                >
-                                  {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar'}
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
+                        {comboItemsMap[sub.id]?.length > 0 ? (
+                          <div className="flex flex-col gap-2 mt-1">
+                            {comboItemsMap[sub.id].map(item => (
+                              <div key={item.id} className="flex items-center justify-between bg-white/5 rounded-xl px-3 py-2">
+                                <span className="text-xs text-muted-foreground font-medium">{item.service_name}</span>
+                                {item.credential_email ? (
+                                  <CredentialService
+                                    subscriptionId={sub.id}
+                                    serviceName={item.service_name}
+                                    triggerLabel="🔑 Ver"
+                                    variant="button"
+                                  />
+                                ) : (
+                                  <span className="text-xs text-amber-400 font-medium">Pendiente de entrega</span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="flex gap-2">
+                            {sub?.id && (
+                              <CredentialService
+                                subscriptionId={sub?.id}
+                                serviceName={sub?.service_name}
+                                triggerLabel="🔑 Credenciales"
+                                variant="button"
+                              />
+                            )}
+                            {sub?.id && (
+                              <button
+                                onClick={() => handleRenew(sub)}
+                                disabled={renewing === sub?.id}
+                                className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
+                              >
+                                {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar'}
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </motion.div>
                   );
