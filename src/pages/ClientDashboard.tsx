@@ -27,6 +27,15 @@ interface Subscription {
   created_at: string;
 }
 
+interface ComboItem {
+  id: string;
+  service_name: string;
+  credential_email: string | null;
+  credential_password: string | null;
+  profile_name: string | null;
+  profile_pin: string | null;
+}
+
 interface Order {
   id: string;
   product_name: string;
@@ -66,6 +75,7 @@ const ClientDashboard = () => {
   const { addItem } = useCart();
 
   const [renewing, setRenewing] = useState<string | null>(null);
+  const [comboItemsMap, setComboItemsMap] = useState<Record<string, ComboItem[]>>({});
   const [comboGroups, setComboGroups] = useState<Map<string, string[]>>(new Map());
   // anchorId → [subscriptionId1, subscriptionId2, ...]
 
@@ -104,8 +114,35 @@ const ClientDashboard = () => {
       } else {
         setSubs((subsData as Subscription[]) || []);
 
-        // Detectar y agrupar suscripciones de combos
+        // Load combo items grouped by subscription_id
         const loadedSubs = (subsData as Subscription[]) || [];
+        if (loadedSubs.length > 0) {
+          const subIds = loadedSubs.map((s) => s.id);
+
+          const { data: comboItemsData } = await supabase
+            .from('combo_subscription_items')
+            .select('id, subscription_id, service_name, credential_email, credential_password, profile_name, profile_pin')
+            .in('subscription_id', subIds)
+            .order('sort_order', { ascending: true });
+
+          const grouped: Record<string, ComboItem[]> = {};
+          for (const item of comboItemsData || []) {
+            if (!grouped[item.subscription_id]) {
+              grouped[item.subscription_id] = [];
+            }
+            grouped[item.subscription_id].push({
+              id: item.id,
+              service_name: item.service_name,
+              credential_email: item.credential_email,
+              credential_password: item.credential_password,
+              profile_name: item.profile_name,
+              profile_pin: item.profile_pin,
+            });
+          }
+          setComboItemsMap(grouped);
+        }
+
+        // Detectar y agrupar suscripciones de combos
         if (loadedSubs.length > 0) {
           const subIds = loadedSubs.map((s) => s.id);
 
@@ -535,23 +572,56 @@ const ClientDashboard = () => {
                             {statusLabel(sub?.status)}
                           </span>
                         </div>
-                        <div className="flex gap-2">
-                          {sub?.id && (
-                            <CredentialService
-                              subscriptionId={sub?.id}
-                              serviceName={sub?.service_name}
-                              triggerLabel="🔑 Credenciales"
-                              variant="button"
-                            />
-                          )}
-                          {sub?.id && (
-                            <button
-                              onClick={() => handleRenew(sub)}
-                              disabled={renewing === sub?.id}
-                              className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
-                            >
-                              {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar'}
-                            </button>
+                        <div className="flex flex-col gap-2">
+                          {comboItemsMap[sub.id] && comboItemsMap[sub.id].length > 0 ? (
+                            <>
+                              <div className="mt-3 space-y-2">
+                                {comboItemsMap[sub.id].map((item) => (
+                                  <div key={item.id} className="flex items-center justify-between bg-white/5 rounded-xl px-3 py-2">
+                                    <span className="text-xs text-muted-foreground font-medium">{item.service_name}</span>
+                                    {item.credential_email ? (
+                                      <CredentialService
+                                        subscriptionId={sub.id}
+                                        serviceName={item.service_name}
+                                        triggerLabel="🔑 Ver"
+                                        variant="button"
+                                      />
+                                    ) : (
+                                      <span className="text-xs text-amber-500 font-medium">Pendiente de entrega</span>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                              {sub?.id && (
+                                <button
+                                  onClick={() => handleRenew(sub)}
+                                  disabled={renewing === sub?.id}
+                                  className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
+                                >
+                                  {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar'}
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {sub?.id && (
+                                <CredentialService
+                                  subscriptionId={sub?.id}
+                                  serviceName={sub?.service_name}
+                                  triggerLabel="🔑 Credenciales"
+                                  variant="button"
+                                />
+                              )}
+                              {sub?.id && (
+                                <button
+                                  onClick={() => handleRenew(sub)}
+                                  disabled={renewing === sub?.id}
+                                  className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
+                                >
+                                  {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar'}
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </div>
