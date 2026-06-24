@@ -120,6 +120,17 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
     }
   });
 
+  const [comboItems, setComboItems] = useState<Array<{
+    id: string;
+    service_name: string;
+    service_id: string;
+    credential_email: string;
+    credential_password: string;
+    profile_name: string;
+    profile_pin: string;
+  }>>([]);
+  const [isCombo, setIsCombo] = useState(false);
+
   // Cargar el estado de verificación del cliente
   // Calcular el estado del semáforo
   const isPendingApproval = data.status === 'pending_approval' || data.status === 'procesando_credenciales';
@@ -151,6 +162,38 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
   const handleSave = async () => {
     setBusy('save');
     try {
+      // Combo items branch - must be at the very top before any existing logic
+      if (isCombo && comboItems.length > 0) {
+        for (const item of comboItems) {
+          const { error } = await supabase
+            .from('combo_subscription_items')
+            .update({
+              credential_email: item.credential_email || null,
+              credential_password: item.credential_password || null,
+              profile_name: item.profile_name || null,
+              profile_pin: item.profile_pin || null,
+            })
+            .eq('id', item.id);
+          if (error) throw error;
+        }
+
+        // Update subscription next_renewal if set
+        if (form.next_renewal) {
+          const { error } = await supabase
+            .from('subscriptions')
+            .update({ next_renewal: getVETDateInputISO(form.next_renewal) })
+            .eq('id', data.id);
+          if (error) throw error;
+        }
+
+        toast.success('✅ Credenciales del combo actualizadas');
+        setEditing(false);
+        onChanged();
+        setBusy(null);
+        return;
+      }
+
+      // Normal save logic (existing)
       const payload: Record<string, string | null> = {
         credential_email: form.credential_email || null,
         profile_name: form.profile_name || null,
@@ -311,7 +354,43 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
             {/* Botón Editar/Cancelar */}
             <button
               type="button"
-              onClick={() => setEditing((v) => !v)}
+              onClick={async () => {
+                const nextState = !editing;
+                if (nextState) {
+                  // Opening the editor - query combo_subscription_items
+                  try {
+                    const { data: rows, error } = await supabase
+                      .from('combo_subscription_items')
+                      .select('*')
+                      .eq('subscription_id', data.id)
+                      .order('sort_order', { ascending: true });
+
+                    if (error) throw error;
+
+                    if (rows && rows.length > 0) {
+                      setIsCombo(true);
+                      setComboItems(rows.map((row: any) => ({
+                        id: row.id,
+                        service_name: row.service_name || '',
+                        service_id: row.service_id || '',
+                        credential_email: row.credential_email || '',
+                        credential_password: row.credential_password || '',
+                        profile_name: row.profile_name || '',
+                        profile_pin: row.profile_pin || '',
+                      })));
+                    } else {
+                      setIsCombo(false);
+                      setComboItems([]);
+                    }
+                  } catch (err: any) {
+                    toast.error(err?.message || 'Error al cargar items del combo');
+                  }
+                } else {
+                  setIsCombo(false);
+                  setComboItems([]);
+                }
+                setEditing(nextState);
+              }}
               title={editing ? 'Cancelar edición' : 'Editar credenciales'}
               className="p-1 text-primary hover:bg-primary/10 rounded transition"
             >
@@ -380,57 +459,128 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
               <h4 className="text-sm font-semibold text-white">
                 Editar Credenciales y Fechas
               </h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-                <input
-                  type="email"
-                  placeholder="Email/Usuario"
-                  value={form.credential_email}
-                  onChange={(e) =>
-                    setForm({ ...form, credential_email: e.target.value })
-                  }
-                  className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                />
-                <input
-                  type="password"
-                  placeholder="Contraseña"
-                  value={form.credential_password}
-                  onChange={(e) =>
-                    setForm({ ...form, credential_password: e.target.value })
-                  }
-                  className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Nombre de perfil"
-                  value={form.profile_name}
-                  onChange={(e) =>
-                    setForm({ ...form, profile_name: e.target.value })
-                  }
-                  className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="ID-Externo"
-                  value={form.subscription_code}
-                  onChange={(e) => setForm({ ...form, subscription_code: e.target.value })}
-                  className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="PIN/Código"
-                  value={form.profile_pin}
-                  onChange={(e) => setForm({ ...form, profile_pin: e.target.value })}
-                  className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                />
-                <input
-                  type="date"
-                  value={form.next_renewal}
-                  onChange={(e) =>
-                    setForm({ ...form, next_renewal: e.target.value })
-                  }
-                  className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 lg:col-span-4"
-                />
-              </div>
+              {isCombo ? (
+                <div className="space-y-4">
+                  {comboItems.map((item, idx) => (
+                    <div key={item.id} className="space-y-2 p-3 border border-border/50 rounded-lg bg-background/50">
+                      <label className="text-xs font-semibold text-slate-300">
+                        {item.service_name}
+                      </label>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <input
+                          type="email"
+                          placeholder="Email/Usuario"
+                          value={item.credential_email}
+                          onChange={(e) => {
+                            const updated = [...comboItems];
+                            updated[idx] = { ...updated[idx], credential_email: e.target.value };
+                            setComboItems(updated);
+                          }}
+                          className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                        />
+                        <input
+                          type="password"
+                          placeholder="Contraseña"
+                          value={item.credential_password}
+                          onChange={(e) => {
+                            const updated = [...comboItems];
+                            updated[idx] = { ...updated[idx], credential_password: e.target.value };
+                            setComboItems(updated);
+                          }}
+                          className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Nombre de perfil"
+                          value={item.profile_name}
+                          onChange={(e) => {
+                            const updated = [...comboItems];
+                            updated[idx] = { ...updated[idx], profile_name: e.target.value };
+                            setComboItems(updated);
+                          }}
+                          className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                        />
+                        <input
+                          type="text"
+                          placeholder="PIN/Código"
+                          value={item.profile_pin}
+                          onChange={(e) => {
+                            const updated = [...comboItems];
+                            updated[idx] = { ...updated[idx], profile_pin: e.target.value };
+                            setComboItems(updated);
+                          }}
+                          className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                  <div className="pt-2">
+                    <label className="text-xs font-semibold text-slate-300 block mb-1">
+                      Próxima Renovación
+                    </label>
+                    <input
+                      type="date"
+                      value={form.next_renewal}
+                      onChange={(e) =>
+                        setForm({ ...form, next_renewal: e.target.value })
+                      }
+                      className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 w-full"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <input
+                    type="email"
+                    placeholder="Email/Usuario"
+                    value={form.credential_email}
+                    onChange={(e) =>
+                      setForm({ ...form, credential_email: e.target.value })
+                    }
+                    className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                  />
+                  <input
+                    type="password"
+                    placeholder="Contraseña"
+                    value={form.credential_password}
+                    onChange={(e) =>
+                      setForm({ ...form, credential_password: e.target.value })
+                    }
+                    className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Nombre de perfil"
+                    value={form.profile_name}
+                    onChange={(e) =>
+                      setForm({ ...form, profile_name: e.target.value })
+                    }
+                    className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="ID-Externo"
+                    value={form.subscription_code}
+                    onChange={(e) => setForm({ ...form, subscription_code: e.target.value })}
+                    className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="PIN/Código"
+                    value={form.profile_pin}
+                    onChange={(e) => setForm({ ...form, profile_pin: e.target.value })}
+                    className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                  />
+                  <input
+                    type="date"
+                    value={form.next_renewal}
+                    onChange={(e) =>
+                      setForm({ ...form, next_renewal: e.target.value })
+                    }
+                    className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 lg:col-span-4"
+                  />
+                </div>
+              )}
               <div className="flex gap-2 mt-3">
                 <button
                   type="button"
