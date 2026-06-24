@@ -30,6 +30,15 @@ export function EditSubscriptionModal({
     subscription_code: '',
   });
   const [saving, setSaving] = useState(false);
+  const [isCombo, setIsCombo] = useState(false);
+  const [comboItems, setComboItems] = useState<Array<{
+    id: string;
+    service_name: string;
+    credential_email: string;
+    credential_password: string;
+    profile_name: string;
+    profile_pin: string;
+  }>>([]);
   const [durationDays, setDurationDays] = useState<number | null>(null);
   const [phone, setPhone] = useState<string | null>(null);
   const [clientDisplayName, setClientDisplayName] = useState<string | null>(null);
@@ -93,11 +102,46 @@ export function EditSubscriptionModal({
         }
       };
       
+      const fetchComboItems = async () => {
+        try {
+          const { data, error } = await supabase
+            .from('combo_subscription_items')
+            .select('id, service_name, credential_email, credential_password, profile_name, profile_pin')
+            .eq('subscription_id', subscription.id)
+            .order('sort_order', { ascending: true });
+
+          if (error) {
+            console.warn('Error fetching combo items:', error);
+            return;
+          }
+
+          if (data && data.length > 0) {
+            setIsCombo(true);
+            setComboItems(data.map(item => ({
+              id: item.id,
+              service_name: item.service_name ?? '',
+              credential_email: item.credential_email ?? '',
+              credential_password: item.credential_password ?? '',
+              profile_name: item.profile_name ?? '',
+              profile_pin: item.profile_pin ?? '',
+            })));
+          } else {
+            setIsCombo(false);
+            setComboItems([]);
+          }
+        } catch (err) {
+          console.warn('Error fetching combo items:', err);
+        }
+      };
+
       fetchDuration();
       fetchPhone();
+      fetchComboItems();
     } else {
       setPhone(null);
       setClientDisplayName(null);
+      setIsCombo(false);
+      setComboItems([]);
     }
   }, [subscription]);
 
@@ -112,6 +156,42 @@ export function EditSubscriptionModal({
   };
 
   const handleSave = async () => {
+    if (isCombo && comboItems.length > 0) {
+      setSaving(true);
+      try {
+        for (const item of comboItems) {
+          const { error } = await supabase
+            .from('combo_subscription_items')
+            .update({
+              credential_email: item.credential_email || null,
+              credential_password: item.credential_password || null,
+              profile_name: item.profile_name || null,
+              profile_pin: item.profile_pin || null,
+            })
+            .eq('id', item.id);
+          if (error) throw error;
+        }
+        if (form.next_renewal) {
+          const [y, m, d] = form.next_renewal.split('-').map(Number);
+          const { error } = await supabase
+            .from('subscriptions')
+            .update({
+              next_renewal: new Date(Date.UTC(y, m - 1, d, 4, 0, 0, 0)).toISOString(),
+              status: form.status,
+            })
+            .eq('id', subscription.id);
+          if (error) throw error;
+        }
+        toast.success('Credenciales del combo actualizadas correctamente');
+        onSuccess();
+      } catch (err: any) {
+        toast.error(err?.message || 'Error guardando cambios');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     if (!subscription?.id) return;
     setSaving(true);
     try {
@@ -161,6 +241,30 @@ export function EditSubscriptionModal({
   };
 
   const handleSendCredentials = () => {
+    if (isCombo && comboItems.length > 0) {
+      const cleanPhone = normalizePhone(phone);
+      if (!cleanPhone) { toast.error('No se encontró un teléfono válido'); return; }
+      const expiryDate = formatExpiryDate(subscription.next_renewal);
+      let message = '📦 INFORMACIÓN DE SU PEDIDO\n';
+      message += '🛒 Combo: ' + subscription.service_name + '\n';
+      message += '📅 Fecha de expiración: ' + expiryDate + '\n\n';
+      for (const item of comboItems) {
+        message += '▶️ ' + item.service_name + '\n';
+        message += '📧 Correo: ' + (item.credential_email || '') + '\n';
+        message += '🔑 Contraseña: ' + (item.credential_password || '') + '\n';
+        message += '👤 Perfil: ' + (item.profile_name || '') + '\n';
+        message += '🔢 PIN: ' + (item.profile_pin || '') + '\n\n';
+      }
+      message += '🎉 ¡GRACIAS POR TU COMPRA!\n';
+      message += '⚠️ Por favor no compartir la clave, de no cumplir se suspenderá la cuenta sin derecho a reembolso.';
+      const encoded = encodeURIComponent(message);
+      const nativeUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+      const webUrl = 'https://wa.me/' + cleanPhone + '?text=' + encoded;
+      window.location.href = nativeUrl;
+      window.setTimeout(() => { window.location.href = webUrl; }, 1000);
+      return;
+    }
+
     if (!phone) {
       toast.error('No se encontró el teléfono del cliente');
       return;
@@ -388,51 +492,113 @@ export function EditSubscriptionModal({
 
         <div className="p-5 space-y-4">
           <div className="grid grid-cols-2 gap-4 max-[480px]:grid-cols-1">
-            <div>
-              <label className={labelClass}>Email de acceso</label>
-              <input className={inputClass} value={form.credential_email} onChange={e => setForm(f => ({...f, credential_email: e.target.value}))} placeholder="email@servicio.com" />
-            </div>
-            <div>
-              <label className={labelClass}>Contrasena</label>
-              <input className={inputClass} value={form.credential_password} onChange={e => setForm(f => ({...f, credential_password: e.target.value}))} placeholder="••••••••" />
-            </div>
-            {isAdmin && (
-              <div>
-                <label className={labelClass}>ID Externo</label>
-                <input className={inputClass} value={form.subscription_code} onChange={e => setForm(f => ({...f, subscription_code: e.target.value}))} placeholder="ID-Externo" />
-              </div>
+            {isCombo ? (
+              <>
+                {comboItems.map((item, idx) => (
+                  <div key={item.id} className="col-span-2 space-y-3">
+                    <p className="text-xs font-semibold text-primary uppercase tracking-widest border-b border-white/10 pb-1">
+                      {item.service_name}
+                    </p>
+                    <div className="grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
+                      <div>
+                        <label className={labelClass}>Email de acceso</label>
+                        <input className={inputClass} value={item.credential_email}
+                          onChange={e => setComboItems(prev => prev.map((ci, i) =>
+                            i === idx ? { ...ci, credential_email: e.target.value } : ci))}
+                          placeholder="email@servicio.com" />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Contraseña</label>
+                        <input className={inputClass} value={item.credential_password}
+                          onChange={e => setComboItems(prev => prev.map((ci, i) =>
+                            i === idx ? { ...ci, credential_password: e.target.value } : ci))}
+                          placeholder="••••••••" />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Nombre del perfil</label>
+                        <input className={inputClass} value={item.profile_name}
+                          onChange={e => setComboItems(prev => prev.map((ci, i) =>
+                            i === idx ? { ...ci, profile_name: e.target.value } : ci))}
+                          placeholder="Perfil 1" />
+                      </div>
+                      <div>
+                        <label className={labelClass}>PIN del perfil</label>
+                        <input className={inputClass} value={item.profile_pin}
+                          onChange={e => setComboItems(prev => prev.map((ci, i) =>
+                            i === idx ? { ...ci, profile_pin: e.target.value } : ci))}
+                          placeholder="1234" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                <div className="col-span-2 grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
+                  <div>
+                    <label className={labelClass}>Proxima renovacion</label>
+                    <input type="date" className={inputClass} value={form.next_renewal}
+                      onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Estado</label>
+                    <select className={inputClass} value={form.status}
+                      onChange={e => setForm(f => ({...f, status: e.target.value}))}>
+                      <option value="active">Activo</option>
+                      <option value="pending_approval">Pago Pendiente</option>
+                      <option value="procesando_credenciales">Procesando</option>
+                      <option value="expired">Expirado</option>
+                      <option value="cancelled">Cancelado</option>
+                    </select>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <label className={labelClass}>Email de acceso</label>
+                  <input className={inputClass} value={form.credential_email} onChange={e => setForm(f => ({...f, credential_email: e.target.value}))} placeholder="email@servicio.com" />
+                </div>
+                <div>
+                  <label className={labelClass}>Contrasena</label>
+                  <input className={inputClass} value={form.credential_password} onChange={e => setForm(f => ({...f, credential_password: e.target.value}))} placeholder="••••••••" />
+                </div>
+                {isAdmin && (
+                  <div>
+                    <label className={labelClass}>ID Externo</label>
+                    <input className={inputClass} value={form.subscription_code} onChange={e => setForm(f => ({...f, subscription_code: e.target.value}))} placeholder="ID-Externo" />
+                  </div>
+                )}
+                <div>
+                  <label className={labelClass}>Nombre del perfil</label>
+                  <input className={inputClass} value={form.profile_name} onChange={e => setForm(f => ({...f, profile_name: e.target.value}))} placeholder="Perfil 1" />
+                </div>
+                <div>
+                  <label className={labelClass}>PIN del perfil</label>
+                  <input className={inputClass} value={form.profile_pin} onChange={e => setForm(f => ({...f, profile_pin: e.target.value}))} placeholder="1234" />
+                </div>
+                <div>
+                  <label className={labelClass}>Proxima renovacion</label>
+                  <input type="date" className={inputClass} value={form.next_renewal} onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
+                </div>
+                <div>
+                  <label className={labelClass}>Estado</label>
+                  <select className={inputClass} value={form.status} onChange={e => setForm(f => ({...f, status: e.target.value}))}>
+                    <option value="active">Activo</option>
+                    <option value="pending_approval">Pago Pendiente</option>
+                    <option value="procesando_credenciales">Procesando</option>
+                    <option value="expired">Expirado</option>
+                    <option value="cancelled">Cancelado</option>
+                  </select>
+                  {form.status === 'cancelled' && (
+                    <button
+                      type="button"
+                      onClick={handleNotifyCancellation}
+                      className="mt-3 w-full rounded-2xl bg-green-500/10 border border-green-500/20 px-4 py-2 text-sm font-semibold text-green-100 hover:bg-green-500/15 transition"
+                    >
+                      📲 Notificar cancelación al cliente
+                    </button>
+                  )}
+                </div>
+              </>
             )}
-            <div>
-              <label className={labelClass}>Nombre del perfil</label>
-              <input className={inputClass} value={form.profile_name} onChange={e => setForm(f => ({...f, profile_name: e.target.value}))} placeholder="Perfil 1" />
-            </div>
-            <div>
-              <label className={labelClass}>PIN del perfil</label>
-              <input className={inputClass} value={form.profile_pin} onChange={e => setForm(f => ({...f, profile_pin: e.target.value}))} placeholder="1234" />
-            </div>
-            <div>
-              <label className={labelClass}>Proxima renovacion</label>
-              <input type="date" className={inputClass} value={form.next_renewal} onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
-            </div>
-            <div>
-              <label className={labelClass}>Estado</label>
-              <select className={inputClass} value={form.status} onChange={e => setForm(f => ({...f, status: e.target.value}))}>
-                <option value="active">Activo</option>
-                <option value="pending_approval">Pago Pendiente</option>
-                <option value="procesando_credenciales">Procesando</option>
-                <option value="expired">Expirado</option>
-                <option value="cancelled">Cancelado</option>
-              </select>
-              {form.status === 'cancelled' && (
-                <button
-                  type="button"
-                  onClick={handleNotifyCancellation}
-                  className="mt-3 w-full rounded-2xl bg-green-500/10 border border-green-500/20 px-4 py-2 text-sm font-semibold text-green-100 hover:bg-green-500/15 transition"
-                >
-                  📲 Notificar cancelación al cliente
-                </button>
-              )}
-            </div>
           </div>
 
           <div className="rounded-3xl border border-white/10 bg-white/5 p-4">
