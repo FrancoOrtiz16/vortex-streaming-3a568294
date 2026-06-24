@@ -9,6 +9,18 @@ import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/
  * - Gestión de suscripciones pendientes
  */
 
+/**
+ * Stripea sufijos de plan del nombre de producto.
+ * Convierte "Prime Video + Max — 1 Mes" → "Prime Video + Max"
+ * Cubre patrones: "— 1 Mes", "(1 Mes)", "- 30 días", etc.
+ */
+function extractBaseServiceName(productName: string): string {
+  return productName
+    .replace(/\s*[—–-]\s*\d+\s*(Mes|mes|Meses|meses|día|días|Día|Días)s?\s*$/gi, '')
+    .replace(/\s*\(\d+\s*(Mes|mes|Meses|meses|día|días|Día|Días)s?\)\s*$/gi, '')
+    .trim();
+}
+
 export interface OrderActionResult {
   ok: boolean;
   error?: string;
@@ -112,30 +124,24 @@ export async function syncOrderToSubscription(
 
     const quantityMatch = order.product_name.match(/x(\d+)/i);
     const quantity = quantityMatch ? Number(quantityMatch[1]) : 1;
-    const cleanServiceName = order.product_name.replace(/\s*x\d+$/i, '').trim();
+    const baseServiceName = extractBaseServiceName(order.product_name);
 
-    const { data: serviceData, error: serviceDataError } = await supabase
+    // Fusión: una sola query que incluye category (sin duration_days de services)
+    const { data: serviceData, error: serviceError } = await supabase
       .from('services')
-      .select('id, duration_days')
-      .ilike('name', cleanServiceName)
+      .select('id, category')
+      .ilike('name', baseServiceName)
       .maybeSingle();
-    if (serviceDataError) throw serviceDataError;
+    if (serviceError) throw serviceError;
 
-    const durationDays = serviceData?.duration_days ?? 30;
+    const durationDays = 30; // Valor por defecto: duration_days se define por suscripción, no por servicio
+    const isCombo = serviceData?.category === 'Combos';
 
-    const { data: comboService, error: comboServiceError } = await supabase
-      .from('services')
-      .select('id')
-      .eq('name', cleanServiceName)
-      .eq('category', 'Combos')
-      .maybeSingle();
-    if (comboServiceError) throw comboServiceError;
-
-    if (comboService?.id) {
+    if (isCombo && serviceData?.id) {
       const { data: comboItems, error: comboItemsError } = await supabase
         .from('combo_items')
         .select('included_service_id')
-        .eq('combo_service_id', comboService.id)
+        .eq('combo_service_id', serviceData.id)
         .order('sort_order', { ascending: true });
       if (comboItemsError) throw comboItemsError;
 
@@ -172,6 +178,7 @@ export async function syncOrderToSubscription(
           const { data: subscriptionData, error: createError } = await createNewSubscriptionInstance({
             userId,
             serviceName: serviceRow.name,
+            serviceId: includedServiceId,
             status: 'pending_approval',
             durationDays,
           });
@@ -219,7 +226,7 @@ export async function syncOrderToSubscription(
     for (let i = 0; i < quantity; i++) {
       const { error: createError } = await createNewSubscriptionInstance({
         userId,
-        serviceName: cleanServiceName,
+        serviceName: baseServiceName,
         status: 'pending_approval',
         durationDays,
       });
@@ -262,7 +269,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
 
     const { data: currentSub, error: fetchError } = await supabase
       .from('subscriptions')
-      .select('id, service_id, duration_days, next_renewal')
+      .select('id, duration_days, next_renewal')
       .eq('id', subscriptionId)
       .maybeSingle();
 
@@ -274,19 +281,6 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     }
 
     let durationDays = currentSub.duration_days ?? null;
-    if (!durationDays && currentSub.service_id) {
-      const { data: serviceData, error: serviceError } = await supabase
-        .from('services')
-        .select('duration_days')
-        .eq('id', currentSub.service_id)
-        .maybeSingle();
-
-      if (serviceError) {
-        throw serviceError;
-      }
-
-      durationDays = serviceData?.duration_days ?? null;
-    }
 
     if (!durationDays || durationDays <= 0) {
       return {
@@ -357,11 +351,11 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     }
 
     if (data.user_id && data.service_name) {
-      await markOrderCompletedForSubscription(data.user_id, data.service_name);
+      await markOrderCompletedForSubscription(data.user_id, data.service_name, subscriptionId);
     }
 
     console.debug('[orderService] Pago aprobado para:', subscriptionId);
-    console.debug('[orderService] Fecha de aprobación (VET):', nowVET.toISOString());
+    console.debug('[orderService] Fecha de aprobación:', nextRenewDate.toISOString());
     console.debug('[orderService] Próxima renovación:', nextRenewDate.toISOString());
     return { ok: true };
   } catch (err: any) {
@@ -373,6 +367,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
 export async function markOrderCompletedForSubscription(
   userId: string | null,
   serviceName: string,
+  subscriptionId?: string,
 ): Promise<OrderActionResult> {
   if (!userId || !serviceName) {
     return { ok: false, error: 'userId y serviceName son requeridos' };
@@ -380,6 +375,49 @@ export async function markOrderCompletedForSubscription(
 
   try {
     console.debug('[orderService] Marcando orden como completada para usuario:', userId, 'servicio:', serviceName);
+
+    // Si se proporciona subscriptionId, verificar si pertenece a un combo
+    if (subscriptionId) {
+      const { data: comboItem, error: comboError } = await supabase
+        .from('combo_subscription_items')
+        .select('combo_subscription_id')
+        .eq('subscription_id', subscriptionId)
+        .maybeSingle();
+
+      if (comboError) throw comboError;
+
+      if (comboItem) {
+        // Esta suscripción pertenece a un combo
+        const comboSubscriptionId = comboItem.combo_subscription_id;
+
+        // Obtener todas las suscripciones del combo
+        const { data: comboSubscriptions, error: fetchComboError } = await supabase
+          .from('combo_subscription_items')
+          .select('subscription_id')
+          .eq('combo_subscription_id', comboSubscriptionId);
+
+        if (fetchComboError) throw fetchComboError;
+
+        const subscriptionIds = (comboSubscriptions || []).map((item) => item.subscription_id);
+
+        // Verificar que TODAS estén en status 'active'
+        const { data: subscriptionStatuses, error: statusError } = await supabase
+          .from('subscriptions')
+          .select('id, status')
+          .in('id', subscriptionIds);
+
+        if (statusError) throw statusError;
+
+        const allActive = subscriptionStatuses?.every((sub) => sub.status === 'active');
+
+        if (!allActive) {
+          console.debug(
+            '[orderService] Combo no está completamente activo aún. Saliendo sin marcar orden como completada.',
+          );
+          return { ok: true };
+        }
+      }
+    }
 
     const { error } = await supabase
       .from('orders')
