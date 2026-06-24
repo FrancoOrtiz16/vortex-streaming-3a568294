@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Pencil, Trash2, Save, X, Loader2, Eye, Search } from 'lucide-react';
+import { Plus, Pencil, Trash2, Save, X, Loader2, Eye, EyeOff, Search } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { supabase } from '@/integrations/supabase/client';
 import { Service } from '@/hooks/useServices';
@@ -461,8 +461,12 @@ export function InventorySection() {
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <button type="button" className="inline-flex items-center justify-center rounded-lg border border-border bg-secondary px-3 py-2 text-sm text-muted-foreground hover:bg-secondary/90 transition-colors" title="Ver">
-                        <Eye className="w-4 h-4" />
+                      <button type="button" onClick={() => toggleAvailability(service)} className={`inline-flex items-center justify-center rounded-lg border px-3 py-2 text-sm transition-colors ${
+                        service.is_available
+                          ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                          : 'border-red-400/30 bg-red-500/10 text-red-300 hover:bg-red-500/20'
+                      }`} title={service.is_available ? 'Ocultar servicio' : 'Mostrar servicio'}>
+                        {service.is_available ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                       </button>
                       <button type="button" onClick={() => setEditing(service)} className="inline-flex items-center justify-center rounded-lg border border-border bg-secondary px-3 py-2 text-sm text-foreground hover:bg-secondary/90 transition-colors" title="Editar">
                         <Pencil className="w-4 h-4" />
@@ -519,8 +523,12 @@ export function InventorySection() {
                   <td className="px-4 py-4 align-middle text-right font-semibold text-[#1a6fff]">${service.price.toFixed(2)}</td>
                   <td className="px-4 py-4 align-middle">
                     <div className="flex items-center justify-center gap-2">
-                      <button type="button" className="p-2 rounded-lg hover:bg-secondary transition-colors text-muted-foreground" title="Ver">
-                        <Eye className="w-4 h-4" />
+                      <button type="button" onClick={() => toggleAvailability(service)} className={`p-2 rounded-lg transition-colors ${
+                        service.is_available
+                          ? 'text-emerald-400 hover:bg-emerald-500/10'
+                          : 'text-red-400 hover:bg-red-500/10'
+                      }`} title={service.is_available ? 'Ocultar servicio' : 'Mostrar servicio'}>
+                        {service.is_available ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                       </button>
                       <button type="button" onClick={() => setEditing(service)} className="p-2 rounded-lg hover:bg-secondary transition-colors text-foreground" title="Editar">
                         <Pencil className="w-4 h-4" />
