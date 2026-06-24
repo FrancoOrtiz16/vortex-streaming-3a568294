@@ -111,7 +111,9 @@ export function EditSubscriptionModal({
             .order('sort_order', { ascending: true });
 
           if (error) {
-            console.warn('Error fetching combo items:', error);
+            console.warn('[EditSubscriptionModal] Error fetching combo items:', error);
+            setIsCombo(false);
+            setComboItems([]);
             return;
           }
 
@@ -130,7 +132,9 @@ export function EditSubscriptionModal({
             setComboItems([]);
           }
         } catch (err) {
-          console.warn('Error fetching combo items:', err);
+          console.warn('[EditSubscriptionModal] fetchComboItems error:', err);
+          setIsCombo(false);
+          setComboItems([]);
         }
       };
 
@@ -242,26 +246,26 @@ export function EditSubscriptionModal({
 
   const handleSendCredentials = () => {
     if (isCombo && comboItems.length > 0) {
+      if (!phone) { toast.error('No se encontró el teléfono del cliente'); return; }
       const cleanPhone = normalizePhone(phone);
       if (!cleanPhone) { toast.error('No se encontró un teléfono válido'); return; }
       const expiryDate = formatExpiryDate(subscription.next_renewal);
       let message = '📦 INFORMACIÓN DE SU PEDIDO\n';
       message += '🛒 Combo: ' + subscription.service_name + '\n';
-      message += '📅 Fecha de expiración: ' + expiryDate + '\n\n';
+      message += '📅 Expiración: ' + expiryDate + '\n\n';
       for (const item of comboItems) {
         message += '▶️ ' + item.service_name + '\n';
-        message += '📧 Correo: ' + (item.credential_email || '') + '\n';
-        message += '🔑 Contraseña: ' + (item.credential_password || '') + '\n';
-        message += '👤 Perfil: ' + (item.profile_name || '') + '\n';
-        message += '🔢 PIN: ' + (item.profile_pin || '') + '\n\n';
+        message += '📧 Correo: ' + (item.credential_email || 'Pendiente') + '\n';
+        message += '🔑 Contraseña: ' + (item.credential_password || 'Pendiente') + '\n';
+        message += '👤 Perfil: ' + (item.profile_name || 'Pendiente') + '\n';
+        message += '🔢 PIN: ' + (item.profile_pin || 'Pendiente') + '\n\n';
       }
-      message += '🎉 ¡GRACIAS POR TU COMPRA!\n';
-      message += '⚠️ Por favor no compartir la clave, de no cumplir se suspenderá la cuenta sin derecho a reembolso.';
+      message += '⚠️ No compartas tus credenciales. De no cumplir se suspenderá la cuenta sin reembolso.';
       const encoded = encodeURIComponent(message);
-      const nativeUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
-      const webUrl = 'https://wa.me/' + cleanPhone + '?text=' + encoded;
-      window.location.href = nativeUrl;
-      window.setTimeout(() => { window.location.href = webUrl; }, 1000);
+      window.location.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+      window.setTimeout(() => {
+        window.location.href = 'https://wa.me/' + cleanPhone + '?text=' + encoded;
+      }, 1000);
       return;
     }
 
@@ -495,38 +499,38 @@ export function EditSubscriptionModal({
             {isCombo ? (
               <>
                 {comboItems.map((item, idx) => (
-                  <div key={item.id} className="col-span-2 space-y-3">
-                    <p className="text-xs font-semibold text-primary uppercase tracking-widest border-b border-white/10 pb-1">
+                  <div key={item.id} className="col-span-2 space-y-3 pb-3 border-b border-white/10 last:border-0">
+                    <p className="text-xs font-semibold text-primary uppercase tracking-widest">
                       {item.service_name}
                     </p>
                     <div className="grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
                       <div>
                         <label className={labelClass}>Email de acceso</label>
-                        <input className={inputClass} value={item.credential_email}
+                        <input className={inputClass} placeholder="email@servicio.com"
+                          value={item.credential_email}
                           onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                            i === idx ? { ...ci, credential_email: e.target.value } : ci))}
-                          placeholder="email@servicio.com" />
+                            i === idx ? { ...ci, credential_email: e.target.value } : ci))} />
                       </div>
                       <div>
                         <label className={labelClass}>Contraseña</label>
-                        <input className={inputClass} value={item.credential_password}
+                        <input className={inputClass} placeholder="••••••••"
+                          value={item.credential_password}
                           onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                            i === idx ? { ...ci, credential_password: e.target.value } : ci))}
-                          placeholder="••••••••" />
+                            i === idx ? { ...ci, credential_password: e.target.value } : ci))} />
                       </div>
                       <div>
                         <label className={labelClass}>Nombre del perfil</label>
-                        <input className={inputClass} value={item.profile_name}
+                        <input className={inputClass} placeholder="Perfil 1"
+                          value={item.profile_name}
                           onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                            i === idx ? { ...ci, profile_name: e.target.value } : ci))}
-                          placeholder="Perfil 1" />
+                            i === idx ? { ...ci, profile_name: e.target.value } : ci))} />
                       </div>
                       <div>
                         <label className={labelClass}>PIN del perfil</label>
-                        <input className={inputClass} value={item.profile_pin}
+                        <input className={inputClass} placeholder="1234"
+                          value={item.profile_pin}
                           onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                            i === idx ? { ...ci, profile_pin: e.target.value } : ci))}
-                          placeholder="1234" />
+                            i === idx ? { ...ci, profile_pin: e.target.value } : ci))} />
                       </div>
                     </div>
                   </div>

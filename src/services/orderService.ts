@@ -9,19 +9,12 @@ import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/
  * - Gestión de suscripciones pendientes
  */
 
-/**
- * Stripea sufijos de plan del nombre de producto.
- * Convierte "Prime Video + Max — 1 Mes" → "Prime Video + Max"
- * Cubre patrones: "— 1 Mes", "(1 Mes)", "- 30 días", etc.
- */
-function extractBaseServiceName(productName: string): { clean: string; base: string } {
-  const clean = productName.replace(/\s*x\d+$/i, '').trim();
-  const base = clean
+function extractBaseServiceName(productName: string): string {
+  return productName
+    .replace(/\s*x\d+$/i, '')
     .replace(/\s*[—–]\s*.+$/, '')
-    .replace(/\s*-\s*\d+\s*(mes|día|dias|day|days|semana|week)[^)]*$/i, '')
     .replace(/\s*\([^)]+\)\s*$/, '')
     .trim();
-  return { clean, base };
 }
 
 export interface OrderActionResult {
@@ -127,7 +120,7 @@ export async function syncOrderToSubscription(
 
     const quantityMatch = order.product_name.match(/x(\d+)/i);
     const quantity = quantityMatch ? Number(quantityMatch[1]) : 1;
-    const { clean: cleanServiceName, base: baseServiceName } = extractBaseServiceName(order.product_name);
+    const baseServiceName = extractBaseServiceName(order.product_name);
 
     const { data: serviceData, error: serviceDataError } = await supabase
       .from('services')
@@ -138,20 +131,22 @@ export async function syncOrderToSubscription(
 
     const durationDays = serviceData?.duration_days ?? 30;
 
-    if (serviceData?.category === 'Combos') {
-      const { data: comboItems, error: comboItemsError } = await supabase
+    if (serviceData?.category === 'Combos' && serviceData?.id) {
+      console.debug('[orderService] Combo detectado:', serviceData.name);
+
+      const { data: comboItemsData, error: comboItemsError } = await supabase
         .from('combo_items')
-        .select('included_service_id, sort_order')
+        .select('included_service_id')
         .eq('combo_service_id', serviceData.id)
         .order('sort_order', { ascending: true });
       if (comboItemsError) throw comboItemsError;
 
-      const includedServiceIds = (comboItems || [])
+      const includedServiceIds = (comboItemsData || [])
         .map((item) => item.included_service_id)
         .filter(Boolean);
 
       if (includedServiceIds.length === 0) {
-        return { ok: false, error: 'No se encontraron servicios incluidos para el combo' };
+        return { ok: false, error: 'El combo no tiene servicios configurados en combo_items.' };
       }
 
       const { data: includedServices, error: includedServicesError } = await supabase
@@ -160,34 +155,35 @@ export async function syncOrderToSubscription(
         .in('id', includedServiceIds);
       if (includedServicesError) throw includedServicesError;
 
-      const serviceById = (includedServices || []).reduce<Record<string, string>>((acc, service) => {
-        if (service?.id) acc[service.id] = service.name;
-        return acc;
-      }, {});
+      const serviceById = (includedServices || []).reduce<Record<string, { id: string; name: string }>>(
+        (acc, s) => { if (s?.id) acc[s.id] = s as { id: string; name: string }; return acc; },
+        {},
+      );
 
-      const { data: subscriptionData, error: createError } = await createNewSubscriptionInstance({
-        userId,
-        serviceName: serviceData.name ?? cleanServiceName,
-        serviceId: serviceData.id,
-        status: 'pending_approval',
-        durationDays,
-      });
-      if (createError) throw createError;
-      if (!subscriptionData?.id) {
-        throw new Error('No se pudo crear la suscripción del combo');
+      for (let i = 0; i < quantity; i++) {
+        const { data: comboSub, error: comboSubError } = await createNewSubscriptionInstance({
+          userId,
+          serviceName: serviceData.name,
+          status: 'pending_approval',
+          durationDays,
+        });
+        if (comboSubError) throw comboSubError;
+        if (!comboSub?.id) throw new Error('No se pudo crear la suscripción del combo');
+
+        const itemsToInsert = includedServiceIds.map((includedServiceId, index) => ({
+          subscription_id: comboSub.id,
+          service_id: includedServiceId,
+          service_name: serviceById[includedServiceId]?.name ?? '',
+          sort_order: index,
+        }));
+
+        const { error: insertError } = await supabase
+          .from('combo_subscription_items')
+          .insert(itemsToInsert);
+        if (insertError) throw insertError;
+
+        console.debug('[orderService] Combo creado:', serviceData.name, '| Items:', itemsToInsert.map(i => i.service_name).join(', '));
       }
-
-      const comboSubscriptionItems = (comboItems || []).map((item, index) => ({
-        subscription_id: subscriptionData.id,
-        service_id: item.included_service_id,
-        service_name: serviceById[item.included_service_id] ?? '',
-        sort_order: item.sort_order ?? index,
-      }));
-
-      const { error: comboLinkError } = await supabase
-        .from('combo_subscription_items')
-        .insert(comboSubscriptionItems);
-      if (comboLinkError) throw comboLinkError;
 
       const { error: orderError } = await supabase
         .from('orders')
@@ -195,7 +191,7 @@ export async function syncOrderToSubscription(
         .eq('id', order.id);
       if (orderError) throw orderError;
 
-      return { ok: true, subscriptionId: subscriptionData.id };
+      return { ok: true };
     }
 
     let createdCount = 0;
@@ -203,7 +199,7 @@ export async function syncOrderToSubscription(
     for (let i = 0; i < quantity; i++) {
       const { error: createError } = await createNewSubscriptionInstance({
         userId,
-        serviceName: serviceData?.name ?? cleanServiceName,
+        serviceName: serviceData?.name ?? baseServiceName,
         serviceId: serviceData?.id,
         status: 'pending_approval',
         durationDays,
