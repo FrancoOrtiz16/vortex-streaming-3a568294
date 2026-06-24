@@ -251,6 +251,62 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
           }
           if (subData?.id) {
             createdSubscriptionIds.push(subData.id);
+
+            // If this item is a combo service, create combo_subscription_items rows
+            // so the admin modal and client dashboard can show per-service credentials.
+            try {
+              const { data: serviceInfo } = await supabase
+                .from('services')
+                .select('id, category')
+                .ilike('name', item.product.name)
+                .maybeSingle();
+
+              if (serviceInfo?.category === 'Combos' && serviceInfo?.id) {
+                const { data: comboItemsData } = await supabase
+                  .from('combo_items')
+                  .select('included_service_id')
+                  .eq('combo_service_id', serviceInfo.id)
+                  .order('sort_order', { ascending: true });
+
+                const includedServiceIds = (comboItemsData || [])
+                  .map((ci: any) => ci.included_service_id)
+                  .filter(Boolean);
+
+                if (includedServiceIds.length > 0) {
+                  const { data: includedServices } = await supabase
+                    .from('services')
+                    .select('id, name')
+                    .in('id', includedServiceIds);
+
+                  const serviceById = (includedServices || []).reduce(
+                    (acc: Record<string, { id: string; name: string }>, s: any) => {
+                      if (s?.id) acc[s.id] = s;
+                      return acc;
+                    },
+                    {},
+                  );
+
+                  const comboRows = includedServiceIds.map((svcId: string, index: number) => ({
+                    subscription_id: subData.id,
+                    service_id: svcId,
+                    service_name: serviceById[svcId]?.name ?? '',
+                    sort_order: index,
+                  }));
+
+                  const { error: comboInsertError } = await supabase
+                    .from('combo_subscription_items')
+                    .insert(comboRows);
+
+                  if (comboInsertError) {
+                    console.warn('[Checkout] combo_subscription_items insert warning:', comboInsertError.message);
+                  } else {
+                    console.debug('[Checkout] Combo items created for subscription:', subData.id, '| Services:', comboRows.map(r => r.service_name).join(', '));
+                  }
+                }
+              }
+            } catch (comboErr) {
+              console.warn('[Checkout] Error creating combo items (non-fatal):', comboErr);
+            }
           }
         }
       }
