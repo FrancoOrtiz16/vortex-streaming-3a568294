@@ -479,7 +479,7 @@ export function EditSubscriptionModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-white/10 bg-[#030712] shadow-2xl">
+      <div className="relative w-full max-w-lg max-h-[90vh] flex flex-col rounded-3xl border border-white/10 bg-[#030712] shadow-2xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div>
             <p className="text-sm font-semibold text-white">Editar Suscripcion</p>
@@ -494,7 +494,7 @@ export function EditSubscriptionModal({
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
           <div className="grid grid-cols-2 gap-4 max-[480px]:grid-cols-1">
             {isCombo ? (
               <>
