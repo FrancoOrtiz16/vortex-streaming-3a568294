@@ -5,6 +5,7 @@ import { ArrowLeft, Package, Clock, CheckCircle, RefreshCw, Eye, EyeOff, Loader2
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CredentialService from '@/components/services/CredentialService';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { getUserSubscriptions } from '@/integrations/supabase/subscriptions-helpers';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
@@ -61,6 +62,84 @@ const statusConfig: Record<string, { label: string; icon: ElementType; className
   confirmed: { label: 'Confirmado', icon: CheckCircle, className: 'text-emerald-400' },
   approved: { label: 'Aprobado', icon: CheckCircle, className: 'text-emerald-400' },
   'Aprobado/Confirmado': { label: 'Aprobado', icon: CheckCircle, className: 'text-emerald-400' },
+};
+
+interface ComboItemCredential {
+  id: string;
+  service_name: string;
+  credential_email: string | null;
+  credential_password: string | null;
+  profile_name: string | null;
+  profile_pin: string | null;
+}
+
+const ComboCredentialButton: React.FC<{ item: ComboItemCredential }> = ({ item }) => {
+  const [open, setOpen] = React.useState(false);
+  const [showPassword, setShowPassword] = React.useState(false);
+  const [showPin, setShowPin] = React.useState(false);
+  const hasCredentials = !!item.credential_email;
+
+  if (!hasCredentials) {
+    return (
+      <span className="text-xs text-amber-400 font-medium">⏳ Pendiente</span>
+    );
+  }
+
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold
+            bg-cyan-500/20 text-cyan-300 border border-cyan-500/50
+            hover:bg-cyan-500/30 transition-all duration-200"
+      >
+        🔑 Ver
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="glass border border-primary/20 sm:rounded-2xl max-w-sm backdrop-blur-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-white text-base">
+              {item.service_name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 mt-2">
+            {[
+              { label: 'USUARIO/CORREO', value: item.credential_email, isPass: false },
+              { label: 'CONTRASEÑA', value: item.credential_password, isPass: true, show: showPassword, toggle: () => setShowPassword(v => !v) },
+              { label: 'PERFIL', value: item.profile_name, isPass: false },
+              { label: 'PIN', value: item.profile_pin, isPass: true, show: showPin, toggle: () => setShowPin(v => !v) },
+            ].map(({ label, value, isPass, show, toggle }) => (
+              value ? (
+                <div key={label} className="space-y-1">
+                  <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">{label}</p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { if (value) { navigator.clipboard.writeText(value); toast.success('¡Copiado!'); } }}
+                      className="flex-1 px-3 py-2.5 rounded-xl text-sm font-mono text-left
+                          bg-slate-950/80 hover:bg-slate-950 text-white hover:text-cyan-300
+                          transition-colors cursor-pointer"
+                    >
+                      {isPass && !show ? '•'.repeat(Math.min(value.length, 16)) : value}
+                    </button>
+                    {isPass && (
+                      <button
+                        type="button"
+                        onClick={toggle}
+                        className="p-2 rounded-xl hover:bg-slate-950/80 text-muted-foreground hover:text-primary transition-colors"
+                      >
+                        {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : null
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 };
 
 const ClientDashboard = () => {
@@ -528,18 +607,7 @@ const ClientDashboard = () => {
                   <span className="text-xs text-muted-foreground font-medium">
                     {item.service_name}
                   </span>
-                  {item.credential_email ? (
-                    <CredentialService
-                      subscriptionId={sub.id}
-                      serviceName={item.service_name}
-                      triggerLabel="🔑 Ver"
-                      variant="button"
-                    />
-                  ) : (
-                    <span className="text-xs text-amber-400 font-medium">
-                      Pendiente de entrega
-                    </span>
-                  )}
+                  <ComboCredentialButton item={item} />
                 </div>
               ))}
             </div>
