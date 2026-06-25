@@ -76,6 +76,19 @@ export function InventorySection() {
     fetchServices();
   }, []);
 
+  const getPlanDurationDays = (planType: string): number => {
+    const map: Record<string, number> = {
+      '15 días': 15,
+      '15 Días': 15,
+      '1 Mes': 30,
+      '2 Meses': 60,
+      '3 Meses': 90,
+      '6 Meses': 180,
+      '1 Año': 365,
+    };
+    return map[planType] ?? 30;
+  };
+
   const handleSave = async () => {
     if (!editing) return;
     setSaving(true);
@@ -95,6 +108,7 @@ export function InventorySection() {
             sort_order: editing.sort_order,
             group_name: editing.group_name || null,
             image_scale: editing.image_scale ?? 100,
+            duration_days: getPlanDurationDays(editing.plan_type ?? '1 Mes'),
           })
           .eq('id', editing.id);
         if (error) throw error;
@@ -111,6 +125,7 @@ export function InventorySection() {
           sort_order: editing.sort_order,
           group_name: editing.group_name || null,
           image_scale: editing.image_scale ?? 100,
+          duration_days: getPlanDurationDays(editing.plan_type ?? '1 Mes'),
         });
         if (error) throw error;
       }
