@@ -349,46 +349,26 @@ export async function markOrderCompletedForSubscription(
   try {
     console.debug('[orderService] Marcando orden como completada para usuario:', userId, 'servicio:', serviceName);
 
-    // Si se proporciona subscriptionId, verificar si pertenece a un combo
+    // Si la suscripción pertenece a un combo, marcar la orden directamente.
+    // Los combos tienen UNA sola suscripción padre — no hay que esperar otras.
     if (subscriptionId) {
-      const { data: comboItem, error: comboError } = await supabase
+      const { data: comboItems } = await supabase
         .from('combo_subscription_items')
-        .select('combo_subscription_id')
+        .select('id')
         .eq('subscription_id', subscriptionId)
-        .maybeSingle();
+        .limit(1);
 
-      if (comboError) throw comboError;
+      if (comboItems && comboItems.length > 0) {
+        const { error } = await supabase
+          .from('orders')
+          .update({ status: 'completed' })
+          .eq('user_id', userId)
+          .ilike('product_name', `%${serviceName}%`)
+          .in('status', ['pending', 'pending_approval', 'processing_credentials']);
 
-      if (comboItem) {
-        // Esta suscripción pertenece a un combo
-        const comboSubscriptionId = comboItem.combo_subscription_id;
-
-        // Obtener todas las suscripciones del combo
-        const { data: comboSubscriptions, error: fetchComboError } = await supabase
-          .from('combo_subscription_items')
-          .select('subscription_id')
-          .eq('combo_subscription_id', comboSubscriptionId);
-
-        if (fetchComboError) throw fetchComboError;
-
-        const subscriptionIds = (comboSubscriptions || []).map((item) => item.subscription_id);
-
-        // Verificar que TODAS estén en status 'active'
-        const { data: subscriptionStatuses, error: statusError } = await supabase
-          .from('subscriptions')
-          .select('id, status')
-          .in('id', subscriptionIds);
-
-        if (statusError) throw statusError;
-
-        const allActive = subscriptionStatuses?.every((sub) => sub.status === 'active');
-
-        if (!allActive) {
-          console.debug(
-            '[orderService] Combo no está completamente activo aún. Saliendo sin marcar orden como completada.',
-          );
-          return { ok: true };
-        }
+        if (error) throw error;
+        console.debug('[orderService] Orden de combo marcada como completada para:', serviceName);
+        return { ok: true };
       }
     }
 
