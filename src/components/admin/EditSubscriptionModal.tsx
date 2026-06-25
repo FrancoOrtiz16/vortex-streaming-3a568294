@@ -312,6 +312,34 @@ export function EditSubscriptionModal({
   const handleCredentialChangeNotification = async () => {
     if (!subscription?.id) return;
 
+    // For combos: build message from combo_subscription_items
+    if (isCombo && comboItems.length > 0) {
+      if (!phone) { toast.error('No se encontró el teléfono del cliente'); return; }
+      const cleanPhone = normalizePhone(phone);
+      if (!cleanPhone) { toast.error('No se encontró un teléfono válido'); return; }
+      const expiryDate = formatExpiryDate(subscription.next_renewal);
+      let message = '🔐 ACTUALIZACIÓN DE CREDENCIALES\n\n';
+      message += '🛒 Combo: ' + subscription.service_name + '\n';
+      message += '📅 Expiración: ' + expiryDate + '\n\n';
+      for (const item of comboItems) {
+        message += '▶️ ' + item.service_name + '\n';
+        message += '📧 Correo: ' + (item.credential_email || 'Pendiente') + '\n';
+        message += '🔑 Contraseña: ' + (item.credential_password || 'Pendiente') + '\n';
+        message += '👤 Perfil: ' + (item.profile_name || 'Pendiente') + '\n';
+        message += '🔢 PIN: ' + (item.profile_pin || 'Pendiente') + '\n\n';
+      }
+      message += '⚠️ No compartas tus credenciales. De no cumplir se suspenderá la cuenta sin reembolso.';
+      const encoded = encodeURIComponent(message);
+      const anchor = document.createElement('a');
+      anchor.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+      anchor.target = '_blank';
+      anchor.rel = 'noreferrer noopener';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      return;
+    }
+
     try {
       const { data: credentialChange, error: credentialError } = await supabase
         .from('credential_changes')
@@ -414,6 +442,38 @@ export function EditSubscriptionModal({
 
   const handleNotifyRenewal = () => {
     if (!subscription) return;
+
+    // For combos: include all services in renewal message
+    if (isCombo && comboItems.length > 0) {
+      if (!phone) { toast.error('No se encontró el teléfono del cliente'); return; }
+      const cleanPhone = normalizePhone(phone);
+      if (!cleanPhone) { toast.error('No se encontró un teléfono válido'); return; }
+      const clientName = clientDisplayName || subscription.client_label || 'Cliente';
+      const durationLabel = getDurationLabel(durationDays) || 'N/A';
+      const expiryDate = formatRenewalExpiryDate(subscription.next_renewal) || 'N/A';
+      let message = '♻️ ¡RENOVACIÓN EXITOSA! ♻️\n\n';
+      message += 'Hola ' + clientName + ', tu renovación se ha procesado correctamente.\n\n';
+      message += '📌 DETALLE DEL COMBO:\n';
+      message += '🎥 Combo: ' + (subscription.service_name || '') + '\n';
+      message += '📅 Tiempo: ' + durationLabel + '\n';
+      message += '📆 Nueva Exp: ' + expiryDate + '\n\n';
+      for (const item of comboItems) {
+        message += '▶️ ' + item.service_name + '\n';
+        message += '📧 Correo: ' + (item.credential_email || '') + '\n';
+        message += '🔑 Contraseña: ' + (item.credential_password || '') + '\n\n';
+      }
+      message += '✨ ¡Gracias por tu preferencia!';
+      const encoded = encodeURIComponent(message);
+      const anchor = document.createElement('a');
+      anchor.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+      anchor.target = '_blank';
+      anchor.rel = 'noreferrer noopener';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      return;
+    }
+
     if (!phone) {
       toast.error('No se encontró el teléfono del cliente');
       return;
