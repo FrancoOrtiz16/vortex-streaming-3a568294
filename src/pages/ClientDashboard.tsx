@@ -103,11 +103,7 @@ const ClientDashboard = () => {
         supabase.from('orders').select('id, product_name, status, total, created_at').eq('user_id', user.id).order('created_at', { ascending: false }),
       ]);
 
-      console.log('[DEBUG] Promise.all done. subsData:', subsData?.length, 'subsError:', subsError, 'ordersError:', ordersRes?.error);
-
       if (!isMountedRef.current) return;
-
-      console.log('[DEBUG] About to check errors. subsData length:', (subsData as any)?.length);
 
       if (subsError) {
         console.error('[ClientDashboard] Subscriptions query error:', subsError);
@@ -479,136 +475,103 @@ const ClientDashboard = () => {
             ) : (
               <div className="divide-y divide-white/10">
                 {subscriptions?.filter(s => s?.id)?.map((sub) => {
-                  // Si esta sub es miembro de un combo pero NO es el anchor, ocultarla
-                  // (se renderiza dentro de la tarjeta del anchor)
-                  if (subsInCombos.has(sub.id) && !comboGroups.has(sub.id)) return null;
+    const subComboItems = comboItemsMap[sub.id] ?? [];
+    const isCombo = subComboItems.length > 0;
 
-                  // Si esta sub ES el anchor de un combo, renderizar tarjeta de combo
-                  if (comboGroups.has(sub.id)) {
-                    const memberIds = comboGroups.get(sub.id)!;
-                    const memberSubs = subs.filter((s) => memberIds.includes(s.id));
-                    const comboLabel = memberSubs.map((s) => s.service_name).join(' + ');
+    return (
+      <motion.div
+        key={sub.id}
+        initial={{ opacity: 0, x: -10 }}
+        animate={{ opacity: 1, x: 0 }}
+        className="px-4 py-4 border-b border-white/5 last:border-b-0"
+      >
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Package className="w-4 h-4 text-primary" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <p className="font-medium text-sm">{sub?.service_name || 'Servicio'}</p>
+                {isCombo && (
+                  <span className="text-xs px-1.5 py-0.5 rounded bg-primary/20 text-primary font-semibold">
+                    Combo
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                ID: VORTEX-{sub?.id?.slice(0, 8)?.toUpperCase() || 'N/A'}
+              </p>
+            </div>
+          </div>
+          <ExpiryBadge
+            nextRenewal={
+              sub.status === 'active' || sub.status === 'confirmed'
+                ? sub.next_renewal
+                : null
+            }
+          />
+        </div>
 
-                    return (
-                      <motion.div
-                        key={sub.id}
-                        initial={{ opacity: 0, x: -10 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        className="px-4 py-4 border-b border-white/5 last:border-b-0"
-                      >
-                        {/* Cabecera del combo */}
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-                              <Package className="w-4 h-4 text-primary" />
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <p className="font-medium text-sm">{comboLabel}</p>
-                                <span className="text-xs px-1.5 py-0.5 rounded bg-primary/20 text-primary font-semibold">Combo</span>
-                              </div>
-                              <p className="text-xs text-muted-foreground">ID: VORTEX-{sub?.id?.slice(0, 8)?.toUpperCase()}</p>
-                            </div>
-                          </div>
-                          <ExpiryBadge nextRenewal={sub.status === 'active' || sub.status === 'confirmed' ? sub.next_renewal : null} />
-                        </div>
+        <div className="flex items-center justify-between">
+          <span className={`text-xs px-2 py-1 rounded-full ${statusColor(sub?.status)}`}>
+            {statusLabel(sub?.status)}
+          </span>
 
-                        {/* Badge de estado */}
-                        <div className="mb-3">
-                          <span className={`text-xs px-2 py-1 rounded-full ${statusColor(sub?.status)}`}>
-                            {statusLabel(sub?.status)}
-                          </span>
-                        </div>
-
-                        {/* Credenciales de cada servicio incluido */}
-                        <div className="space-y-2">
-                          {memberSubs.map((memberSub) => (
-                            <div key={memberSub.id} className="flex items-center justify-between bg-white/5 rounded-xl px-3 py-2">
-                              <span className="text-xs text-muted-foreground font-medium">{memberSub.service_name}</span>
-                              {memberSub.id && (
-                                <CredentialService
-                                  subscriptionId={memberSub.id}
-                                  serviceName={memberSub.service_name}
-                                  triggerLabel="🔑 Ver"
-                                  variant="button"
-                                />
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </motion.div>
-                    );
-                  }
-
-                  // Suscripción individual — render original sin cambios
-                  return (
-                    <motion.div
-                      key={sub.id}
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      className="px-4 py-4 border-b border-white/5 last:border-b-0"
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-                            <Package className="w-4 h-4 text-primary" />
-                          </div>
-                          <div>
-                            <p className="font-medium text-sm">{sub?.service_name || 'Servicio'}</p>
-                            <p className="text-xs text-muted-foreground">ID: VORTEX-{sub?.id?.slice(0, 8)?.toUpperCase() || 'N/A'}</p>
-                          </div>
-                        </div>
-                        <ExpiryBadge nextRenewal={sub.status === 'active' || sub.status === 'confirmed' ? sub.next_renewal : null} />
-                      </div>
-                        <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className={`text-xs px-2 py-1 rounded-full ${statusColor(sub?.status)}`}>
-                            {statusLabel(sub?.status)}
-                          </span>
-                        </div>
-                        {comboItemsMap[sub.id]?.length > 0 ? (
-                          <div className="flex flex-col gap-2 mt-1">
-                            {comboItemsMap[sub.id].map(item => (
-                              <div key={item.id} className="flex items-center justify-between bg-white/5 rounded-xl px-3 py-2">
-                                <span className="text-xs text-muted-foreground font-medium">{item.service_name}</span>
-                                {item.credential_email ? (
-                                  <CredentialService
-                                    subscriptionId={sub.id}
-                                    serviceName={item.service_name}
-                                    triggerLabel="🔑 Ver"
-                                    variant="button"
-                                  />
-                                ) : (
-                                  <span className="text-xs text-amber-400 font-medium">Pendiente de entrega</span>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="flex gap-2">
-                            {sub?.id && (
-                              <CredentialService
-                                subscriptionId={sub?.id}
-                                serviceName={sub?.service_name}
-                                triggerLabel="🔑 Credenciales"
-                                variant="button"
-                              />
-                            )}
-                            {sub?.id && (
-                              <button
-                                onClick={() => handleRenew(sub)}
-                                disabled={renewing === sub?.id}
-                                className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
-                              >
-                                {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar'}
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </motion.div>
-                  );
-                })}
+          {isCombo ? (
+            <div className="flex flex-col gap-2 mt-2 w-full ml-3">
+              {subComboItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between bg-white/5 rounded-xl px-3 py-2"
+                >
+                  <span className="text-xs text-muted-foreground font-medium">
+                    {item.service_name}
+                  </span>
+                  {item.credential_email ? (
+                    <CredentialService
+                      subscriptionId={sub.id}
+                      serviceName={item.service_name}
+                      triggerLabel="🔑 Ver"
+                      variant="button"
+                    />
+                  ) : (
+                    <span className="text-xs text-amber-400 font-medium">
+                      Pendiente de entrega
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              {sub?.id && (
+                <CredentialService
+                  subscriptionId={sub?.id}
+                  serviceName={sub?.service_name}
+                  triggerLabel="🔑 Credenciales"
+                  variant="button"
+                />
+              )}
+              {sub?.id && (
+                <button
+                  onClick={() => handleRenew(sub)}
+                  disabled={renewing === sub?.id}
+                  className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
+                >
+                  {renewing === sub?.id ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    'Renovar'
+                  )}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </motion.div>
+    );
+  })}
               </div>
             )}
           </div>
