@@ -610,6 +610,19 @@ const ClientDashboard = () => {
                   <ComboCredentialButton item={item} />
                 </div>
               ))}
+              <div className="flex justify-end mt-2">
+                <button
+                  onClick={() => handleRenew(sub)}
+                  disabled={renewing === sub?.id}
+                  className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
+                >
+                  {renewing === sub?.id ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    'Renovar'
+                  )}
+                </button>
+              </div>
             </div>
           ) : (
             <div className="flex gap-2">
