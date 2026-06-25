@@ -74,9 +74,9 @@ interface ComboItemCredential {
 }
 
 const ComboCredentialButton: React.FC<{ item: ComboItemCredential }> = ({ item }) => {
-  const [open, setOpen] = React.useState(false);
-  const [showPassword, setShowPassword] = React.useState(false);
-  const [showPin, setShowPin] = React.useState(false);
+  const [open, setOpen] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showPin, setShowPin] = useState(false);
   const hasCredentials = !!item.credential_email;
 
   if (!hasCredentials) {
