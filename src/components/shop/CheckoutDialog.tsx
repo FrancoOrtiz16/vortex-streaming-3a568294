@@ -369,17 +369,34 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       let message = '';
       
       if (hasOnlyRenewals) {
-        // Format renewal notification message without sending any receipt URL
-        const renewalDetails = renewalItems
-          .map((item, idx) => {
+        const renewalDetailsArr = await Promise.all(
+          renewalItems.map(async (item, idx) => {
             const serviceName = item.product.name;
             const durationDays = item.product.duration_days ?? 30;
             const durationLabel = formatDurationLabel(durationDays);
-            
-            return `🎬 Servicio (${idx + 1}/${renewalItems.length}): ${serviceName}\n📧 Correo: ${user.email || 'N/A'}\n🗓️ Tiempo: ${durationLabel}\n📌 Comprobante: Pendiente`;
+
+            let credentialEmail = 'Pendiente';
+            if (item.product.subscription_id) {
+              try {
+                const { data: subCred } = await supabase
+                  .from('subscriptions')
+                  .select('credential_email')
+                  .eq('id', item.product.subscription_id)
+                  .maybeSingle();
+                if (subCred?.credential_email) {
+                  credentialEmail = subCred.credential_email;
+                }
+              } catch {
+                // non-fatal: keep 'Pendiente'
+              }
+            }
+
+            return `🎬 Servicio (${idx + 1}/${renewalItems.length}): ${serviceName}\n📧 Correo: ${credentialEmail}\n🗓️ Tiempo: ${durationLabel}\n📌 Comprobante: Pendiente`;
           })
-          .join('\n\n');
-        
+        );
+
+        const renewalDetails = renewalDetailsArr.join('\n\n');
+
         message = `♻️ ¡RENOVACIÓN PENDIENTE! ♻️
 
 Hola Vortex, mi renovación se ha procesado.
