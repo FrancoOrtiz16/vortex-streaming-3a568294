@@ -10,11 +10,16 @@ import CheckoutDialog from '@/components/shop/CheckoutDialog';
 import { CheckoutErrorBoundary } from '@/components/shop/CheckoutErrorBoundary';
 import { toast } from 'sonner';
 import { formatDurationLabel } from '@/lib/durationVariants';
+import { supabase } from '@/integrations/supabase/client';
 
 const CartPage = () => {
   const { items, total, subtotal, discount, removeItem, clear } = useCart();
   const { formatMoney } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [discountSettings, setDiscountSettings] = useState({
+    minItems: 2,
+    percentage: 10,
+  });
   const renewalItems = items.filter(item => item.product.renewal);
 
   useEffect(() => {
@@ -29,6 +34,34 @@ const CartPage = () => {
     if (typeof window === 'undefined') return;
     window.sessionStorage.setItem('vortex_checkout_session_open_v1', checkoutOpen ? 'true' : 'false');
   }, [checkoutOpen]);
+
+  useEffect(() => {
+    const fetchDiscountSettings = async () => {
+      try {
+        const { data } = await supabase
+          .from('app_settings' as any)
+          .select('key,value')
+          .in('key', ['discount_min_items', 'discount_percentage']);
+        if (Array.isArray(data)) {
+          const minRow = data.find((r: any) => r.key === 'discount_min_items');
+          const pctRow = data.find((r: any) => r.key === 'discount_percentage');
+          setDiscountSettings({
+            minItems: Number(minRow?.value ?? 2),
+            percentage: Number(pctRow?.value ?? 10),
+          });
+        }
+      } catch {
+        // mantener valores por defecto si falla
+      }
+    };
+    fetchDiscountSettings();
+  }, []);
+
+  const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
+  const localDiscount = itemCount >= discountSettings.minItems
+    ? subtotal * (discountSettings.percentage / 100)
+    : 0;
+  const localTotal = subtotal - localDiscount;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -109,18 +142,20 @@ const CartPage = () => {
                     {formatMoney(subtotal, 'USD')}
                   </span>
                 </div>
-                {discount > 0 && (
+                {localDiscount > 0 && (
                   <div className="flex items-center justify-between text-green-400">
-                    <span className="text-sm">Descuento 10% (2+ productos)</span>
+                    <span className="text-sm">
+                      Descuento {discountSettings.percentage}% ({discountSettings.minItems}+ productos)
+                    </span>
                     <span className="font-display font-semibold text-sm">
-                      {`-${formatMoney(discount, 'USD')}`}
+                      {`-${formatMoney(localDiscount, 'USD')}`}
                     </span>
                   </div>
                 )}
                 <div className="border-t border-border pt-2 flex items-center justify-between">
                   <span className="text-sm font-medium">Total</span>
                   <span className="font-display font-bold text-xl gold-text">
-                    {formatMoney(total, 'USD')}
+                    {formatMoney(localTotal, 'USD')}
                   </span>
                 </div>
               </div>
