@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { calculateNextRenewal } from '@/lib/durationManager';
 import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/subscriptionManager';
 
 /**
@@ -243,7 +244,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
 
     const { data: currentSub, error: fetchError } = await supabase
       .from('subscriptions')
-      .select('id, duration_days, next_renewal')
+      .select('id, duration_days, next_renewal, last_renewal')
       .eq('id', subscriptionId)
       .maybeSingle();
 
@@ -263,48 +264,23 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       };
     }
 
-    const MS_PER_DAY = 24 * 60 * 60 * 1000;
+    // Determinar si es primera aprobación usando last_renewal (fuente confiable)
+    // Si last_renewal es null, nunca ha sido aprobada → primera aprobación
+    const isFirstApproval = !currentSub.last_renewal;
+    const currentExpiry = currentSub.next_renewal
+      ? new Date(currentSub.next_renewal)
+      : null;
+
+    const nextRenewDate = calculateNextRenewal({
+      isFirstApproval,
+      currentExpiry,
+      durationDays,
+    });
+
     const today = new Date();
-    const todayUtc = new Date(
-      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+    const lastRenewDate = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
     );
-
-    const toUtcDayOnly = (value: Date) =>
-      new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
-
-    const addUtcDays = (value: Date, amount: number) =>
-      new Date(Date.UTC(
-        value.getUTCFullYear(),
-        value.getUTCMonth(),
-        value.getUTCDate() + amount,
-      ));
-
-    const isPendingMarker = (value: Date) => {
-      const yearDiff = value.getUTCFullYear() - todayUtc.getUTCFullYear();
-      return yearDiff >= 50;
-    };
-
-    let nextRenewDate: Date;
-    let lastRenewDate: Date;
-
-    if (currentSub.next_renewal && !isPendingMarker(new Date(currentSub.next_renewal))) {
-      const parsedExpiry = toUtcDayOnly(new Date(currentSub.next_renewal));
-      const daysOverdue = Math.max(
-        0,
-        Math.floor((todayUtc.getTime() - parsedExpiry.getTime()) / MS_PER_DAY),
-      );
-
-      if (daysOverdue > 0) {
-        const adjustedDays = Math.max(1, durationDays - daysOverdue);
-        nextRenewDate = addUtcDays(todayUtc, adjustedDays);
-      } else {
-        nextRenewDate = addUtcDays(parsedExpiry, durationDays);
-      }
-    } else {
-      nextRenewDate = addUtcDays(todayUtc, durationDays);
-    }
-
-    lastRenewDate = todayUtc;
 
     const { data, error } = await supabase
       .from('subscriptions')
