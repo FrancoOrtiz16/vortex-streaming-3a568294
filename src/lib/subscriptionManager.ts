@@ -24,6 +24,7 @@ async function isUserAdmin(userId: string | null) {
 export interface NewInstanceInput {
   userId: string;
   serviceName: string;
+  serviceId?: string | null;
   status?: string;
   durationDays?: number;
   receiptUrl?: string | null;
@@ -42,7 +43,14 @@ export function createVortexCode(serviceName: string) {
   return `VORTEX-${prefix}-${suffix}`;
 }
 
-export async function createNewSubscriptionInstance({ userId, serviceName, status = 'pending_approval', durationDays = 30, receiptUrl = null }: NewInstanceInput) {
+export async function createNewSubscriptionInstance({
+  userId,
+  serviceName,
+  serviceId = null,
+  status = 'pending_approval',
+  durationDays = 30,
+  receiptUrl = null,
+}: NewInstanceInput) {
   if (!userId || !serviceName) {
     return { data: null, error: { message: 'userId y serviceName requeridos' } };
   }
@@ -88,6 +96,7 @@ export async function createNewSubscriptionInstance({ userId, serviceName, statu
     .insert([{ 
       user_id: currentUserId as string,
       service_name: serviceName,
+      service_id: serviceId ?? null,
       status,
       next_renewal: pendingDate.toISOString(),
       duration_days: durationDays,

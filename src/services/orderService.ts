@@ -1,5 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
-import { calculateNextRenewal } from '@/lib/durationManager';
+import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/subscriptionManager';
 
 /**
@@ -244,7 +244,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
 
     const { data: currentSub, error: fetchError } = await supabase
       .from('subscriptions')
-      .select('id, duration_days, next_renewal, last_renewal')
+      .select('id, duration_days, next_renewal, last_renewal, service_id')
       .eq('id', subscriptionId)
       .maybeSingle();
 
@@ -255,12 +255,32 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       return { ok: false, error: 'Suscripción no encontrada o no accesible para el usuario actual' };
     }
 
-    let durationDays = currentSub.duration_days ?? null;
+    // Priority 1: fetch plan_type from service catalog via service_id (authoritative source)
+    // Priority 2: fallback to duration_days stored in subscription (legacy subscriptions)
+    let durationDays: number | null = null;
+
+    if (currentSub.service_id) {
+      const { data: serviceInfo } = await supabase
+        .from('services')
+        .select('plan_type')
+        .eq('id', currentSub.service_id)
+        .maybeSingle();
+
+      if (serviceInfo?.plan_type) {
+        durationDays = planTypeToDays(serviceInfo.plan_type);
+        console.debug('[orderService] Duration from plan_type:', serviceInfo.plan_type, '→', durationDays, 'días');
+      }
+    }
+
+    if (!durationDays || durationDays <= 0) {
+      durationDays = currentSub.duration_days ?? null;
+      console.debug('[orderService] Duration fallback from stored duration_days:', durationDays);
+    }
 
     if (!durationDays || durationDays <= 0) {
       return {
         ok: false,
-        error: 'No se pudo determinar la duración del servicio para esta suscripción',
+        error: 'No se pudo determinar la duración del servicio. Verifica que el servicio tenga un plan_type configurado en el catálogo.',
       };
     }
 

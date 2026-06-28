@@ -242,6 +242,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
           const { data: subData, error: insertError } = await createNewSubscriptionInstance({
             userId: user.id,
             serviceName: item.product.name,
+            serviceId: item.product.id,
             status: 'pending_approval',
             durationDays: item.product.duration_days ?? 30,
             receiptUrl: receiptUrl,

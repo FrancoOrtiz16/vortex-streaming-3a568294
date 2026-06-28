@@ -159,6 +159,17 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
     }
   }, [editing, form, data.id]);
 
+  useEffect(() => {
+    if (!editing) {
+      setForm(prev => ({
+        ...prev,
+        next_renewal: data.next_renewal
+          ? data.next_renewal.slice(0, 10)
+          : '',
+      }));
+    }
+  }, [data.next_renewal]);
+
   const handleSave = async () => {
     setBusy('save');
     try {
@@ -225,7 +236,6 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
         throw new Error(result.error || 'Error al aprobar pago');
       }
       toast.success('✅ Pago aprobado - Suscripción activada');
-      setEditing(true); // Habilitar edición de credenciales
       onChanged();
     } catch (err: any) {
       toast.error(err?.message || 'Error al aprobar pago');
@@ -312,7 +322,12 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
           {data.last_renewal ? new Date(data.last_renewal).toLocaleDateString('es-VE', { timeZone: 'America/Caracas' }) : 'N/A'}
         </TableCell>
         <TableCell className="text-xs text-muted-foreground">
-          {data.next_renewal ? formatUTCDate(data.next_renewal) : 'N/A'}
+          {data.next_renewal
+            ? (() => {
+                const d = new Date(data.next_renewal);
+                return `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()}`;
+              })()
+            : 'N/A'}
         </TableCell>
 
         <TableCell>
