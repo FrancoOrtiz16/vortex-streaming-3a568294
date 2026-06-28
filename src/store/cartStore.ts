@@ -24,6 +24,33 @@ export interface CartItem {
 
 let listeners: (() => void)[] = [];
 let cartItems: CartItem[] = loadCartItemsFromStorage();
+let discountMinItems = 2;
+let discountPercentage = 0.1;
+let discountSettingsLoaded = false;
+
+async function loadDiscountSettings() {
+  if (discountSettingsLoaded) return;
+  try {
+    const { supabase } = await import('@/integrations/supabase/client');
+    const { data } = await supabase
+      .from('app_settings' as any)
+      .select('key,value')
+      .in('key', ['discount_min_items', 'discount_percentage']);
+
+    if (Array.isArray(data)) {
+      const minRow = data.find((r: any) => r.key === 'discount_min_items');
+      const pctRow = data.find((r: any) => r.key === 'discount_percentage');
+      if (minRow?.value) discountMinItems = Number(minRow.value);
+      if (pctRow?.value)  discountPercentage = Number(pctRow.value) / 100;
+    }
+    discountSettingsLoaded = true;
+  } catch {
+    // keep defaults on error
+  }
+}
+
+// Load discount settings immediately on module init
+loadDiscountSettings();
 
 function notify() {
   listeners.forEach(l => l());
@@ -100,7 +127,12 @@ export function getCartSubtotal() {
 export function getCartDiscount() {
   const subtotal = getCartSubtotal();
   const totalItems = getCartCount();
-  return totalItems >= 2 ? subtotal * 0.1 : 0;
+  return totalItems >= discountMinItems ? subtotal * discountPercentage : 0;
+}
+
+export function refreshDiscountSettings() {
+  discountSettingsLoaded = false;
+  loadDiscountSettings().then(() => notify());
 }
 
 export function getCartTotal() {

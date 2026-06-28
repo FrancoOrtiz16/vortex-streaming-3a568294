@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Loader2, DollarSign, MessageCircle } from 'lucide-react';
+import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -9,19 +9,26 @@ export function SettingsSection() {
   const [loading, setLoading] = useState(true);
   const [savingRate, setSavingRate] = useState(false);
   const [savingWhatsapp, setSavingWhatsapp] = useState(false);
+  const [discountMinItems, setDiscountMinItems] = useState('2');
+  const [discountPercentage, setDiscountPercentage] = useState('10');
+  const [savingDiscount, setSavingDiscount] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
       const { data, error } = await supabase
         .from('app_settings' as any)
         .select('key,value')
-        .in('key', ['usd_ves_rate', 'admin_whatsapp']);
+        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_min_items', 'discount_percentage']);
 
       if (!error && Array.isArray(data)) {
         const rateRow = data.find((row: any) => row.key === 'usd_ves_rate');
         const whatsappRow = data.find((row: any) => row.key === 'admin_whatsapp');
         setRate(rateRow?.value ?? '0');
         setWhatsApp(whatsappRow?.value ?? '');
+        const discountMinRow = data.find((row: any) => row.key === 'discount_min_items');
+        const discountPctRow  = data.find((row: any) => row.key === 'discount_percentage');
+        setDiscountMinItems(discountMinRow?.value ?? '2');
+        setDiscountPercentage(discountPctRow?.value  ?? '10');
       }
 
       setLoading(false);
@@ -58,6 +65,18 @@ export function SettingsSection() {
       toast.success('WhatsApp admin guardado');
     }
     setSavingWhatsapp(false);
+  };
+
+  const handleSaveDiscount = async () => {
+    setSavingDiscount(true);
+    const e1 = await updateSetting('discount_min_items', discountMinItems);
+    const e2 = await updateSetting('discount_percentage', discountPercentage);
+    if (e1 || e2) {
+      toast.error('Error al guardar configuración de descuento');
+    } else {
+      toast.success('Descuento actualizado');
+    }
+    setSavingDiscount(false);
   };
 
   if (loading) return <div className="text-muted-foreground text-sm">Cargando ajustes...</div>;
@@ -148,6 +167,64 @@ export function SettingsSection() {
             </button>
           </div>
         </div>
+
+        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
+          <div className="flex items-start gap-3 mb-4">
+            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#f59e0b] shrink-0">
+              <Tag className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display font-semibold text-sm text-white">Descuento por cantidad</h3>
+              <p className="text-xs text-white/50 leading-relaxed mt-1">
+                Configura el descuento automático del carrito.
+              </p>
+            </div>
+          </div>
+          <div className="space-y-3">
+            <div>
+              <label className="text-xs font-medium text-white/60 mb-2 block">
+                Mínimo de productos para activar descuento
+              </label>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={discountMinItems}
+                onChange={e => setDiscountMinItems(e.target.value)}
+                placeholder="2"
+                className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-white/60 mb-2 block">
+                Porcentaje de descuento (%)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={discountPercentage}
+                  onChange={e => setDiscountPercentage(e.target.value)}
+                  placeholder="10"
+                  className="flex-1 bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
+                />
+                <span className="text-xs font-medium text-white/60 w-6">%</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleSaveDiscount}
+              disabled={savingDiscount}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {savingDiscount ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              Guardar
+            </button>
+          </div>
+        </div>
+
       </div>
     </div>
   );
