@@ -144,6 +144,37 @@ const ComboCredentialButton: React.FC<{ item: ComboItemCredential }> = ({ item }
   );
 };
 
+const parseOrderDisplay = (order: Order): {
+  serviceName: string;
+  planType: string;
+  isRenewal: boolean;
+  date: string;
+} => {
+  const name = order.product_name || '';
+  const isRenewal = name.toLowerCase().includes('renovaci');
+
+  const cleanName = name
+    .replace(/\s*\(Renovaci[oó]n:[^)]*\)/gi, '')
+    .replace(/\s*x\d+$/i, '')
+    .trim();
+
+  const planMatch = cleanName.match(/\(([^)]+)\)\s*$/);
+  const planType = planMatch ? planMatch[1] : '';
+  const serviceName = cleanName.replace(/\s*\([^)]+\)\s*$/, '').trim();
+
+  return {
+    serviceName: serviceName || cleanName,
+    planType,
+    isRenewal,
+    date: new Date(order.created_at).toLocaleDateString('es-VE', {
+      timeZone: 'America/Caracas',
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric',
+    }),
+  };
+};
+
 const ClientDashboard = () => {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
@@ -554,22 +585,75 @@ const ClientDashboard = () => {
               </div>
             ) : (
               <div className="divide-y divide-white/10">
-                {orders?.map((order) => (
-                  <div key={order.id} className="px-4 py-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="font-medium text-sm">{order.product_name}</p>
-                        <p className="text-xs text-muted-foreground">{new Date(order.created_at).toLocaleDateString('es-VE', { timeZone: 'America/Caracas' })}</p>
+                {(() => {
+                  const initialOrders = orders.filter(o => !parseOrderDisplay(o).isRenewal);
+                  const renewalOrders = orders.filter(o => parseOrderDisplay(o).isRenewal);
+
+                  const renewalsByService: Record<string, Order[]> = {};
+                  renewalOrders.forEach(o => {
+                    const { serviceName } = parseOrderDisplay(o);
+                    if (!renewalsByService[serviceName]) renewalsByService[serviceName] = [];
+                    renewalsByService[serviceName].push(o);
+                  });
+
+                  return initialOrders.map((order) => {
+                    const { serviceName, planType, date } = parseOrderDisplay(order);
+                    const serviceRenewals = renewalsByService[serviceName] || [];
+
+                    return (
+                      <div key={order.id}>
+                        <div className="px-4 py-4">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <p className="font-medium text-sm">
+                                {serviceName}
+                                {planType && (
+                                  <span className="text-xs font-normal text-muted-foreground ml-1">
+                                    ({planType})
+                                  </span>
+                                )}
+                              </p>
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                Compra inicial · {date}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <span className="font-display font-bold text-sm gold-text">
+                                ${Number(order.total).toFixed(2)}
+                              </span>
+                              <span className={`px-2 py-1 rounded-full text-xs font-bold ${statusConfig[order.status]?.className || 'text-muted-foreground'}`}>
+                                {statusConfig[order.status]?.label || order.status}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {serviceRenewals.length > 0 && (
+                          <div className="px-4 pb-4 bg-white/[0.02] border-t border-white/5">
+                            <p className="text-xs text-muted-foreground flex items-center gap-1 mt-3 mb-2">
+                              <RefreshCw className="w-3 h-3" />
+                              {serviceRenewals.length} {serviceRenewals.length === 1 ? 'renovación' : 'renovaciones'}
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {serviceRenewals.map((r) => {
+                                const { date: rDate } = parseOrderDisplay(r);
+                                return (
+                                  <span
+                                    key={r.id}
+                                    className="inline-flex items-center gap-1.5 text-xs text-muted-foreground bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5"
+                                  >
+                                    <RefreshCw className="w-2.5 h-2.5" />
+                                    {rDate} · ${Number(r.total).toFixed(2)}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-display font-bold text-sm gold-text">${Number(order.total).toFixed(2)}</span>
-                        <span className={`px-2 py-1 rounded-full text-xs font-bold ${statusConfig[order.status]?.className || 'text-muted-foreground'}`}>
-                          {statusConfig[order.status]?.label || order.status}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                    );
+                  });
+                })()}
               </div>
             )}
           </div>
