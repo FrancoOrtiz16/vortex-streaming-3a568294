@@ -196,6 +196,33 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       return;
     }
 
+    // SECURITY: Require receipt before confirming
+    if (!receiptUrl) {
+      toast.error('Debes subir el comprobante de pago antes de confirmar.');
+      return;
+    }
+
+    // RATE LIMITING: Max 2 pending orders without receipt per user
+    // This check runs only when no receipt is uploaded in this session
+    try {
+      const { data: pendingOrders } = await supabase
+        .from('payment_history')
+        .select('id')
+        .eq('user_id', user.id)
+        .is('receipt_url', null)
+        .eq('status', 'pending_approval');
+
+      if ((pendingOrders?.length ?? 0) >= 2) {
+        toast.error(
+          'Tienes 2 órdenes pendientes sin comprobante. Envía tu comprobante por WhatsApp antes de realizar una nueva compra.',
+          { duration: 6000 }
+        );
+        return;
+      }
+    } catch {
+      // non-fatal: allow if check fails
+    }
+
     setSubmitting(true);
     try {
       console.debug('[Checkout] Starting order creation');
@@ -414,9 +441,7 @@ ${renewalDetails}`;
           ? `Bs ${totalConvertedAmount.toFixed(2)}` 
           : `$${total.toFixed(2)}`;
         
-        const comprobante = receiptUrl
-          ? '\n📌 Comprobante cargado. No se envía enlace en este mensaje.'
-          : '\n📌 Comprobante pendiente. Enviaré el comprobante por este chat.';
+        const comprobante = '\n📌 Comprobante: Cargado ✅';
         
         message = `🛒 *NUEVA COMPRA RECIBIDA*
 
