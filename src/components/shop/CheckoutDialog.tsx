@@ -105,6 +105,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   }, [open, setCurrency, refreshRate]);
 
   const hasMountedRef = React.useRef(false);
+  const isSubmittingRef = React.useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -123,6 +124,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
 
     if (!open) {
       clearPersistedCheckoutState();
+      isSubmittingRef.current = false;
     }
   }, [open]);
 
@@ -179,6 +181,10 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   };
 
   const handleConfirm = async () => {
+    // Mutex guard: prevents double-submission even if state hasn't re-rendered yet
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+
     // Quick validation
     if (!user || !user.id) {
       toast.error('Debes iniciar sesión para confirmar tu compra');
@@ -471,6 +477,7 @@ ${comprobante}`;
       toast.error(`❌ ${errorMessage}`);
     } finally {
       setSubmitting(false);
+      isSubmittingRef.current = false;
     }
   };
 
