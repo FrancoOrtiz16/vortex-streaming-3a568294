@@ -18,6 +18,7 @@ import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
 
 interface Subscription {
   id: string;
+  service_id?: string | null;
   service_name: string;
   status: string;
   next_renewal?: string;
@@ -51,6 +52,7 @@ interface Service {
   price: number;
   image_url: string;
   plan_type: string;
+  duration_days: number;
   is_available: boolean;
 }
 
@@ -375,6 +377,7 @@ const ClientDashboard = () => {
     price: number | string | null;
     image_url?: string | null;
     plan_type?: string | null;
+    duration_days?: number | string | null;
     is_available: boolean;
   }
 
@@ -384,7 +387,7 @@ const ClientDashboard = () => {
     const normalizedName = serviceName.trim();
     const { data, error } = await supabase
       .from('services')
-      .select('id, name, price, image_url, plan_type, is_available')
+      .select('id, name, price, image_url, plan_type, duration_days, is_available')
       .ilike('name', `%${normalizedName}%`)
       .limit(1);
 
@@ -402,6 +405,7 @@ const ClientDashboard = () => {
       price: Number(serviceRow.price ?? 0),
       image_url: serviceRow.image_url ?? '/logo192.png',
       plan_type: serviceRow.plan_type ?? null,
+      duration_days: Number((serviceRow as any).duration_days ?? 30),
       is_available: serviceRow.is_available,
     };
   };
@@ -412,19 +416,47 @@ const ClientDashboard = () => {
     setRenewing(sub.id);
 
     try {
-      const service = await fetchServiceByName(sub.service_name);
+      let service: Service | null = null;
+
+      // Prioridad: buscar por service_id para obtener el plan exacto
+      // (precio y plan_type correctos, sin ambigüedad por nombre)
+      if (sub.service_id) {
+        const { data: svcData, error: svcError } = await supabase
+          .from('services')
+          .select('id, name, price, image_url, plan_type, duration_days, is_available')
+          .eq('id', sub.service_id)
+          .maybeSingle();
+
+        if (!svcError && svcData) {
+          service = {
+            id: svcData.id,
+            name: svcData.name,
+            price: Number(svcData.price ?? 0),
+            image_url: svcData.image_url ?? '/logo192.png',
+            plan_type: svcData.plan_type ?? '',
+            duration_days: Number((svcData as any).duration_days ?? 30),
+            is_available: svcData.is_available,
+          };
+        }
+      }
+
+      // Fallback: buscar por nombre si no hay service_id
+      if (!service) {
+        service = await fetchServiceByName(sub.service_name);
+      }
+
       if (!service) {
         toast.error(`No se encontró el servicio '${sub.service_name}' en el catálogo.`);
         return;
       }
 
       if (!service.price || service.price <= 0) {
-        toast.error(`El servicio '${service.name}' no tiene un precio definido en el catálogo.`);
+        toast.error(`El servicio '${service.name}' no tiene un precio definido.`);
         return;
       }
 
       const renewalProduct: CartProduct = {
-        id: `renewal-${sub.id}`,
+        id: service.id,
         name: service.name,
         description: `Renovación de servicio ${service.name} (${uniqueServiceId})`,
         price: service.price,
@@ -436,6 +468,7 @@ const ClientDashboard = () => {
         unique_service_id: uniqueServiceId,
         renewal_note: `Renovando servicio: ${uniqueServiceId}`,
         expires_at: sub.next_renewal,
+        duration_days: service.duration_days,
       };
 
       addItem(renewalProduct);
