@@ -186,6 +186,17 @@ export function EditSubscriptionModal({
             .eq('id', subscription.id);
           if (error) throw error;
         }
+
+        // Si el admin cancela la suscripción, eliminar su orden del historial
+        if (form.status === 'cancelled' && subscription?.user_id && subscription?.service_name) {
+          await supabase
+            .from('orders')
+            .delete()
+            .eq('user_id', subscription.user_id)
+            .ilike('product_name', `%${subscription.service_name}%`)
+            .in('status', ['pending', 'completed', 'processing_credentials']);
+        }
+
         toast.success('Credenciales del combo actualizadas correctamente');
         onSuccess();
       } catch (err: any) {
@@ -217,6 +228,17 @@ export function EditSubscriptionModal({
         .eq('id', subscription.id);
 
       if (error) throw error;
+
+      // Si el admin cancela la suscripción, eliminar su orden del historial
+      if (form.status === 'cancelled' && subscription?.user_id && subscription?.service_name) {
+        await supabase
+          .from('orders')
+          .delete()
+          .eq('user_id', subscription.user_id)
+          .ilike('product_name', `%${subscription.service_name}%`)
+          .in('status', ['pending', 'completed', 'processing_credentials']);
+      }
+
       toast.success('Suscripcion actualizada correctamente');
       onSuccess();
     } catch (err: any) {
