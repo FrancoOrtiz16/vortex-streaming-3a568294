@@ -42,9 +42,10 @@ const CartPage = () => {
           .from('app_settings' as any)
           .select('key,value')
           .in('key', ['discount_min_items', 'discount_percentage']);
-        if (Array.isArray(data)) {
-          const minRow = data.find((r: any) => r.key === 'discount_min_items');
-          const pctRow = data.find((r: any) => r.key === 'discount_percentage');
+        const rows = (data as any[] | null) || [];
+        if (rows.length) {
+          const minRow = rows.find((r: any) => r.key === 'discount_min_items');
+          const pctRow = rows.find((r: any) => r.key === 'discount_percentage');
           setDiscountSettings({
             minItems: Number(minRow?.value ?? 2),
             percentage: Number(pctRow?.value ?? 10),
