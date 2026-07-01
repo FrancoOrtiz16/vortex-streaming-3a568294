@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import { ShoppingCart } from 'lucide-react';
 import { Service } from '@/hooks/useServices';
 import { useCart } from '@/hooks/useCart';
-import { useResellerPrice } from '@/hooks/useResellerPrice';
+import useResellerPrice from '@/hooks/useResellerPrice';
 import { useResponsive } from '@/hooks/useResponsive';
 import { toast } from 'sonner';
 

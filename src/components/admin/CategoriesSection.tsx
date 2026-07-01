@@ -4,9 +4,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 
-type Category = Tables<'categories'>['Row'];
+type Category = Tables<'categories'>;
 
-const emptyCategory: Omit<Category, 'id'> = {
+const emptyCategory: Omit<Category, 'id' | 'created_at'> = {
   name: '',
   color: '#64748b',
   sort_order: 0,
@@ -68,7 +68,7 @@ export function CategoriesSection() {
   }, [services]);
 
   const startCreate = () => {
-    setEditing({ ...emptyCategory });
+    setEditing({ ...emptyCategory } as Category);
   };
 
   const handleCancel = () => {

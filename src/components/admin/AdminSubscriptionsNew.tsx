@@ -262,7 +262,7 @@ export default function AdminSubscriptionsNew() {
         (cost) =>
           cost.is_active &&
           cost.tipo === 'account' &&
-          cost.credential_email?.trim().toLowerCase() === email
+          (cost as any).credential_email?.trim().toLowerCase() === email
       );
 
       if (!accountCost) {

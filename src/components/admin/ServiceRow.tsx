@@ -143,11 +143,11 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
 
   const { isAdmin } = useAuth();
 
-  const { profit, loading } = useProfitCalculation({
-    serviceName: data.service_name,
-    salePrice: Number((data as any).price ?? 0),
-    credentialEmail: data.credential_email || undefined,
-  });
+  const { profit, loading } = useProfitCalculation(
+    data.service_name,
+    Number((data as any).price ?? 0),
+    data.credential_email || undefined,
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

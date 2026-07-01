@@ -102,7 +102,7 @@ export function SalesSection() {
           next_renewal?: string;
         };
 
-        const mapped = (subsData as SubscriptionRow[] | null)?.map((s) => ({
+        const mapped = (subsData as unknown as SubscriptionRow[] | null)?.map((s) => ({
           id: s.id,
           user_id: s.user_id,
           service_name: s.service_name,
@@ -124,7 +124,7 @@ export function SalesSection() {
 
         const prices: ServicePrice = {};
         type ServiceRow = { name: string; price: number };
-        (servicesData as ServiceRow[] | null || []).forEach((s) => {
+        ((servicesData as unknown as ServiceRow[] | null) || []).forEach((s) => {
           if (!s) return;
           prices[s.name.toLowerCase()] = s.price;
         });
