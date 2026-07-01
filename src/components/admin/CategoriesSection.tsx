@@ -68,7 +68,7 @@ export function CategoriesSection() {
   }, [services]);
 
   const startCreate = () => {
-    setEditing({ ...emptyCategory });
+    setEditing({ ...emptyCategory } as Category);
   };
 
   const handleCancel = () => {
