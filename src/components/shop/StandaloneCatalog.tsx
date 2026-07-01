@@ -539,7 +539,6 @@ const StandaloneCatalog: React.FC = () => {
                             product={toHookProduct(item.representative) as any}
                             variants={item.variants.map(toHookProduct) as any}
                             index={i}
-                            isResellerPrice={isReseller && getPrice(item.representative.id, item.representative.price) !== item.representative.price}
                           />
                         );
                       }),
@@ -560,7 +559,6 @@ const StandaloneCatalog: React.FC = () => {
                       product={toHookProduct(item.representative) as any}
                       variants={item.variants.map(toHookProduct) as any}
                       index={i}
-                      isResellerPrice={isReseller && getPrice(item.representative.id, item.representative.price) !== item.representative.price}
                     />
                   );
                 })

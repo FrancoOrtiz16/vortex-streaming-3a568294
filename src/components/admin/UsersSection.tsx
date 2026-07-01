@@ -316,7 +316,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
       await supabase.from('payment_history').delete().eq('user_id', profile.user_id);
 
       // Delete notifications
-      await supabase.from('notifications').delete().eq('user_id', profile.user_id);
+      await (supabase as any).from('notifications').delete().eq('user_id', profile.user_id);
 
       // Delete user_roles
       await supabase.from('user_roles').delete().eq('user_id', profile.user_id);
