@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag } from 'lucide-react';
+import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -12,6 +12,8 @@ export function SettingsSection() {
   const [discountMinItems, setDiscountMinItems] = useState('2');
   const [discountPercentage, setDiscountPercentage] = useState('10');
   const [savingDiscount, setSavingDiscount] = useState(false);
+  const [pushMessage, setPushMessage] = useState('');
+  const [sendingPush, setSendingPush] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -78,6 +80,31 @@ export function SettingsSection() {
       toast.success('Descuento actualizado');
     }
     setSavingDiscount(false);
+  };
+
+  const handleSendPush = async () => {
+    const trimmed = pushMessage.trim();
+    if (!trimmed) {
+      toast.error('Escribe un mensaje antes de enviar.');
+      return;
+    }
+    setSendingPush(true);
+    const payload = JSON.stringify({
+      message: trimmed,
+      timestamp: Date.now(),
+      read_by: [],
+    });
+    const { error } = await (supabase.from('app_settings' as any) as any).upsert(
+      { key: 'push_notification', value: payload, updated_at: new Date().toISOString() },
+      { onConflict: 'key' },
+    );
+    if (error) {
+      toast.error('Error al enviar la notificación');
+    } else {
+      toast.success('Notificación enviada a los usuarios');
+      setPushMessage('');
+    }
+    setSendingPush(false);
   };
 
   if (loading) return <div className="text-muted-foreground text-sm">Cargando ajustes...</div>;
