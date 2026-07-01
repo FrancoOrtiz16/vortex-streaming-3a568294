@@ -7,11 +7,12 @@ const SESSION_SHOWN_KEY = 'vortex_notif_shown_session';
 interface PushPayload {
   message: string;
   timestamp: number;
+  target_user_id?: string | null;
   read_by?: string[];
 }
 
 export default function UpdateNotificationBanner() {
-  const { isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [visible, setVisible] = useState(false);
   const [message, setMessage] = useState('');
   const [countdown, setCountdown] = useState(5);
@@ -32,6 +33,11 @@ export default function UpdateNotificationBanner() {
   const showNotification = (payload: PushPayload) => {
     if (isAdmin) return;
     if (!payload?.timestamp) return;
+
+    const isSpecific = payload.target_user_id != null;
+    if (isSpecific) {
+      if (!user?.id || payload.target_user_id !== user.id) return;
+    }
 
     const seenKey = `vortex_notif_${payload.timestamp}`;
     try {

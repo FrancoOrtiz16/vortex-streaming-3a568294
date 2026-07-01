@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send, ScrollText } from 'lucide-react';
+import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send, ScrollText, Users, User } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -16,6 +16,10 @@ export function SettingsSection() {
   const [savingTerms, setSavingTerms] = useState(false);
   const [pushMessage, setPushMessage] = useState('');
   const [sendingPush, setSendingPush] = useState(false);
+  const [pushTarget, setPushTarget] = useState<'all' | 'specific'>('all');
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [usersList, setUsersList] = useState<Array<{ user_id: string; display_name: string; email: string }>>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -43,6 +47,25 @@ export function SettingsSection() {
 
     fetchSettings();
   }, []);
+
+  useEffect(() => {
+    if (pushTarget !== 'specific' || usersList.length > 0) return;
+    const fetchUsers = async () => {
+      setLoadingUsers(true);
+      try {
+        const { data } = await supabase
+          .from('profiles' as any)
+          .select('user_id, display_name, email')
+          .order('display_name', { ascending: true });
+        setUsersList((data as any[]) || []);
+      } catch {
+        setUsersList([]);
+      } finally {
+        setLoadingUsers(false);
+      }
+    };
+    fetchUsers();
+  }, [pushTarget]);
 
   const updateSetting = async (key: string, value: string) => {
     const { error } = await (supabase.from('app_settings' as any) as any).upsert(
@@ -103,10 +126,15 @@ export function SettingsSection() {
       toast.error('Escribe un mensaje antes de enviar.');
       return;
     }
+    if (pushTarget === 'specific' && !selectedUserId) {
+      toast.error('Selecciona un usuario específico.');
+      return;
+    }
     setSendingPush(true);
     const payload = JSON.stringify({
       message: trimmed,
       timestamp: Date.now(),
+      target_user_id: pushTarget === 'specific' ? selectedUserId : null,
       read_by: [],
     });
     const { error } = await (supabase.from('app_settings' as any) as any).upsert(
@@ -116,8 +144,14 @@ export function SettingsSection() {
     if (error) {
       toast.error('Error al enviar la notificación');
     } else {
-      toast.success('Notificación enviada a los usuarios');
+      toast.success(
+        pushTarget === 'specific'
+          ? 'Notificación enviada al usuario seleccionado'
+          : 'Notificación enviada a todos los usuarios'
+      );
       setPushMessage('');
+      setSelectedUserId('');
+      setPushTarget('all');
     }
     setSendingPush(false);
   };
@@ -131,7 +165,7 @@ export function SettingsSection() {
         <h2 className="font-display font-bold text-xl">Ajustes</h2>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
           <div className="flex items-start gap-3 mb-4">
             <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#1a6fff] shrink-0">
@@ -292,7 +326,7 @@ export function SettingsSection() {
               type="button"
               onClick={handleSaveTerms}
               disabled={savingTerms}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-gradient-to-r from-[#1a6fff] to-[#6d8bff] text-white text-sm font-semibold shadow-lg shadow-[#1a6fff]/20 hover:from-[#1e76ff] hover:to-[#8ba6ff] transition-colors disabled:opacity-50"
             >
               {savingTerms ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               Guardar
@@ -300,7 +334,7 @@ export function SettingsSection() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4 lg:col-span-2">
+        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4 lg:col-span-1">
           <div className="flex items-start gap-3 mb-4">
             <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#1a6fff] shrink-0">
               <Bell className="w-5 h-5" />
@@ -308,18 +342,100 @@ export function SettingsSection() {
             <div>
               <h3 className="font-display font-semibold text-sm text-white">Notificación a usuarios</h3>
               <p className="text-xs text-white/50 leading-relaxed mt-1">
-                Envía un aviso global. Los usuarios verán el mensaje y la página se recargará automáticamente.
+                Envía un aviso. La página se recargará automáticamente.
               </p>
             </div>
           </div>
           <div className="space-y-3">
+
+            {/* Emoji presets */}
+            <div>
+              <p className="text-xs font-medium text-white/60 mb-2">Tipo de mensaje</p>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { emoji: '🔔', label: 'General',    text: '🔔 Aviso general: ' },
+                  { emoji: '🎉', label: 'Novedad',    text: '🎉 ¡Novedad! ' },
+                  { emoji: '⚠️', label: 'Importante', text: '⚠️ Aviso importante: ' },
+                  { emoji: '🛠️', label: 'Manten.',    text: '🛠️ Mantenimiento programado: ' },
+                  { emoji: '💰', label: 'Precios',    text: '💰 Actualización de precios: ' },
+                ].map(preset => (
+                  <button
+                    key={preset.emoji}
+                    type="button"
+                    onClick={() => setPushMessage(preset.text)}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-white/80 transition-colors"
+                  >
+                    <span>{preset.emoji}</span>
+                    <span>{preset.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Message textarea */}
             <textarea
               value={pushMessage}
               onChange={e => setPushMessage(e.target.value)}
-              placeholder="Describe los cambios realizados..."
-              rows={4}
+              placeholder="Escribe el mensaje para los usuarios..."
+              rows={3}
               className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors resize-none"
             />
+
+            {/* Target selector */}
+            <div>
+              <p className="text-xs font-medium text-white/60 mb-2">Destinatario</p>
+              <div className="flex gap-2 mb-2">
+                <button
+                  type="button"
+                  onClick={() => { setPushTarget('all'); setSelectedUserId(''); }}
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-medium transition-colors ${
+                    pushTarget === 'all'
+                      ? 'bg-primary/20 border-primary text-primary'
+                      : 'bg-white/5 border-white/10 text-white/60 hover:bg-white/10'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  Todos los usuarios
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPushTarget('specific')}
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-medium transition-colors ${
+                    pushTarget === 'specific'
+                      ? 'bg-primary/20 border-primary text-primary'
+                      : 'bg-white/5 border-white/10 text-white/60 hover:bg-white/10'
+                  }`}
+                >
+                  <User className="w-3.5 h-3.5" />
+                  Usuario específico
+                </button>
+              </div>
+
+              {pushTarget === 'specific' && (
+                <div>
+                  {loadingUsers ? (
+                    <div className="flex items-center gap-2 text-xs text-white/40 py-2">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Cargando usuarios...
+                    </div>
+                  ) : (
+                    <select
+                      value={selectedUserId}
+                      onChange={e => setSelectedUserId(e.target.value)}
+                      className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
+                    >
+                      <option value="">Selecciona un usuario...</option>
+                      {usersList.map(u => (
+                        <option key={u.user_id} value={u.user_id}>
+                          {u.display_name || u.email}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={handleSendPush}
@@ -327,7 +443,7 @@ export function SettingsSection() {
               className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {sendingPush ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              Enviar notificación
+              {pushTarget === 'specific' ? 'Enviar al usuario' : 'Enviar a todos'}
             </button>
           </div>
         </div>
