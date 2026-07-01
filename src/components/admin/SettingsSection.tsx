@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send } from 'lucide-react';
+import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send, ScrollText } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -12,6 +12,8 @@ export function SettingsSection() {
   const [discountMinItems, setDiscountMinItems] = useState('2');
   const [discountPercentage, setDiscountPercentage] = useState('10');
   const [savingDiscount, setSavingDiscount] = useState(false);
+  const [terms, setTerms] = useState('');
+  const [savingTerms, setSavingTerms] = useState(false);
   const [pushMessage, setPushMessage] = useState('');
   const [sendingPush, setSendingPush] = useState(false);
 
@@ -20,7 +22,7 @@ export function SettingsSection() {
       const { data, error } = await supabase
         .from('app_settings' as any)
         .select('key,value')
-        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_min_items', 'discount_percentage']);
+        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_min_items', 'discount_percentage', 'terms_and_conditions']);
 
       const rows = (data as any[] | null) || [];
       if (!error && rows.length) {
@@ -30,8 +32,10 @@ export function SettingsSection() {
         setWhatsApp(whatsappRow?.value ?? '');
         const discountMinRow = rows.find((row: any) => row.key === 'discount_min_items');
         const discountPctRow  = rows.find((row: any) => row.key === 'discount_percentage');
+        const termsRow = rows.find((row: any) => row.key === 'terms_and_conditions');
         setDiscountMinItems(discountMinRow?.value ?? '2');
         setDiscountPercentage(discountPctRow?.value  ?? '10');
+        setTerms(termsRow?.value ?? '');
       }
 
       setLoading(false);
@@ -80,6 +84,17 @@ export function SettingsSection() {
       toast.success('Descuento actualizado');
     }
     setSavingDiscount(false);
+  };
+
+  const handleSaveTerms = async () => {
+    setSavingTerms(true);
+    const error = await updateSetting('terms_and_conditions', terms);
+    if (error) {
+      toast.error('Error al guardar los términos y condiciones');
+    } else {
+      toast.success('Términos y condiciones actualizados');
+    }
+    setSavingTerms(false);
   };
 
   const handleSendPush = async () => {
@@ -248,6 +263,38 @@ export function SettingsSection() {
               className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {savingDiscount ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              Guardar
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4 lg:col-span-2">
+          <div className="flex items-start gap-3 mb-4">
+            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#a78bfa] shrink-0">
+              <ScrollText className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display font-semibold text-sm text-white">Términos y Condiciones</h3>
+              <p className="text-xs text-white/50 leading-relaxed mt-1">
+                Este texto se mostrará al registrarse y en el catálogo de servicios.
+              </p>
+            </div>
+          </div>
+          <div className="space-y-3">
+            <textarea
+              value={terms}
+              onChange={e => setTerms(e.target.value)}
+              placeholder="Escribe aquí los términos y condiciones del servicio..."
+              rows={10}
+              className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors resize-none"
+            />
+            <button
+              type="button"
+              onClick={handleSaveTerms}
+              disabled={savingTerms}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {savingTerms ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               Guardar
             </button>
           </div>
