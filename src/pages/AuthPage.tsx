@@ -30,42 +30,39 @@ const AuthPage = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (mode === 'register') {
+      const trimmed = name.trim();
+      if (!trimmed) {
+        toast.error('Ingresa tu nombre completo.');
+        return;
+      }
+      if (trimmed.length < 2) {
+        toast.error('El nombre debe tener al menos 2 caracteres.');
+        return;
+      }
+      if (!/^[\p{L} ]+$/u.test(trimmed)) {
+        toast.error('El nombre solo puede contener letras y espacios.');
+        return;
+      }
+    }
+
     setLoading(true);
 
     try {
       if (mode === 'register') {
-        // Paso 1: Crear usuario en auth
-        const { data, error } = await supabase.auth.signUp({
+        const { error } = await supabase.auth.signUp({
           email,
           password,
           options: {
-            data: { display_name: name },
+            data: { display_name: name.trim() },
             emailRedirectTo: window.location.origin,
           },
         });
 
         if (error) throw error;
 
-        // Paso 2: Crear perfil en la tabla profiles si el usuario se creó exitosamente
-        if (data?.user?.id) {
-          const { error: profileError } = await supabase
-            .from('profiles')
-            .insert({
-              user_id: data.user.id,
-              display_name: name || email,
-              email: email,
-              is_active: true,
-            });
-
-          if (profileError) {
-            console.error('[Auth] Error creando perfil:', profileError);
-            // No lanzar error aquí, el perfil se puede crear después
-          } else {
-            console.log('[Auth] Perfil creado exitosamente para:', data.user.id);
-          }
-        }
-
-        toast.success('¡Cuenta creada! Por favor revisa tu email para confirmar tu cuenta.');
+        toast.success('¡Cuenta creada! Revisa tu email para confirmar tu cuenta.');
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -157,14 +154,18 @@ const AuthPage = () => {
                 animate={{ height: 'auto', opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
               >
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Nombre</label>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Nombre completo</label>
                 <div className="relative">
                   <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                   <input
                     type="text"
                     value={name}
                     onChange={e => setName(e.target.value)}
-                    placeholder="Tu nombre"
+                    placeholder="Tu nombre completo"
+                    required
+                    minLength={2}
+                    pattern="[\p{L} ]+"
+                    autoComplete="name"
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-neon focus:outline-none focus:ring-1 focus:ring-neon transition-colors"
                   />
                 </div>
@@ -212,7 +213,10 @@ const AuthPage = () => {
         <p className="text-xs text-center text-muted-foreground mt-6">
           {mode === 'login' ? '¿No tienes cuenta?' : '¿Ya tienes cuenta?'}{' '}
           <button
-            onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
+            onClick={() => {
+              setMode(mode === 'login' ? 'register' : 'login');
+              setName('');
+            }}
             className="neon-text hover:underline font-medium"
           >
             {mode === 'login' ? 'Regístrate' : 'Inicia Sesión'}
