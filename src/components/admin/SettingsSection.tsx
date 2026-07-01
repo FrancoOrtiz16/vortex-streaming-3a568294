@@ -253,6 +253,38 @@ export function SettingsSection() {
           </div>
         </div>
 
+        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4 lg:col-span-2">
+          <div className="flex items-start gap-3 mb-4">
+            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#1a6fff] shrink-0">
+              <Bell className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display font-semibold text-sm text-white">Notificación a usuarios</h3>
+              <p className="text-xs text-white/50 leading-relaxed mt-1">
+                Envía un aviso global. Los usuarios verán el mensaje y la página se recargará automáticamente.
+              </p>
+            </div>
+          </div>
+          <div className="space-y-3">
+            <textarea
+              value={pushMessage}
+              onChange={e => setPushMessage(e.target.value)}
+              placeholder="Describe los cambios realizados..."
+              rows={4}
+              className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors resize-none"
+            />
+            <button
+              type="button"
+              onClick={handleSendPush}
+              disabled={sendingPush}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {sendingPush ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              Enviar notificación
+            </button>
+          </div>
+        </div>
+
       </div>
     </div>
   );
