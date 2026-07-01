@@ -287,12 +287,22 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     // Determinar si es primera aprobación usando last_renewal (fuente confiable)
     // Si last_renewal es null, nunca ha sido aprobada → primera aprobación
     const isFirstApproval = !currentSub.last_renewal;
-    const currentExpiry = currentSub.next_renewal
+    const rawExpiry = currentSub.next_renewal
       ? new Date(currentSub.next_renewal)
       : null;
 
+    // Safety net: if next_renewal is still the pending marker (100-year offset),
+    // treat this as a first approval regardless of last_renewal value.
+    // This protects against cases where a previous failed approval set last_renewal
+    // but left next_renewal as the pending marker.
+    const isPendingMarker = rawExpiry
+      ? (rawExpiry.getUTCFullYear() - new Date().getUTCFullYear()) >= 50
+      : false;
+
+    const currentExpiry = isPendingMarker ? null : rawExpiry;
+
     const nextRenewDate = calculateNextRenewal({
-      isFirstApproval,
+      isFirstApproval: isFirstApproval || isPendingMarker,
       currentExpiry,
       durationDays,
     });
