@@ -20,13 +20,14 @@ export function SettingsSection() {
         .select('key,value')
         .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_min_items', 'discount_percentage']);
 
-      if (!error && Array.isArray(data)) {
-        const rateRow = data.find((row: any) => row.key === 'usd_ves_rate');
-        const whatsappRow = data.find((row: any) => row.key === 'admin_whatsapp');
+      const rows = (data as any[] | null) || [];
+      if (!error && rows.length) {
+        const rateRow = rows.find((row: any) => row.key === 'usd_ves_rate');
+        const whatsappRow = rows.find((row: any) => row.key === 'admin_whatsapp');
         setRate(rateRow?.value ?? '0');
         setWhatsApp(whatsappRow?.value ?? '');
-        const discountMinRow = data.find((row: any) => row.key === 'discount_min_items');
-        const discountPctRow  = data.find((row: any) => row.key === 'discount_percentage');
+        const discountMinRow = rows.find((row: any) => row.key === 'discount_min_items');
+        const discountPctRow  = rows.find((row: any) => row.key === 'discount_percentage');
         setDiscountMinItems(discountMinRow?.value ?? '2');
         setDiscountPercentage(discountPctRow?.value  ?? '10');
       }
