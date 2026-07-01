@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag } from 'lucide-react';
+import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -12,6 +12,8 @@ export function SettingsSection() {
   const [discountMinItems, setDiscountMinItems] = useState('2');
   const [discountPercentage, setDiscountPercentage] = useState('10');
   const [savingDiscount, setSavingDiscount] = useState(false);
+  const [pushMessage, setPushMessage] = useState('');
+  const [sendingPush, setSendingPush] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -78,6 +80,31 @@ export function SettingsSection() {
       toast.success('Descuento actualizado');
     }
     setSavingDiscount(false);
+  };
+
+  const handleSendPush = async () => {
+    const trimmed = pushMessage.trim();
+    if (!trimmed) {
+      toast.error('Escribe un mensaje antes de enviar.');
+      return;
+    }
+    setSendingPush(true);
+    const payload = JSON.stringify({
+      message: trimmed,
+      timestamp: Date.now(),
+      read_by: [],
+    });
+    const { error } = await (supabase.from('app_settings' as any) as any).upsert(
+      { key: 'push_notification', value: payload, updated_at: new Date().toISOString() },
+      { onConflict: 'key' },
+    );
+    if (error) {
+      toast.error('Error al enviar la notificación');
+    } else {
+      toast.success('Notificación enviada a los usuarios');
+      setPushMessage('');
+    }
+    setSendingPush(false);
   };
 
   if (loading) return <div className="text-muted-foreground text-sm">Cargando ajustes...</div>;
@@ -222,6 +249,38 @@ export function SettingsSection() {
             >
               {savingDiscount ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               Guardar
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4 lg:col-span-2">
+          <div className="flex items-start gap-3 mb-4">
+            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#1a6fff] shrink-0">
+              <Bell className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display font-semibold text-sm text-white">Notificación a usuarios</h3>
+              <p className="text-xs text-white/50 leading-relaxed mt-1">
+                Envía un aviso global. Los usuarios verán el mensaje y la página se recargará automáticamente.
+              </p>
+            </div>
+          </div>
+          <div className="space-y-3">
+            <textarea
+              value={pushMessage}
+              onChange={e => setPushMessage(e.target.value)}
+              placeholder="Describe los cambios realizados..."
+              rows={4}
+              className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors resize-none"
+            />
+            <button
+              type="button"
+              onClick={handleSendPush}
+              disabled={sendingPush}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {sendingPush ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              Enviar notificación
             </button>
           </div>
         </div>

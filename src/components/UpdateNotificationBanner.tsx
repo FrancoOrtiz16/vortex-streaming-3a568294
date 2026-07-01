@@ -2,223 +2,121 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 
-const VERSION_URL = '/version.json';
-const VERSION_KEY = 'vortex_app_version';
-const DATA_HASH_KEY = 'vortex_data_hash';
-const POLL_MS = 60000;
+const SESSION_SHOWN_KEY = 'vortex_notif_shown_session';
 
-type ChangeType = 'version' | 'data';
-
-interface ChangeItem {
-  type: ChangeType;
-  label: string;
-  time: string;
+interface PushPayload {
+  message: string;
+  timestamp: number;
+  read_by?: string[];
 }
 
 export default function UpdateNotificationBanner() {
   const { isAdmin } = useAuth();
   const [visible, setVisible] = useState(false);
-  const [changes, setChanges] = useState<ChangeItem[]>([]);
-  const intervalRef = useRef<number | null>(null);
-  const remoteVersionRef = useRef<string | null>(null);
+  const [message, setMessage] = useState('');
+  const [countdown, setCountdown] = useState(5);
+  const timestampRef = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const initialLoadedRef = useRef(false);
 
-  const now = () => {
-    return new Date().toLocaleTimeString('es-ES', {
-      hour: '2-digit', minute: '2-digit',
-    });
-  };
-
-  const checkVersion = async (): Promise<ChangeItem | null> => {
+  const triggerReload = () => {
     try {
-      const res = await fetch(`${VERSION_URL}?t=${Date.now()}`, { cache: 'no-store' });
-      if (!res.ok) return null;
-      const json = await res.json();
-      const remote = String(json?.version ?? '');
-      remoteVersionRef.current = remote;
-      const stored = localStorage.getItem(VERSION_KEY);
-      if (!stored) {
-        localStorage.setItem(VERSION_KEY, remote);
-        return null;
+      if (timestampRef.current) {
+        sessionStorage.setItem(`vortex_notif_${timestampRef.current}`, '1');
       }
-      if (remote && remote !== stored) {
-        return {
-          type: 'version',
-          label: 'Nueva versión disponible',
-          time: now(),
-        };
-      }
+      sessionStorage.setItem(SESSION_SHOWN_KEY, '1');
     } catch {}
-    return null;
+    window.location.reload();
   };
 
-  const checkData = async (): Promise<ChangeItem[]> => {
+  const showNotification = (payload: PushPayload) => {
+    if (isAdmin) return;
+    if (!payload?.timestamp) return;
+
+    const seenKey = `vortex_notif_${payload.timestamp}`;
     try {
-      const [servicesRes, settingsRes] = await Promise.all([
-        supabase
-          .from('services')
-          .select('id, name, price, is_available, updated_at')
-          .order('updated_at', { ascending: false })
-          .limit(20),
-        supabase
-          .from('app_settings')
-          .select('key, value, updated_at')
-          .order('updated_at', { ascending: false }),
-      ]);
-
-      const items: ChangeItem[] = [];
-
-      // Check rate change independently
-      const rateRow = (settingsRes.data || [])
-        .find((r: any) => r.key === 'usd_ves_rate');
-      const storedRate = localStorage.getItem('vortex_rate_value');
-      const currentRate = rateRow?.value ?? null;
-
-      if (currentRate !== null) {
-        if (!storedRate) {
-          localStorage.setItem('vortex_rate_value', currentRate);
-        } else if (storedRate !== currentRate) {
-          items.push({
-            type: 'data',
-            label: 'Tasa USD actualizada',
-            time: now(),
-          });
-        }
-      }
-
-      // Check services change independently
-      const servicesHash = btoa(
-        JSON.stringify(
-          (servicesRes.data || []).map((s: any) => ({
-            id: s.id,
-            name: s.name,
-            price: s.price,
-            is_available: s.is_available,
-          }))
-        )
-          .split('')
-          .reduce((a: number, c: string) => a + c.charCodeAt(0), 0)
-          .toString()
-      );
-      const storedServicesHash = localStorage.getItem('vortex_services_hash');
-
-      if (!storedServicesHash) {
-        localStorage.setItem('vortex_services_hash', servicesHash);
-      } else if (servicesHash !== storedServicesHash) {
-        const latestService = (servicesRes.data || [])[0];
-        items.push({
-          type: 'data',
-          label: latestService
-            ? `Catálogo actualizado: ${latestService.name}`
-            : 'Catálogo de servicios actualizado',
-          time: now(),
-        });
-      }
-
-      return items;
+      if (sessionStorage.getItem(seenKey)) return;
+      if (sessionStorage.getItem(SESSION_SHOWN_KEY)) return;
     } catch {}
-    return [];
-  };
 
-  const runChecks = async () => {
-    const [versionChange, dataChanges] = await Promise.all([
-      checkVersion(),
-      checkData(),
-    ]);
+    timestampRef.current = payload.timestamp;
+    setMessage(payload.message || 'Se han realizado actualizaciones.');
+    setCountdown(5);
+    setVisible(true);
 
-    const allChanges: ChangeItem[] = [];
-    if (versionChange) allChanges.push(versionChange);
-    allChanges.push(...dataChanges);
-
-    if (allChanges.length > 0) {
-      setChanges(allChanges);
-      setVisible(true);
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-      }
-    }
+    try {
+      sessionStorage.setItem(SESSION_SHOWN_KEY, '1');
+      sessionStorage.setItem(seenKey, '1');
+    } catch {}
   };
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void runChecks();
-    }, 3000);
+    if (isAdmin) return;
 
-    intervalRef.current = window.setInterval(
-      () => { void runChecks(); },
-      POLL_MS
-    ) as unknown as number;
+    let cancelled = false;
 
-    const unsubServices = supabase
-      .channel('update-services-watch')
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'services',
-      }, () => { void runChecks(); })
-      .subscribe();
+    const loadInitial = async () => {
+      const { data } = await supabase
+        .from('app_settings' as any)
+        .select('key,value')
+        .eq('key', 'push_notification')
+        .maybeSingle();
+      initialLoadedRef.current = true;
+      if (cancelled || !data) return;
+      try {
+        const parsed: PushPayload = JSON.parse((data as any).value);
+        // On initial load, only surface if not previously seen this session.
+        showNotification(parsed);
+      } catch {}
+    };
 
-    const unsubSettings = supabase
-      .channel('update-settings-watch')
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'app_settings',
-      }, () => { void runChecks(); })
+    void loadInitial();
+
+    const channel = supabase
+      .channel('push-notification-watch')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'app_settings', filter: 'key=eq.push_notification' },
+        (payload: any) => {
+          const raw = payload?.new?.value;
+          if (!raw) return;
+          try {
+            const parsed: PushPayload = JSON.parse(raw);
+            showNotification(parsed);
+          } catch {}
+        }
+      )
       .subscribe();
 
     return () => {
-      clearTimeout(timer);
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      supabase.removeChannel(unsubServices);
-      supabase.removeChannel(unsubSettings);
+      cancelled = true;
+      supabase.removeChannel(channel);
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin]);
 
-  const handleReload = () => {
-    try {
-      if (remoteVersionRef.current) {
-        localStorage.setItem(VERSION_KEY, remoteVersionRef.current);
-      }
-      const saveAndReload = async () => {
-        const [s, a] = await Promise.all([
-          supabase.from('services')
-            .select('id,name,price,is_available,updated_at')
-            .order('updated_at', { ascending: false }).limit(20),
-          supabase.from('app_settings')
-            .select('key,value,updated_at')
-            .order('updated_at', { ascending: false }),
-        ]);
+  useEffect(() => {
+    if (!visible) return;
+    if (timerRef.current) window.clearInterval(timerRef.current);
 
-        const rateRow = (a.data || [])
-          .find((r: any) => r.key === 'usd_ves_rate');
-        if (rateRow?.value) {
-          localStorage.setItem('vortex_rate_value', rateRow.value);
+    timerRef.current = window.setInterval(() => {
+      setCountdown(prev => {
+        if (prev <= 1) {
+          if (timerRef.current) window.clearInterval(timerRef.current);
+          triggerReload();
+          return 0;
         }
+        return prev - 1;
+      });
+    }, 1000) as unknown as number;
 
-        const servicesHash = btoa(
-          JSON.stringify(
-            (s.data || []).map((sv: any) => ({
-              id: sv.id,
-              name: sv.name,
-              price: sv.price,
-              is_available: sv.is_available,
-            }))
-          )
-            .split('')
-            .reduce((acc: number, c: string) => acc + c.charCodeAt(0), 0)
-            .toString()
-        );
-        localStorage.setItem('vortex_services_hash', servicesHash);
-        localStorage.removeItem('vortex_data_hash');
+    return () => {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
 
-        window.location.reload();
-      };
-      void saveAndReload();
-    } catch {
-      window.location.reload();
-    }
-  };
-
-  if (!visible) return null;
-
-  const dataChanges = changes.filter(c => c.type === 'data');
-  const hasVersion = changes.some(c => c.type === 'version');
+  if (!visible || isAdmin) return null;
 
   return (
     <div style={{
@@ -258,71 +156,24 @@ export default function UpdateNotificationBanner() {
           </p>
           <p style={{
             fontSize: '12px',
-            color: 'rgba(255,255,255,0.45)',
-            lineHeight: 1.6, marginBottom: '20px',
+            color: 'rgba(255,255,255,0.55)',
+            lineHeight: 1.6, marginBottom: '8px',
+            whiteSpace: 'pre-wrap',
           }}>
-            Se han realizado actualizaciones. Recarga la página para verlas.
+            {message}
           </p>
-        </div>
-
-        <div style={{
-          height: '0.5px',
-          background: 'rgba(255,255,255,0.07)',
-        }} />
-
-        <div style={{ padding: '16px 24px' }}>
-          {dataChanges.map((c, i) => (
-            <div key={i} style={{
-              display: 'flex', alignItems: 'center', gap: '10px',
-              padding: '9px 12px', borderRadius: '8px',
-              background: 'rgba(255,255,255,0.04)',
-              marginBottom: i < dataChanges.length - 1 ? '6px' : 0,
-            }}>
-              <div style={{
-                width: '6px', height: '6px', borderRadius: '50%',
-                background: '#22c55e', flexShrink: 0,
-              }} />
-              <span style={{
-                fontSize: '12px',
-                color: 'rgba(255,255,255,0.7)', flex: 1,
-              }}>
-                {c.label}
-              </span>
-              <span style={{
-                fontSize: '11px',
-                color: 'rgba(255,255,255,0.3)',
-                whiteSpace: 'nowrap',
-              }}>
-                {c.time}
-              </span>
-            </div>
-          ))}
-
-          {isAdmin && hasVersion && (
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: '10px',
-              padding: '9px 12px', borderRadius: '8px',
-              background: 'rgba(26,111,255,0.06)',
-              border: '0.5px solid rgba(26,111,255,0.2)',
-              marginTop: dataChanges.length > 0 ? '6px' : 0,
-            }}>
-              <div style={{
-                width: '6px', height: '6px', borderRadius: '50%',
-                background: '#1a6fff', flexShrink: 0,
-              }} />
-              <span style={{
-                fontSize: '12px',
-                color: 'rgba(255,255,255,0.7)', flex: 1,
-              }}>
-                Nueva versión publicada
-              </span>
-            </div>
-          )}
+          <p style={{
+            fontSize: '11px',
+            color: 'rgba(26,111,255,0.9)',
+            marginBottom: '20px',
+          }}>
+            Recargando en {countdown} segundo{countdown === 1 ? '' : 's'}...
+          </p>
         </div>
 
         <div style={{ padding: '0 24px 24px' }}>
           <button
-            onClick={handleReload}
+            onClick={triggerReload}
             style={{
               width: '100%', padding: '11px',
               borderRadius: '8px', background: '#1a6fff',
