@@ -14,6 +14,80 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_user_deletions: {
+        Row: {
+          cascade_delete: boolean
+          created_at: string
+          deleted_rows: number | null
+          id: string
+          metadata: Json | null
+          processed_at: string | null
+          processed_by: string | null
+          profile_id: string
+          reason: string | null
+          requested_by: string | null
+          requested_by_user: string | null
+          status: string
+        }
+        Insert: {
+          cascade_delete?: boolean
+          created_at?: string
+          deleted_rows?: number | null
+          id?: string
+          metadata?: Json | null
+          processed_at?: string | null
+          processed_by?: string | null
+          profile_id: string
+          reason?: string | null
+          requested_by?: string | null
+          requested_by_user?: string | null
+          status?: string
+        }
+        Update: {
+          cascade_delete?: boolean
+          created_at?: string
+          deleted_rows?: number | null
+          id?: string
+          metadata?: Json | null
+          processed_at?: string | null
+          processed_by?: string | null
+          profile_id?: string
+          reason?: string | null
+          requested_by?: string | null
+          requested_by_user?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_user_deletions_processed_by_fkey"
+            columns: ["processed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "admin_user_deletions_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "admin_user_deletions_requested_by_fkey"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_admin_user_deletions_requested_by_profile"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       app_settings: {
         Row: {
           id: string
@@ -34,6 +108,170 @@ export type Database = {
           value?: string
         }
         Relationships: []
+      }
+      categories: {
+        Row: {
+          color: string
+          created_at: string | null
+          id: string
+          name: string
+          sort_order: number | null
+        }
+        Insert: {
+          color?: string
+          created_at?: string | null
+          id?: string
+          name: string
+          sort_order?: number | null
+        }
+        Update: {
+          color?: string
+          created_at?: string | null
+          id?: string
+          name?: string
+          sort_order?: number | null
+        }
+        Relationships: []
+      }
+      combo_items: {
+        Row: {
+          combo_service_id: string | null
+          created_at: string | null
+          id: string
+          included_service_id: string | null
+          sort_order: number | null
+        }
+        Insert: {
+          combo_service_id?: string | null
+          created_at?: string | null
+          id?: string
+          included_service_id?: string | null
+          sort_order?: number | null
+        }
+        Update: {
+          combo_service_id?: string | null
+          created_at?: string | null
+          id?: string
+          included_service_id?: string | null
+          sort_order?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "combo_items_combo_service_id_fkey"
+            columns: ["combo_service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "combo_items_included_service_id_fkey"
+            columns: ["included_service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      combo_subscription_items: {
+        Row: {
+          combo_subscription_id: string | null
+          created_at: string | null
+          credential_email: string | null
+          credential_password: string | null
+          id: string
+          profile_name: string | null
+          profile_pin: string | null
+          service_id: string | null
+          service_name: string
+          sort_order: number | null
+          subscription_id: string | null
+        }
+        Insert: {
+          combo_subscription_id?: string | null
+          created_at?: string | null
+          credential_email?: string | null
+          credential_password?: string | null
+          id?: string
+          profile_name?: string | null
+          profile_pin?: string | null
+          service_id?: string | null
+          service_name: string
+          sort_order?: number | null
+          subscription_id?: string | null
+        }
+        Update: {
+          combo_subscription_id?: string | null
+          created_at?: string | null
+          credential_email?: string | null
+          credential_password?: string | null
+          id?: string
+          profile_name?: string | null
+          profile_pin?: string | null
+          service_id?: string | null
+          service_name?: string
+          sort_order?: number | null
+          subscription_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "combo_subscription_items_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "combo_subscription_items_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      credential_changes: {
+        Row: {
+          changed_by: string | null
+          created_at: string | null
+          id: string
+          new_email: string | null
+          new_password: string | null
+          notified_at: string | null
+          old_email: string | null
+          password_changed: boolean | null
+          subscription_id: string | null
+        }
+        Insert: {
+          changed_by?: string | null
+          created_at?: string | null
+          id?: string
+          new_email?: string | null
+          new_password?: string | null
+          notified_at?: string | null
+          old_email?: string | null
+          password_changed?: boolean | null
+          subscription_id?: string | null
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string | null
+          id?: string
+          new_email?: string | null
+          new_password?: string | null
+          notified_at?: string | null
+          old_email?: string | null
+          password_changed?: boolean | null
+          subscription_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "credential_changes_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       orders: {
         Row: {
@@ -155,6 +393,7 @@ export type Database = {
           is_active: boolean | null
           is_verified: boolean | null
           phone: string | null
+          profile_phone: string | null
           updated_at: string
           user_id: string
           verificado: boolean
@@ -167,6 +406,7 @@ export type Database = {
           is_active?: boolean | null
           is_verified?: boolean | null
           phone?: string | null
+          profile_phone?: string | null
           updated_at?: string
           user_id: string
           verificado?: boolean
@@ -179,11 +419,189 @@ export type Database = {
           is_active?: boolean | null
           is_verified?: boolean | null
           phone?: string | null
+          profile_phone?: string | null
           updated_at?: string
           user_id?: string
           verificado?: boolean
         }
         Relationships: []
+      }
+      provider_accounts: {
+        Row: {
+          created_at: string | null
+          credential_email: string
+          credential_password: string
+          expiry_date: string | null
+          id: string
+          is_active: boolean | null
+          notes: string | null
+          provider_id: string | null
+          service_name: string
+          total_profiles: number
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          credential_email: string
+          credential_password: string
+          expiry_date?: string | null
+          id?: string
+          is_active?: boolean | null
+          notes?: string | null
+          provider_id?: string | null
+          service_name: string
+          total_profiles?: number
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          credential_email?: string
+          credential_password?: string
+          expiry_date?: string | null
+          id?: string
+          is_active?: boolean | null
+          notes?: string | null
+          provider_id?: string | null
+          service_name?: string
+          total_profiles?: number
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      provider_costs: {
+        Row: {
+          account_email: string | null
+          cost_per_account: number
+          cost_per_profile: number | null
+          created_at: string | null
+          id: string
+          is_active: boolean | null
+          notes: string | null
+          profiles_per_account: number
+          sale_price_per_profile: number | null
+          service_id: string | null
+          service_name: string
+          tipo: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          account_email?: string | null
+          cost_per_account?: number
+          cost_per_profile?: number | null
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          notes?: string | null
+          profiles_per_account?: number
+          sale_price_per_profile?: number | null
+          service_id?: string | null
+          service_name: string
+          tipo?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          account_email?: string | null
+          cost_per_account?: number
+          cost_per_profile?: number | null
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          notes?: string | null
+          profiles_per_account?: number
+          sale_price_per_profile?: number | null
+          service_id?: string | null
+          service_name?: string
+          tipo?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_costs_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reseller_prices: {
+        Row: {
+          created_at: string | null
+          custom_price: number | null
+          discount_percent: number | null
+          id: string
+          reseller_id: string | null
+          service_id: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          custom_price?: number | null
+          discount_percent?: number | null
+          id?: string
+          reseller_id?: string | null
+          service_id?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          custom_price?: number | null
+          discount_percent?: number | null
+          id?: string
+          reseller_id?: string | null
+          service_id?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reseller_prices_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_durations: {
+        Row: {
+          created_at: string
+          duration_days: number
+          id: string
+          is_available: boolean
+          label: string
+          price: number
+          service_id: string
+          sort_order: number
+        }
+        Insert: {
+          created_at?: string
+          duration_days: number
+          id?: string
+          is_available?: boolean
+          label: string
+          price: number
+          service_id: string
+          sort_order?: number
+        }
+        Update: {
+          created_at?: string
+          duration_days?: number
+          id?: string
+          is_available?: boolean
+          label?: string
+          price?: number
+          service_id?: string
+          sort_order?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_durations_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       services: {
         Row: {
@@ -191,6 +609,7 @@ export type Database = {
           category: string
           created_at: string
           description: string
+          duration_days: number | null
           group_name: string | null
           id: string
           image_scale: number
@@ -207,6 +626,7 @@ export type Database = {
           category?: string
           created_at?: string
           description?: string
+          duration_days?: number | null
           group_name?: string | null
           id?: string
           image_scale?: number
@@ -223,6 +643,7 @@ export type Database = {
           category?: string
           created_at?: string
           description?: string
+          duration_days?: number | null
           group_name?: string | null
           id?: string
           image_scale?: number
@@ -236,53 +657,13 @@ export type Database = {
         }
         Relationships: []
       }
-      combo_items: {
-        Row: {
-          id: string
-          combo_service_id: string
-          included_service_id: string
-          sort_order: number
-        }
-        Insert: {
-          id?: string
-          combo_service_id: string
-          included_service_id: string
-          sort_order?: number
-        }
-        Update: {
-          id?: string
-          combo_service_id?: string
-          included_service_id?: string
-          sort_order?: number
-        }
-        Relationships: []
-      }
-      categories: {
-        Row: {
-          id: string
-          name: string
-          color: string
-          sort_order: number
-        }
-        Insert: {
-          id?: string
-          name: string
-          color: string
-          sort_order: number
-        }
-        Update: {
-          id?: string
-          name?: string
-          color?: string
-          sort_order?: number
-        }
-        Relationships: []
-      }
       subscriptions: {
         Row: {
+          client_phone: string | null
           created_at: string
           credential_email: string | null
           credential_password: string | null
+          custom_price: number | null
           duration_days: number
           id: string
           last_renewal: string
@@ -290,6 +671,7 @@ export type Database = {
           profile_name: string | null
           profile_pin: string | null
           receipt_url: string | null
+          service_id: string | null
           service_name: string
           status: string
           subscription_code: string | null
@@ -297,9 +679,11 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          client_phone?: string | null
           created_at?: string
           credential_email?: string | null
           credential_password?: string | null
+          custom_price?: number | null
           duration_days?: number
           id?: string
           last_renewal?: string
@@ -307,6 +691,7 @@ export type Database = {
           profile_name?: string | null
           profile_pin?: string | null
           receipt_url?: string | null
+          service_id?: string | null
           service_name: string
           status?: string
           subscription_code?: string | null
@@ -314,9 +699,11 @@ export type Database = {
           user_id: string
         }
         Update: {
+          client_phone?: string | null
           created_at?: string
           credential_email?: string | null
           credential_password?: string | null
+          custom_price?: number | null
           duration_days?: number
           id?: string
           last_renewal?: string
@@ -324,13 +711,22 @@ export type Database = {
           profile_name?: string | null
           profile_pin?: string | null
           receipt_url?: string | null
+          service_id?: string | null
           service_name?: string
           status?: string
           subscription_code?: string | null
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
@@ -355,9 +751,25 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      provider_stock: {
+        Row: {
+          credential_email: string | null
+          expiry_date: string | null
+          id: string | null
+          is_active: boolean | null
+          profiles_available: number | null
+          profiles_used: number | null
+          service_name: string | null
+          total_profiles: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      delete_user_by_id: {
+        Args: { target_user_id: string }
+        Returns: undefined
+      }
       get_subscription_credentials: {
         Args: { _subscription_id: string }
         Returns: {
@@ -372,6 +784,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      reset_user_password: {
+        Args: { new_password: string; target_user_id: string }
+        Returns: undefined
+      }
       set_subscription_credentials: {
         Args: {
           _credential_email: string
@@ -382,7 +798,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "admin" | "moderator" | "user"
+      app_role: "admin" | "moderator" | "user" | "reseller"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -510,7 +926,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "moderator", "user"],
+      app_role: ["admin", "moderator", "user", "reseller"],
     },
   },
 } as const
