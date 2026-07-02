@@ -30,6 +30,7 @@ interface ProviderCost {
   is_active: boolean;
   tipo?: string | null;
   service_id?: string | null;
+  linked_subscription_id?: string | null;
 }
 
 export function SalesSection() {
@@ -80,7 +81,7 @@ export function SalesSection() {
       ] = await Promise.all([
         supabase.from('subscriptions' as any).select('id, user_id, service_name, status, next_renewal, created_at').order('created_at', { ascending: false }),
         supabase.from('services' as any).select('name, price'),
-        supabase.from('provider_costs' as any).select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id'),
+        supabase.from('provider_costs' as any).select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id'),
         supabase.from('profiles' as any).select('user_id, display_name, email'),
         supabase.from('provider_accounts' as any).select('service_name, credential_email'),
       ]);
@@ -267,6 +268,14 @@ export function SalesSection() {
   const getProviderCost = useCallback((subscription: Subscription & { credential_email?: string | null; service_id?: string | null }): number => {
     const name = subscription.service_name?.toLowerCase() || '';
     const email = subscription.credential_email?.trim().toLowerCase() || '';
+
+    const linkedCost = providerCosts.find(
+      (c) => c.is_active && c.tipo === 'profile' && c.linked_subscription_id === (subscription as any).id
+    );
+
+    if (linkedCost) {
+      return linkedCost.cost_per_profile ?? linkedCost.cost_per_account ?? 0;
+    }
 
     const profileCost = subscription.service_id
       ? providerCosts.find(
