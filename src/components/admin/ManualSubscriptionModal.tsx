@@ -316,8 +316,9 @@ export function ManualSubscriptionModal({
 
       const payload = {
         user_id: linkedProfile.user_id,
+        service_id: form.serviceId || null,
         service_name: form.serviceName,
-        status: 'pending_approval',
+        status: 'active',
         credential_email: form.credentialEmail || null,
         credential_password: form.credentialPassword || null,
         subscription_code: form.externalId || null,
