@@ -240,78 +240,87 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
   if (!subscriptionId) return { ok: false, error: 'subscriptionId requerido' };
 
   try {
-    console.debug('[orderService] Aprobando pago de suscripción:', subscriptionId);
+    console.debug('[approvePayment] STEP 0 — Iniciando aprobación para:', subscriptionId);
 
+    // STEP 1 — Fetch subscription
     const { data: currentSub, error: fetchError } = await supabase
       .from('subscriptions')
-      .select('id, duration_days, next_renewal, last_renewal, service_id')
+      .select('id, service_id, last_renewal, next_renewal')
       .eq('id', subscriptionId)
       .maybeSingle();
 
-    if (fetchError) {
-      throw fetchError;
-    }
+    if (fetchError) throw fetchError;
     if (!currentSub) {
-      return { ok: false, error: 'Suscripción no encontrada o no accesible para el usuario actual' };
+      console.debug('[approvePayment] STEP 1 FAIL — suscripción no encontrada');
+      return { ok: false, error: 'Suscripción no encontrada' };
     }
-
-    // Priority 1: fetch plan_type from service catalog via service_id (authoritative source)
-    // Priority 2: fallback to duration_days stored in subscription (legacy subscriptions)
-    let durationDays: number | null = null;
-
-    if (currentSub.service_id) {
-      const { data: serviceInfo } = await supabase
-        .from('services')
-        .select('plan_type')
-        .eq('id', currentSub.service_id)
-        .maybeSingle();
-
-      if (serviceInfo?.plan_type) {
-        durationDays = planTypeToDays(serviceInfo.plan_type);
-        console.debug('[orderService] Duration from plan_type:', serviceInfo.plan_type, '→', durationDays, 'días');
-      }
-    }
-
-    if (!durationDays || durationDays <= 0) {
-      durationDays = currentSub.duration_days ?? null;
-      console.debug('[orderService] Duration fallback from stored duration_days:', durationDays);
-    }
-
-    if (!durationDays || durationDays <= 0) {
+    if (!currentSub.service_id) {
+      console.debug('[approvePayment] STEP 1 FAIL — service_id nulo');
       return {
         ok: false,
-        error: 'No se pudo determinar la duración del servicio. Verifica que el servicio tenga un plan_type configurado en el catálogo.',
+        error: 'Esta suscripción no tiene un servicio vinculado del catálogo. Verifica que el producto tenga un ID de servicio asignado.',
+      };
+    }
+    console.debug('[approvePayment] STEP 1 OK — sub:', currentSub);
+
+    // STEP 2 — Fetch plan_type from catalog
+    const { data: serviceInfo, error: serviceError } = await supabase
+      .from('services')
+      .select('plan_type')
+      .eq('id', currentSub.service_id)
+      .maybeSingle();
+
+    if (serviceError) throw serviceError;
+    const planType = serviceInfo?.plan_type;
+    if (!planType || String(planType).trim() === '') {
+      console.debug('[approvePayment] STEP 2 FAIL — plan_type vacío para service_id:', currentSub.service_id);
+      return {
+        ok: false,
+        error: 'El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de aprobar.',
+      };
+    }
+    console.debug('[approvePayment] STEP 2 OK — plan_type:', planType);
+
+    // STEP 3 — Convert plan_type to days
+    const durationDays = planTypeToDays(planType);
+    if (!durationDays || durationDays <= 0) {
+      console.debug('[approvePayment] STEP 3 FAIL — plan_type no reconocido:', planType);
+      return {
+        ok: false,
+        error: 'El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.',
+      };
+    }
+    console.debug('[approvePayment] STEP 3 OK — durationDays:', durationDays);
+
+    // STEP 4 — Determine first approval vs renewal
+    const rawExpiry = currentSub.next_renewal ? new Date(currentSub.next_renewal) : null;
+    const today = new Date();
+    const isPendingMarker = !!rawExpiry &&
+      (rawExpiry.getUTCFullYear() - today.getUTCFullYear()) > 50;
+    const isFirstApproval = !currentSub.last_renewal || isPendingMarker;
+    console.debug('[approvePayment] STEP 4 OK — isFirstApproval:', isFirstApproval, 'isPendingMarker:', isPendingMarker);
+
+    // STEP 5 — Calculate next renewal date
+    const nextRenewDate = calculateNextRenewal({
+      isFirstApproval,
+      currentExpiry: isFirstApproval ? null : rawExpiry,
+      durationDays,
+    });
+    console.debug('[approvePayment] STEP 5 OK — nextRenewDate:', nextRenewDate.toISOString());
+
+    // STEP 6 — Sanity check
+    if ((nextRenewDate.getUTCFullYear() - today.getUTCFullYear()) > 5) {
+      console.debug('[approvePayment] STEP 6 FAIL — fecha fuera de rango:', nextRenewDate.toISOString());
+      return {
+        ok: false,
+        error: 'Error interno: fecha calculada inválida. Revisa el plan_type del servicio en el catálogo.',
       };
     }
 
-    // Determinar si es primera aprobación usando last_renewal (fuente confiable)
-    // Si last_renewal es null, nunca ha sido aprobada → primera aprobación
-    const isFirstApproval = !currentSub.last_renewal;
-    const rawExpiry = currentSub.next_renewal
-      ? new Date(currentSub.next_renewal)
-      : null;
-
-    // Safety net: if next_renewal is still the pending marker (100-year offset),
-    // treat this as a first approval regardless of last_renewal value.
-    // This protects against cases where a previous failed approval set last_renewal
-    // but left next_renewal as the pending marker.
-    const isPendingMarker = rawExpiry
-      ? (rawExpiry.getUTCFullYear() - new Date().getUTCFullYear()) >= 50
-      : false;
-
-    const currentExpiry = isPendingMarker ? null : rawExpiry;
-
-    const nextRenewDate = calculateNextRenewal({
-      isFirstApproval: isFirstApproval || isPendingMarker,
-      currentExpiry,
-      durationDays,
-    });
-
-    const today = new Date();
+    // STEP 7 — Update subscription
     const lastRenewDate = new Date(
       Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
     );
-
     const { data, error } = await supabase
       .from('subscriptions')
       .update({
@@ -323,19 +332,22 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       .select('user_id, service_name')
       .maybeSingle();
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
     if (!data) {
-      return { ok: false, error: 'No se pudo aprobar el pago: suscripción no encontrada o RLS bloquea el acceso' };
+      console.debug('[approvePayment] STEP 7 FAIL — update devolvió vacío (posible RLS)');
+      return {
+        ok: false,
+        error: 'No se pudo activar la suscripción. RLS puede estar bloqueando el acceso.',
+      };
     }
+    console.debug('[approvePayment] STEP 7 OK — suscripción activada');
 
+    // STEP 8 — Mark order completed
     if (data.user_id && data.service_name) {
       await markOrderCompletedForSubscription(data.user_id, data.service_name, subscriptionId);
     }
+    console.debug('[approvePayment] STEP 8 OK — flujo completo para:', subscriptionId);
 
-    console.debug('[orderService] Pago aprobado para:', subscriptionId);
-    console.debug('[orderService] Próxima renovación:', nextRenewDate.toISOString());
     return { ok: true };
   } catch (err: any) {
     console.error('[orderService.approvePayment]', err);
