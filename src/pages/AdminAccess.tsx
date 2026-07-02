@@ -17,6 +17,7 @@ import { InventorySection } from '@/components/admin/InventorySection';
 import { CategoriesSection } from '@/components/admin/CategoriesSection';
 import { SettingsSection } from '@/components/admin/SettingsSection';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { InstallPWABanner } from '@/components/InstallPWABanner';
 
 const adminPageConfig: Record<string, { title: string; subtitle: string; primaryAction: string }> = {
   '/admin-access/users': { title: 'Usuarios', subtitle: 'Administrar cuentas y accesos', primaryAction: 'Nuevo usuario' },
@@ -73,17 +74,18 @@ export default function AdminAccess() {
     <SidebarProvider>
       <div className="admin-root w-full">
         <AdminSidebar onSignOut={signOut} />
-        <div className="flex-1 flex flex-col">
+        <div className="flex-1 flex flex-col min-w-0">
+          <InstallPWABanner />
           <header className="admin-topbar">
             <div className="left">
-              <SidebarTrigger className="text-white md:hidden" />
+              <SidebarTrigger className="text-white lg:hidden" />
               <div>
-                <div className="title">{pageConfig.title}</div>
-                <div className="subtitle">{pageConfig.subtitle}</div>
+                <div className="title truncate max-w-[45vw] sm:max-w-none">{pageConfig.title}</div>
+                <div className="subtitle hidden sm:block">{pageConfig.subtitle}</div>
               </div>
             </div>
             <div className="right">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div className="hidden sm:flex" style={{ alignItems: 'center', gap: 8 }}>
                 <div className={`w-1.5 h-1.5 rounded-full ${'bg-green-500'}`} />
                 <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>Sincronizado</span>
               </div>
