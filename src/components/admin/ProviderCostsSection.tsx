@@ -25,6 +25,7 @@ interface ProviderCost {
   account_email?: string | null;
   service_id?: string | null;
   sale_price_per_profile?: number | null;
+  linked_subscription_id?: string | null;
 }
 
 interface ProviderCostForm {
@@ -38,6 +39,7 @@ interface ProviderCostForm {
   account_email?: string | null;
   service_id?: string | null;
   sale_price_per_profile?: number;
+  linked_subscription_id?: string | null;
 }
 
 const emptyCost: ProviderCostForm = {
@@ -50,6 +52,7 @@ const emptyCost: ProviderCostForm = {
   account_email: '',
   service_id: null,
   sale_price_per_profile: 0,
+  linked_subscription_id: null,
 };
 
 const formatMoney = (value: number) => `$${value.toFixed(2)}`;
@@ -65,6 +68,10 @@ export function ProviderCostsSection() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [subscriptionCodeInput, setSubscriptionCodeInput] = useState('');
+  const [resolvedSubscriptionLabel, setResolvedSubscriptionLabel] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [resolvingCode, setResolvingCode] = useState(false);
 
   // Save form to localStorage when editing changes
   useEffect(() => {
@@ -94,11 +101,42 @@ export function ProviderCostsSection() {
     } catch (e) {}
   }, [formOpen]);
 
+  useEffect(() => {
+    if (editing?.tipo !== 'profile') return;
+    if (!subscriptionCodeInput.trim()) {
+      setResolvedSubscriptionLabel(null);
+      setCodeError(null);
+      setEditing((prev) => prev && ({ ...prev, linked_subscription_id: null }));
+      return;
+    }
+
+    setResolvingCode(true);
+    const timeout = setTimeout(async () => {
+      const { data, error } = await supabase.rpc('find_subscription_by_code', {
+        p_code: subscriptionCodeInput.trim(),
+      });
+
+      if (error || !data || data.length === 0) {
+        setResolvedSubscriptionLabel(null);
+        setCodeError('No se encontró ninguna suscripción con ese ID');
+        setEditing((prev) => prev && ({ ...prev, linked_subscription_id: null }));
+      } else {
+        const match = data[0];
+        setResolvedSubscriptionLabel(`${match.service_name} — ${match.credential_email || match.profile_name || 'sin datos'}`);
+        setCodeError(null);
+        setEditing((prev) => prev && ({ ...prev, linked_subscription_id: match.id }));
+      }
+      setResolvingCode(false);
+    }, 500);
+
+    return () => clearTimeout(timeout);
+  }, [subscriptionCodeInput, editing?.tipo]);
+
   const fetchCosts = async () => {
     setLoading(true);
     const { data, error } = await supabase
       .from('provider_costs')
-      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id, sale_price_per_profile')
+      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id, sale_price_per_profile, linked_subscription_id')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -210,12 +248,18 @@ export function ProviderCostsSection() {
   const openNewForm = () => {
     setNewFormType(null); // show choice
     setEditing({ ...emptyCost });
+    setSubscriptionCodeInput('');
+    setResolvedSubscriptionLabel(null);
+    setCodeError(null);
     setFormOpen(true);
   };
 
   const closeForm = () => {
     setEditing(null);
     setFormOpen(false);
+    setSubscriptionCodeInput('');
+    setResolvedSubscriptionLabel(null);
+    setCodeError(null);
     try {
       localStorage.removeItem('provider_cost_form_draft');
       localStorage.removeItem('provider_cost_form_open');
@@ -249,6 +293,7 @@ export function ProviderCostsSection() {
         account_email: editing.tipo === 'profile' ? null : (editing.account_email || null),
         service_id: editing.tipo === 'profile' ? editing.service_id || null : null,
         sale_price_per_profile: editing.sale_price_per_profile || 0,
+        linked_subscription_id: editing.tipo === 'profile' ? (editing.linked_subscription_id || null) : null,
       };
 
       if (editing.id) {
@@ -283,7 +328,25 @@ export function ProviderCostsSection() {
       account_email: cost.account_email ?? '',
       service_id: cost.service_id ?? null,
       sale_price_per_profile: cost.sale_price_per_profile ?? 0,
+      linked_subscription_id: cost.linked_subscription_id ?? null,
     });
+    if (cost.linked_subscription_id) {
+      const code = `VORTEX-${cost.linked_subscription_id.slice(0, 8).toUpperCase()}`;
+      setSubscriptionCodeInput(code);
+      supabase
+        .from('subscriptions')
+        .select('service_name, credential_email, profile_name')
+        .eq('id', cost.linked_subscription_id)
+        .single()
+        .then(({ data }) => {
+          if (data) {
+            setResolvedSubscriptionLabel(`${data.service_name} — ${data.credential_email || data.profile_name || 'sin datos'}`);
+          }
+        });
+    } else {
+      setSubscriptionCodeInput('');
+      setResolvedSubscriptionLabel(null);
+    }
     setFormOpen(true);
   };
 
@@ -412,23 +475,45 @@ export function ProviderCostsSection() {
               </datalist>
             </div>
             {editing?.tipo === 'profile' && (
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio vinculado</label>
-                <select
-                  value={editing.service_id ?? ''}
-                  onChange={(e) =>
-                    setEditing((prev) => prev && ({ ...prev, service_id: e.target.value || null }))
-                  }
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                >
-                  <option value="">Selecciona un servicio</option>
-                  {serviceOptions.map((service) => (
-                    <option key={service.id} value={service.id}>
-                      {service.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <>
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio vinculado</label>
+                  <select
+                    value={editing.service_id ?? ''}
+                    onChange={(e) =>
+                      setEditing((prev) => prev && ({ ...prev, service_id: e.target.value || null }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                  >
+                    <option value="">Selecciona un servicio</option>
+                    {serviceOptions.map((service) => (
+                      <option key={service.id} value={service.id}>
+                        {service.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                    ID del servicio (opcional — vincula a una suscripción específica)
+                  </label>
+                  <input
+                    value={subscriptionCodeInput}
+                    onChange={(e) => setSubscriptionCodeInput(e.target.value)}
+                    placeholder="VORTEX-XXXXXXXX"
+                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                  />
+                  {resolvingCode && (
+                    <p className="text-xs text-muted-foreground mt-1">Buscando...</p>
+                  )}
+                  {resolvedSubscriptionLabel && (
+                    <p className="text-xs text-emerald-400 mt-1">✓ {resolvedSubscriptionLabel}</p>
+                  )}
+                  {codeError && (
+                    <p className="text-xs text-red-400 mt-1">{codeError}</p>
+                  )}
+                </div>
+              </>
             )}
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Tipo de costo</label>
