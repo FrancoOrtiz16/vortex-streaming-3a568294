@@ -306,28 +306,7 @@ export function SalesSection() {
     return partialCost ? (partialCost.cost_per_profile ?? partialCost.cost_per_account ?? 0) : 0;
   }, [activeSubscriptionCountByEmail, providerAccounts, providerCosts]);
 
-  const calculateProviderCostTotal = useCallback((activeSubs: Subscription[]) => {
-    let providerCostSum = 0;
-
-    providerCosts.forEach((cost) => {
-      if (!cost.is_active) return;
-
-      const costName = cost.service_name?.trim().toLowerCase();
-      if (!costName) return;
-
-      const activeCount = activeSubs.reduce((count, sub) => {
-        const serviceName = sub.service_name?.trim().toLowerCase() || '';
-        return count + (serviceName.includes(costName) ? 1 : 0);
-      }, 0);
-
-      if (activeCount === 0) return;
-
-      const unitCost = cost.cost_per_profile ?? cost.cost_per_account ?? 0;
-      providerCostSum += unitCost * activeCount;
-    });
-
-    return providerCostSum;
-  }, [providerCosts]);
+  
 
   const recomputeTotals = useCallback((activeSubs: Subscription[]) => {
     let revenue = 0;
@@ -337,7 +316,9 @@ export function SalesSection() {
       revenue += price;
     });
 
-    const providerCostSum = calculateProviderCostTotal(activeSubs);
+    const providerCostSum = providerCosts
+      .filter((c) => c.is_active)
+      .reduce((sum, c) => sum + (c.cost_per_account ?? 0), 0);
     const profit = revenue - providerCostSum;
     const marginPct = revenue === 0 ? 0 : (profit / revenue) * 100;
 
@@ -345,7 +326,7 @@ export function SalesSection() {
     setTotalProviderCost(providerCostSum);
     setRealProfit(profit);
     setMargin(marginPct);
-  }, [servicePrices, calculateProviderCostTotal]);
+  }, [servicePrices, providerCosts]);
 
   useEffect(() => {
     recomputeTotals(activeSubscriptions);
@@ -361,13 +342,10 @@ export function SalesSection() {
   }, [subscriptions, servicePrices, thisMonth]);
 
   const monthlyCosts = useMemo(() => {
-    return subscriptions
-      .filter((sub) => new Date(sub.created_at) >= thisMonth)
-      .reduce((sum, sub) => {
-        const cost = getProviderCost(sub as any);
-        return sum + cost;
-      }, 0);
-  }, [subscriptions, getProviderCost, thisMonth]);
+    return providerCosts
+      .filter((c) => c.is_active)
+      .reduce((sum, c) => sum + (c.cost_per_account ?? 0), 0);
+  }, [providerCosts]);
 
   const monthlyProfit = useMemo(() => {
     return monthlyRevenue - monthlyCosts;
