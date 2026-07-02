@@ -279,6 +279,7 @@ export type Database = {
           customer_email: string
           expiry_date: string | null
           id: string
+          notes: string | null
           product_name: string
           status: string
           total: number
@@ -290,6 +291,7 @@ export type Database = {
           customer_email: string
           expiry_date?: string | null
           id?: string
+          notes?: string | null
           product_name: string
           status?: string
           total: number
@@ -301,6 +303,7 @@ export type Database = {
           customer_email?: string
           expiry_date?: string | null
           id?: string
+          notes?: string | null
           product_name?: string
           status?: string
           total?: number
