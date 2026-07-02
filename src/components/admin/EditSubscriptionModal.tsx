@@ -27,7 +27,6 @@ export function EditSubscriptionModal({
     profile_pin: '',
     next_renewal: '',
     status: 'active',
-    subscription_code: '',
   });
   const [saving, setSaving] = useState(false);
   const [isCombo, setIsCombo] = useState(false);
@@ -52,7 +51,6 @@ export function EditSubscriptionModal({
         profile_pin: subscription.profile_pin || '',
         next_renewal: subscription.next_renewal ? formatUTCDate(subscription.next_renewal) : '',
         status: subscription.status || 'active',
-        subscription_code: subscription.subscription_code || '',
       });
       
       // Fetch duration_days from database
@@ -648,9 +646,26 @@ export function EditSubscriptionModal({
                 </div>
                 {isAdmin && (
                   <div>
-                    <label className={labelClass}>ID Externo</label>
-                    <input className={inputClass} value={form.subscription_code} onChange={e => setForm(f => ({...f, subscription_code: e.target.value}))} placeholder="ID-Externo" />
-                  </div>
+                    <label className={labelClass}>ID del servicio</label>
+                      <div className="flex items-center gap-2">
+                        <input
+                                className={inputClass}
+                                        value={`VORTEX-${subscription.id.slice(0, 8).toUpperCase()}`}
+                                                readOnly
+                                                        disabled
+                                                              />
+                                                                    <button
+                                                                            type="button"
+                                                                                    onClick={() => {
+                                                                                                  navigator.clipboard.writeText(`VORTEX-${subscription.id.slice(0, 8).toUpperCase()}`);
+                                                                                                            toast.success('ID copiado');
+                                                                                    }}
+                                                                                            className="shrink-0 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300 hover:bg-white/10 transition"
+                                                                                                  >
+                                                                                                          Copiar
+                                                                                                                </button>
+                                                                                                                    </div>
+                                                                                                                      </div>
                 )}
                 <div>
                   <label className={labelClass}>Nombre del perfil</label>
