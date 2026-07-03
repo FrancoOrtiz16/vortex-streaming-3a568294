@@ -49,6 +49,7 @@ export function SalesSection() {
   const isMountedRef = useRef(true);
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+  const AnimatedCard: any = isMobile ? 'div' : motion.div;
 
   const markUpdated = useCallback(() => {
     setSyncStatus('updated');
@@ -515,13 +516,16 @@ export function SalesSection() {
       <div className="admin-kpi-grid grid-cols-2 xl:grid-cols-4">
         {metrics.map((metric, index) => {
           const Icon = metric.icon;
+          const cardMotionProps = isMobile ? {} : {
+            initial: { opacity: 0, y: 20 },
+            animate: { opacity: 1, y: 0 },
+            transition: { duration: 0.25, delay: Math.min(index * 0.04, 0.15) },
+          };
 
           return (
-            <motion.div
+            <AnimatedCard
               key={metric.label}
-              initial={isMobile ? false : { opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: isMobile ? 0 : 0.25, delay: isMobile ? 0 : Math.min(index * 0.04, 0.15) }}
+              {...cardMotionProps}
               className="admin-card relative p-3 sm:p-4 min-w-0"
             >
               <div className="flex items-start justify-between gap-2 mb-2 sm:mb-3">
@@ -529,13 +533,15 @@ export function SalesSection() {
                 <Icon className={`w-4 h-4 flex-shrink-0 ${metric.color}`} />
               </div>
               <p className={`font-semibold text-[17px] sm:text-[20px] truncate ${metric.color}`}>{metric.value}</p>
-            </motion.div>
+            </AnimatedCard>
           );
         })}
-        <motion.div
-          initial={isMobile ? false : { opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: isMobile ? 0 : 0.25, delay: isMobile ? 0 : 0.2 }}
+        <AnimatedCard
+          {...(isMobile ? {} : {
+            initial: { opacity: 0, y: 20 },
+            animate: { opacity: 1, y: 0 },
+            transition: { duration: 0.25, delay: 0.2 },
+          })}
           className="admin-card relative overflow-hidden w-full p-3 sm:p-4"
           style={{
             background: 'rgba(255,255,255,0.03)',
@@ -572,7 +578,7 @@ export function SalesSection() {
               </div>
             ))
           )}
-        </motion.div>
+        </AnimatedCard>
       </div>
 
       {/* Formula display */}
@@ -582,10 +588,12 @@ export function SalesSection() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr] mt-3 sm:mt-4">
-        <motion.div
-          initial={isMobile ? false : { opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: isMobile ? 0 : 0.25, delay: isMobile ? 0 : 0.4 }}
+        <AnimatedCard
+          {...(isMobile ? {} : {
+            initial: { opacity: 0, y: 20 },
+            animate: { opacity: 1, y: 0 },
+            transition: { duration: 0.25, delay: 0.4 },
+          })}
           className="admin-card p-3 sm:p-4"
         >
           <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Tendencia — última semana</h3>
@@ -657,12 +665,14 @@ export function SalesSection() {
               <span className="text-muted-foreground">Costos</span>
             </div>
           </div>
-        </motion.div>
+        </AnimatedCard>
 
-        <motion.div
-          initial={isMobile ? false : { opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: isMobile ? 0 : 0.25, delay: isMobile ? 0 : 0.5 }}
+        <AnimatedCard
+          {...(isMobile ? {} : {
+            initial: { opacity: 0, y: 20 },
+            animate: { opacity: 1, y: 0 },
+            transition: { duration: 0.25, delay: 0.5 },
+          })}
           className="admin-card p-3 sm:p-4"
         >
           <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Suscripciones recientes</h3>
@@ -720,7 +730,7 @@ export function SalesSection() {
               </tbody>
             </table>
           </div>
-        </motion.div>
+        </AnimatedCard>
       </div>
     </div>
   );
