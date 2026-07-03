@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Shield, Lock, AlertTriangle } from 'lucide-react';
 import { useNavigate, useLocation, Routes, Route, Navigate } from 'react-router-dom';
@@ -29,6 +29,20 @@ const adminPageConfig: Record<string, { title: string; subtitle: string; primary
   '/admin-access/categories': { title: 'Categorías', subtitle: 'Gestión de categorías del catálogo', primaryAction: 'Nueva categoría' },
   '/admin-access/settings': { title: 'Ajustes', subtitle: 'Configurar tasas e información de contacto', primaryAction: 'Guardar cambios' },
 };
+
+function PageTransition({ children }: { children: ReactNode }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -10 }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      className="page-transition"
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 export default function AdminAccess() {
   const { user, loading, isAdmin, signOut } = useAuth();
@@ -93,18 +107,20 @@ export default function AdminAccess() {
             </div>
           </header>
           <main className="admin-main" key={location.pathname}>
-            <Routes>
-              <Route index element={<Navigate to="subscriptions" replace />} />
-              <Route path="users" element={<UsersSection />} />
-              <Route path="inventory" element={<InventorySection />} />
-              <Route path="categories" element={<CategoriesSection />} />
-              <Route path="subscriptions" element={<ErrorBoundary><AdminSubscriptionsNew /></ErrorBoundary>} />
-              <Route path="sales" element={<SalesSection />} />
-              <Route path="products" element={<ProductsSection />} />
-              <Route path="provider-costs" element={<ProviderCostsSection />} />
-              <Route path="payments" element={<PaymentsSection />} />
-              <Route path="settings" element={<SettingsSection />} />
-            </Routes>
+            <AnimatePresence mode="wait" initial={false}>
+              <Routes location={location} key={location.pathname}>
+                <Route index element={<PageTransition><Navigate to="subscriptions" replace /></PageTransition>} />
+                <Route path="users" element={<PageTransition><UsersSection /></PageTransition>} />
+                <Route path="inventory" element={<PageTransition><InventorySection /></PageTransition>} />
+                <Route path="categories" element={<PageTransition><CategoriesSection /></PageTransition>} />
+                <Route path="subscriptions" element={<PageTransition><ErrorBoundary><AdminSubscriptionsNew /></ErrorBoundary></PageTransition>} />
+                <Route path="sales" element={<PageTransition><SalesSection /></PageTransition>} />
+                <Route path="products" element={<PageTransition><ProductsSection /></PageTransition>} />
+                <Route path="provider-costs" element={<PageTransition><ProviderCostsSection /></PageTransition>} />
+                <Route path="payments" element={<PageTransition><PaymentsSection /></PageTransition>} />
+                <Route path="settings" element={<PageTransition><SettingsSection /></PageTransition>} />
+              </Routes>
+            </AnimatePresence>
           </main>
         </div>
       </div>
