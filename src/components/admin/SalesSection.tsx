@@ -521,7 +521,7 @@ export function SalesSection() {
               key={metric.label}
               initial={isMobile ? false : { opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25, delay: isMobile ? 0 : Math.min(index * 0.04, 0.15) }}
+              transition={{ duration: isMobile ? 0 : 0.25, delay: isMobile ? 0 : Math.min(index * 0.04, 0.15) }}
               className="admin-card relative p-3 sm:p-4 min-w-0"
             >
               <div className="flex items-start justify-between gap-2 mb-2 sm:mb-3">
@@ -535,7 +535,7 @@ export function SalesSection() {
         <motion.div
           initial={isMobile ? false : { opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: isMobile ? 0 : 0.2 }}
+          transition={{ duration: isMobile ? 0 : 0.25, delay: isMobile ? 0 : 0.2 }}
           className="admin-card relative overflow-hidden w-full p-3 sm:p-4"
           style={{
             background: 'rgba(255,255,255,0.03)',
@@ -583,9 +583,9 @@ export function SalesSection() {
 
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr] mt-3 sm:mt-4">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={isMobile ? false : { opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
+          transition={{ duration: isMobile ? 0 : 0.25, delay: isMobile ? 0 : 0.4 }}
           className="admin-card p-3 sm:p-4"
         >
           <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Tendencia — última semana</h3>
@@ -660,9 +660,9 @@ export function SalesSection() {
         </motion.div>
 
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={isMobile ? false : { opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
+          transition={{ duration: isMobile ? 0 : 0.25, delay: isMobile ? 0 : 0.5 }}
           className="admin-card p-3 sm:p-4"
         >
           <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Suscripciones recientes</h3>
