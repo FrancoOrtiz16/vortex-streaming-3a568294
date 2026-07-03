@@ -48,6 +48,7 @@ export function SalesSection() {
   const [syncStatus, setSyncStatus] = useState('synced');
   const isMountedRef = useRef(true);
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
 
   const markUpdated = useCallback(() => {
     setSyncStatus('updated');
@@ -518,9 +519,9 @@ export function SalesSection() {
           return (
             <motion.div
               key={metric.label}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.25, delay: Math.min(index * 0.04, 0.15) }}
+              initial={isMobile ? false : { opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, delay: isMobile ? 0 : Math.min(index * 0.04, 0.15) }}
               className="admin-card relative p-3 sm:p-4 min-w-0"
             >
               <div className="flex items-start justify-between gap-2 mb-2 sm:mb-3">
@@ -532,9 +533,9 @@ export function SalesSection() {
           );
         })}
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.25, delay: 0.2 }}
+          initial={isMobile ? false : { opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, delay: isMobile ? 0 : 0.2 }}
           className="admin-card relative overflow-hidden w-full p-3 sm:p-4"
           style={{
             background: 'rgba(255,255,255,0.03)',
