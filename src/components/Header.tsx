@@ -4,6 +4,7 @@ import { useCart } from '@/hooks/useCart';
 import { motion } from 'framer-motion';
 import UserMenu from '@/components/UserMenu';
 import { useResponsive } from '@/hooks/useResponsive';
+import logo from '@/assets/vortex-logo.png';
 
 const Header = () => {
   const { count } = useCart();
@@ -14,6 +15,13 @@ const Header = () => {
       <div className="container mx-auto px-2 sm:px-3 md:px-4 h-14 sm:h-16 flex items-center justify-between">
         {/* Logo responsivo */}
         <Link to="/" className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+          <img
+            src={logo}
+            alt="Vortex Streaming"
+            width={32}
+            height={32}
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-md object-contain"
+          />
           <span className="font-display font-bold text-sm sm:text-base md:text-lg tracking-tight italic will-change-transform">
             <span className="text-foreground">VORTEX</span>
             <span className="neon-text"> STREAMING</span>
