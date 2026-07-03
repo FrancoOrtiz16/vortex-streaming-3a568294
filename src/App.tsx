@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { CurrencyProvider } from '@/context/CurrencyContext';
 import EmergencyErrorBoundary from "./components/EmergencyErrorBoundary";
 import UpdateNotificationBanner from '@/components/UpdateNotificationBanner';
+import SplashScreen from '@/components/SplashScreen';
 import Index from "./pages/Index";
 import BannedGuard from "./components/BannedGuard";
 import { useAuth } from '@/hooks/useAuth';
@@ -143,6 +144,7 @@ const App = () => {
               </BrowserRouter>
             </div>
             <UpdateNotificationBanner />
+            <SplashScreen />
           </div>
         </TooltipProvider>
       </QueryClientProvider>
