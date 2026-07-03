@@ -479,6 +479,7 @@ export type Database = {
           created_at: string | null
           id: string
           is_active: boolean | null
+          linked_subscription_id: string | null
           notes: string | null
           profiles_per_account: number
           sale_price_per_profile: number | null
@@ -494,6 +495,7 @@ export type Database = {
           created_at?: string | null
           id?: string
           is_active?: boolean | null
+          linked_subscription_id?: string | null
           notes?: string | null
           profiles_per_account?: number
           sale_price_per_profile?: number | null
@@ -509,6 +511,7 @@ export type Database = {
           created_at?: string | null
           id?: string
           is_active?: boolean | null
+          linked_subscription_id?: string | null
           notes?: string | null
           profiles_per_account?: number
           sale_price_per_profile?: number | null
@@ -518,6 +521,13 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "provider_costs_linked_subscription_id_fkey"
+            columns: ["linked_subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "provider_costs_service_id_fkey"
             columns: ["service_id"]
@@ -772,6 +782,15 @@ export type Database = {
       delete_user_by_id: {
         Args: { target_user_id: string }
         Returns: undefined
+      }
+      find_subscription_by_code: {
+        Args: { p_code: string }
+        Returns: {
+          credential_email: string
+          id: string
+          profile_name: string
+          service_name: string
+        }[]
       }
       get_subscription_credentials: {
         Args: { _subscription_id: string }
