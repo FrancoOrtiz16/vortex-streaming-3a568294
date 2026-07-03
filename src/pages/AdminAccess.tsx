@@ -92,7 +92,7 @@ export default function AdminAccess() {
               <UserMenu />
             </div>
           </header>
-          <main className="admin-main">
+          <main className="admin-main" key={location.pathname}>
             <Routes>
               <Route index element={<Navigate to="subscriptions" replace />} />
               <Route path="users" element={<UsersSection />} />
