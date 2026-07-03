@@ -518,31 +518,23 @@ export function SalesSection() {
           return (
             <motion.div
               key={metric.label}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.08 }}
-              className="admin-card relative overflow-hidden p-3 sm:p-4"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.25, delay: Math.min(index * 0.04, 0.15) }}
+              className="admin-card relative p-3 sm:p-4 min-w-0"
             >
-              {syncStatus === 'updated' && (
-                <motion.div
-                  initial={{ opacity: 0.5 }}
-                  animate={{ opacity: 0 }}
-                  transition={{ duration: 0.6 }}
-                  className="absolute inset-0 bg-primary/15"
-                />
-              )}
-              <div className="flex items-start justify-between gap-3 mb-3">
-                <span className={`kpi-label ${metric.labelClass}`}>{metric.label}</span>
-                <Icon className={`w-4 h-4 ${metric.color}`} />
+              <div className="flex items-start justify-between gap-2 mb-2 sm:mb-3">
+                <span className={`kpi-label ${metric.labelClass} truncate`}>{metric.label}</span>
+                <Icon className={`w-4 h-4 flex-shrink-0 ${metric.color}`} />
               </div>
-              <p className={`font-semibold text-[20px] ${metric.color}`}>{metric.value}</p>
+              <p className={`font-semibold text-[17px] sm:text-[20px] truncate ${metric.color}`}>{metric.value}</p>
             </motion.div>
           );
         })}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: metrics.length * 0.08 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.25, delay: 0.2 }}
           className="admin-card relative overflow-hidden w-full p-3 sm:p-4"
           style={{
             background: 'rgba(255,255,255,0.03)',
