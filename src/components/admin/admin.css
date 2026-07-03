@@ -104,6 +104,9 @@
   /* KPI grid → stack (2 cols max) */
   .admin-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
   .kpi-value { font-size: 17px; }
+  .admin-kpi-grid > .admin-card { min-width: 0; overflow: hidden; }
+  .admin-kpi-grid > .admin-card p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .admin-kpi-grid > .admin-card .kpi-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 
   /* Cards: reduce padding */
   .admin-card { padding: 10px 12px; }
