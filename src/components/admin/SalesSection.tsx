@@ -516,10 +516,10 @@ export function SalesSection() {
       <div className="admin-kpi-grid grid-cols-2 xl:grid-cols-4">
         {metrics.map((metric, index) => {
           const Icon = metric.icon;
-          const cardMotionProps = isMobile ? {} : {
-            initial: { opacity: 0, y: 20 },
+          const cardMotionProps = {
+            initial: isMobile ? false : { opacity: 0, y: 20 },
             animate: { opacity: 1, y: 0 },
-            transition: { duration: 0.25, delay: Math.min(index * 0.04, 0.15) },
+            transition: { duration: 0.25, delay: isMobile ? 0 : Math.min(index * 0.04, 0.15) },
           };
 
           return (
@@ -537,11 +537,9 @@ export function SalesSection() {
           );
         })}
         <AnimatedCard
-          {...(isMobile ? {} : {
-            initial: { opacity: 0, y: 20 },
-            animate: { opacity: 1, y: 0 },
-            transition: { duration: 0.25, delay: 0.2 },
-          })}
+          initial={isMobile ? false : { opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, delay: isMobile ? 0 : 0.2 }}
           className="admin-card relative overflow-hidden w-full p-3 sm:p-4"
           style={{
             background: 'rgba(255,255,255,0.03)',
