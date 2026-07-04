@@ -1,7 +1,7 @@
   import React, { useState, useEffect, useRef, useCallback, ElementType } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Package, Clock, CheckCircle, RefreshCw, Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Package, Clock, CheckCircle, RefreshCw, Eye, EyeOff, Loader2, AlertCircle, ChevronDown } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CredentialService from '@/components/services/CredentialService';
@@ -189,6 +189,7 @@ const ClientDashboard = () => {
   const [renewing, setRenewing] = useState<string | null>(null);
   const [comboItemsMap, setComboItemsMap] = useState<Record<string, ComboItem[]>>({});
   const [comboGroups, setComboGroups] = useState<Map<string, string[]>>(new Map());
+  const [expandedCombos, setExpandedCombos] = useState<Set<string>>(new Set());
   // anchorId → [subscriptionId1, subscriptionId2, ...]
 
   const [subsInCombos, setSubsInCombos] = useState<Set<string>>(new Set());
@@ -402,6 +403,16 @@ const ClientDashboard = () => {
     }
   };
 
+  const getServiceAccent = (name: string = '') => {
+    const n = name.toLowerCase();
+    if (n.includes('netflix')) return { border: 'border-red-500/40', avatar: 'bg-red-900/60 text-red-300' };
+    if (n.includes('disney')) return { border: 'border-blue-500/40', avatar: 'bg-blue-900/60 text-blue-300' };
+    if (n.includes('spotify')) return { border: 'border-emerald-500/40', avatar: 'bg-emerald-900/60 text-emerald-300' };
+    if (n.includes('max') || n.includes('hbo')) return { border: 'border-purple-500/40', avatar: 'bg-purple-900/60 text-purple-300' };
+    if (n.includes('prime')) return { border: 'border-cyan-500/40', avatar: 'bg-cyan-900/60 text-cyan-300' };
+    return { border: 'border-white/10', avatar: 'bg-slate-700/60 text-slate-300' };
+  };
+
   interface SupabaseServiceRow {
     id: string;
     name: string;
@@ -536,6 +547,15 @@ const ClientDashboard = () => {
     );
   }
 
+  const activeSubsForSummary = (subscriptions || []).filter(
+    (s) => s?.id && (s.status === 'active' || s.status === 'confirmed') && s.next_renewal
+  );
+  const summaryWithDays = activeSubsForSummary
+    .map((s) => ({ sub: s, days: getDaysUntilExpiry(s.next_renewal) }))
+    .sort((a, b) => a.days - b.days);
+  const nextExpiring = summaryWithDays[0];
+  const attentionList = summaryWithDays.filter((x) => x.days <= 3);
+
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
@@ -546,32 +566,79 @@ const ClientDashboard = () => {
             Inicio
           </Link>
 
-          <div className="flex flex-wrap items-center gap-2 mb-1" id="tutorial-dashboard-menu">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1" id="tutorial-dashboard-menu">
             <h1 className="font-display font-bold text-2xl">Mi Panel</h1>
-            {user && profilePhone && (
-              <div className="flex items-center gap-1 text-emerald-400 text-sm">
-                <CheckCircle className="w-4 h-4" />
-                <span className="uppercase text-xs">Verificado</span>
-              </div>
-            )}
-            {user && !profilePhone && (
-              <div className="flex items-center gap-1 text-amber-400 text-sm">
-                <AlertCircle className="w-4 h-4" />
-                <span className="uppercase text-xs">Añade WhatsApp</span>
-              </div>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-3 mb-6" id="tutorial-dashboard-profile">
             {user && (
               <button
                 onClick={() => navigate('/profile')}
                 className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition"
+                id="tutorial-dashboard-profile"
               >
                 {profilePhone ? 'Editar WhatsApp' : 'Añadir WhatsApp'}
               </button>
             )}
           </div>
-          <p className="text-sm text-muted-foreground mb-8">Servicios activos.</p>
+
+          <div className="grid grid-cols-2 gap-2 mb-6 mt-3">
+            <div className="bg-white/5 border border-white/10 rounded-2xl px-4 py-3">
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Vence más pronto</p>
+              {nextExpiring ? (
+                <p className={`text-sm font-semibold ${nextExpiring.days <= 3 ? 'text-amber-400' : 'text-foreground'}`}>
+                  {nextExpiring.sub.service_name} · {nextExpiring.days <= 0 ? 'Vencido' : `${nextExpiring.days} día(s)`}
+                </p>
+              ) : (
+                <p className="text-sm font-semibold text-muted-foreground">Sin datos</p>
+              )}
+            </div>
+            <div className="bg-white/5 border border-white/10 rounded-2xl px-4 py-3">
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Verificación</p>
+              {profilePhone ? (
+                <p className="text-sm font-semibold text-emerald-400 flex items-center gap-1.5">
+                  <CheckCircle className="w-3.5 h-3.5" /> WhatsApp ok
+                </p>
+              ) : (
+                <p className="text-sm font-semibold text-amber-400 flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5" /> Falta WhatsApp
+                </p>
+              )}
+            </div>
+          </div>
+
+          {attentionList.length > 0 && (
+            <div className="mb-8">
+              <h2 className="font-display font-semibold text-sm mb-3 flex items-center gap-2 text-amber-400">
+                <AlertCircle className="w-4 h-4" />
+                Necesitan atención
+              </h2>
+              <div className="flex flex-col gap-2">
+                {attentionList.map(({ sub, days }) => (
+                  <div
+                    key={sub.id}
+                    className="border-l-2 border-amber-400 bg-amber-500/[0.06] rounded-r-xl px-3 py-2.5 flex items-center justify-between"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center text-[11px] font-bold text-amber-300">
+                        {sub.service_name?.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium">{sub.service_name}</p>
+                        <p className="text-[11px] text-amber-400">
+                          {days <= 0 ? 'Vencido' : days === 1 ? 'Vence mañana' : `Vence en ${days} días`}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleRenew(sub)}
+                      disabled={renewing === sub?.id}
+                      className="text-xs px-3 py-1.5 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
+                    >
+                      {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Historial de Pedidos */}
           <h2 className="font-display font-semibold text-lg mb-4 flex items-center gap-2">
@@ -671,105 +738,158 @@ const ClientDashboard = () => {
             ) : (
               <div className="divide-y divide-white/10">
                 {subscriptions?.filter(s => s?.id)?.map((sub) => {
-    const subComboItems = comboItemsMap[sub.id] ?? [];
-    const isCombo = subComboItems.length > 0;
+                  const subComboItems = comboItemsMap[sub.id] ?? [];
+                  const isCombo = subComboItems.length > 0;
+                  const isExpanded = expandedCombos.has(sub.id);
+                  const accent = getServiceAccent(sub?.service_name);
 
-    return (
-      <motion.div
-        key={sub.id}
-        initial={{ opacity: 0, x: -10 }}
-        animate={{ opacity: 1, x: 0 }}
-        className="px-4 py-4 border-b border-white/5 last:border-b-0"
-      >
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-              <Package className="w-4 h-4 text-primary" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <p className="font-medium text-sm">{sub?.service_name || 'Servicio'}</p>
-                {isCombo && (
-                  <span className="text-xs px-1.5 py-0.5 rounded bg-primary/20 text-primary font-semibold">
-                    Combo
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                ID: VORTEX-{sub?.id?.slice(0, 8)?.toUpperCase() || 'N/A'}
-              </p>
-            </div>
-          </div>
-          <ExpiryBadge
-            nextRenewal={
-              sub.status === 'active' || sub.status === 'confirmed'
-                ? sub.next_renewal
-                : null
-            }
-          />
-        </div>
+                  if (isCombo) {
+                    return (
+                      <motion.div
+                        key={sub.id}
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        className="px-4 py-4 border-b border-white/5 last:border-b-0"
+                      >
+                        <div className="relative">
+                          <div className="absolute -top-1.5 left-1.5 right-1.5 bottom-0 bg-primary/10 border border-primary/20 rounded-2xl" />
+                          <div className="relative bg-[#0d1420] border border-primary/40 rounded-2xl overflow-hidden">
+                            <div className="bg-primary/15 px-3 py-2 flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <Package className="w-3.5 h-3.5 text-primary" />
+                                <span className="text-[10px] font-semibold tracking-wide text-primary uppercase">
+                                  Paquete · {subComboItems.length} servicios
+                                </span>
+                              </div>
+                              <span className={`text-xs px-2 py-0.5 rounded-full ${statusColor(sub?.status)}`}>
+                                {statusLabel(sub?.status)}
+                              </span>
+                            </div>
+                            <div className="p-3">
+                              <div className="flex items-center justify-between mb-1">
+                                <div className="flex items-center gap-2">
+                                  <div className="flex -space-x-2">
+                                    {subComboItems.slice(0, 4).map((item) => {
+                                      const itemAccent = getServiceAccent(item.service_name);
+                                      return (
+                                        <div
+                                          key={item.id}
+                                          className={`w-5 h-5 rounded-full border-2 border-[#0d1420] flex items-center justify-center text-[9px] font-bold ${itemAccent.avatar}`}
+                                        >
+                                          {item.service_name?.charAt(0).toUpperCase()}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                  <p className="font-medium text-sm">{sub?.service_name || 'Combo'}</p>
+                                </div>
+                                <ExpiryBadge
+                                  nextRenewal={
+                                    sub.status === 'active' || sub.status === 'confirmed' ? sub.next_renewal : null
+                                  }
+                                />
+                              </div>
+                              <p className="text-xs text-muted-foreground mb-3">
+                                ID: VORTEX-{sub?.id?.slice(0, 8)?.toUpperCase() || 'N/A'}
+                              </p>
+                              <button
+                                onClick={() =>
+                                  setExpandedCombos((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(sub.id)) next.delete(sub.id);
+                                    else next.add(sub.id);
+                                    return next;
+                                  })
+                                }
+                                className="w-full text-xs px-3 py-2 rounded-xl bg-primary/10 border border-primary/25 text-primary flex items-center justify-center gap-1.5"
+                              >
+                                {isExpanded ? 'Ocultar servicios' : `Ver los ${subComboItems.length} servicios`}
+                                <ChevronDown className={`w-3 h-3 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                              </button>
+                              {isExpanded && (
+                                <div className="flex flex-col gap-2 mt-3">
+                                  {subComboItems.map((item) => {
+                                    const itemAccent = getServiceAccent(item.service_name);
+                                    return (
+                                      <div
+                                        key={item.id}
+                                        className={`flex items-center justify-between rounded-xl px-3 py-2 border-l-2 ${itemAccent.border} bg-black/30`}
+                                      >
+                                        <span className="text-xs text-muted-foreground font-medium">{item.service_name}</span>
+                                        <ComboCredentialButton item={item} />
+                                      </div>
+                                    );
+                                  })}
+                                  <div className="flex justify-end mt-1">
+                                    <button
+                                      onClick={() => handleRenew(sub)}
+                                      disabled={renewing === sub?.id}
+                                      className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
+                                    >
+                                      {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar paquete'}
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </motion.div>
+                    );
+                  }
 
-        <div className="flex items-center justify-between">
-          <span className={`text-xs px-2 py-1 rounded-full ${statusColor(sub?.status)}`}>
-            {statusLabel(sub?.status)}
-          </span>
-
-          {isCombo ? (
-            <div className="flex flex-col gap-2 mt-2 w-full ml-3">
-              {subComboItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between bg-white/5 rounded-xl px-3 py-2"
-                >
-                  <span className="text-xs text-muted-foreground font-medium">
-                    {item.service_name}
-                  </span>
-                  <ComboCredentialButton item={item} />
-                </div>
-              ))}
-              <div className="flex justify-end mt-2">
-                <button
-                  onClick={() => handleRenew(sub)}
-                  disabled={renewing === sub?.id}
-                  className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
-                >
-                  {renewing === sub?.id ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    'Renovar'
-                  )}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex gap-2">
-              {sub?.id && (
-                <CredentialService
-                  subscriptionId={sub?.id}
-                  serviceName={sub?.service_name}
-                  triggerLabel="🔑 Credenciales"
-                  variant="button"
-                />
-              )}
-              {sub?.id && (
-                <button
-                  onClick={() => handleRenew(sub)}
-                  disabled={renewing === sub?.id}
-                  className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
-                >
-                  {renewing === sub?.id ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    'Renovar'
-                  )}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      </motion.div>
-    );
-  })}
+                  return (
+                    <motion.div
+                      key={sub.id}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      className={`px-4 py-4 border-b border-white/5 last:border-b-0 border-l-2 ${accent.border}`}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                            <Package className="w-4 h-4 text-primary" />
+                          </div>
+                          <div>
+                            <p className="font-medium text-sm">{sub?.service_name || 'Servicio'}</p>
+                            <p className="text-xs text-muted-foreground">
+                              ID: VORTEX-{sub?.id?.slice(0, 8)?.toUpperCase() || 'N/A'}
+                            </p>
+                          </div>
+                        </div>
+                        <ExpiryBadge
+                          nextRenewal={
+                            sub.status === 'active' || sub.status === 'confirmed' ? sub.next_renewal : null
+                          }
+                        />
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className={`text-xs px-2 py-1 rounded-full ${statusColor(sub?.status)}`}>
+                          {statusLabel(sub?.status)}
+                        </span>
+                        <div className="flex gap-2">
+                          {sub?.id && (
+                            <CredentialService
+                              subscriptionId={sub?.id}
+                              serviceName={sub?.service_name}
+                              triggerLabel="🔑 Credenciales"
+                              variant="button"
+                            />
+                          )}
+                          {sub?.id && (
+                            <button
+                              onClick={() => handleRenew(sub)}
+                              disabled={renewing === sub?.id}
+                              className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
+                            >
+                              {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </motion.div>
+                  );
+                })}
               </div>
             )}
           </div>
