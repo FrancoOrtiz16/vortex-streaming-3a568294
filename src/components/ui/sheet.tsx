@@ -16,12 +16,19 @@ const SheetPortal = SheetPrimitive.Portal;
 const SheetOverlay = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Overlay>,
   React.ComponentPropsWithoutRef<typeof SheetPrimitive.Overlay>
->(({ className, ...props }, ref) => (
+>(({ className, style, ...props }, ref) => (
   <SheetPrimitive.Overlay
     className={cn(
-      "fixed inset-0 z-50 bg-black/80",
+      "fixed z-50 bg-black/80",
       className,
     )}
+    style={{
+      top: 0,
+      left: 0,
+      width: 'var(--real-vw, 100vw)',
+      height: 'var(--real-vh, 100vh)',
+      ...style,
+    }}
     {...props}
     ref={ref}
   />

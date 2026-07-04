@@ -8,8 +8,16 @@
 const MOBILE_MAX_WIDTH = 768;
 const TABLET_MAX_WIDTH = 1024;
 
+const setRealViewportUnits = (): void => {
+  if (typeof window === 'undefined') return;
+  document.documentElement.style.setProperty('--real-vh', `${window.innerHeight}px`);
+  document.documentElement.style.setProperty('--real-vw', `${window.innerWidth}px`);
+};
+
 const initResponsiveState = (): void => {
   if (typeof window === 'undefined') return;
+
+  setRealViewportUnits();
 
   const viewportWidth = window.innerWidth;
   const isMobile = viewportWidth <= MOBILE_MAX_WIDTH;
@@ -48,6 +56,8 @@ initResponsiveState();
 const setupResponsiveListeners = (): void => {
   const updateResponsiveState = (): void => {
     if (typeof window === 'undefined') return;
+
+    setRealViewportUnits();
 
     const viewportWidth = window.innerWidth;
     const isMobile = viewportWidth <= MOBILE_MAX_WIDTH;
