@@ -143,6 +143,46 @@
   [data-sidebar="sidebar"] { z-index: 60; }
 }
 
+/* =========================================================
+   MOBILE SIDEBAR SHEET — enforce overlay + solid backdrop
+   Fixes the production glitch where the drawer opens but the
+   main content behind it does not appear dimmed (overlay lost
+   or clipped on some mobile browsers).
+   ========================================================= */
+@media (max-width: 767px) {
+  /* Radix Dialog overlay used by the Sheet (mobile sidebar).
+     Force a solid, viewport-covering dim layer regardless of
+     Tailwind class purge, stale caches or containing-block quirks. */
+  [data-radix-portal] > [data-state="open"].fixed.inset-0,
+  body > [data-state="open"].fixed.inset-0,
+  [data-state="open"].fixed.inset-0.z-50 {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    background-color: rgba(0, 0, 0, 0.78) !important;
+    z-index: 55 !important;
+    pointer-events: auto;
+  }
+
+  /* Sidebar sheet content sits above overlay and has its own solid
+     background so nothing bleeds through even if the browser fails
+     to composite the overlay in time. */
+  [data-sidebar="sidebar"][data-mobile="true"] {
+    z-index: 60 !important;
+    background-color: #07070f !important;
+    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.6);
+  }
+
+  /* Lock body scroll while the mobile sidebar is open so the
+     underlying content cannot scroll independently of the overlay. */
+  html:has([data-sidebar="sidebar"][data-mobile="true"][data-state="open"]),
+  body:has([data-sidebar="sidebar"][data-mobile="true"][data-state="open"]) {
+    overflow: hidden !important;
+    touch-action: none;
+  }
+}
+
 /* Shadcn dialogs on very small screens: fill viewport, scroll inside */
 @media (max-width: 640px) {
   [role="dialog"] > .fixed.left-\[50\%\],
