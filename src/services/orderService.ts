@@ -245,7 +245,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     // STEP 1 — Fetch subscription
     const { data: currentSub, error: fetchError } = await supabase
       .from('subscriptions')
-      .select('id, service_id, last_renewal, next_renewal')
+      .select('id, service_id, last_renewal, next_renewal, custom_price, user_id')
       .eq('id', subscriptionId)
       .maybeSingle();
 
@@ -266,7 +266,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     // STEP 2 — Fetch plan_type from catalog
     const { data: serviceInfo, error: serviceError } = await supabase
       .from('services')
-      .select('plan_type')
+      .select('plan_type, price')
       .eq('id', currentSub.service_id)
       .maybeSingle();
 
@@ -341,6 +341,22 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       };
     }
     console.debug('[approvePayment] STEP 7 OK — suscripción activada');
+
+    // STEP 7.5 — Register payment in payment_history for revenue tracking
+    const amount = currentSub.custom_price ?? serviceInfo?.price ?? 0;
+    const { error: paymentHistoryError } = await supabase
+      .from('payment_history')
+      .insert({
+        user_id: currentSub.user_id,
+        subscription_id: subscriptionId,
+        amount,
+        status: 'approved',
+        is_renewal: !isFirstApproval,
+        notes: JSON.stringify({ approved_at: new Date().toISOString(), source: 'approvePayment' }),
+      });
+    if (paymentHistoryError) {
+      console.error('[approvePayment] No se pudo registrar en payment_history:', paymentHistoryError);
+    }
 
     // STEP 8 — Mark order completed
     if (data.user_id && data.service_name) {
