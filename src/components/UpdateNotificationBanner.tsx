@@ -12,7 +12,7 @@ interface PushPayload {
 }
 
 export default function UpdateNotificationBanner() {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, loading: authLoading } = useAuth();
   const [visible, setVisible] = useState(false);
   const [message, setMessage] = useState('');
   const timestampRef = useRef<number | null>(null);
@@ -55,8 +55,8 @@ export default function UpdateNotificationBanner() {
 
   useEffect(() => {
     if (isAdmin) return;
-    // Wait until we know the user's identity so targeted pushes are filtered correctly.
-    if (user === undefined) return;
+    // Wait until auth resolves so targeted pushes filter against the real user id.
+    if (authLoading) return;
 
     let cancelled = false;
 
@@ -98,7 +98,7 @@ export default function UpdateNotificationBanner() {
       supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, user?.id]);
+  }, [isAdmin, authLoading, user?.id]);
 
   if (!visible || isAdmin) return null;
 
