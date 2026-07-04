@@ -97,29 +97,34 @@
 @media (max-width: 767px) {
   /* Layout basics */
   .admin-root { display: block; min-height: 100vh; }
-  .admin-main { padding: 12px; }
-  .admin-topbar { height: auto; min-height: 48px; padding: 8px 12px; flex-wrap: wrap; gap: 6px; }
-  .admin-topbar .title { font-size: 15px; }
+  .admin-main { padding: 8px; }
+  .admin-topbar { height: auto; min-height: 42px; padding: 6px 10px; flex-wrap: wrap; gap: 6px; }
+  .admin-topbar .title { font-size: 13.5px; }
+  .admin-topbar .subtitle { font-size: 10px; }
 
   /* KPI grid → stack (2 cols max) */
-  .admin-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
-  .kpi-value { font-size: 17px; }
+  .admin-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px; margin-bottom: 10px; }
+  .kpi-value { font-size: 15px; }
+  .kpi-label { font-size: 9px; }
   .admin-kpi-grid > .admin-card { min-width: 0; overflow: hidden; }
   .admin-kpi-grid > .admin-card p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .admin-kpi-grid > .admin-card .kpi-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 
   /* Cards: reduce padding */
-  .admin-card { padding: 10px 12px; }
-  .admin-root .glass { padding: 10px 12px; }
+  .admin-card { padding: 8px 10px; }
+  .admin-root .glass { padding: 8px 10px; }
 
   /* Force overflow-x on any raw table container so nothing bleeds off-screen */
   .admin-table-card { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .admin-table-card table { min-width: 640px; }
   .admin-table-card .card-header,
-  .admin-table-card .search-row { padding: 10px 12px; flex-wrap: wrap; gap: 6px; }
+  .admin-table-card .search-row { padding: 8px 10px; flex-wrap: wrap; gap: 6px; }
 
   /* Tighter table cells */
-  .admin-root th, .admin-root td { padding: 8px 10px; font-size: 11.5px; }
+  .admin-root th, .admin-root td { padding: 6px 8px; font-size: 11px; }
+
+  /* Paginator more compact */
+  .admin-paginator { padding: 6px 12px; font-size: 10px; }
 
   /* Dialogs: fullscreen with internal scroll */
   [role="dialog"][data-state="open"].fixed,
