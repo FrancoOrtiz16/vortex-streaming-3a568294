@@ -76,7 +76,7 @@ export default function AdminAccess() {
     <SidebarProvider>
       <div className="admin-root w-full">
         <AdminSidebar onSignOut={signOut} />
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
           <InstallPWABanner />
           <header className="admin-topbar">
             <div className="left">

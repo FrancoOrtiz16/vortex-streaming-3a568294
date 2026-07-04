@@ -374,7 +374,7 @@ export function ProviderAccountsSection() {
         )}
       </motion.div>
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
         <div className="min-w-[1050px]">
           <div className="admin-table-card">
             <table className="w-full table-auto">

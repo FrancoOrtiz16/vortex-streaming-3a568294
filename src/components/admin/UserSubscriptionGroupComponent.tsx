@@ -39,7 +39,7 @@ export function UserSubscriptionGroupComponent({
   isAdmin,
 }: UserSubscriptionGroupProps) {
   return (
-    <div className="overflow-hidden rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)]">
+    <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)]">
       <div className="flex flex-col gap-3 px-4 py-4 sm:px-5 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center md:gap-3 min-w-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -70,7 +70,7 @@ export function UserSubscriptionGroupComponent({
       </div>
 
       {isOpen && (
-        <div className="border-t border-border/50 bg-black/10 px-4 pb-4 pt-3 overflow-x-auto">
+        <div className="border-t border-border/50 bg-black/10 px-4 pb-4 pt-3 overflow-x-auto overflow-y-auto max-h-[70vh]">
           <div className="overflow-x-auto min-w-full">
             <table className="w-full text-sm">
               <thead>
