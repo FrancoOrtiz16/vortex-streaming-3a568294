@@ -12,12 +12,10 @@ interface PushPayload {
 }
 
 export default function UpdateNotificationBanner() {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, loading: authLoading } = useAuth();
   const [visible, setVisible] = useState(false);
   const [message, setMessage] = useState('');
-  const [countdown, setCountdown] = useState(5);
   const timestampRef = useRef<number | null>(null);
-  const timerRef = useRef<number | null>(null);
   const initialLoadedRef = useRef(false);
 
   const triggerReload = () => {
@@ -47,7 +45,6 @@ export default function UpdateNotificationBanner() {
 
     timestampRef.current = payload.timestamp;
     setMessage(payload.message || 'Se han realizado actualizaciones.');
-    setCountdown(5);
     setVisible(true);
 
     try {
@@ -58,6 +55,8 @@ export default function UpdateNotificationBanner() {
 
   useEffect(() => {
     if (isAdmin) return;
+    // Wait until auth resolves so targeted pushes filter against the real user id.
+    if (authLoading) return;
 
     let cancelled = false;
 
@@ -99,28 +98,7 @@ export default function UpdateNotificationBanner() {
       supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin]);
-
-  useEffect(() => {
-    if (!visible) return;
-    if (timerRef.current) window.clearInterval(timerRef.current);
-
-    timerRef.current = window.setInterval(() => {
-      setCountdown(prev => {
-        if (prev <= 1) {
-          if (timerRef.current) window.clearInterval(timerRef.current);
-          triggerReload();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000) as unknown as number;
-
-    return () => {
-      if (timerRef.current) window.clearInterval(timerRef.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
+  }, [isAdmin, authLoading, user?.id]);
 
   if (!visible || isAdmin) return null;
 
@@ -168,13 +146,7 @@ export default function UpdateNotificationBanner() {
           }}>
             {message}
           </p>
-          <p style={{
-            fontSize: '11px',
-            color: 'rgba(26,111,255,0.9)',
-            marginBottom: '20px',
-          }}>
-            Recargando en {countdown} segundo{countdown === 1 ? '' : 's'}...
-          </p>
+          <div style={{ marginBottom: '20px' }} />
         </div>
 
         <div style={{ padding: '0 24px 24px' }}>
