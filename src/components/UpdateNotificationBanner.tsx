@@ -21,9 +21,9 @@ export default function UpdateNotificationBanner() {
   const triggerReload = () => {
     try {
       if (timestampRef.current) {
-        sessionStorage.setItem(`vortex_notif_${timestampRef.current}`, '1');
+        localStorage.setItem(`vortex_notif_${timestampRef.current}`, '1');
       }
-      sessionStorage.setItem(SESSION_SHOWN_KEY, '1');
+      localStorage.setItem(SESSION_SHOWN_KEY, '1');
     } catch {}
     window.location.reload();
   };
@@ -39,8 +39,8 @@ export default function UpdateNotificationBanner() {
 
     const seenKey = `vortex_notif_${payload.timestamp}`;
     try {
-      if (sessionStorage.getItem(seenKey)) return;
-      if (sessionStorage.getItem(SESSION_SHOWN_KEY)) return;
+      if (localStorage.getItem(seenKey)) return;
+      if (localStorage.getItem(SESSION_SHOWN_KEY)) return;
     } catch {}
 
     timestampRef.current = payload.timestamp;
@@ -48,8 +48,8 @@ export default function UpdateNotificationBanner() {
     setVisible(true);
 
     try {
-      sessionStorage.setItem(SESSION_SHOWN_KEY, '1');
-      sessionStorage.setItem(seenKey, '1');
+      localStorage.setItem(SESSION_SHOWN_KEY, '1');
+      localStorage.setItem(seenKey, '1');
     } catch {}
   };
 
