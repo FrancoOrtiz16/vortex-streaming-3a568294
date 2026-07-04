@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { formatUTCDate } from '@/lib/trafficLightUtils';
+import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import type { ServiceRowData } from './ServiceRow';
 
 interface EditSubscriptionModalProps {
@@ -532,6 +533,28 @@ export function EditSubscriptionModal({
     document.body.removeChild(anchor);
   };
 
+  const handleAutoCalculate = async () => {
+    if (!subscription?.service_id) {
+      toast.error('Esta suscripción no tiene un servicio vinculado; no se puede autocalcular.');
+      return;
+    }
+    const { data: service, error } = await supabase
+      .from('services')
+      .select('plan_type')
+      .eq('id', subscription.service_id)
+      .maybeSingle();
+    if (error || !service) {
+      toast.error('No se pudo obtener el plan del servicio.');
+      return;
+    }
+    const durationDays = planTypeToDays((service as any).plan_type);
+    const isFirstApproval = !subscription.last_renewal;
+    const currentExpiry = subscription.next_renewal ? new Date(subscription.next_renewal) : null;
+    const nextRenewal = calculateNextRenewal({ isFirstApproval, currentExpiry, durationDays });
+    setForm((f) => ({ ...f, next_renewal: formatUTCDate(nextRenewal) }));
+    toast.success('Fecha recalculada según el plan (' + durationDays + ' días)');
+  };
+
   if (!isOpen || !subscription) return null;
 
   const getDurationLabel = (days: number | null): string => {
@@ -618,8 +641,14 @@ export function EditSubscriptionModal({
                 <div className="col-span-2 grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
                   <div>
                     <label className={labelClass}>Proxima renovacion</label>
-                    <input type="date" className={inputClass} value={form.next_renewal}
-                      onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
+                    <div className="flex gap-2">
+                      <input type="date" className={inputClass} value={form.next_renewal}
+                        onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
+                      <button type="button" onClick={handleAutoCalculate}
+                        className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
+                        Recalcular
+                      </button>
+                    </div>
                   </div>
                   <div>
                     <label className={labelClass}>Estado</label>
@@ -677,7 +706,13 @@ export function EditSubscriptionModal({
                 </div>
                 <div>
                   <label className={labelClass}>Proxima renovacion</label>
-                  <input type="date" className={inputClass} value={form.next_renewal} onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
+                  <div className="flex gap-2">
+                    <input type="date" className={inputClass} value={form.next_renewal} onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
+                    <button type="button" onClick={handleAutoCalculate}
+                      className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
+                      Recalcular
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className={labelClass}>Estado</label>

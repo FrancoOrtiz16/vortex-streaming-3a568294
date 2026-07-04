@@ -10,6 +10,7 @@ import { UserSubscriptionGroupComponent, type UserGroup } from './UserSubscripti
 import { approvePayment } from '@/services/orderService';
 import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import { useAuth } from '@/hooks/useAuth';
 import type { ServiceRowData } from './ServiceRow';
 /**
@@ -154,27 +155,34 @@ export default function AdminSubscriptionsNew() {
 
           if (subError) throw subError;
 
-          const durationFromSubscription = existingSubscriptions?.[0]?.duration_days;
-          const durationDays = Number.isFinite(Number(durationFromSubscription)) && durationFromSubscription > 0
-            ? durationFromSubscription
-            : 30;
+          const matchedService = services.find(
+            (s) => s.name && cleanServiceName && s.name.toLowerCase() === cleanServiceName.toLowerCase()
+          );
+          const durationDays = planTypeToDays(matchedService?.plan_type);
           const now = new Date();
-          const nextRenewal = new Date(now);
-          nextRenewal.setDate(nextRenewal.getDate() + durationDays);
+          const nextRenewal = calculateNextRenewal({
+            isFirstApproval: true,
+            currentExpiry: null,
+            durationDays,
+            approvalDate: now,
+          });
           const resellerPrice = extractResellerPriceFromNotes(order.notes);
 
           if (existingSubscriptions && existingSubscriptions.length > 0) {
             const [current] = existingSubscriptions;
-            const baseDate = current.next_renewal ? new Date(current.next_renewal) : now;
-            const effectiveBase = Number.isNaN(baseDate.getTime()) ? now : baseDate;
-            const extensionDays = current.duration_days || durationDays;
-            const updatedRenewal = new Date(effectiveBase);
-            updatedRenewal.setDate(updatedRenewal.getDate() + extensionDays);
+            const currentExpiry = current.next_renewal ? new Date(current.next_renewal) : null;
+            const updatedRenewal = calculateNextRenewal({
+              isFirstApproval: false,
+              currentExpiry,
+              durationDays,
+              approvalDate: now,
+            });
 
             const updateData: Record<string, any> = {
               status: 'active',
               last_renewal: now.toISOString(),
               next_renewal: updatedRenewal.toISOString(),
+              duration_days: durationDays,
             };
             if (resellerPrice !== null) {
               updateData.custom_price = resellerPrice;
@@ -196,6 +204,7 @@ export default function AdminSubscriptionsNew() {
                 duration_days: durationDays,
                 last_renewal: now.toISOString(),
                 next_renewal: nextRenewal.toISOString(),
+                service_id: matchedService?.id || null,
                 custom_price: resellerPrice,
               }]);
 
