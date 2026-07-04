@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/subscriptionManager';
 
@@ -356,6 +357,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       });
     if (paymentHistoryError) {
       console.error('[approvePayment] No se pudo registrar en payment_history:', paymentHistoryError);
+      toast.error('DEBUG payment_history: ' + paymentHistoryError.message);
     }
 
     // STEP 8 — Mark order completed
