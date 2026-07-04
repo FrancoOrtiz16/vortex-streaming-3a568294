@@ -8,6 +8,8 @@
  * - isFirstApproval se determina por last_renewal === null, no por "marcadores".
  */
 
+import { getVETDateParts } from './trafficLightUtils';
+
 /** Mapa de plan_type → días. Agregar aquí si se crea un nuevo tipo de plan. */
 export const PLAN_TYPE_TO_DAYS: Record<string, number> = {
   '15 días': 15,
@@ -58,9 +60,8 @@ export function calculateNextRenewal({
   const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
   const base = approvalDate ?? new Date();
-  const todayUtc = new Date(
-    Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate()),
-  );
+  const { year, month, day } = getVETDateParts(base);
+  const todayUtc = new Date(Date.UTC(year, month - 1, day));
 
   const addUtcDays = (date: Date, days: number): Date =>
     new Date(
