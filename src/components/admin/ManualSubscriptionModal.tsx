@@ -230,9 +230,17 @@ export function ManualSubscriptionModal({
 
     if (name === 'serviceName') {
       const selectedService = services.find((svc) => svc.id === value) ?? null;
-      const durationDays = selectedService ? getDurationDaysFromLabel(selectedService.plan_type) : 30;
+      const planType = selectedService?.plan_type ? String(selectedService.plan_type).trim() : '';
+      const durationDays = planType && Object.prototype.hasOwnProperty.call(PLAN_TYPE_TO_DAYS, planType)
+        ? PLAN_TYPE_TO_DAYS[planType]
+        : 0;
+      if (selectedService && !durationDays) {
+        toast.error('El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.');
+      }
       const startDate = getVETDateString();
-      const expiryDate = getVETDateString(addVETDays(new Date(startDate), durationDays));
+      const expiryDate = durationDays
+        ? getVETDateString(addVETDays(new Date(startDate), durationDays))
+        : '';
       const servicePrice = selectedService
         ? getResellerPrice(selectedService.id, selectedService.price)
         : 0;
