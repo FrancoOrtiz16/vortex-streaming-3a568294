@@ -267,7 +267,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     // STEP 1 — Fetch subscription
     const { data: currentSub, error: fetchError } = await supabase
       .from('subscriptions')
-      .select('id, service_id, last_renewal, next_renewal, custom_price, user_id')
+      .select('id, service_id, last_renewal, next_renewal, custom_price, user_id, status')
       .eq('id', subscriptionId)
       .maybeSingle();
 
@@ -284,6 +284,19 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       };
     }
     console.debug('[approvePayment] STEP 1 OK — sub:', currentSub);
+
+    // STEP 1.5 — Guard de idempotencia: si la suscripción ya está activa,
+    // este llamado es un doble clic o una segunda ejecución accidental,
+    // NO una renovación legítima. Las renovaciones reales pasan primero
+    // por renewExistingSubscription, que cambia el status a
+    // 'pending_approval' antes de que approvePayment se ejecute.
+    // Si ya está 'active', no se debe tocar ninguna fecha ni insertar
+    // otro registro en payment_history.
+    if (currentSub.status === 'active') {
+      console.warn('[approvePayment] STEP 1.5 — Suscripción ya estaba activa, ignorando ejecución duplicada:', subscriptionId);
+      return { ok: true };
+    }
+    console.debug('[approvePayment] STEP 1.5 OK — status actual permite continuar:', currentSub.status);
 
     // STEP 2 — Fetch plan_type from catalog
     const { data: serviceInfo, error: serviceError } = await supabase
