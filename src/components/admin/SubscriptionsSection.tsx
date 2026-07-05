@@ -14,6 +14,7 @@ import { approvePayment } from '@/services/orderService';
 import { ExpiryBadge } from '@/components/ExpiryBadge';
 import ReceiptImageViewer from '@/components/admin/ReceiptImageViewer';
 import { getVETDateInputISO, getVETDateString, getTrafficLightStatus, getDaysUntilExpiry, formatUTCDate } from '@/lib/trafficLightUtils';
+import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
 import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
 import { getWhatsAppUrl } from '@/lib/whatsapp';
 import { resolveReceiptPublicUrl } from '@/components/admin/receiptPreviewUtils';
@@ -523,20 +524,40 @@ export function SubscriptionsSection() {
       console.debug('[Admin] Creating manual subscription');
 
       const startDate = new Date(form.startDate);
-      const expiryDate = new Date(form.expiryDate);
-      const durationDays = Number.isFinite(startDate.getTime()) && Number.isFinite(expiryDate.getTime())
-        ? Math.max(1, Math.round((expiryDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)))
-        : 30;
+      const expiryDate = form.expiryDate ? new Date(form.expiryDate) : null;
+      const { data: serviceInfo, error: serviceError } = await supabase
+        .from('services')
+        .select('plan_type')
+        .ilike('name', form.serviceName)
+        .maybeSingle();
 
-      // Usar fecha lejana en lugar de NULL (BD no permite NULL)
-      const pendingDate = new Date();
-      pendingDate.setFullYear(pendingDate.getFullYear() + 100);
+      if (serviceError) throw serviceError;
+      const planType = serviceInfo?.plan_type ? String(serviceInfo.plan_type).trim() : '';
+      if (!planType) {
+        throw new Error('El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.');
+      }
+      const durationDays = Object.prototype.hasOwnProperty.call(PLAN_TYPE_TO_DAYS, planType)
+        ? PLAN_TYPE_TO_DAYS[planType]
+        : null;
+      if (!durationDays || durationDays <= 0) {
+        throw new Error('El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.');
+      }
+
+      const autoCalculatedExpiryDate = calculateNextRenewal({
+        isFirstApproval: true,
+        currentExpiry: null,
+        durationDays,
+        approvalDate: startDate,
+      });
+      const effectiveExpiryDate = expiryDate && Number.isFinite(expiryDate.getTime())
+        ? expiryDate
+        : autoCalculatedExpiryDate;
 
       const payload = {
         user_id: null, // Para clientes externos, no hay user_id
         service_name: form.serviceName,
         status: 'pending_approval', // Cambiado: pendiente de aprobación
-        next_renewal: pendingDate.toISOString(), // Fecha lejana = marcador de "pendiente"
+        next_renewal: getVETDateInputISO(effectiveExpiryDate),
         duration_days: durationDays,
         credential_email: form.email || null,
         credential_password: form.password || null,

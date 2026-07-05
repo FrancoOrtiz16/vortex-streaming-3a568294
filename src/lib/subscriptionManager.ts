@@ -7,6 +7,7 @@
  */
 import { supabase } from '@/integrations/supabase/client';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
+import { calculateNextRenewal, PLAN_TYPE_TO_DAYS, planTypeToDays } from '@/lib/durationManager';
 
 async function isUserAdmin(userId: string | null) {
   if (!userId) return false;
@@ -28,6 +29,46 @@ export interface NewInstanceInput {
   status?: string;
   durationDays?: number;
   receiptUrl?: string | null;
+}
+
+async function resolvePlanTypeForSubscription(serviceId: string | null, serviceName: string) {
+  const trimmedName = (serviceName || '').trim();
+
+  if (serviceId) {
+    const { data, error } = await supabase
+      .from('services')
+      .select('plan_type, id, name')
+      .eq('id', serviceId)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (data?.plan_type) {
+      const planType = String(data.plan_type).trim();
+      if (!Object.prototype.hasOwnProperty.call(PLAN_TYPE_TO_DAYS, planType)) {
+        throw new Error('El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.');
+      }
+      return { planType, durationDays: planTypeToDays(planType) };
+    }
+  }
+
+  if (trimmedName) {
+    const { data, error } = await supabase
+      .from('services')
+      .select('plan_type, id, name')
+      .ilike('name', trimmedName)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (data?.plan_type) {
+      const planType = String(data.plan_type).trim();
+      if (!Object.prototype.hasOwnProperty.call(PLAN_TYPE_TO_DAYS, planType)) {
+        throw new Error('El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.');
+      }
+      return { planType, durationDays: planTypeToDays(planType) };
+    }
+  }
+
+  throw new Error('El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.');
 }
 
 export function createVortexCode(serviceName: string) {
@@ -83,14 +124,20 @@ export async function createNewSubscriptionInstance({
     return { data: null, error: { message: 'Error validando sesión/perfil' } };
   }
 
-  // ⚠️ IMPORTANTE: En BD actual, next_renewal NO permite NULL
-  // Por eso, usamos una fecha muy lejana como "marcador de pendiente"
-  // Cuando el admin aprueba, se actualiza a ahora + durationDays
-  
-  // Fecha lejana (100 años en el futuro) = "En espera de aprobación"
-  const pendingDate = new Date();
-  pendingDate.setFullYear(pendingDate.getFullYear() + 100);
-  
+  let resolvedPlan: { planType: string; durationDays: number };
+  try {
+    resolvedPlan = await resolvePlanTypeForSubscription(serviceId ?? null, serviceName);
+  } catch (err: any) {
+    console.error('[subscriptionManager] resolvePlanTypeForSubscription error:', err);
+    return { data: null, error: { message: err?.message || 'No se pudo determinar el plan del servicio' } };
+  }
+
+  const nextRenewalDate = calculateNextRenewal({
+    isFirstApproval: true,
+    currentExpiry: null,
+    durationDays: resolvedPlan.durationDays,
+  });
+
   const { data, error } = await supabase
     .from('subscriptions')
     .insert([{ 
@@ -98,8 +145,8 @@ export async function createNewSubscriptionInstance({
       service_name: serviceName,
       service_id: serviceId ?? null,
       status,
-      next_renewal: pendingDate.toISOString(),
-      duration_days: durationDays,
+      next_renewal: nextRenewalDate.toISOString(),
+      duration_days: resolvedPlan.durationDays,
       receipt_url: receiptUrl,
       credential_email: null,
       credential_password: null,

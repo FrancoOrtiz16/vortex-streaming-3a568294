@@ -3,7 +3,7 @@ import { X, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { getVETDateInputISO, getVETDateString, addVETDays } from '@/lib/trafficLightUtils';
-import { getDurationDaysFromLabel } from '@/lib/durationVariants';
+import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
 
 interface ManualSubscriptionModalProps {
   isOpen: boolean;
@@ -310,9 +310,33 @@ export function ManualSubscriptionModal({
         return;
       }
 
-      const durationDays = Number(form.durationDays) || getDurationDaysFromLabel(form.durationLabel);
+      const selectedService = services.find((svc) => svc.id === form.serviceId) ||
+        (form.serviceName ? services.find((svc) => svc.name === form.serviceName) : null);
+
+      const planType = selectedService?.plan_type ? String(selectedService.plan_type).trim() : '';
+      if (!planType) {
+        toast.error('El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.');
+        setLoading(false);
+        return;
+      }
+
+      const durationDays = Object.prototype.hasOwnProperty.call(PLAN_TYPE_TO_DAYS, planType)
+        ? PLAN_TYPE_TO_DAYS[planType]
+        : null;
+      if (!durationDays || durationDays <= 0) {
+        toast.error('El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.');
+        setLoading(false);
+        return;
+      }
       const startDate = form.startDate || getVETDateString();
-      const expiryDate = form.expiryDate || getVETDateString(addVETDays(new Date(startDate), durationDays));
+      const approvalDate = new Date(startDate);
+      const autoCalculatedExpiryDate = calculateNextRenewal({
+        isFirstApproval: true,
+        currentExpiry: null,
+        durationDays,
+        approvalDate,
+      });
+      const expiryDate = form.expiryDate || getVETDateString(autoCalculatedExpiryDate);
 
       const payload = {
         user_id: linkedProfile.user_id,

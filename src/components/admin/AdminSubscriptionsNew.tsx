@@ -10,7 +10,7 @@ import { UserSubscriptionGroupComponent, type UserGroup } from './UserSubscripti
 import { approvePayment } from '@/services/orderService';
 import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
-import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
+import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
 import { useAuth } from '@/hooks/useAuth';
 import type { ServiceRowData } from './ServiceRow';
 /**
@@ -146,7 +146,7 @@ export default function AdminSubscriptionsNew() {
 
           const { data: existingSubscriptions, error: subError } = await supabase
             .from('subscriptions')
-            .select('id, next_renewal, duration_days, status')
+            .select('id, service_id, service_name, next_renewal, duration_days, status')
             .eq('user_id', resolvedUserId)
             .eq('status', 'active')
             .ilike('service_name', `%${cleanServiceName}%`)
@@ -155,27 +155,46 @@ export default function AdminSubscriptionsNew() {
 
           if (subError) throw subError;
 
-          const matchedService = services.find(
-            (s) => s.name && cleanServiceName && s.name.toLowerCase() === cleanServiceName.toLowerCase()
-          );
-          const durationDays = planTypeToDays(matchedService?.plan_type);
           const now = new Date();
-          const nextRenewal = calculateNextRenewal({
-            isFirstApproval: true,
-            currentExpiry: null,
-            durationDays,
-            approvalDate: now,
-          });
           const resellerPrice = extractResellerPriceFromNotes(order.notes);
 
           if (existingSubscriptions && existingSubscriptions.length > 0) {
             const [current] = existingSubscriptions;
-            const currentExpiry = current.next_renewal ? new Date(current.next_renewal) : null;
+            const baseDate = current.next_renewal ? new Date(current.next_renewal) : null;
+            const effectiveBase = Number.isNaN(baseDate?.getTime() ?? NaN) ? null : baseDate;
+            const serviceId = (current as any)?.service_id ?? null;
+            const serviceName = (current as any)?.service_name ?? '';
+
+            let planType: string | null = null;
+            if (serviceId) {
+              const { data: serviceInfo } = await supabase
+                .from('services')
+                .select('plan_type')
+                .eq('id', serviceId)
+                .maybeSingle();
+              planType = serviceInfo?.plan_type ?? null;
+            }
+            if (!planType && serviceName) {
+              const { data: serviceInfo } = await supabase
+                .from('services')
+                .select('plan_type')
+                .ilike('name', serviceName)
+                .maybeSingle();
+              planType = serviceInfo?.plan_type ?? null;
+            }
+            if (!planType || String(planType).trim() === '') {
+              throw new Error('El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.');
+            }
+            const durationDays = Object.prototype.hasOwnProperty.call(PLAN_TYPE_TO_DAYS, planType)
+              ? PLAN_TYPE_TO_DAYS[planType]
+              : null;
+            if (!durationDays || durationDays <= 0) {
+              throw new Error('El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.');
+            }
             const updatedRenewal = calculateNextRenewal({
               isFirstApproval: false,
-              currentExpiry,
+              currentExpiry: effectiveBase,
               durationDays,
-              approvalDate: now,
             });
 
             const updateData: Record<string, any> = {
@@ -195,16 +214,36 @@ export default function AdminSubscriptionsNew() {
 
             if (updateError) throw updateError;
           } else {
+            const { data: catalogService, error: catalogError } = await supabase
+              .from('services')
+              .select('id, plan_type')
+              .ilike('name', cleanServiceName)
+              .maybeSingle();
+            if (catalogError) throw catalogError;
+            const planType = catalogService?.plan_type ? String(catalogService.plan_type).trim() : '';
+            if (!planType) {
+              throw new Error('El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.');
+            }
+            const durationDays = Object.prototype.hasOwnProperty.call(PLAN_TYPE_TO_DAYS, planType)
+              ? PLAN_TYPE_TO_DAYS[planType]
+              : null;
+            if (!durationDays || durationDays <= 0) {
+              throw new Error('El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.');
+            }
             const { error: insertError } = await supabase
               .from('subscriptions')
               .insert([{
                 user_id: resolvedUserId,
+                service_id: catalogService?.id ?? null,
                 service_name: cleanServiceName,
                 status: 'active',
                 duration_days: durationDays,
                 last_renewal: now.toISOString(),
-                next_renewal: nextRenewal.toISOString(),
-                service_id: matchedService?.id || null,
+                next_renewal: calculateNextRenewal({
+                  isFirstApproval: true,
+                  currentExpiry: null,
+                  durationDays,
+                }).toISOString(),
                 custom_price: resellerPrice,
               }]);
 

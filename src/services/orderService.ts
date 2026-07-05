@@ -1,6 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
+import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
 import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/subscriptionManager';
 
 /**
@@ -126,12 +126,32 @@ export async function syncOrderToSubscription(
 
     const { data: serviceData, error: serviceDataError } = await supabase
       .from('services')
-      .select('id, duration_days, category, name')
+      .select('id, duration_days, category, name, plan_type')
       .ilike('name', baseServiceName)
       .maybeSingle();
     if (serviceDataError) throw serviceDataError;
 
-    const durationDays = serviceData?.duration_days ?? 30;
+    if (!serviceData?.id) {
+      return { ok: false, error: 'No se encontró el servicio en el catálogo para crear la suscripción.' };
+    }
+
+    const planType = serviceData.plan_type;
+    if (!planType || String(planType).trim() === '') {
+      return {
+        ok: false,
+        error: 'El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.',
+      };
+    }
+
+    const durationDays = Object.prototype.hasOwnProperty.call(PLAN_TYPE_TO_DAYS, planType)
+      ? PLAN_TYPE_TO_DAYS[planType]
+      : null;
+    if (!durationDays || durationDays <= 0) {
+      return {
+        ok: false,
+        error: 'El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.',
+      };
+    }
 
     if (serviceData?.category === 'Combos' && serviceData?.id) {
       console.debug('[orderService] Combo detectado:', serviceData.name);
@@ -166,6 +186,7 @@ export async function syncOrderToSubscription(
         const { data: comboSub, error: comboSubError } = await createNewSubscriptionInstance({
           userId,
           serviceName: serviceData.name,
+          serviceId: serviceData.id,
           status: 'pending_approval',
           durationDays,
         });
@@ -283,7 +304,9 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     console.debug('[approvePayment] STEP 2 OK — plan_type:', planType);
 
     // STEP 3 — Convert plan_type to days
-    const durationDays = planTypeToDays(planType);
+    const durationDays = Object.prototype.hasOwnProperty.call(PLAN_TYPE_TO_DAYS, planType)
+      ? PLAN_TYPE_TO_DAYS[planType]
+      : null;
     if (!durationDays || durationDays <= 0) {
       console.debug('[approvePayment] STEP 3 FAIL — plan_type no reconocido:', planType);
       return {
