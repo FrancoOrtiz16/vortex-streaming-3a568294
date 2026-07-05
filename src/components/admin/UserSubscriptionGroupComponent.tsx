@@ -1,6 +1,7 @@
 import { ChevronDown, Eye, Pencil, Trash2, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { getDaysUntilExpiry, formatUTCDate } from '@/lib/trafficLightUtils';
+import { supabase } from '@/integrations/supabase/client';
 import type { ServiceRowData } from './ServiceRow';
 
 export type UserGroup = {
@@ -194,10 +195,19 @@ export function UserSubscriptionGroupComponent({
                           {isSoon && (
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={async () => {
                                 const clientName = group.display_name || group.email || 'Cliente';
                                 const serviceName = sub.service_name || 'tu servicio';
-                                const credentialEmail = sub.credential_email || '';
+                                let credentialEmail = '';
+                                try {
+                                  const { data: credData } = await supabase.rpc('get_subscription_credentials', {
+                                    _subscription_id: sub.id,
+                                  });
+                                  const row = Array.isArray(credData) ? credData[0] : credData;
+                                  credentialEmail = row?.credential_email || '';
+                                } catch (err) {
+                                  console.error('[UserSubscriptionGroup] Error descifrando credencial:', err);
+                                }
                                 const daysLeft = sub.next_renewal
                                   ? getDaysUntilExpiry(sub.next_renewal)
                                   : null;
