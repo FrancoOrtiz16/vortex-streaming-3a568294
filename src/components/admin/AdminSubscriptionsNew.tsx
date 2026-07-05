@@ -24,6 +24,7 @@ import type { ServiceRowData } from './ServiceRow';
 export default function AdminSubscriptionsNew() {
   const [rows, setRows] = useState<ServiceRowData[]>([]);
   const [highlightedRows, setHighlightedRows] = useState<Record<string, boolean>>({});
+  const [approvingSubIds, setApprovingSubIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'pending' | 'dueSoon' | 'expired' | 'cancelled'>('all');
@@ -973,6 +974,13 @@ export default function AdminSubscriptionsNew() {
   };
 
   const handleApprovePayment = async (subId: string) => {
+    // Guard contra doble click: si ya se está aprobando este id, ignorar.
+    if (approvingSubIds.has(subId)) return;
+    setApprovingSubIds((prev) => {
+      const next = new Set(prev);
+      next.add(subId);
+      return next;
+    });
     try {
       const result = await approvePayment(subId);
       if (result?.error) {
@@ -983,6 +991,12 @@ export default function AdminSubscriptionsNew() {
       fetchAll();
     } catch (err: any) {
       toast.error(err?.message || 'Error aprobando pago');
+    } finally {
+      setApprovingSubIds((prev) => {
+        const next = new Set(prev);
+        next.delete(subId);
+        return next;
+      });
     }
   };
 
@@ -1220,6 +1234,7 @@ export default function AdminSubscriptionsNew() {
             onDeleteSubscription={handleDeleteSubscription}
             onApprovePayment={handleApprovePayment}
             isAdmin={isAdmin}
+            approvingSubIds={approvingSubIds}
           />
         ))}
         {groupedUsers.length === 0 && (
