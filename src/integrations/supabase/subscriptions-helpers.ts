@@ -1,3 +1,4 @@
+// TEST-SYNC-001
 /**
  * ROLLBACK & SIMPLIFICATION: Subscriptions Helper Functions
  * Using ONLY native Supabase fields that exist in the actual table
