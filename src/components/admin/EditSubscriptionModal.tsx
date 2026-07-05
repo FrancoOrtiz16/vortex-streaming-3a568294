@@ -384,15 +384,11 @@ export function EditSubscriptionModal({
     }
 
     try {
-      const { data: credentialChange, error: credentialError } = await supabase
-        .from('credential_changes')
-        .select('old_email,new_email,new_password')
-        .eq('subscription_id', subscription.id)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const { data: credentialChangeData, error: credentialError } = await supabase
+        .rpc('get_latest_credential_change', { _subscription_id: subscription.id });
 
       if (credentialError) throw credentialError;
+      const credentialChange = Array.isArray(credentialChangeData) ? credentialChangeData[0] : credentialChangeData;
       if (!credentialChange) {
         toast.error('No se encontró un registro de cambios de credenciales');
         return;
