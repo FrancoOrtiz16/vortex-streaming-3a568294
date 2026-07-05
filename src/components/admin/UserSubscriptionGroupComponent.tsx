@@ -24,6 +24,7 @@ interface UserSubscriptionGroupProps {
   onDeleteSubscription: (subId: string) => void;
   onApprovePayment: (subId: string) => void;
   isAdmin: boolean;
+  approvingSubIds?: Set<string>;
 }
 
 export function UserSubscriptionGroupComponent({
@@ -37,6 +38,7 @@ export function UserSubscriptionGroupComponent({
   onDeleteSubscription,
   onApprovePayment,
   isAdmin,
+  approvingSubIds,
 }: UserSubscriptionGroupProps) {
   return (
     <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)]">
@@ -168,15 +170,26 @@ export function UserSubscriptionGroupComponent({
                             <Trash2 className="h-4 w-4" />
                           </button>
                           {isPending && (
-                            <button
-                              type="button"
-                              onClick={() => onApprovePayment(sub.id)}
-                              className="inline-flex items-center gap-2 rounded-2xl bg-emerald-500/15 px-3 py-2 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/25 border border-emerald-500/30"
-                              title="Aprobar pago y activar suscripcion"
-                            >
-                              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                              Aprobar Pago
-                            </button>
+                            (() => {
+                              const approving = approvingSubIds?.has(sub.id) ?? false;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => !approving && onApprovePayment(sub.id)}
+                                  disabled={approving}
+                                  aria-busy={approving}
+                                  className="inline-flex items-center gap-2 rounded-2xl bg-emerald-500/15 px-3 py-2 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/25 border border-emerald-500/30 disabled:opacity-50 disabled:cursor-not-allowed"
+                                  title="Aprobar pago y activar suscripcion"
+                                >
+                                  {approving ? (
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+                                  ) : (
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                  )}
+                                  {approving ? 'Aprobando...' : 'Aprobar Pago'}
+                                </button>
+                              );
+                            })()
                           )}
                           {isSoon && (
                             <button
