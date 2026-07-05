@@ -364,12 +364,12 @@ export async function createSubscriptionExpirationNotification(
       }
 
       const { data: creds, error: credsError } = await getSubscriptionCredentials(subscriptionId);
-      toast.info('DEBUG creds: ' + JSON.stringify(creds) + ' | error: ' + JSON.stringify(credsError));
+      window.alert('DEBUG creds: ' + JSON.stringify(creds) + ' | error: ' + JSON.stringify(credsError));
       if (!credsError && creds && creds.length > 0) {
         const firstCredential = creds[0] as { credential_email?: string | null } | undefined;
         credentialEmail = firstCredential?.credential_email ?? null;
       }
-      toast.info('DEBUG credentialEmail final: ' + credentialEmail);
+      window.alert('DEBUG credentialEmail final: ' + credentialEmail);
     }
 
     const expiryDate = nextRenewal ? formatUTCDate(nextRenewal) : 'pronto';
