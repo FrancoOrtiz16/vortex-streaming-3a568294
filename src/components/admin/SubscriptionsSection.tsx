@@ -549,15 +549,16 @@ export function SubscriptionsSection() {
         durationDays,
         approvalDate: startDate,
       });
-      const effectiveExpiryDate = expiryDate && Number.isFinite(expiryDate.getTime())
+      const effectiveExpiryDateObj = expiryDate && Number.isFinite(expiryDate.getTime())
         ? expiryDate
         : autoCalculatedExpiryDate;
+      const effectiveExpiryDateISO = effectiveExpiryDateObj.toISOString().slice(0, 10);
 
       const payload = {
         user_id: null, // Para clientes externos, no hay user_id
         service_name: form.serviceName,
         status: 'pending_approval', // Cambiado: pendiente de aprobación
-        next_renewal: getVETDateInputISO(effectiveExpiryDate),
+        next_renewal: getVETDateInputISO(effectiveExpiryDateISO),
         duration_days: durationDays,
         credential_email: form.email || null,
         credential_password: form.password || null,

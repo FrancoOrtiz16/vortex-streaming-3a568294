@@ -317,6 +317,7 @@ export type Database = {
           amount: number
           created_at: string
           id: string
+          is_renewal: boolean | null
           method: string | null
           notes: string | null
           receipt_url: string | null
@@ -329,6 +330,7 @@ export type Database = {
           amount?: number
           created_at?: string
           id?: string
+          is_renewal?: boolean | null
           method?: string | null
           notes?: string | null
           receipt_url?: string | null
@@ -341,6 +343,7 @@ export type Database = {
           amount?: number
           created_at?: string
           id?: string
+          is_renewal?: boolean | null
           method?: string | null
           notes?: string | null
           receipt_url?: string | null
