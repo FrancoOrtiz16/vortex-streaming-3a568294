@@ -222,7 +222,7 @@ const MobileServiceCard = ({ data, onChanged, highlight = false, hasReceipt = fa
           {daysRemaining !== null && <span className="opacity-80">({daysRemaining}d)</span>}
         </div>
         <span className="text-muted-foreground whitespace-nowrap">
-          {data.next_renewal ? formatUTCDate(data.next_renewal) : 'Sin fecha'}
+          {isPending ? '—' : data.next_renewal ? formatUTCDate(data.next_renewal) : 'Sin fecha'}
         </span>
       </div>
 

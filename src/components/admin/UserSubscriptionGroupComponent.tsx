@@ -137,7 +137,7 @@ export function UserSubscriptionGroupComponent({
                           {isPending ? 'Pago Pendiente' : (sub.status?.replace('_', ' ') || 'Desconocido')}
                         </span>
                       </td>
-                      <td className="hidden md:table-cell px-4 py-3 text-slate-300 text-sm">{formatDate(sub.next_renewal)}</td>
+                      <td className="hidden md:table-cell px-4 py-3 text-slate-300 text-sm">{isPending ? '—' : formatDate(sub.next_renewal)}</td>
                       <td className="px-2 sm:px-4 py-3">
                         <span className={`inline-flex rounded-full px-2 sm:px-3 py-1 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap ${trafficClass}`}>
                           {days === null ? 'Sin fecha' : `${days}d`}

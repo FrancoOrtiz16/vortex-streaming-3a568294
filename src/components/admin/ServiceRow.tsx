@@ -322,7 +322,9 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
           {data.last_renewal ? new Date(data.last_renewal).toLocaleDateString('es-VE', { timeZone: 'America/Caracas' }) : 'N/A'}
         </TableCell>
         <TableCell className="text-xs text-muted-foreground">
-          {data.next_renewal
+          {isPendingApproval
+            ? '—'
+            : data.next_renewal
             ? (() => {
                 const d = new Date(data.next_renewal);
                 return `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()}`;
