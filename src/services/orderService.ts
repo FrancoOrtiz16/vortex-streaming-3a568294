@@ -335,34 +335,42 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     const isFirstApproval = !priorApprovedCount || priorApprovedCount === 0;
     console.debug('[approvePayment] STEP 4 OK — isFirstApproval:', isFirstApproval, 'priorApprovedCount:', priorApprovedCount);
 
-    // STEP 5 — Calculate next renewal date
-    const nextRenewDate = calculateNextRenewal({
-      isFirstApproval,
-      currentExpiry: isFirstApproval ? null : rawExpiry,
-      durationDays,
-    });
-    console.debug('[approvePayment] STEP 5 OK — nextRenewDate:', nextRenewDate.toISOString());
+    // STEP 5 — Calculate next renewal date (SOLO para renovaciones)
+    // En primera aprobación, la fecha ya fue calculada y guardada por
+    // createNewSubscriptionInstance al crear la suscripción. Recalcularla
+    // aquí causaba una doble suma de días. No tocar fechas en compras nuevas.
+    let updatePayload: Record<string, any> = { status: 'active' };
 
-    // STEP 6 — Sanity check
-    if ((nextRenewDate.getUTCFullYear() - today.getUTCFullYear()) > 5) {
-      console.debug('[approvePayment] STEP 6 FAIL — fecha fuera de rango:', nextRenewDate.toISOString());
-      return {
-        ok: false,
-        error: 'Error interno: fecha calculada inválida. Revisa el plan_type del servicio en el catálogo.',
-      };
+    if (!isFirstApproval) {
+      const nextRenewDate = calculateNextRenewal({
+        isFirstApproval: false,
+        currentExpiry: rawExpiry,
+        durationDays,
+      });
+      console.debug('[approvePayment] STEP 5 OK (renovación) — nextRenewDate:', nextRenewDate.toISOString());
+
+      // STEP 6 — Sanity check (solo aplica cuando sí se calcula fecha)
+      if ((nextRenewDate.getUTCFullYear() - today.getUTCFullYear()) > 5) {
+        console.debug('[approvePayment] STEP 6 FAIL — fecha fuera de rango:', nextRenewDate.toISOString());
+        return {
+          ok: false,
+          error: 'Error interno: fecha calculada inválida. Revisa el plan_type del servicio en el catálogo.',
+        };
+      }
+
+      const lastRenewDate = new Date(
+        Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
+      );
+      updatePayload.last_renewal = lastRenewDate.toISOString();
+      updatePayload.next_renewal = nextRenewDate.toISOString();
+    } else {
+      console.debug('[approvePayment] STEP 5 OK (primera aprobación) — se preservan last_renewal/next_renewal existentes, solo se activa status');
     }
 
     // STEP 7 — Update subscription
-    const lastRenewDate = new Date(
-      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
-    );
     const { data, error } = await supabase
       .from('subscriptions')
-      .update({
-        status: 'active',
-        last_renewal: lastRenewDate.toISOString(),
-        next_renewal: nextRenewDate.toISOString(),
-      })
+      .update(updatePayload)
       .eq('id', subscriptionId)
       .select('user_id, service_name')
       .maybeSingle();
