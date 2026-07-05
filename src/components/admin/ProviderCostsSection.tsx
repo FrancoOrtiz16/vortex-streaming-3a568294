@@ -170,8 +170,6 @@ export function ProviderCostsSection() {
   };
 
   const fetchProviderAccountsAndActiveCounts = async () => {
-    // Fetch unique account_emails from provider_costs where tipo = 'account'
-    // to get real-time active subscription counts
     const { data: costsData, error: costsErr } = await supabase
       .from('provider_costs')
       .select('account_email')
@@ -183,7 +181,6 @@ export function ProviderCostsSection() {
       return;
     }
 
-    // Collect unique emails (excluding null/empty)
     const emails = new Set<string>();
     (costsData as { account_email: string | null }[]).forEach((row) => {
       const email = row.account_email || '';
@@ -197,23 +194,19 @@ export function ProviderCostsSection() {
       return;
     }
 
-    // Fetch active subscription count for each email in real-time
-    const { data: subs, error: subsErr } = await supabase
-      .from('subscriptions')
-      .select('credential_email')
-      .in('credential_email', Array.from(emails))
-      .eq('status', 'active');
+    const { data: countsData, error: countsErr } = await supabase.rpc(
+      'get_active_profile_counts_by_email',
+      { p_emails: Array.from(emails) }
+    );
 
-    if (subsErr || !subs) {
+    if (countsErr || !countsData) {
       setActiveCounts({});
       return;
     }
 
     const counts: Record<string, number> = {};
-    (subs as { credential_email: string | null }[]).forEach((s) => {
-      const email = s.credential_email || '';
-      if (!email) return;
-      counts[email] = (counts[email] || 0) + 1;
+    (countsData as { account_email: string; active_count: number }[]).forEach((row) => {
+      counts[row.account_email] = Number(row.active_count) || 0;
     });
 
     setActiveCounts(counts);
