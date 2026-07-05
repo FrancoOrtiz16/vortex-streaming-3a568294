@@ -46,13 +46,30 @@ export function EditSubscriptionModal({
   useEffect(() => {
     if (subscription) {
       setForm({
-        credential_email: subscription.credential_email || '',
-        credential_password: subscription.credential_password || '',
+        credential_email: '',
+        credential_password: '',
         profile_name: subscription.profile_name || '',
         profile_pin: subscription.profile_pin || '',
         next_renewal: subscription.next_renewal ? formatUTCDate(subscription.next_renewal) : '',
         status: subscription.status || 'active',
       });
+
+      supabase
+        .rpc('get_subscription_credentials', { _subscription_id: subscription.id })
+        .then(({ data, error }) => {
+          if (error) {
+            console.error('[EditSubscriptionModal] Error al descifrar credenciales:', error);
+            return;
+          }
+          const row = Array.isArray(data) ? data[0] : data;
+          if (row) {
+            setForm((f) => ({
+              ...f,
+              credential_email: row.credential_email || '',
+              credential_password: row.credential_password || '',
+            }));
+          }
+        });
       
       // Fetch duration_days from database
       const fetchDuration = async () => {
