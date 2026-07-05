@@ -184,7 +184,7 @@ const ResellerDashboard = () => {
       supabase
         .from('subscriptions')
         .select(
-          'id, profile_name, profile_pin, service_name, status, next_renewal, duration_days, user_id, credential_email, credential_password, client_phone',
+          'id, profile_name, profile_pin, service_name, status, next_renewal, duration_days, user_id, client_phone',
         )
         .eq('user_id', user.id)
         .order('next_renewal', { ascending: true }),
@@ -210,20 +210,40 @@ const ResellerDashboard = () => {
       return;
     }
 
-    const subscriptionsData = ((subsRes.data as unknown) as ResellerSubscription[]) || [];
-    setSubscriptions(subscriptionsData);
+    let subscriptionsData = ((subsRes.data as unknown) as ResellerSubscription[]) || [];
 
     const subscriptionIds = subscriptionsData.map((subscription) => subscription.id).filter(Boolean);
-    if (subscriptionIds.length > 0) {
-      const changesRes = await (supabase as any)
-        .from('credential_changes')
-        .select('*')
-        .in('subscription_id', subscriptionIds)
-        .is('notified_at', null)
-        .order('created_at', { ascending: false });
 
-      if (!changesRes.error && changesRes.data) {
-        const pendingMap = (changesRes.data as PendingCredentialChange[]).reduce(
+    if (subscriptionIds.length > 0) {
+      const { data: credsData, error: credsError } = await supabase.rpc(
+        'get_subscriptions_credentials_batch',
+        { _subscription_ids: subscriptionIds },
+      );
+
+      if (!credsError && credsData) {
+        const credsMap = (credsData as any[]).reduce((acc, row) => {
+          acc[row.id] = row;
+          return acc;
+        }, {} as Record<string, { credential_email: string | null; credential_password: string | null }>);
+
+        subscriptionsData = subscriptionsData.map((sub) => ({
+          ...sub,
+          credential_email: credsMap[sub.id]?.credential_email ?? sub.credential_email,
+          credential_password: credsMap[sub.id]?.credential_password ?? sub.credential_password,
+        }));
+      }
+    }
+
+    setSubscriptions(subscriptionsData);
+
+    if (subscriptionIds.length > 0) {
+      const { data: changesData, error: changesError } = await supabase.rpc(
+        'get_pending_credential_changes',
+        { _subscription_ids: subscriptionIds },
+      );
+
+      if (!changesError && changesData) {
+        const pendingMap = (changesData as PendingCredentialChange[]).reduce(
           (acc, change) => {
             if (!acc[change.subscription_id]) {
               acc[change.subscription_id] = change;
