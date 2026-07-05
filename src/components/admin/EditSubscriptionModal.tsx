@@ -327,8 +327,8 @@ export function EditSubscriptionModal({
     const message =
       '\u{1F4E6} INFORMACIÓN DE SU PEDIDO\n' +
       '\u{1F6D2} Servicio: ' + (subscription.service_name || '') + '\n' +
-      '\u{1F4E7} Correo: ' + (subscription.credential_email || '') + '\n' +
-      '\u{1F511} Contraseña: ' + (subscription.credential_password || '') + '\n' +
+      '\u{1F4E7} Correo: ' + (form.credential_email || '') + '\n' +
+      '\u{1F511} Contraseña: ' + (form.credential_password || '') + '\n' +
       '\u{1F4FA} Tipo de servicio: ' + (subscription.profile_name || '') + '\n' +
       '\u{1F4C5} Fecha de expiración: ' + expiryDate + '\n' +
       '\u{1F504} Renovable: Sí\n' +
@@ -419,7 +419,7 @@ export function EditSubscriptionModal({
       const expiryDate = formatExpiryDate(subscription.next_renewal);
       const oldEmail = credentialChange.old_email || '';
       const newEmail = credentialChange.new_email || '';
-      const credentialEmail = newEmail || subscription.credential_email || oldEmail;
+      const credentialEmail = newEmail || form.credential_email || oldEmail;
       const password = credentialChange.new_password || '';
 
       let message =
@@ -470,7 +470,7 @@ export function EditSubscriptionModal({
       'Hola ' + (subscription.profile_name || '') + ',\n' +
       'Su servicio de ' + (subscription.service_name || '').toUpperCase() + '\n' +
       'ha sido cortado por expiración.\n' +
-      '📧 Cuenta: ' + (subscription.credential_email || '') + '\n' +
+      '📧 Cuenta: ' + (form.credential_email || '') + '\n' +
       'Para renovar, póngase en contacto con su proveedor.';
 
     const encoded = encodeURIComponent(message);
@@ -538,7 +538,7 @@ export function EditSubscriptionModal({
 
   📌 DETALLE DEL SERVICIO:
   🎥 Servicio: ${subscription.service_name || ''}
-  📧 Correo: ${subscription.credential_email || form.credential_email || ''}
+  📧 Correo: ${form.credential_email || ''}
   📅 Tiempo: ${durationLabel}
   📆 Nueva Exp: ${expiryDate}
 
