@@ -426,7 +426,7 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
                 ) : (
                   <CheckCircle2 className="h-3.5 w-3.5" />
                 )}
-                Aprobar
+                {data.last_renewal ? 'Aprobar Renovación' : 'Aprobar Pago'}
               </button>
             )}
 

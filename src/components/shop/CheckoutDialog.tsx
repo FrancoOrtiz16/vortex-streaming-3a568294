@@ -412,13 +412,12 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             let credentialEmail = 'Pendiente';
             if (item.product.subscription_id) {
               try {
-                const { data: subCred } = await supabase
-                  .from('subscriptions')
-                  .select('credential_email')
-                  .eq('id', item.product.subscription_id)
-                  .maybeSingle();
-                if (subCred?.credential_email) {
-                  credentialEmail = subCred.credential_email;
+                const { data: credData } = await supabase.rpc('get_subscription_credentials', {
+                  _subscription_id: item.product.subscription_id,
+                });
+                const row = Array.isArray(credData) ? credData[0] : credData;
+                if (row?.credential_email) {
+                  credentialEmail = row.credential_email;
                 }
               } catch {
                 // non-fatal: keep 'Pendiente'
