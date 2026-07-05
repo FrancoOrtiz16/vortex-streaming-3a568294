@@ -659,14 +659,20 @@ export function EditSubscriptionModal({
                 <div className="col-span-2 grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
                   <div>
                     <label className={labelClass}>Proxima renovacion</label>
-                    <div className="flex gap-2">
-                      <input type="date" className={inputClass} value={form.next_renewal}
-                        onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
-                      <button type="button" onClick={handleAutoCalculate}
-                        className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
-                        Recalcular
-                      </button>
-                    </div>
+                    {(subscription?.status === 'pending_approval' || subscription?.status === 'procesando_credenciales') ? (
+                      <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                        Se calculará automáticamente al aprobar el pago
+                      </div>
+                    ) : (
+                      <div className="flex gap-2">
+                        <input type="date" className={inputClass} value={form.next_renewal}
+                          onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
+                        <button type="button" onClick={handleAutoCalculate}
+                          className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
+                          Recalcular
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div>
                     <label className={labelClass}>Estado</label>
@@ -724,13 +730,19 @@ export function EditSubscriptionModal({
                 </div>
                 <div>
                   <label className={labelClass}>Proxima renovacion</label>
-                  <div className="flex gap-2">
-                    <input type="date" className={inputClass} value={form.next_renewal} onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
-                    <button type="button" onClick={handleAutoCalculate}
-                      className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
-                      Recalcular
-                    </button>
-                  </div>
+                  {(subscription?.status === 'pending_approval' || subscription?.status === 'procesando_credenciales') ? (
+                    <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                      Se calculará automáticamente al aprobar el pago
+                    </div>
+                  ) : (
+                    <div className="flex gap-2">
+                      <input type="date" className={inputClass} value={form.next_renewal} onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
+                      <button type="button" onClick={handleAutoCalculate}
+                        className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
+                        Recalcular
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className={labelClass}>Estado</label>
