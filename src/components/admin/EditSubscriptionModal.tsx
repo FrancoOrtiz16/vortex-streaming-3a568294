@@ -229,8 +229,6 @@ export function EditSubscriptionModal({
       const { error } = await supabase
         .from('subscriptions')
         .update({
-          credential_email: form.credential_email || null,
-          credential_password: form.credential_password || null,
           profile_name: form.profile_name || null,
           profile_pin: form.profile_pin || null,
           next_renewal: form.next_renewal 
@@ -244,6 +242,13 @@ export function EditSubscriptionModal({
         .eq('id', subscription.id);
 
       if (error) throw error;
+
+      const { error: credError } = await supabase.rpc('set_subscription_credentials', {
+        _subscription_id: subscription.id,
+        _credential_email: form.credential_email || null,
+        _credential_password: form.credential_password || null,
+      });
+      if (credError) throw credError;
 
       // Si el admin cancela la suscripción, eliminar su orden del historial
       if (form.status === 'cancelled' && subscription?.user_id && subscription?.service_name) {
