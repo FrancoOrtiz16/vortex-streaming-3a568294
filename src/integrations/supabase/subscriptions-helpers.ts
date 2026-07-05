@@ -361,12 +361,10 @@ export async function createSubscriptionExpirationNotification(
         nextRenewal = (sub as any).next_renewal ?? null;
       }
 
-      const { data: creds, error: credsError } = await supabase.rpc(
-        'get_subscription_credentials',
-        { _subscription_id: subscriptionId }
-      );
+      const { data: creds, error: credsError } = await getSubscriptionCredentials(subscriptionId);
       if (!credsError && creds && creds.length > 0) {
-        credentialEmail = creds[0].credential_email ?? null;
+        const firstCredential = creds[0] as { credential_email?: string | null } | undefined;
+        credentialEmail = firstCredential?.credential_email ?? null;
       }
     }
 
