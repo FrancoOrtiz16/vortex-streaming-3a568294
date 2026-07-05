@@ -316,13 +316,24 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     }
     console.debug('[approvePayment] STEP 3 OK — durationDays:', durationDays);
 
-    // STEP 4 — Determine first approval vs renewal
+    // STEP 4 — Determine first approval vs renewal.
+    // El campo last_renewal puede haber sido escrito por triggers/creaciones
+    // legacy, por lo que no es señal fiable. Fuente de verdad: payment_history.
+    // Si NO existe ningún pago aprobado previo para esta suscripción, se trata
+    // de la primera aprobación (fecha = hoy + planDays). En caso contrario, es
+    // renovación (se suma desde la fecha de expiración vigente).
     const rawExpiry = currentSub.next_renewal ? new Date(currentSub.next_renewal) : null;
     const today = new Date();
-    const isPendingMarker = !!rawExpiry &&
-      (rawExpiry.getUTCFullYear() - today.getUTCFullYear()) > 50;
-    const isFirstApproval = !currentSub.last_renewal || isPendingMarker;
-    console.debug('[approvePayment] STEP 4 OK — isFirstApproval:', isFirstApproval, 'isPendingMarker:', isPendingMarker);
+    const { count: priorApprovedCount, error: historyError } = await supabase
+      .from('payment_history')
+      .select('id', { count: 'exact', head: true })
+      .eq('subscription_id', subscriptionId)
+      .eq('status', 'approved');
+    if (historyError) {
+      console.warn('[approvePayment] STEP 4 warn — payment_history query error:', historyError);
+    }
+    const isFirstApproval = !priorApprovedCount || priorApprovedCount === 0;
+    console.debug('[approvePayment] STEP 4 OK — isFirstApproval:', isFirstApproval, 'priorApprovedCount:', priorApprovedCount);
 
     // STEP 5 — Calculate next renewal date
     const nextRenewDate = calculateNextRenewal({
