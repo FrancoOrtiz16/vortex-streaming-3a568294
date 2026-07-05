@@ -514,7 +514,7 @@ export default function AdminSubscriptionsNew() {
       const { data: subscriptionsData, error: subsError } = await (async () => {
         if (subscriptionIds.length > 0 && userIds.length > 0) {
           return subscriptionsQuery.or(
-            `id.in.(${subscriptionIds.map((id) => `'${id.replace(/'/g, "''")}'`).join(',')}),user_id.in.(${userIds.map((id) => `'${id.replace(/'/g, "''")}'`).join(',')})`
+            `id.in.(${subscriptionIds.join(',')}),user_id.in.(${userIds.join(',')})`
           );
         }
         if (subscriptionIds.length > 0) {
