@@ -363,10 +363,12 @@ export async function createSubscriptionExpirationNotification(
       }
 
       const { data: creds, error: credsError } = await getSubscriptionCredentials(subscriptionId);
+      console.log('[DEBUG notif] creds:', creds, 'error:', credsError);
       if (!credsError && creds && creds.length > 0) {
         const firstCredential = creds[0] as { credential_email?: string | null } | undefined;
         credentialEmail = firstCredential?.credential_email ?? null;
       }
+      console.log('[DEBUG notif] credentialEmail final:', credentialEmail);
     }
 
     const expiryDate = nextRenewal ? formatUTCDate(nextRenewal) : 'pronto';
