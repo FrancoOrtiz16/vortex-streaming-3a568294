@@ -354,12 +354,19 @@ export async function createSubscriptionExpirationNotification(
     if (subscriptionId) {
       const { data: sub, error: subError } = await supabase
         .from('subscriptions')
-        .select('next_renewal, credential_email')
+        .select('next_renewal')
         .eq('id', subscriptionId)
         .maybeSingle();
       if (!subError && sub) {
         nextRenewal = (sub as any).next_renewal ?? null;
-        credentialEmail = (sub as any).credential_email ?? null;
+      }
+
+      const { data: creds, error: credsError } = await supabase.rpc(
+        'get_subscription_credentials',
+        { _subscription_id: subscriptionId }
+      );
+      if (!credsError && creds && creds.length > 0) {
+        credentialEmail = creds[0].credential_email ?? null;
       }
     }
 
