@@ -1,6 +1,6 @@
 import { ChevronDown, Eye, Pencil, Trash2, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { getDaysUntilExpiry, formatUTCDate } from '@/lib/trafficLightUtils';
+import { getDaysUntilExpiry, formatUTCDate, isFrozenSubscriptionStatus } from '@/lib/trafficLightUtils';
 import { supabase } from '@/integrations/supabase/client';
 import type { ServiceRowData } from './ServiceRow';
 
@@ -88,7 +88,9 @@ export function UserSubscriptionGroupComponent({
               </thead>
               <tbody>
                 {group.subscriptions.map((sub) => {
-                  const days = sub.next_renewal ? getDaysUntilExpiry(sub.next_renewal) : null;
+                  const isWaitingReplacement = sub.status === 'esperando_reposicion';
+                  const isFrozen = isFrozenSubscriptionStatus(sub.status);
+                  const days = !isFrozen && sub.next_renewal ? getDaysUntilExpiry(sub.next_renewal) : null;
                   const isSoon = days !== null && days <= 5;
                   const isPending = sub.status === 'pending_approval' || sub.status === 'procesando_credenciales';
                   const trafficClass = days !== null && days > 5
@@ -112,6 +114,11 @@ export function UserSubscriptionGroupComponent({
                                 Expirada
                               </span>
                             )}
+                            {isWaitingReplacement && (
+                              <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[9px] font-semibold uppercase text-amber-200">
+                                Esperando Reposición
+                              </span>
+                            )}
                             {isAdmin && sub.service_id && (
                               <span
                                 title={sub.service_id}
@@ -130,17 +137,23 @@ export function UserSubscriptionGroupComponent({
                       </td>
                       <td className="hidden sm:table-cell px-4 py-3">
                         <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-semibold uppercase ${
-                          isPending 
+                          isWaitingReplacement
+                            ? 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
+                            : isPending 
                             ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' 
                             : statusBadgeClasses(sub.status)
                         }`}>
-                          {isPending ? 'Pago Pendiente' : (sub.status?.replace('_', ' ') || 'Desconocido')}
+                          {isWaitingReplacement
+                            ? 'Esperando Reposición'
+                            : isPending
+                              ? 'Pago Pendiente'
+                              : (sub.status?.replace('_', ' ') || 'Desconocido')}
                         </span>
                       </td>
-                      <td className="hidden md:table-cell px-4 py-3 text-slate-300 text-sm">{isPending ? '—' : formatDate(sub.next_renewal)}</td>
+                      <td className="hidden md:table-cell px-4 py-3 text-slate-300 text-sm">{isFrozen ? '—' : formatDate(sub.next_renewal)}</td>
                       <td className="px-2 sm:px-4 py-3">
                         <span className={`inline-flex rounded-full px-2 sm:px-3 py-1 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap ${trafficClass}`}>
-                          {days === null ? 'Sin fecha' : `${days}d`}
+                          {isFrozen ? '—' : days === null ? 'Sin fecha' : `${days}d`}
                         </span>
                       </td>
                       <td className="hidden md:table-cell px-4 py-3 text-slate-300">{sub.credential_password ? '••••••••' : 'No disponible'}</td>
