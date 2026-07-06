@@ -191,7 +191,14 @@ export function EditSubscriptionModal({
             .eq('id', item.id);
           if (error) throw error;
         }
-        if (form.next_renewal) {
+        if (form.status === 'esperando_reposicion') {
+          // No tocar next_renewal cuando la suscripción entra en pausa por reposición.
+          const { error } = await supabase
+            .from('subscriptions')
+            .update({ status: form.status })
+            .eq('id', subscription.id);
+          if (error) throw error;
+        } else if (form.next_renewal) {
           const [y, m, d] = form.next_renewal.split('-').map(Number);
           const { error } = await supabase
             .from('subscriptions')
@@ -226,19 +233,23 @@ export function EditSubscriptionModal({
     if (!subscription?.id) return;
     setSaving(true);
     try {
+      const updatePayload: Record<string, any> = {
+        profile_name: form.profile_name || null,
+        profile_pin: form.profile_pin || null,
+        status: form.status,
+      };
+      // Regla de oro: si el estatus es 'esperando_reposicion', NO tocar next_renewal.
+      if (form.status !== 'esperando_reposicion') {
+        updatePayload.next_renewal = form.next_renewal
+          ? (() => {
+              const [y, m, d] = form.next_renewal.split('-').map(Number);
+              return new Date(Date.UTC(y, m - 1, d, 4, 0, 0, 0)).toISOString();
+            })()
+          : null;
+      }
       const { error } = await supabase
         .from('subscriptions')
-        .update({
-          profile_name: form.profile_name || null,
-          profile_pin: form.profile_pin || null,
-          next_renewal: form.next_renewal 
-  ? (() => {
-      const [y, m, d] = form.next_renewal.split('-').map(Number);
-      return new Date(Date.UTC(y, m - 1, d, 4, 0, 0, 0)).toISOString();
-    })()
-  : null,
-          status: form.status,
-        })
+        .update(updatePayload)
         .eq('id', subscription.id);
 
       if (error) throw error;
