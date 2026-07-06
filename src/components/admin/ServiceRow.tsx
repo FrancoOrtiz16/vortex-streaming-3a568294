@@ -320,9 +320,15 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
           </div>
         </TableCell>
         <TableCell>
-          <Badge variant={statusVariant(data.status)} className="text-xs uppercase">
-            {statusLabel(data.status)}
-          </Badge>
+          {isWaitingReplacement ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+              Esperando Reposición
+            </span>
+          ) : (
+            <Badge variant={statusVariant(data.status)} className="text-xs uppercase">
+              {statusLabel(data.status)}
+            </Badge>
+          )}
         </TableCell>
         <TableCell className="text-xs text-muted-foreground">
           {data.last_renewal ? new Date(data.last_renewal).toLocaleDateString('es-VE', { timeZone: 'America/Caracas' }) : 'N/A'}
@@ -439,7 +445,7 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
             )}
 
             {/* Botón Notificar Vencimiento - Solo si quedan 3 días o menos */}
-            {daysRemaining <= 3 && daysRemaining >= 0 && (
+            {daysRemaining !== null && daysRemaining <= 3 && daysRemaining >= 0 && (
               <button
                 type="button"
                 onClick={handleNotifyExpiration}
