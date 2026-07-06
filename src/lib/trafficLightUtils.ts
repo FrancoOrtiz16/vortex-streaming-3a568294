@@ -6,6 +6,20 @@
 
 export type TrafficLightStatus = 'green' | 'yellow' | 'red' | 'expired';
 
+/**
+ * Estatus de suscripción que congelan la fecha de vencimiento y se muestran
+ * como estado informativo/neutro en el semáforo (sin cálculo de días).
+ */
+export const FROZEN_SUBSCRIPTION_STATUSES = new Set<string>([
+  'pending_approval',
+  'procesando_credenciales',
+  'esperando_reposicion',
+]);
+
+export function isFrozenSubscriptionStatus(status?: string | null): boolean {
+  return !!status && FROZEN_SUBSCRIPTION_STATUSES.has(status);
+}
+
 export interface TrafficLightConfig {
   greenThreshold: number;    // > X días = verde
   yellowThreshold: number;   // <= X días = amarillo
