@@ -659,9 +659,13 @@ export function EditSubscriptionModal({
                 <div className="col-span-2 grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
                   <div>
                     <label className={labelClass}>Proxima renovacion</label>
-                    {(subscription?.status === 'pending_approval' || subscription?.status === 'procesando_credenciales') ? (
+                    {(form.status === 'pending_approval' || form.status === 'procesando_credenciales') ? (
                       <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
                         Se calculará automáticamente al aprobar el pago
+                      </div>
+                    ) : form.status === 'esperando_reposicion' ? (
+                      <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200">
+                        ⏸ Esperando Reposición · fecha de vencimiento en pausa
                       </div>
                     ) : (
                       <div className="flex gap-2">
@@ -681,9 +685,15 @@ export function EditSubscriptionModal({
                       <option value="active">Activo</option>
                       <option value="pending_approval">Pago Pendiente</option>
                       <option value="procesando_credenciales">Procesando</option>
+                      <option value="esperando_reposicion">Esperando Reposición</option>
                       <option value="expired">Expirado</option>
                       <option value="cancelled">Cancelado</option>
                     </select>
+                    {form.status === 'esperando_reposicion' && (
+                      <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                        ⏸ Esperando Reposición
+                      </span>
+                    )}
                   </div>
                 </div>
               </>
@@ -730,9 +740,13 @@ export function EditSubscriptionModal({
                 </div>
                 <div>
                   <label className={labelClass}>Proxima renovacion</label>
-                  {(subscription?.status === 'pending_approval' || subscription?.status === 'procesando_credenciales') ? (
+                  {(form.status === 'pending_approval' || form.status === 'procesando_credenciales') ? (
                     <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
                       Se calculará automáticamente al aprobar el pago
+                    </div>
+                  ) : form.status === 'esperando_reposicion' ? (
+                    <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200">
+                      ⏸ Esperando Reposición · fecha de vencimiento en pausa
                     </div>
                   ) : (
                     <div className="flex gap-2">
@@ -750,9 +764,15 @@ export function EditSubscriptionModal({
                     <option value="active">Activo</option>
                     <option value="pending_approval">Pago Pendiente</option>
                     <option value="procesando_credenciales">Procesando</option>
+                    <option value="esperando_reposicion">Esperando Reposición</option>
                     <option value="expired">Expirado</option>
                     <option value="cancelled">Cancelado</option>
                   </select>
+                  {form.status === 'esperando_reposicion' && (
+                    <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                      ⏸ Esperando Reposición
+                    </span>
+                  )}
                   {form.status === 'cancelled' && (
                     <button
                       type="button"
