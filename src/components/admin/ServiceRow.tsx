@@ -19,6 +19,7 @@ import {
   getDaysUntilExpiry,
   getVETDateInputISO,
   formatUTCDate,
+  isFrozenSubscriptionStatus,
 } from '@/lib/trafficLightUtils';
 
 /**
@@ -81,6 +82,7 @@ const statusLabel = (status?: string | null) => {
     case 'expired': return 'Vencido';
     case 'pending_approval': return 'Pendiente de Pago';
     case 'procesando_credenciales': return 'Pend. Credenciales';
+    case 'esperando_reposicion': return 'Esperando Reposición';
     default: return status || 'Desconocido';
   }
 };
@@ -133,13 +135,17 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
 
   // Cargar el estado de verificación del cliente
   // Calcular el estado del semáforo
+  const isWaitingReplacement = data.status === 'esperando_reposicion';
   const isPendingApproval = data.status === 'pending_approval' || data.status === 'procesando_credenciales';
-  const trafficLightStatus = isPendingApproval ? 'yellow' : getTrafficLightStatus(data.next_renewal);
-  const trafficLightColor = isPendingApproval ? 'bg-amber-500/20 text-amber-100' : getTrafficLightColor(trafficLightStatus);
-  const trafficLightInfo = isPendingApproval
-    ? { icon: '🟡', label: 'Pendiente', tooltip: 'Suscripción aguardando aprobación administrativa' }
-    : getTrafficLightInfo(trafficLightStatus);
-  const daysRemaining = !isPendingApproval && data.next_renewal ? getDaysUntilExpiry(data.next_renewal) : null;
+  const isFrozen = isFrozenSubscriptionStatus(data.status);
+  const trafficLightStatus = isFrozen ? 'yellow' : getTrafficLightStatus(data.next_renewal);
+  const trafficLightColor = isFrozen ? 'bg-amber-500/20 text-amber-100' : getTrafficLightColor(trafficLightStatus);
+  const trafficLightInfo = isWaitingReplacement
+    ? { icon: '🟡', label: 'Esperando Reposición', tooltip: 'Suscripción en pausa por caída del servicio' }
+    : isPendingApproval
+      ? { icon: '🟡', label: 'Pendiente', tooltip: 'Suscripción aguardando aprobación administrativa' }
+      : getTrafficLightInfo(trafficLightStatus);
+  const daysRemaining = !isFrozen && data.next_renewal ? getDaysUntilExpiry(data.next_renewal) : null;
 
   const { isAdmin } = useAuth();
 
@@ -314,15 +320,21 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
           </div>
         </TableCell>
         <TableCell>
-          <Badge variant={statusVariant(data.status)} className="text-xs uppercase">
-            {statusLabel(data.status)}
-          </Badge>
+          {isWaitingReplacement ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+              Esperando Reposición
+            </span>
+          ) : (
+            <Badge variant={statusVariant(data.status)} className="text-xs uppercase">
+              {statusLabel(data.status)}
+            </Badge>
+          )}
         </TableCell>
         <TableCell className="text-xs text-muted-foreground">
           {data.last_renewal ? new Date(data.last_renewal).toLocaleDateString('es-VE', { timeZone: 'America/Caracas' }) : 'N/A'}
         </TableCell>
         <TableCell className="text-xs text-muted-foreground">
-          {isPendingApproval
+          {isFrozen
             ? '—'
             : data.next_renewal
             ? (() => {
@@ -433,7 +445,7 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
             )}
 
             {/* Botón Notificar Vencimiento - Solo si quedan 3 días o menos */}
-            {daysRemaining <= 3 && daysRemaining >= 0 && (
+            {daysRemaining !== null && daysRemaining <= 3 && daysRemaining >= 0 && (
               <button
                 type="button"
                 onClick={handleNotifyExpiration}

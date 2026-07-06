@@ -280,6 +280,7 @@ export type Database = {
           expiry_date: string | null
           id: string
           notes: string | null
+          owner_id: string
           product_name: string
           status: string
           total: number
@@ -292,6 +293,7 @@ export type Database = {
           expiry_date?: string | null
           id?: string
           notes?: string | null
+          owner_id?: string
           product_name: string
           status?: string
           total: number
@@ -304,13 +306,22 @@ export type Database = {
           expiry_date?: string | null
           id?: string
           notes?: string | null
+          owner_id?: string
           product_name?: string
           status?: string
           total?: number
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "orders_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
+          },
+        ]
       }
       payment_history: {
         Row: {
@@ -398,6 +409,7 @@ export type Database = {
           id: string
           is_active: boolean | null
           is_verified: boolean | null
+          owner_id: string
           phone: string | null
           profile_phone: string | null
           updated_at: string
@@ -411,6 +423,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           is_verified?: boolean | null
+          owner_id?: string
           phone?: string | null
           profile_phone?: string | null
           updated_at?: string
@@ -424,13 +437,22 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           is_verified?: boolean | null
+          owner_id?: string
           phone?: string | null
           profile_phone?: string | null
           updated_at?: string
           user_id?: string
           verificado?: boolean
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
+          },
+        ]
       }
       provider_accounts: {
         Row: {
@@ -484,6 +506,7 @@ export type Database = {
           is_active: boolean | null
           linked_subscription_id: string | null
           notes: string | null
+          owner_id: string
           profiles_per_account: number
           sale_price_per_profile: number | null
           service_id: string | null
@@ -500,6 +523,7 @@ export type Database = {
           is_active?: boolean | null
           linked_subscription_id?: string | null
           notes?: string | null
+          owner_id?: string
           profiles_per_account?: number
           sale_price_per_profile?: number | null
           service_id?: string | null
@@ -516,6 +540,7 @@ export type Database = {
           is_active?: boolean | null
           linked_subscription_id?: string | null
           notes?: string | null
+          owner_id?: string
           profiles_per_account?: number
           sale_price_per_profile?: number | null
           service_id?: string | null
@@ -532,6 +557,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "provider_costs_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
+          },
+          {
             foreignKeyName: "provider_costs_service_id_fkey"
             columns: ["service_id"]
             isOneToOne: false
@@ -546,6 +578,7 @@ export type Database = {
           custom_price: number | null
           discount_percent: number | null
           id: string
+          owner_id: string
           reseller_id: string | null
           service_id: string | null
           updated_at: string | null
@@ -555,6 +588,7 @@ export type Database = {
           custom_price?: number | null
           discount_percent?: number | null
           id?: string
+          owner_id?: string
           reseller_id?: string | null
           service_id?: string | null
           updated_at?: string | null
@@ -564,11 +598,19 @@ export type Database = {
           custom_price?: number | null
           discount_percent?: number | null
           id?: string
+          owner_id?: string
           reseller_id?: string | null
           service_id?: string | null
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "reseller_prices_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
+          },
           {
             foreignKeyName: "reseller_prices_service_id_fkey"
             columns: ["service_id"]
@@ -632,6 +674,7 @@ export type Database = {
           image_url: string
           is_available: boolean
           name: string
+          owner_id: string
           plan_type: string
           price: number
           sort_order: number
@@ -649,6 +692,7 @@ export type Database = {
           image_url?: string
           is_available?: boolean
           name: string
+          owner_id?: string
           plan_type?: string
           price?: number
           sort_order?: number
@@ -666,12 +710,21 @@ export type Database = {
           image_url?: string
           is_available?: boolean
           name?: string
+          owner_id?: string
           plan_type?: string
           price?: number
           sort_order?: number
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "services_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
+          },
+        ]
       }
       subscriptions: {
         Row: {
@@ -682,8 +735,9 @@ export type Database = {
           custom_price: number | null
           duration_days: number
           id: string
-          last_renewal: string
+          last_renewal: string | null
           next_renewal: string
+          owner_id: string
           profile_name: string | null
           profile_pin: string | null
           receipt_url: string | null
@@ -702,8 +756,9 @@ export type Database = {
           custom_price?: number | null
           duration_days?: number
           id?: string
-          last_renewal?: string
+          last_renewal?: string | null
           next_renewal?: string
+          owner_id?: string
           profile_name?: string | null
           profile_pin?: string | null
           receipt_url?: string | null
@@ -722,8 +777,9 @@ export type Database = {
           custom_price?: number | null
           duration_days?: number
           id?: string
-          last_renewal?: string
+          last_renewal?: string | null
           next_renewal?: string
+          owner_id?: string
           profile_name?: string | null
           profile_pin?: string | null
           receipt_url?: string | null
@@ -736,6 +792,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "subscriptions_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
+          },
+          {
             foreignKeyName: "subscriptions_service_id_fkey"
             columns: ["service_id"]
             isOneToOne: false
@@ -743,6 +806,30 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      tenant_owners: {
+        Row: {
+          business_name: string | null
+          created_at: string
+          is_super_admin: boolean
+          referral_code: string
+          user_id: string
+        }
+        Insert: {
+          business_name?: string | null
+          created_at?: string
+          is_super_admin?: boolean
+          referral_code: string
+          user_id: string
+        }
+        Update: {
+          business_name?: string | null
+          created_at?: string
+          is_super_admin?: boolean
+          referral_code?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       user_roles: {
         Row: {
@@ -782,6 +869,11 @@ export type Database = {
       }
     }
     Functions: {
+      _debug_check_decrypt: { Args: { val: string }; Returns: boolean }
+      _try_decrypt_legacy: {
+        Args: { key: string; val: string }
+        Returns: string
+      }
       delete_user_by_id: {
         Args: { target_user_id: string }
         Returns: undefined
@@ -795,11 +887,47 @@ export type Database = {
           service_name: string
         }[]
       }
+      get_active_profile_counts_by_email: {
+        Args: { p_emails: string[] }
+        Returns: {
+          account_email: string
+          active_count: number
+        }[]
+      }
+      get_default_tenant_owner: { Args: never; Returns: string }
+      get_latest_credential_change: {
+        Args: { _subscription_id: string }
+        Returns: {
+          new_email: string
+          new_password: string
+          old_email: string
+        }[]
+      }
+      get_pending_credential_changes: {
+        Args: { _subscription_ids: string[] }
+        Returns: {
+          created_at: string
+          id: string
+          new_email: string
+          new_password: string
+          notified_at: string
+          old_email: string
+          subscription_id: string
+        }[]
+      }
       get_subscription_credentials: {
         Args: { _subscription_id: string }
         Returns: {
           credential_email: string
           credential_password: string
+        }[]
+      }
+      get_subscriptions_credentials_batch: {
+        Args: { _subscription_ids: string[] }
+        Returns: {
+          credential_email: string
+          credential_password: string
+          id: string
         }[]
       }
       has_role: {
@@ -809,6 +937,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_super_admin: { Args: { _user_id: string }; Returns: boolean }
       reset_user_password: {
         Args: { new_password: string; target_user_id: string }
         Returns: undefined

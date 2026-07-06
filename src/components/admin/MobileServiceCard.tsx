@@ -13,6 +13,7 @@ import {
   getDaysUntilExpiry,
   getVETDateInputISO,
   formatUTCDate,
+  isFrozenSubscriptionStatus,
 } from '@/lib/trafficLightUtils';
 import type { ServiceRowData } from './ServiceRow';
 
@@ -31,6 +32,7 @@ const statusLabel = (status?: string | null) => {
     case 'expired': return 'Vencido';
     case 'pending_approval': return 'Pendiente Pago';
     case 'procesando_credenciales': return 'Pend. Cred.';
+    case 'esperando_reposicion': return 'Esperando Reposición';
     default: return status || 'Desconocido';
   }
 };
@@ -44,6 +46,7 @@ const statusColor = (status?: string | null) => {
       return 'bg-destructive/20 text-destructive border-destructive/30';
     case 'pending_approval':
     case 'procesando_credenciales':
+    case 'esperando_reposicion':
       return 'bg-amber-500/20 text-amber-300 border-amber-500/30';
     default:
       return 'bg-white/10 text-slate-300 border-white/10';
@@ -85,13 +88,17 @@ const MobileServiceCard = ({ data, onChanged, highlight = false, hasReceipt = fa
     }
   });
 
+  const isWaitingReplacement = data.status === 'esperando_reposicion';
   const isPending = data.status === 'pending_approval' || data.status === 'procesando_credenciales';
-  const tlStatus = isPending ? 'yellow' : getTrafficLightStatus(data.next_renewal);
-  const tlColor = isPending ? 'bg-amber-500/20 text-amber-100' : getTrafficLightColor(tlStatus);
-  const tlInfo = isPending
-    ? { icon: '🟡', label: 'Pendiente', tooltip: 'Suscripción aguardando aprobación administrativa' }
-    : getTrafficLightInfo(tlStatus);
-  const daysRemaining = !isPending && data.next_renewal ? getDaysUntilExpiry(data.next_renewal) : null;
+  const isFrozen = isFrozenSubscriptionStatus(data.status);
+  const tlStatus = isFrozen ? 'yellow' : getTrafficLightStatus(data.next_renewal);
+  const tlColor = isFrozen ? 'bg-amber-500/20 text-amber-100' : getTrafficLightColor(tlStatus);
+  const tlInfo = isWaitingReplacement
+    ? { icon: '🟡', label: 'Esperando Reposición', tooltip: 'Suscripción en pausa por caída del servicio' }
+    : isPending
+      ? { icon: '🟡', label: 'Pendiente', tooltip: 'Suscripción aguardando aprobación administrativa' }
+      : getTrafficLightInfo(tlStatus);
+  const daysRemaining = !isFrozen && data.next_renewal ? getDaysUntilExpiry(data.next_renewal) : null;
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -222,7 +229,7 @@ const MobileServiceCard = ({ data, onChanged, highlight = false, hasReceipt = fa
           {daysRemaining !== null && <span className="opacity-80">({daysRemaining}d)</span>}
         </div>
         <span className="text-muted-foreground whitespace-nowrap">
-          {isPending ? '—' : data.next_renewal ? formatUTCDate(data.next_renewal) : 'Sin fecha'}
+          {isFrozen ? '—' : data.next_renewal ? formatUTCDate(data.next_renewal) : 'Sin fecha'}
         </span>
       </div>
 
