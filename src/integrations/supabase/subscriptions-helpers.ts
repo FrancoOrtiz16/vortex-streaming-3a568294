@@ -334,6 +334,21 @@ export async function createSubscriptionExpirationNotification(
   serviceName: string,
 ) {
   try {
+    // Si la suscripción está en pausa por reposición, no generar notificación de vencimiento.
+    if (subscriptionId) {
+      const { data: statusRow } = await supabase
+        .from('subscriptions')
+        .select('status')
+        .eq('id', subscriptionId)
+        .maybeSingle();
+      if ((statusRow as any)?.status === 'esperando_reposicion') {
+        return {
+          data: null,
+          error: { message: 'La suscripción está en pausa por reposición; no se envía notificación de vencimiento.' },
+        };
+      }
+    }
+
     // Fetch profile data (name and phone)
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
