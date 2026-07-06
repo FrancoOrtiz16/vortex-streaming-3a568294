@@ -229,9 +229,14 @@ export function UserSubscriptionGroupComponent({
                                   ? formatUTCDate(sub.next_renewal)
                                   : 'proximamente';
 
-                                const credentialLine = credentialEmail
-                                  ? '🔸 ' + credentialEmail + ' | 🗓️ Exp: ' + expiryDate
-                                  : '🔸 Sin correo registrado | 🗓️ Exp: ' + expiryDate;
+                                // Si la suscripción está en pausa por reposición, no incluir fecha de expiración
+                                const credentialLine = isWaitingReplacement
+                                  ? (credentialEmail
+                                      ? '🔸 ' + credentialEmail
+                                      : '🔸 Sin correo registrado')
+                                  : (credentialEmail
+                                      ? '🔸 ' + credentialEmail + ' | 🗓️ Exp: ' + expiryDate
+                                      : '🔸 Sin correo registrado | 🗓️ Exp: ' + expiryDate);
 
                                 let message = '';
 
