@@ -109,7 +109,7 @@ const getDaysBadge = (days: number | null) => {
     return <span className={`${baseClasses} bg-emerald-500/15 text-emerald-200 border border-emerald-500/20`}>{days} día{days === 1 ? '' : 's'}</span>;
   }
   if (days >= 1) {
-    return <span className={`${baseClasses} bg-amber-500/15 text-amber-300 border border-amber-500/30`}>{days} día{days === 1 ? '' : 's'}</span>;
+    return <span className={`${baseClasses} bg-[#FFC966] text-[#412402]`}>{days} día{days === 1 ? '' : 's'}</span>;
   }
   return <span className={`${baseClasses} bg-destructive/15 text-destructive border border-destructive/30`}>{days} día{days === 1 ? '' : 's'}</span>;
 };
@@ -131,7 +131,7 @@ const statusBadge = (status: string) => {
   const normalized = status?.toLowerCase();
   switch (normalized) {
     case 'active':
-      return 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-200';
+      return 'bg-[#5DCAA5] text-[#04342C]';
     case 'pending':
       return 'bg-sky-600/10 border border-sky-600/30 text-sky-300';
     case 'expired':
@@ -718,7 +718,7 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                     >
                       <div className="flex items-center justify-between gap-4">
                         <div className="flex items-center gap-3">
-                          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-800 text-lg font-semibold text-white">
+                          <div className={`flex h-12 w-12 items-center justify-center rounded-full bg-slate-800 text-lg font-semibold text-white ${hasSoon ? 'border-[1.5px] border-[#FFC966]' : ''}`}>
                             {getProfileInitials(profileName)}
                           </div>
                           <div>
@@ -757,12 +757,13 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                                   <div className="flex flex-wrap items-center gap-2">
                                     <p className="text-sm font-semibold text-white">{subscription.service_name}</p>
                                     {pendingChanges[subscription.id] && (
-                                      <span className="inline-flex animate-pulse rounded-full bg-amber-400/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-200">
-                                        🔐 Credenciales actualizadas
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-[#5DCAA5] px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#173404]">
+                                        <span aria-hidden="true">🔐</span>
+                                        Credenciales actualizadas
                                       </span>
                                     )}
                                     {isSoonRenewal(subscription.next_renewal) && (
-                                      <span className="inline-flex rounded-full bg-amber-500/15 px-2 py-1 text-xs font-semibold text-amber-300">VENCE PRONTO</span>
+                                      <span className="inline-flex rounded-full bg-[#FFC966] px-2 py-1 text-xs font-semibold text-[#412402]">VENCE PRONTO</span>
                                     )}
                                   </div>
                                   <p className="text-xs text-muted-foreground">Vence: {formatRenewal(subscription.next_renewal)}</p>
@@ -773,7 +774,12 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                                   <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
                                     {statusLabel(subscription.status)}
                                   </span>
-                                  <Button size="sm" variant="secondary" onClick={() => toggleCredentialPanel(subscription.id)}>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="border border-white/12 bg-transparent text-white hover:bg-white/5"
+                                    onClick={() => toggleCredentialPanel(subscription.id)}
+                                  >
                                     {credentialOpen ? 'Ocultar' : 'Ver'}
                                   </Button>
                                 </div>
@@ -782,33 +788,48 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                               {credentialOpen && (
                                 <div className="mt-4 rounded-3xl border border-border bg-[#0c1726] p-4">
                                   <div className="grid gap-4 lg:grid-cols-2">
-                                    <div className="space-y-3">
-                                      <div className="space-y-4">
-                                        <div className="flex flex-wrap items-start justify-between gap-3">
-                                          <div className="min-w-0">
-                                            <p className="text-xs text-muted-foreground">Email de acceso</p>
-                                            <p className="text-sm text-white break-words">{subscription.credential_email || '-'}</p>
+                                    <div className="space-y-4">
+                                      <p className="text-[10px] font-semibold uppercase tracking-[0.35em] text-[#5FA0FF]">SOLO LECTURA</p>
+                                      <div className="space-y-3">
+                                        <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                                          <div className="flex items-center justify-between gap-3">
+                                            <div className="min-w-0">
+                                              <p className="text-xs text-muted-foreground">Email de acceso</p>
+                                              <p className="text-sm text-white break-words">{subscription.credential_email || '-'}</p>
+                                            </div>
+                                            <button
+                                              type="button"
+                                              onClick={() => copyToClipboard(subscription.credential_email || '', 'Email de acceso')}
+                                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white transition hover:bg-white/10"
+                                              aria-label="Copiar email de acceso"
+                                            >
+                                              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                                <path d="M8 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-3" />
+                                                <path d="M16 3h5v5" />
+                                                <path d="M8 11h8V3H8v8z" />
+                                              </svg>
+                                            </button>
                                           </div>
-                                          <Button
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => copyToClipboard(subscription.credential_email || '', 'Email de acceso')}
-                                          >
-                                            Copiar
-                                          </Button>
                                         </div>
-                                        <div className="flex flex-wrap items-start justify-between gap-3">
-                                          <div className="min-w-0">
-                                            <p className="text-xs text-muted-foreground">Contraseña</p>
-                                            <p className="text-sm text-white break-words">{subscription.credential_password || '-'}</p>
+                                        <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                                          <div className="flex items-center justify-between gap-3">
+                                            <div className="min-w-0">
+                                              <p className="text-xs text-muted-foreground">Contraseña</p>
+                                              <p className="text-sm text-white break-words">{subscription.credential_password || '-'}</p>
+                                            </div>
+                                            <button
+                                              type="button"
+                                              onClick={() => copyToClipboard(subscription.credential_password || '', 'Contraseña')}
+                                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white transition hover:bg-white/10"
+                                              aria-label="Copiar contraseña"
+                                            >
+                                              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                                <path d="M8 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-3" />
+                                                <path d="M16 3h5v5" />
+                                                <path d="M8 11h8V3H8v8z" />
+                                              </svg>
+                                            </button>
                                           </div>
-                                          <Button
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => copyToClipboard(subscription.credential_password || '', 'Contraseña')}
-                                          >
-                                            Copiar
-                                          </Button>
                                         </div>
                                         <div>
                                           <p className="text-xs text-muted-foreground">Próxima renovación</p>
@@ -824,9 +845,14 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                                     </div>
 
                                     <div className="space-y-4">
+                                      <p className="text-[10px] font-semibold uppercase tracking-[0.35em] text-[#FFC966]">EDITABLE</p>
                                       <div>
                                         <label className="block text-xs text-muted-foreground">Nombre del cliente</label>
-                                        <Input value={ef.name} onChange={(e) => handleInlineChange(subscription.id, 'name', e.target.value)} />
+                                        <Input
+                                          value={ef.name}
+                                          onChange={(e) => handleInlineChange(subscription.id, 'name', e.target.value)}
+                                          className="mt-2 border border-[#FFC966]/30 bg-[#0b172a] text-white placeholder:text-slate-400 focus-visible:ring-[#FFC966]/50"
+                                        />
                                       </div>
                                       <div>
                                         <label className="block text-xs text-muted-foreground">WhatsApp del cliente</label>
@@ -834,23 +860,45 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                                           value={ef.phone}
                                           onChange={(e) => handleInlineChange(subscription.id, 'phone', e.target.value)}
                                           placeholder="04XXXXXXXXX"
+                                          className="mt-2 border border-[#FFC966]/30 bg-[#0b172a] text-white placeholder:text-slate-400 focus-visible:ring-[#FFC966]/50"
                                         />
                                       </div>
                                       <div>
                                         <label className="block text-xs text-muted-foreground">PIN del perfil</label>
-                                        <Input value={ef.pin} onChange={(e) => handleInlineChange(subscription.id, 'pin', e.target.value)} />
+                                        <Input
+                                          value={ef.pin}
+                                          onChange={(e) => handleInlineChange(subscription.id, 'pin', e.target.value)}
+                                          className="mt-2 border border-[#FFC966]/30 bg-[#0b172a] text-white placeholder:text-slate-400 focus-visible:ring-[#FFC966]/50"
+                                        />
                                       </div>
                                     </div>
                                   </div>
 
-                                  <div className="mt-4 flex flex-wrap gap-2">
-                                    <Button size="sm" onClick={() => handleInlineSave(subscription.id)} disabled={!!ef.saving}>
+                                  <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                                    <Button
+                                      size="sm"
+                                      className="inline-flex justify-center rounded-md bg-[#2F6FFF] px-3 py-2 text-sm font-semibold text-white hover:bg-[#2659e6]"
+                                      onClick={() => handleInlineSave(subscription.id)}
+                                      disabled={!!ef.saving}
+                                    >
                                       {ef.saving ? 'Guardando...' : 'Guardar cambios'}
                                     </Button>
-                                    <Button size="sm" variant="ghost" onClick={() => renewToCart(subscription)}>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="inline-flex justify-center rounded-md border border-white/15 bg-transparent px-3 py-2 text-sm font-semibold text-white hover:bg-white/5"
+                                      onClick={() => renewToCart(subscription)}
+                                    >
                                       Renovar servicio
                                     </Button>
-                                    <Button size="sm" variant="outline" onClick={() => handleSendWhatsApp(subscription)}>
+                                    <Button
+                                      size="sm"
+                                      className="inline-flex items-center justify-center rounded-md bg-[#1FCB65] px-3 py-2 text-sm font-semibold text-[#04342C] hover:bg-[#18b455]"
+                                      onClick={() => handleSendWhatsApp(subscription)}
+                                    >
+                                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                        <path d="M16.5 3.5c-6.075 0-11 4.925-11 11 0 1.933.5 3.734 1.367 5.287L3 21l1.77-4.778A10.94 10.94 0 0012.5 22.5C18.575 22.5 23.5 17.575 23.5 11.5S18.575 3.5 12.5 3.5zm0 18a8.44 8.44 0 01-7.5-4.2l-.54-.9-1.625.43.43-1.58-.9-.54A8.44 8.44 0 014.5 11.5c0-4.694 3.806-8.5 8.5-8.5s8.5 3.806 8.5 8.5-3.806 8.5-8.5 8.5zm4.36-5.71c-.24-.12-1.42-.7-1.64-.78-.22-.08-.38-.12-.54.12s-.62.78-.76.94c-.14.16-.28.18-.52.06-.24-.12-1.01-.37-1.93-1.18-.71-.62-1.19-1.39-1.33-1.63-.14-.24-.015-.37.1-.49.1-.1.24-.26.36-.4.12-.14.16-.24.24-.4.08-.16.04-.3-.02-.42-.06-.12-.54-1.3-.74-1.78-.19-.46-.39-.4-.54-.4h-.46c-.16 0-.42.06-.64.3-.22.24-.84.82-.84 2 0 1.18.86 2.32.98 2.48.12.16 1.7 2.6 4.12 3.64.58.25 1.03.4 1.38.52.58.18 1.11.15 1.53.09.47-.07 1.42-.58 1.62-1.14.2-.56.2-1.04.14-1.14-.06-.1-.22-.16-.46-.28z" />
+                                      </svg>
                                       Enviar WhatsApp
                                     </Button>
                                   </div>
