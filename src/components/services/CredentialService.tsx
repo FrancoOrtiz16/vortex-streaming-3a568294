@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Key, Eye, EyeOff, AlertCircle, Loader2, Lock } from 'lucide-react';
+import { Key, Eye, EyeOff, AlertCircle, Loader2, Lock, Mail, KeyRound, UserRound, Copy } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useCredentialData } from '@/hooks/useCredentialData';
 import { motion } from 'framer-motion';
@@ -305,46 +305,52 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="rounded-3xl border border-cyan-500/30 bg-cyan-500/5 p-4 shadow-xl shadow-cyan-500/10 space-y-3"
+              className="rounded-3xl border border-cyan-500/30 bg-cyan-500/5 p-4 shadow-xl shadow-cyan-500/10"
             >
               {trafficLightStatus === 'yellow' && (
-                <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+                <div className="mb-3 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-3 text-sm text-amber-100">
                   Tu servicio vence pronto. ¡No olvides renovar para no perder el acceso!
                 </div>
               )}
 
-              {/* Correo */}
-              <CredentialField
-                label="Usuario/Correo"
-                value={credentials?.email_cuenta}
-                copyable={true}
-              />
+              <div className="overflow-hidden rounded-2xl border border-white/10 bg-black/25">
+                <CredentialField
+                  label="Usuario/Correo"
+                  value={credentials?.email_cuenta}
+                  copyable={true}
+                  icon={Mail}
+                />
 
-              {/* Contraseña con toggle */}
-              <CredentialField
-                label="Contraseña"
-                value={credentials?.password_cuenta}
-                isPassword={true}
-                showPassword={showPassword}
-                onTogglePassword={() => setShowPassword(!showPassword)}
-                copyable={true}
-              />
+                <CredentialField
+                  label="Contraseña"
+                  value={credentials?.password_cuenta}
+                  isPassword={true}
+                  showPassword={showPassword}
+                  onTogglePassword={() => setShowPassword(!showPassword)}
+                  copyable={true}
+                  icon={KeyRound}
+                />
 
-              {/* Grid de Perfil y PIN */}
-              <div className="grid grid-cols-2 gap-3">
                 <CredentialField
                   label="Perfil"
                   value={credentials?.perfil}
-                  copyable={true}
+                  icon={UserRound}
                 />
+
                 <CredentialField
                   label="PIN"
                   value={credentials?.pin}
                   isPassword={true}
                   showPassword={showPin}
                   onTogglePassword={() => setShowPin(!showPin)}
-                  copyable={true}
+                  icon={Lock}
                 />
+              </div>
+
+              <div className="mt-3 border-t border-white/10 pt-3 text-center">
+                <p className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">
+                  No compartas estos datos con terceros
+                </p>
               </div>
             </motion.div>
           )}
@@ -364,6 +370,7 @@ interface CredentialFieldProps {
   showPassword?: boolean;
   onTogglePassword?: () => void;
   copyable?: boolean;
+  icon: React.ElementType;
 }
 
 const CredentialField: React.FC<CredentialFieldProps> = ({
@@ -373,6 +380,7 @@ const CredentialField: React.FC<CredentialFieldProps> = ({
   showPassword = false,
   onTogglePassword,
   copyable = false,
+  icon: Icon,
 }) => {
   const displayValue = !value ? 'Pendiente de entrega' : value;
   const isHidden = isPassword && !showPassword;
@@ -390,32 +398,40 @@ const CredentialField: React.FC<CredentialFieldProps> = ({
   };
 
   return (
-    <div className="space-y-1" role="group">
-      <label className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground font-semibold">
-        {label}
-      </label>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={handleCopy}
-          disabled={!value}
-          className={`flex-1 px-4 py-3 rounded-2xl text-sm font-mono text-left transition-colors ${
-            value
-              ? 'bg-slate-950/80 hover:bg-slate-950 text-white hover:text-cyan-300 cursor-pointer'
-              : 'bg-slate-950/50 text-slate-500 cursor-not-allowed'
-          } break-words`}
-          title={value ? 'Haz clic para copiar' : 'Pendiente'}
-        >
+    <div className="flex items-center gap-3 border-b border-white/10 px-3 py-3 last:border-b-0" role="group">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-cyan-300">
+        <Icon className="h-4 w-4" />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground font-semibold">
+          {label}
+        </p>
+        <p className={`mt-1 truncate text-sm text-white ${!value ? 'text-slate-400' : ''}`} title={value ?? undefined}>
           {maskedValue}
-        </button>
+        </p>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
         {isPassword && value && (
           <button
             type="button"
             onClick={onTogglePassword}
-            className="p-2 rounded-xl hover:bg-slate-950/80 text-muted-foreground hover:text-primary transition-colors"
+            className="rounded-xl p-2 text-muted-foreground transition-colors hover:bg-white/10 hover:text-primary"
             aria-label={showPassword ? 'Ocultar' : 'Mostrar'}
           >
-            {isHidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            {isHidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        )}
+        {copyable && value && (
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="rounded-xl p-2 text-muted-foreground transition-colors hover:bg-white/10 hover:text-cyan-300"
+            aria-label={`Copiar ${label}`}
+            title="Copiar"
+          >
+            <Copy className="h-4 w-4" />
           </button>
         )}
       </div>
