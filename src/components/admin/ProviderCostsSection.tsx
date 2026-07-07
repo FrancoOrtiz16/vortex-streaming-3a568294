@@ -139,6 +139,13 @@ export function ProviderCostsSection() {
       .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id, sale_price_per_profile, linked_subscription_id')
       .order('created_at', { ascending: false });
 
+    const { data: userData } = await supabase.auth.getUser();
+    window.alert(
+      'DEBUG — user_id actual: ' + (userData?.user?.id || 'SIN SESIÓN') +
+      ' | filas recibidas: ' + (data ? data.length : 0) +
+      ' | error: ' + (error ? error.message : 'ninguno')
+    );
+
     if (error) {
       toast.error('Error cargando los costos de proveedor');
       setCosts([]);
