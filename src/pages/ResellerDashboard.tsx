@@ -626,36 +626,36 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
       <Header />
       <main className="flex-1 bg-background px-4 py-8 text-white sm:px-6 lg:px-8 pt-24">
       <div className="mx-auto max-w-7xl space-y-8">
-        <section className="rounded-3xl border border-border bg-[#09090f]/95 p-6 sm:p-8 shadow-lg shadow-black/20">
+        <section className="rounded-3xl bg-[#0f1116] p-6 sm:p-8 shadow-lg shadow-black/20 border-l-[3px] border-primary">
           <div className="space-y-3 sm:flex sm:items-end sm:justify-between sm:gap-6 sm:space-y-0">
             <div>
-              <p className="text-sm uppercase tracking-[0.3em] text-primary">Reseller</p>
+              <p className="text-sm uppercase tracking-[0.35em] text-primary">RESELLER</p>
               <h1 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">Mi Panel de Reseller</h1>
               <p className="mt-2 max-w-full text-sm text-muted-foreground sm:text-base">Gestiona tus clientes y suscripciones</p>
             </div>
           </div>
         </section>
 
-        <section className="grid gap-4 lg:grid-cols-4">
-          <div className="rounded-3xl border border-border bg-[#09090f]/95 p-6 shadow-sm">
+        <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-3xl bg-[#0f1116] p-6 shadow-sm">
             <p className="text-sm uppercase tracking-[0.3em] text-muted-foreground">Suscripciones Activas</p>
             <p className="mt-4 text-4xl font-semibold text-white">{activeCount}</p>
           </div>
-          <div className="rounded-3xl border border-border bg-[#09090f]/95 p-6 shadow-sm">
-            <p className="text-sm uppercase tracking-[0.3em] text-amber-400">Vence Pronto</p>
-            <p className="mt-4 text-4xl font-semibold text-white">{soonCount}</p>
+          <div className="rounded-3xl bg-[#0f1116] p-6 shadow-sm">
+            <p className="text-sm uppercase tracking-[0.3em] text-[#FFC966]">Vence Pronto</p>
+            <p className="mt-4 text-4xl font-semibold text-[#FFC966]">{soonCount}</p>
           </div>
-          <div className="rounded-3xl border border-border bg-[#09090f]/95 p-6 shadow-sm">
+          <div className="rounded-3xl bg-[#0f1116] p-6 shadow-sm">
             <p className="text-sm uppercase tracking-[0.3em] text-sky-400">Confirmaciones Pendientes</p>
-            <p className="mt-4 text-4xl font-semibold text-white">{pendingCount}</p>
+            <p className="mt-4 text-4xl font-semibold text-sky-400">{pendingCount}</p>
           </div>
-          <div className="rounded-3xl border border-border bg-[#09090f]/95 p-6 shadow-sm">
+          <div className="rounded-3xl bg-[#0f1116] p-6 shadow-sm">
             <p className="text-sm uppercase tracking-[0.3em] text-muted-foreground">Total</p>
             <p className="mt-4 text-4xl font-semibold text-white">{totalCount}</p>
           </div>
         </section>
 
-        <section className="rounded-3xl border border-border bg-[#09090f]/95 p-4 sm:p-6 shadow-lg">
+        <section className="rounded-3xl bg-[#0f1116] p-4 sm:p-6 shadow-lg">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-xl font-semibold text-white">Suscripciones</h2>
@@ -665,31 +665,31 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
               <button
                 type="button"
                 onClick={() => setActiveFilter('all')}
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'all' ? 'bg-secondary text-primary' : 'bg-transparent text-muted-foreground border border-border'}`}>
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'all' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground border border-white/8'}`}>
                 TODAS ({totalCount})
               </button>
               <button
                 type="button"
                 onClick={() => setActiveFilter('soon')}
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'soon' ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30' : 'bg-transparent text-muted-foreground border border-border'}`}>
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'soon' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground border border-white/8'}`}>
                 VENCE PRONTO ({soonCount})
               </button>
               <button
                 type="button"
                 onClick={() => setActiveFilter('pending')}
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'pending' ? 'bg-sky-600/10 text-sky-300 border border-sky-600/30' : 'bg-transparent text-muted-foreground border border-border'}`}>
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'pending' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground border border-white/8'}`}>
                 CONFIRMACIONES PENDIENTES ({pendingCount})
               </button>
               <button
                 type="button"
                 onClick={() => setActiveFilter('expired')}
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'expired' ? 'bg-slate-700/20 text-slate-200 border border-slate-700/30' : 'bg-transparent text-muted-foreground border border-border'}`}>
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'expired' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground border border-white/8'}`}>
                 EXPIRADOS ({subscriptions.filter((s) => s.status === 'expired').length})
               </button>
               <button
                 type="button"
                 onClick={() => setActiveFilter('cancelled')}
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'cancelled' ? 'bg-destructive/10 text-destructive border border-destructive/30' : 'bg-transparent text-muted-foreground border border-border'}`}>
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'cancelled' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground border border-white/8'}`}>
                 CANCELADOS ({subscriptions.filter((s) => s.status === 'cancelled').length})
               </button>
             </div>
@@ -710,7 +710,7 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                 const hasSoon = subs.some((sub) => sub.status === 'active' && isSoonRenewal(sub.next_renewal));
 
                 return (
-                  <div key={profileName} className="overflow-hidden rounded-3xl border border-border bg-[#09090f]/95 shadow-sm">
+                  <div key={profileName} className="overflow-hidden rounded-3xl bg-[#0b1220] shadow-sm">
                     <button
                       type="button"
                       onClick={() => toggleGroup(profileName)}
@@ -740,7 +740,7 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                     </button>
 
                     {groupOpen && (
-                      <div className="border-t border-border bg-slate-950/95 px-4 py-4 space-y-4">
+                      <div className="border-t border-border bg-[#071224] px-4 py-4 space-y-4">
                         {subs.map((subscription) => {
                           const credentialOpen = openCredentialPanels.includes(subscription.id);
                           const days = getDaysRemaining(subscription.next_renewal);
@@ -751,7 +751,7 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                           };
 
                           return (
-                            <div key={subscription.id} className="rounded-3xl border border-border bg-[#071024]/90 p-4">
+                            <div key={subscription.id} className="rounded-2xl border border-border bg-[#071024] p-4">
                               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                 <div className="space-y-2">
                                   <div className="flex flex-wrap items-center gap-2">
