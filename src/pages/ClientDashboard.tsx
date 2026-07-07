@@ -1,4 +1,4 @@
-  import React, { useState, useEffect, useRef, useCallback, ElementType } from 'react';
+import React, { useState, useEffect, useRef, useCallback, ElementType } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Package, Clock, CheckCircle, RefreshCw, Eye, EyeOff, Loader2, AlertCircle, ChevronDown } from 'lucide-react';
@@ -536,6 +536,74 @@ const ClientDashboard = () => {
   // Display each subscription individually
   const subscriptions = subs;
 
+  const auroraBackgroundStyles = `
+    .aurora-blob-1,
+    .aurora-blob-2,
+    .aurora-blob-3 {
+      position: absolute;
+      border-radius: 9999px;
+      pointer-events: none;
+      filter: blur(10px);
+      opacity: 0.95;
+      will-change: transform;
+      z-index: 0;
+    }
+
+    .aurora-blob-1 {
+      top: -140px;
+      left: -100px;
+      width: 420px;
+      height: 420px;
+      background: radial-gradient(circle, rgba(47, 111, 255, 0.2) 0%, rgba(47, 111, 255, 0) 70%);
+      animation: auroraDrift1 16s ease-in-out infinite;
+    }
+
+    .aurora-blob-2 {
+      top: -110px;
+      right: -120px;
+      width: 380px;
+      height: 380px;
+      background: radial-gradient(circle, rgba(93, 202, 165, 0.14) 0%, rgba(93, 202, 165, 0) 70%);
+      animation: auroraDrift2 20s ease-in-out infinite;
+    }
+
+    .aurora-blob-3 {
+      bottom: -160px;
+      left: 25%;
+      width: 440px;
+      height: 440px;
+      background: radial-gradient(circle, rgba(255, 178, 32, 0.08) 0%, rgba(255, 178, 32, 0) 70%);
+      animation: auroraDrift3 24s ease-in-out infinite;
+    }
+
+    @keyframes auroraDrift1 {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(30px, 20px) scale(1.08); }
+      100% { transform: translate(0, 0) scale(1); }
+    }
+
+    @keyframes auroraDrift2 {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(-25px, 15px) scale(1.05); }
+      100% { transform: translate(0, 0) scale(1); }
+    }
+
+    @keyframes auroraDrift3 {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(15px, -20px) scale(1.1); }
+      100% { transform: translate(0, 0) scale(1); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .aurora-blob-1,
+      .aurora-blob-2,
+      .aurora-blob-3 {
+        animation: none !important;
+        transform: none !important;
+      }
+    }
+  `;
+
   if (authLoading || loading) {
     return (
       <div className="min-h-screen flex flex-col">
@@ -558,9 +626,13 @@ const ClientDashboard = () => {
   const attentionList = summaryWithDays.filter((x) => x.days <= 3);
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="relative min-h-screen flex flex-col overflow-hidden">
+      <style>{auroraBackgroundStyles}</style>
+      <div className="aurora-blob-1" aria-hidden="true" />
+      <div className="aurora-blob-2" aria-hidden="true" />
+      <div className="aurora-blob-3" aria-hidden="true" />
       <Header />
-      <main className="flex-1 pt-24 pb-12">
+      <main className="relative z-10 flex-1 pt-24 pb-12">
         <div className="container mx-auto px-4 max-w-4xl">
           <Link to="/" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-6 transition-colors">
             <ArrowLeft className="w-3.5 h-3.5" />
