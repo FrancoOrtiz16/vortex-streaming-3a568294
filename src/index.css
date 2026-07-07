@@ -228,8 +228,8 @@
     --card-foreground: 220 10% 92%;
     --popover: 220 18% 14%;
     --popover-foreground: 220 10% 92%;
-    --primary: #1a6fff;
-    --primary-foreground: #ffffff;
+    --primary: 218 100% 55%;
+    --primary-foreground: 0 0% 100%;
     --secondary: 220 15% 18%;
     --secondary-foreground: 220 10% 85%;
     --muted: 220 15% 16%;
@@ -252,8 +252,8 @@
     --font-size-title: 15px;
     --sidebar-background: #07070f;
     --sidebar-foreground: rgba(255, 255, 255, 0.85);
-    --sidebar-primary: #1a6fff;
-    --sidebar-primary-foreground: #ffffff;
+    --sidebar-primary: 218 100% 55%;
+    --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 220 15% 16%;
     --sidebar-accent-foreground: 220 10% 85%;
     --sidebar-border: rgba(255, 255, 255, 0.08);
