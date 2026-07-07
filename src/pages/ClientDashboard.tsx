@@ -606,7 +606,7 @@ const ClientDashboard = () => {
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen flex flex-col">
+      <div className="min-h-screen flex flex-col bg-[#030303]">
         <Header />
         <main className="flex-1 flex items-center justify-center">
           <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
@@ -824,8 +824,8 @@ const ClientDashboard = () => {
           {activeTab === 'services' && (
             <>
               {/* Historial de Suscripciones */}
-              <h2 className="font-display font-semibold text-lg mb-4 flex items-center gap-2">
-                <RefreshCw className="w-4 h-4 text-primary" />
+              <h2 className="font-display font-semibold text-lg mb-4 flex items-center gap-2 text-[#1a6fff]">
+                <RefreshCw className="w-4 h-4 text-[#1a6fff]" />
                 Historial de Suscripciones
               </h2>
               <div className="bg-black/40 border border-white/10 backdrop-blur-xl rounded-3xl overflow-hidden" id="tutorial-dashboard-subs">
@@ -945,8 +945,8 @@ const ClientDashboard = () => {
                         >
                           <div className="flex items-center justify-between mb-2">
                             <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-                                <Package className="w-4 h-4 text-primary" />
+                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${accent.avatar}`}>
+                                <Package className="w-4 h-4" />
                               </div>
                               <div>
                                 <p className="font-medium text-sm">{sub?.service_name || 'Servicio'}</p>
