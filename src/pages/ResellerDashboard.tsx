@@ -714,7 +714,7 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                     <button
                       type="button"
                       onClick={() => toggleGroup(profileName)}
-                      className="w-full px-4 py-4 text-left"
+                      className="w-full block px-4 py-4 text-left"
                     >
                       <div className="flex items-center justify-between gap-4">
                         <div className="flex items-center gap-3">
