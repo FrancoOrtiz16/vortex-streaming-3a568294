@@ -44,7 +44,6 @@ export function ProviderAccountsSection() {
   const [editing, setEditing] = useState<AccountForm | null>(null);
   const [saving, setSaving] = useState(false);
   const [showPasswordId, setShowPasswordId] = useState<string | null>(null);
-  const [linkCounts, setLinkCounts] = useState<Record<string, number>>({});
 
   const fetchAccounts = async () => {
     setLoading(true);
@@ -88,23 +87,10 @@ export function ProviderAccountsSection() {
     }
   };
 
-  const fetchLinkCounts = async () => {
-    const { data, error } = await supabase.from('subscriptions').select('credential_email');
-    if (error || !data) return;
-    const map: Record<string, number> = {};
-    (data as { credential_email: string | null }[]).forEach((row) => {
-      const email = row.credential_email || '';
-      if (!email) return;
-      map[email] = (map[email] || 0) + 1;
-    });
-    setLinkCounts(map);
-  };
-
   useEffect(() => {
     fetchAccounts();
     fetchStock();
     fetchServiceNames();
-    fetchLinkCounts();
 
     const handler = () => {
       openNewAccountForm();
@@ -145,7 +131,6 @@ export function ProviderAccountsSection() {
     }
     toast.success('Cuenta eliminada');
     fetchAccounts();
-    fetchLinkCounts();
   };
 
   const daysDiffFromToday = (iso?: string | null) => {
@@ -226,7 +211,6 @@ export function ProviderAccountsSection() {
 
       await fetchAccounts();
       await fetchStock();
-      await fetchLinkCounts();
       closeForm();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error al guardar';
@@ -402,7 +386,7 @@ export function ProviderAccountsSection() {
                 ) : (
                   accounts.map((acc) => {
                     const sem = semaforo(acc.expiry_date);
-                    const linked = linkCounts[acc.credential_email] || 0;
+                    const linked = stock[acc.credential_email]?.profiles_used || 0;
                     const stockData = stock[acc.credential_email];
                     const profilesUsed = stockData?.profiles_used ?? 0;
                     const totalProfiles = stockData?.total_profiles ?? acc.total_profiles ?? 1;
