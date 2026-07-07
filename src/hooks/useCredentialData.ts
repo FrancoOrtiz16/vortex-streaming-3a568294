@@ -46,7 +46,7 @@ export const useCredentialData = (subscriptionId?: string): UseCredentialDataRes
       // Esquema real: credential_email/credential_password/profile_name/profile_pin
       const { data, error: supabaseError } = await supabase
         .from('subscriptions')
-        .select('id, user_id, service_name, credential_email, credential_password, profile_name, profile_pin, status, next_renewal, receipt_url')
+        .select('id, user_id, service_name, profile_name, profile_pin, status, next_renewal, receipt_url')
         .eq('id', subscriptionId)
         .maybeSingle();
 
@@ -65,11 +65,21 @@ export const useCredentialData = (subscriptionId?: string): UseCredentialDataRes
 
       // Validar que tenga los campos básicos (alias internos -> esquema real)
       const d = data as any;
+
+      const { data: credData, error: credError } = await supabase.rpc(
+        'get_subscription_credentials',
+        { _subscription_id: subscriptionId }
+      );
+      if (credError) {
+        console.error('[useCredentialData] RPC error:', credError);
+      }
+      const credRow = Array.isArray(credData) ? credData[0] : credData;
+
       const validCredential: CredentialData = {
         id: d?.id || subscriptionId || '',
         service_name: d?.service_name || '',
-        email_cuenta: d?.credential_email ?? null,
-        password_cuenta: d?.credential_password ?? null,
+        email_cuenta: credRow?.credential_email ?? null,
+        password_cuenta: credRow?.credential_password ?? null,
         perfil: d?.profile_name ?? null,
         pin: d?.profile_pin ?? null,
         user_id: d?.user_id,
