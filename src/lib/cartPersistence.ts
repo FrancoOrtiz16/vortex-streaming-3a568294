@@ -1,10 +1,14 @@
-const CART_STORAGE_KEY = 'vortex_cart_items_v1';
 const BROADCAST_CHANNEL_NAME = 'vortex_cart_channel';
 
-export function loadCartItemsFromStorage() {
+function getCartStorageKey(userId: string | null): string {
+  return userId ? `vortex_cart_items_v1_${userId}` : 'vortex_cart_items_v1_guest';
+}
+
+export function loadCartItemsFromStorage(userId: string | null) {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+    const storageKey = getCartStorageKey(userId);
+    const raw = window.localStorage.getItem(storageKey);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -15,13 +19,14 @@ export function loadCartItemsFromStorage() {
   }
 }
 
-export function saveCartItemsToStorage(items: unknown[]) {
+export function saveCartItemsToStorage(items: unknown[], userId: string | null) {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+    const storageKey = getCartStorageKey(userId);
+    window.localStorage.setItem(storageKey, JSON.stringify(items));
     if ('BroadcastChannel' in window) {
       const channel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-      channel.postMessage({ type: 'CART_UPDATED', payload: items });
+      channel.postMessage({ type: 'CART_UPDATED', payload: items, userId });
       channel.close();
     }
   } catch (error) {
@@ -29,13 +34,15 @@ export function saveCartItemsToStorage(items: unknown[]) {
   }
 }
 
-export function subscribeCartStorage(listener: (items: unknown[]) => void) {
+export function subscribeCartStorage(listener: (items: unknown[]) => void, userId: string | null) {
   if (typeof window === 'undefined') {
     return () => {};
   }
 
+  const storageKey = getCartStorageKey(userId);
+
   const handleStorageEvent = (event: StorageEvent) => {
-    if (event.key !== CART_STORAGE_KEY) return;
+    if (event.key !== storageKey) return;
     if (!event.newValue) {
       listener([]);
       return;
@@ -51,6 +58,7 @@ export function subscribeCartStorage(listener: (items: unknown[]) => void) {
 
   const handleBroadcast = (event: MessageEvent) => {
     if (!event.data || event.data.type !== 'CART_UPDATED') return;
+    if (event.data.userId !== userId) return;
     listener(Array.isArray(event.data.payload) ? event.data.payload : []);
   };
 

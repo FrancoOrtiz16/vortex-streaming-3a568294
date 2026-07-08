@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { useSyncExternalStore } from 'react';
+import { useAuth } from '@/hooks/useAuth';
 import {
   subscribeCart,
   getCartItems,
@@ -10,9 +12,16 @@ import {
   removeFromCart,
   clearCart,
   CartProduct,
+  initCartForUser,
 } from '@/store/cartStore';
 
 export function useCart() {
+  const { user } = useAuth();
+
+  useEffect(() => {
+    initCartForUser(user?.id ?? null);
+  }, [user?.id]);
+
   const items = useSyncExternalStore(subscribeCart, getCartItems);
   const count = useSyncExternalStore(subscribeCart, getCartCount);
   const total = useSyncExternalStore(subscribeCart, getCartTotal);

@@ -23,21 +23,38 @@ export interface CartItem {
 }
 
 let listeners: (() => void)[] = [];
-let cartItems: CartItem[] = loadCartItemsFromStorage();
+let cartItems: CartItem[] = [];
+let currentUserId: string | null = null;
+let unsubscribeStorage: (() => void) | null = null;
 
 function notify() {
   listeners.forEach(l => l());
 }
 
-subscribeCartStorage((items: CartItem[]) => {
-  cartItems = items;
+export function initCartForUser(userId: string | null) {
+  currentUserId = userId;
+  
+  // Limpiar suscripción anterior si existe
+  if (unsubscribeStorage) {
+    unsubscribeStorage();
+  }
+  
+  // Cargar carrito del nuevo usuario
+  cartItems = loadCartItemsFromStorage(userId);
+  
+  // Suscribirse a cambios de storage para el nuevo usuario
+  unsubscribeStorage = subscribeCartStorage((items: CartItem[]) => {
+    cartItems = items;
+    notify();
+  }, userId);
+  
   notify();
-});
+}
 
 export function getCartItems() { return cartItems; }
 
 function persistCart() {
-  saveCartItemsToStorage(cartItems);
+  saveCartItemsToStorage(cartItems, currentUserId);
 }
 
 export function addToCart(product: CartProduct) {
