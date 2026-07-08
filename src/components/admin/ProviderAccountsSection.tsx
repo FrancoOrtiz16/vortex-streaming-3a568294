@@ -227,21 +227,6 @@ export function ProviderAccountsSection() {
 
     setSaving(true);
     try {
-      // if editing existing and password changed, count affected subscriptions
-      let affectedCount = 0;
-      if (editing.id) {
-        // fetch previous account to compare password
-        const prev = accounts.find((a) => a.id === editing.id);
-        const prevPass = prev?.credential_password || '';
-        if (prevPass !== editing.credential_password) {
-          const { count, error } = await supabase
-            .from('subscriptions')
-            .select('id', { count: 'exact' })
-            .eq('credential_email', editing.credential_email);
-          if (!error && typeof count === 'number') affectedCount = count;
-        }
-      }
-
       const payload: any = {
         service_name: editing.service_name.trim() || null,
         credential_email: editing.credential_email.trim(),
@@ -256,9 +241,6 @@ export function ProviderAccountsSection() {
         const { error } = await supabase.from('provider_accounts').update(payload).eq('id', editing.id);
         if (error) throw error;
         toast.success('Cuenta actualizada correctamente');
-        if (affectedCount > 0) {
-          toast.success(`Contraseña actualizada. Se propago a ${affectedCount} suscripciones vinculadas al correo ${editing.credential_email}`);
-        }
       } else {
         const { error } = await supabase.from('provider_accounts').insert(payload);
         if (error) throw error;
