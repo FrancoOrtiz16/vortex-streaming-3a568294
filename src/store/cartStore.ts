@@ -63,11 +63,20 @@ export function addToCart(product: CartProduct) {
   // Las compras nuevas pueden tener la misma identificación de producto pero
   // una duración distinta, por lo que solo se agrupan si duración y clave coinciden.
   if (product.renewal && product.subscription_id) {
-    const existing = cartItems.find(i => i.product.subscription_id === product.subscription_id);
-    if (existing) {
+    const existingIndex = cartItems.findIndex(
+      i => i.product.subscription_id === product.subscription_id
+    );
+
+    if (existingIndex !== -1) {
+      // Ya estaba en el carrito: refrescar con los datos actuales del producto (precio, fecha de expiración, nota de renovación) en vez de dejar los datos viejos con los que se agregó la primera vez.
+      cartItems = cartItems.map((item, index) =>
+        index === existingIndex ? { product, quantity: 1 } : item
+      );
+      persistCart();
       notify();
       return;
     }
+
     cartItems = [...cartItems, { product, quantity: 1 }];
     persistCart();
     notify();
