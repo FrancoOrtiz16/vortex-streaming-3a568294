@@ -239,7 +239,7 @@ export function ManualSubscriptionModal({
       }
       const startDate = getVETDateString();
       const expiryDate = durationDays
-        ? getVETDateString(addVETDays(new Date(startDate), durationDays))
+        ? getVETDateString(addVETDays(new Date(`${startDate}T00:00:00-04:00`), durationDays))
         : '';
       const servicePrice = selectedService
         ? getResellerPrice(selectedService.id, selectedService.price)
