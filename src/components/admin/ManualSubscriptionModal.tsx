@@ -361,11 +361,32 @@ export function ManualSubscriptionModal({
         next_renewal: getVETDateInputISO(expiryDate),
       };
 
-      const { error } = await supabase
+      const { data: newSub, error } = await supabase
         .from('subscriptions')
-        .insert([payload]);
+        .insert([payload])
+        .select('id')
+        .single();
 
       if (error) throw error;
+
+      const { error: paymentHistoryError } = await supabase
+        .from('payment_history')
+        .insert({
+          user_id: linkedProfile.user_id,
+          subscription_id: newSub.id,
+          amount: form.servicePrice || 0,
+          status: 'approved',
+          is_renewal: false,
+          notes: JSON.stringify({
+            approved_at: new Date().toISOString(),
+            source: 'ManualSubscriptionModal',
+          }),
+        });
+
+      if (paymentHistoryError) {
+        console.error('[ManualSubscriptionModal] Error registrando en payment_history:', paymentHistoryError);
+        toast.error('Suscripción creada, pero no se pudo registrar el pago inicial. Contacta soporte técnico.');
+      }
 
       toast.success(`✅ Suscripción manual creada para ${form.clientName}`);
       onSuccess();
