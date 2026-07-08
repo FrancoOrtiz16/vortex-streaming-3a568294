@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Pencil, Trash2, Copy, Eye, EyeOff, Plus } from 'lucide-react';
+import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send } from 'lucide-react';
+import {
+  getProviderAccountResyncConfirmMessage,
+  getProviderAccountResyncFeedbackMessage,
+} from './providerAccounts.utils';
 
 interface ProviderAccount {
   id: string;
@@ -159,6 +163,33 @@ export function ProviderAccountsSection() {
       toast.success('Contraseña copiada al portapapeles');
     } catch (e) {
       toast.error('No se pudo copiar');
+    }
+  };
+
+  const handleResyncPassword = async (acc: ProviderAccount) => {
+    const confirmed = window.confirm(
+      getProviderAccountResyncConfirmMessage(acc.service_name, acc.credential_email)
+    );
+    if (!confirmed) return;
+
+    try {
+      const { data, error } = await supabase.rpc('resync_provider_password', {
+        p_account_id: acc.id,
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      const affectedCount = typeof data === 'number' ? data : 0;
+      if (affectedCount > 0) {
+        toast.success(getProviderAccountResyncFeedbackMessage(affectedCount));
+      } else {
+        toast.error(getProviderAccountResyncFeedbackMessage(0));
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error al repartir la contraseña';
+      toast.error(message);
     }
   };
 
@@ -449,6 +480,14 @@ export function ProviderAccountsSection() {
                         </td>
                         <td>
                           <div className="flex items-center gap-2 justify-end">
+                            <button
+                              type="button"
+                              onClick={() => handleResyncPassword(acc)}
+                              className="icon-btn"
+                              title="Repartir contraseña ahora"
+                            >
+                              <Send className="w-4 h-4" />
+                            </button>
                             <button type="button" onClick={() => handleEdit(acc)} className="icon-btn" title="Editar cuenta">
                               <Pencil className="w-4 h-4" />
                             </button>
