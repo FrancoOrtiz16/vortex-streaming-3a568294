@@ -158,11 +158,36 @@ export function ProviderAccountsSection() {
 
   const handleCopy = async (text?: string | null) => {
     if (!text) return;
+    
     try {
-      await navigator.clipboard.writeText(text);
-      toast.success('Contraseña copiada al portapapeles');
+      // Try modern clipboard API first
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        toast.success('Contraseña copiada al portapapeles');
+        return;
+      }
     } catch (e) {
-      toast.error('No se pudo copiar');
+      // Fallback if clipboard fails
+    }
+
+    // Fallback method using textarea
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const success = document.execCommand('copy');
+      document.body.removeChild(textarea);
+
+      if (success) {
+        toast.success('Contraseña copiada al portapapeles');
+      } else {
+        throw new Error('execCommand failed');
+      }
+    } catch (e) {
+      toast.error('No se pudo copiar. Verifica los permisos de tu navegador.');
     }
   };
 
