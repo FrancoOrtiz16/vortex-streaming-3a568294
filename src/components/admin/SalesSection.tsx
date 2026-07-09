@@ -268,19 +268,33 @@ export function SalesSection() {
       const startDate = new Date(year, month - 1, 1).toISOString();
       const endDate = new Date(year, month, 1).toISOString();
 
-      const { data, error } = await supabase
+      const { data: paymentsData, error: paymentsError } = await supabase
         .from('payment_history' as any)
         .select('amount')
         .eq('status', 'approved')
+        .eq('is_renewal', false)
         .gte('created_at', startDate)
         .lt('created_at', endDate);
 
-      if (error) throw error;
+      if (paymentsError) throw paymentsError;
 
-      const total = ((data as any[]) || []).reduce(
-        (sum, row) => sum + (Number(row.amount) || 0), 0
-      );
-      if (isMountedRef.current) setRealSalesPeriod(total);
+      const payments = (paymentsData as any[]) || [];
+      const revenue = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+
+      const { data: costLogData, error: costLogError } = await supabase
+        .from('provider_cost_history_log' as any)
+        .select('total_cost')
+        .lt('changed_at', endDate)
+        .order('changed_at', { ascending: false })
+        .limit(1);
+
+      if (costLogError) throw costLogError;
+
+      const providerCost = (costLogData && costLogData[0])
+        ? Number(costLogData[0].total_cost) || 0
+        : 0;
+
+      if (isMountedRef.current) setRealSalesPeriod(revenue);
     } catch (err) {
       console.error('[SalesSection] fetchRealSalesForMonth error:', err);
       if (isMountedRef.current) setRealSalesPeriod(0);
