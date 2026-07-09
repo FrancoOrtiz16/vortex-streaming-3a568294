@@ -39,6 +39,7 @@ export function SalesSection() {
   const [profileMap, setProfileMap] = useState<Map<string, string>>(new Map());
   const [providerCosts, setProviderCosts] = useState<ProviderCost[]>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
+  const [decryptedEmailById, setDecryptedEmailById] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [totalRevenue, setTotalRevenue] = useState<number>(0);
   const [totalProviderCost, setTotalProviderCost] = useState<number>(0);
@@ -127,6 +128,25 @@ export function SalesSection() {
           proxima_fecha: s.next_renewal,
         })) || [];
         setSubscriptions(mapped);
+
+        const subscriptionIds = mapped.map((s) => s.id).filter(Boolean);
+        if (subscriptionIds.length > 0) {
+          const { data: credsData, error: credsError } = await supabase.rpc(
+            'get_subscriptions_credentials_batch',
+            { _subscription_ids: subscriptionIds },
+          );
+          if (!credsError && credsData) {
+            const emailMap: Record<string, string> = {};
+            (credsData as any[]).forEach((row) => {
+              if (row?.id && row?.credential_email) {
+                emailMap[row.id] = String(row.credential_email).trim().toLowerCase();
+              }
+            });
+            setDecryptedEmailById(emailMap);
+          } else if (credsError) {
+            console.error('[SalesSection] Error descifrando correos en batch:', credsError);
+          }
+        }
 
         const pMap = new Map<string, string>();
         ((profilesData as any[]) || []).forEach((p: any) => {
@@ -234,18 +254,18 @@ export function SalesSection() {
   const activeSubscriptionCountByEmail = useMemo(() => {
     const counts: Record<string, number> = {};
     subscriptions.forEach((sub) => {
-      const email = (sub as any).credential_email?.trim?.().toLowerCase?.() || '';
+      const email = decryptedEmailById[sub.id] || '';
       if (!email) return;
       if (sub.status === 'active' || sub.status === 'confirmed') {
         counts[email] = (counts[email] || 0) + 1;
       }
     });
     return counts;
-  }, [subscriptions]);
+  }, [subscriptions, decryptedEmailById]);
 
-  const getProviderCost = useCallback((subscription: Subscription & { credential_email?: string | null; service_id?: string | null }): number => {
+  const getProviderCost = useCallback((subscription: Subscription & { service_id?: string | null }): number => {
     const name = subscription.service_name?.toLowerCase() || '';
-    const email = subscription.credential_email?.trim().toLowerCase() || '';
+    const email = decryptedEmailById[(subscription as any).id] || '';
 
     const linkedCost = providerCosts.find(
       (c) => c.is_active && c.tipo === 'profile' && c.linked_subscription_id === (subscription as any).id
