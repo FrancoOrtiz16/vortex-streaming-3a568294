@@ -314,12 +314,13 @@ export function InventorySection() {
           <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Orden de Prioridad</label>
           <input
             type="number"
+            step="0.1"
             value={editing?.sort_order ?? 0}
-            onChange={e => setEditing(prev => prev ? { ...prev, sort_order: parseInt(e.target.value) || 0 } : null)}
+            onChange={e => setEditing(prev => prev ? { ...prev, sort_order: parseFloat(e.target.value) || 0 } : null)}
             className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-            placeholder="1 = primero"
+            placeholder="0.1 = después del 0, antes del 1"
           />
-          <p className="text-[10px] text-muted-foreground mt-1">Menor número = aparece primero en el catálogo</p>
+          <p className="text-[10px] text-muted-foreground mt-1">Menor número = aparece primero en el catálogo. Acepta decimales (ej. 0.1) para insertar entre dos posiciones existentes.</p>
         </div>
       </div>
 
