@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 
 interface CredentialData {
@@ -28,8 +28,11 @@ export const useCredentialData = (subscriptionId?: string): UseCredentialDataRes
   const [credentials, setCredentials] = useState<CredentialData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const timedOutRef = useRef(false);
 
   const fetchCredentials = useCallback(async () => {
+    timedOutRef.current = false;
+    
     // Sin ID, retornar estado vacío
     if (!subscriptionId) {
       setCredentials(null);
@@ -51,6 +54,10 @@ export const useCredentialData = (subscriptionId?: string): UseCredentialDataRes
         .maybeSingle();
 
       if (supabaseError) {
+        if (timedOutRef.current) {
+          console.warn('[useCredentialData] Respuesta tardía ignorada (ya hubo timeout)');
+          return;
+        }
         console.error('[useCredentialData] Supabase error:', supabaseError);
         setError(new Error(supabaseError.message || 'Error cargando credenciales'));
         setCredentials(null);
@@ -58,6 +65,10 @@ export const useCredentialData = (subscriptionId?: string): UseCredentialDataRes
       }
 
       if (!data || Object.keys(data).length === 0) {
+        if (timedOutRef.current) {
+          console.warn('[useCredentialData] Respuesta tardía ignorada (ya hubo timeout)');
+          return;
+        }
         console.warn('[useCredentialData] No credentials found for subscription:', subscriptionId?.slice(0, 8) + '...');
         setCredentials(null);
         return;
@@ -71,6 +82,10 @@ export const useCredentialData = (subscriptionId?: string): UseCredentialDataRes
         { _subscription_id: subscriptionId }
       );
       if (credError) {
+        if (timedOutRef.current) {
+          console.warn('[useCredentialData] Respuesta tardía ignorada (ya hubo timeout)');
+          return;
+        }
         console.error('[useCredentialData] RPC error:', credError);
         setError(new Error('No se pudieron descifrar las credenciales. Contacta soporte.'));
         setCredentials(null);
@@ -90,9 +105,17 @@ export const useCredentialData = (subscriptionId?: string): UseCredentialDataRes
         next_renewal: d?.next_renewal ?? null,
       };
 
+      if (timedOutRef.current) {
+        console.warn('[useCredentialData] Respuesta tardía ignorada (ya hubo timeout)');
+        return;
+      }
       setCredentials(validCredential);
       console.debug('[useCredentialData] Credentials loaded successfully');
     } catch (err) {
+      if (timedOutRef.current) {
+        console.warn('[useCredentialData] Respuesta tardía ignorada (ya hubo timeout)');
+        return;
+      }
       console.error('[useCredentialData] Catch error:', err);
       setError(err instanceof Error ? err : new Error('Error desconocido'));
       setCredentials(null);
@@ -106,6 +129,7 @@ export const useCredentialData = (subscriptionId?: string): UseCredentialDataRes
     const timer = setTimeout(() => {
       if (isLoading) {
         console.warn('[useCredentialData] Loading timeout reached');
+        timedOutRef.current = true;
         setIsLoading(false);
         setError(new Error('Tiempo de espera agotado. Reintente.'));
       }
