@@ -351,8 +351,6 @@ export function ManualSubscriptionModal({
         service_id: form.serviceId || null,
         service_name: form.serviceName,
         status: 'active',
-        credential_email: form.credentialEmail || null,
-        credential_password: form.credentialPassword || null,
         subscription_code: form.externalId || null,
         profile_name: form.profileName || null,
         profile_pin: form.profilePin || null,
@@ -386,6 +384,18 @@ export function ManualSubscriptionModal({
       if (paymentHistoryError) {
         console.error('[ManualSubscriptionModal] Error registrando en payment_history:', paymentHistoryError);
         toast.error('Suscripción creada, pero no se pudo registrar el pago inicial. Contacta soporte técnico.');
+      }
+
+      if (form.credentialEmail || form.credentialPassword) {
+        const { error: credError } = await supabase.rpc('set_subscription_credentials', {
+          _subscription_id: newSub.id,
+          _credential_email: form.credentialEmail || null,
+          _credential_password: form.credentialPassword || null,
+        });
+        if (credError) {
+          console.error('[ManualSubscriptionModal] Error guardando credenciales cifradas:', credError);
+          toast.error('Suscripción creada, pero no se pudieron guardar las credenciales cifradas. Edítalas desde el panel de suscripciones.');
+        }
       }
 
       toast.success(`✅ Suscripción manual creada para ${form.clientName}`);
