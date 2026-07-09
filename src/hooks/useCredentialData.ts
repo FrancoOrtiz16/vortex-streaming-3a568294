@@ -72,6 +72,9 @@ export const useCredentialData = (subscriptionId?: string): UseCredentialDataRes
       );
       if (credError) {
         console.error('[useCredentialData] RPC error:', credError);
+        setError(new Error('No se pudieron descifrar las credenciales. Contacta soporte.'));
+        setCredentials(null);
+        return;
       }
       const credRow = Array.isArray(credData) ? credData[0] : credData;
 
