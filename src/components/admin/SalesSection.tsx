@@ -57,6 +57,8 @@ export function SalesSection() {
     margin: 0,
   });
   const [loadingRealSales, setLoadingRealSales] = useState(false);
+  const [weeklyChartData, setWeeklyChartData] = useState<Array<{ day: string; ventas: number; costos: number; ganancia: number }>>([]);
+  const [weeklyChartLoading, setWeeklyChartLoading] = useState(false);
   const isMountedRef = useRef(true);
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
@@ -221,77 +223,6 @@ export function SalesSection() {
     }
   }, [computeMonthlyMetrics, currentMonthKey]);
 
-  useEffect(() => {
-    console.debug('[SalesSection] Setting up Realtime channel');
-
-    const channel = supabase.channel('subscriptions-changes');
-
-    const handleSubscriptionRealtime = (payload: unknown) => {
-      const eventType = (payload as { eventType?: string }).eventType;
-      const newRecord = (payload as { new?: Subscription }).new;
-      const oldRecord = (payload as { old?: Subscription }).old;
-      console.debug('[SalesSection] Realtime subscription event:', eventType, newRecord, oldRecord);
-      if (!isMountedRef.current) return;
-
-      setSubscriptions((prev) => {
-        if (eventType === 'INSERT' && newRecord) {
-          return [newRecord, ...prev];
-        }
-        if (eventType === 'UPDATE' && newRecord) {
-          return prev.map((sub) => (sub.id === newRecord.id ? newRecord : sub));
-        }
-        if (eventType === 'DELETE' && oldRecord) {
-          return prev.filter((sub) => sub.id !== oldRecord.id);
-        }
-        return prev;
-      });
-
-      markUpdated();
-    };
-
-    const handleServicesRealtime = async (payload: unknown) => {
-      const eventType = (payload as { eventType?: string }).eventType;
-      console.debug('[SalesSection] Realtime services event:', eventType, payload);
-      if (!isMountedRef.current) return;
-      await fetchSubscriptionsAndPrices();
-      markUpdated();
-    };
-
-    const handleProviderCostsRealtime = async (payload: unknown) => {
-      const eventType = (payload as { eventType?: string }).eventType;
-      console.debug('[SalesSection] Realtime provider_costs event:', eventType, payload);
-      if (!isMountedRef.current) return;
-      await fetchSubscriptionsAndPrices();
-      await refreshTopKpis();
-      markUpdated();
-    };
-
-    const handlePaymentHistoryRealtime = () => {
-      console.debug('[SalesSection] Realtime payment_history event');
-      if (!isMountedRef.current) return;
-      void refreshTopKpis();
-      markUpdated();
-    };
-
-    channel
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'subscriptions' }, handleSubscriptionRealtime)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, handleServicesRealtime)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_costs' }, handleProviderCostsRealtime)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_history' }, handlePaymentHistoryRealtime)
-      .subscribe((status) => {
-        console.debug('[SalesSection] Realtime channel status:', status);
-      });
-
-    return () => {
-      console.debug('[SalesSection] Cleaning up Realtime channel');
-      if (syncTimeoutRef.current) {
-        clearTimeout(syncTimeoutRef.current);
-        syncTimeoutRef.current = null;
-      }
-      supabase.removeChannel(channel);
-    };
-  }, [fetchSubscriptionsAndPrices, markUpdated, refreshTopKpis]);
-
   const now = useMemo(() => new Date(), []);
   const thisMonth = useMemo(() => new Date(now.getFullYear(), now.getMonth(), 1), [now]);
   const thisWeekStart = useMemo(() => {
@@ -299,43 +230,6 @@ export function SalesSection() {
     weekStart.setDate(now.getDate() - now.getDay());
     return weekStart;
   }, [now]);
-
-  const fetchRealSalesForMonth = useCallback(async (monthKey: string) => {
-    setLoadingRealSales(true);
-    try {
-      const result = await computeMonthlyMetrics(monthKey);
-      if (isMountedRef.current) {
-        setPeriodMetrics(result);
-      }
-    } catch (err) {
-      console.error('[SalesSection] fetchRealSalesForMonth error:', err);
-      if (isMountedRef.current) {
-        setPeriodMetrics({ revenue: 0, providerCost: 0, profit: 0, margin: 0 });
-      }
-    } finally {
-      if (isMountedRef.current) setLoadingRealSales(false);
-    }
-  }, [computeMonthlyMetrics]);
-
-  useEffect(() => {
-    refreshTopKpis();
-  }, [refreshTopKpis]);
-
-  useEffect(() => {
-    fetchRealSalesForMonth(selectedMonth);
-  }, [selectedMonth, fetchRealSalesForMonth]);
-
-  const monthOptions = useMemo(() => {
-    const opts: Array<{ value: string; label: string }> = [];
-    const nowDate = new Date();
-    for (let i = 0; i < 6; i++) {
-      const d = new Date(nowDate.getFullYear(), nowDate.getMonth() - i, 1);
-      const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const label = d.toLocaleDateString('es-VE', { month: 'long', year: 'numeric' });
-      opts.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
-    }
-    return opts;
-  }, []);
 
   const activeSubscriptionCountByEmail = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -399,7 +293,172 @@ export function SalesSection() {
     return partialCost ? (partialCost.cost_per_profile ?? partialCost.cost_per_account ?? 0) : 0;
   }, [activeSubscriptionCountByEmail, providerAccounts, providerCosts]);
 
-  
+  const fetchWeeklyTrend = useCallback(async () => {
+    try {
+      setWeeklyChartLoading(true);
+      const days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+      const weekStartDate = new Date(thisWeekStart);
+      weekStartDate.setHours(0, 0, 0, 0);
+      const weekEndDate = new Date(weekStartDate);
+      weekEndDate.setDate(weekEndDate.getDate() + 7);
+
+      const { data: paymentsData, error: paymentsError } = await supabase
+        .from('payment_history' as any)
+        .select('amount, subscription_id, created_at')
+        .eq('status', 'approved')
+        .eq('is_renewal', false)
+        .gte('created_at', weekStartDate.toISOString())
+        .lt('created_at', weekEndDate.toISOString());
+
+      if (paymentsError) throw paymentsError;
+
+      const payments = (paymentsData as any[]) || [];
+      const subsById = new Map(subscriptions.map((s) => [s.id, s]));
+
+      const dayBuckets: Record<string, { ventas: number; costos: number }> = {};
+      days.forEach((day) => { dayBuckets[day] = { ventas: 0, costos: 0 }; });
+
+      payments.forEach((payment) => {
+        const paymentDate = new Date(payment.created_at);
+        const dayIndex = (paymentDate.getDay() + 6) % 7;
+        const dayLabel = days[dayIndex];
+
+        const amount = Number(payment.amount) || 0;
+        dayBuckets[dayLabel].ventas += amount;
+
+        const relatedSub = payment.subscription_id ? subsById.get(payment.subscription_id) : null;
+        if (relatedSub) {
+          dayBuckets[dayLabel].costos += getProviderCost(relatedSub as any);
+        }
+      });
+
+      const result = days.map((day) => ({
+        day,
+        ventas: Math.round(dayBuckets[day].ventas),
+        costos: Math.round(dayBuckets[day].costos),
+        ganancia: Math.round(dayBuckets[day].ventas - dayBuckets[day].costos),
+      }));
+
+      if (isMountedRef.current) setWeeklyChartData(result);
+    } catch (err) {
+      console.error('[SalesSection] fetchWeeklyTrend error:', err);
+    } finally {
+      if (isMountedRef.current) setWeeklyChartLoading(false);
+    }
+  }, [thisWeekStart, subscriptions, getProviderCost]);
+
+  const fetchRealSalesForMonth = useCallback(async (monthKey: string) => {
+    setLoadingRealSales(true);
+    try {
+      const result = await computeMonthlyMetrics(monthKey);
+      if (isMountedRef.current) {
+        setPeriodMetrics(result);
+      }
+    } catch (err) {
+      console.error('[SalesSection] fetchRealSalesForMonth error:', err);
+      if (isMountedRef.current) {
+        setPeriodMetrics({ revenue: 0, providerCost: 0, profit: 0, margin: 0 });
+      }
+    } finally {
+      if (isMountedRef.current) setLoadingRealSales(false);
+    }
+  }, [computeMonthlyMetrics]);
+
+  useEffect(() => {
+    console.debug('[SalesSection] Setting up Realtime channel');
+
+    const channel = supabase.channel('subscriptions-changes');
+
+    const handleSubscriptionRealtime = (payload: unknown) => {
+      const eventType = (payload as { eventType?: string }).eventType;
+      const newRecord = (payload as { new?: Subscription }).new;
+      const oldRecord = (payload as { old?: Subscription }).old;
+      console.debug('[SalesSection] Realtime subscription event:', eventType, newRecord, oldRecord);
+      if (!isMountedRef.current) return;
+
+      setSubscriptions((prev) => {
+        if (eventType === 'INSERT' && newRecord) {
+          return [newRecord, ...prev];
+        }
+        if (eventType === 'UPDATE' && newRecord) {
+          return prev.map((sub) => (sub.id === newRecord.id ? newRecord : sub));
+        }
+        if (eventType === 'DELETE' && oldRecord) {
+          return prev.filter((sub) => sub.id !== oldRecord.id);
+        }
+        return prev;
+      });
+
+      markUpdated();
+    };
+
+    const handleServicesRealtime = async (payload: unknown) => {
+      const eventType = (payload as { eventType?: string }).eventType;
+      console.debug('[SalesSection] Realtime services event:', eventType, payload);
+      if (!isMountedRef.current) return;
+      await fetchSubscriptionsAndPrices();
+      markUpdated();
+    };
+
+    const handleProviderCostsRealtime = async (payload: unknown) => {
+      const eventType = (payload as { eventType?: string }).eventType;
+      console.debug('[SalesSection] Realtime provider_costs event:', eventType, payload);
+      if (!isMountedRef.current) return;
+      await fetchSubscriptionsAndPrices();
+      await refreshTopKpis();
+      markUpdated();
+    };
+
+    const handlePaymentHistoryRealtime = () => {
+      console.debug('[SalesSection] Realtime payment_history event');
+      if (!isMountedRef.current) return;
+      void refreshTopKpis();
+      void fetchWeeklyTrend();
+      markUpdated();
+    };
+
+    channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'subscriptions' }, handleSubscriptionRealtime)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, handleServicesRealtime)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_costs' }, handleProviderCostsRealtime)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_history' }, handlePaymentHistoryRealtime)
+      .subscribe((status) => {
+        console.debug('[SalesSection] Realtime channel status:', status);
+      });
+
+    return () => {
+      console.debug('[SalesSection] Cleaning up Realtime channel');
+      if (syncTimeoutRef.current) {
+        clearTimeout(syncTimeoutRef.current);
+        syncTimeoutRef.current = null;
+      }
+      supabase.removeChannel(channel);
+    };
+  }, [fetchSubscriptionsAndPrices, markUpdated, refreshTopKpis, fetchWeeklyTrend]);
+
+  useEffect(() => {
+    refreshTopKpis();
+  }, [refreshTopKpis]);
+
+  useEffect(() => {
+    fetchWeeklyTrend();
+  }, [fetchWeeklyTrend]);
+
+  useEffect(() => {
+    fetchRealSalesForMonth(selectedMonth);
+  }, [selectedMonth, fetchRealSalesForMonth]);
+
+  const monthOptions = useMemo(() => {
+    const opts: Array<{ value: string; label: string }> = [];
+    const nowDate = new Date();
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(nowDate.getFullYear(), nowDate.getMonth() - i, 1);
+      const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const label = d.toLocaleDateString('es-VE', { month: 'long', year: 'numeric' });
+      opts.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
+    }
+    return opts;
+  }, []);
 
   const monthlyRevenue = useMemo(() => {
     return subscriptions
@@ -457,54 +516,6 @@ export function SalesSection() {
       .slice(0, 3)
       .map(([name, data]) => ({ name, ...data }));
   }, [subscriptions, servicePrices, getProviderCost]);
-
-  const weeklyData = useMemo(() => {
-    const days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-    const dayData: { [key: string]: { ventas: number; costos: number; ganancia: number } } = {};
-
-    days.forEach((day, idx) => {
-      const dayDate = new Date(thisWeekStart);
-      dayDate.setDate(thisWeekStart.getDate() + idx);
-      const dayStartDate = new Date(dayDate);
-      dayStartDate.setHours(0, 0, 0, 0);
-      const dayStart = dayStartDate.getTime();
-      const dayEndDate = new Date(dayDate);
-      dayEndDate.setHours(23, 59, 59, 999);
-      const dayEnd = dayEndDate.getTime();
-
-      const daySubs = subscriptions.filter((sub) => {
-        const subDate = new Date(sub.created_at).getTime();
-        return subDate >= dayStart && subDate <= dayEnd;
-      });
-
-      const daySales = daySubs.reduce((sum, sub) => {
-        const price = servicePrices[sub.service_name.toLowerCase()] || 0;
-        return sum + price;
-      }, 0);
-
-      const dayCosts = daySubs.reduce((sum, sub) => {
-        const cost = getProviderCost(sub as any);
-        return sum + cost;
-      }, 0);
-
-      dayData[day] = { 
-        ventas: Math.round(daySales), 
-        costos: Math.round(dayCosts),
-        ganancia: Math.round(daySales - dayCosts),
-      };
-    });
-
-    return ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((day) => ({
-      day,
-      ventas: dayData[day].ventas,
-      costos: dayData[day].costos,
-      ganancia: dayData[day].ganancia,
-    }));
-  }, [subscriptions, servicePrices, thisWeekStart, getProviderCost]);
-
-  const maxWeeklySales = useMemo(() => {
-    return Math.max(1, ...weeklyData.map((item) => Math.max(item.ventas, item.costos)));
-  }, [weeklyData]);
 
   const recentSubscriptions = useMemo(() => {
     return [...subscriptions]
@@ -702,7 +713,7 @@ export function SalesSection() {
           <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Tendencia — última semana</h3>
           <div className="h-[200px] sm:h-[160px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={weeklyData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+              <ComposedChart data={weeklyChartData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
                 <XAxis
                   dataKey="day"
@@ -764,7 +775,7 @@ export function SalesSection() {
               <span className="text-muted-foreground">Ingresos</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-sm" style={{ backgroundColor: 'rgba(239,68,68,0.4)' }} />
+              <div className="w-2 h-2 rounded-sm" style={{ backgroundColor: 'rgba(236, 18, 18, 0.4)' }} />
               <span className="text-muted-foreground">Costos</span>
             </div>
           </div>
