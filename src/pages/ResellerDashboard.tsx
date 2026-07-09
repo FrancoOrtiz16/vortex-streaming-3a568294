@@ -425,6 +425,10 @@ const ResellerDashboard = () => {
     return '';
   };
 
+  const isValidWhatsAppFormat = (phone: string): boolean => {
+    return /^\+[1-9]\d{7,14}$/.test(phone.trim());
+  };
+
   const handleSendWhatsApp = async (subscription: ResellerSubscription) => {
     const phone = subscription.client_phone?.trim();
     if (!phone) {
@@ -508,6 +512,14 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
     const newProfileName = data.name;
     const newProfilePin = data.pin;
     const newClientPhone = data.phone;
+
+    if (newClientPhone && !isValidWhatsAppFormat(newClientPhone)) {
+      toast.error(
+        'El número de WhatsApp debe incluir el símbolo + y el código de país, sin espacios ni guiones. Ejemplo: +584241234567'
+      );
+      setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: false } }));
+      return;
+    }
 
     const { error } = await supabase
       .from('subscriptions')
@@ -859,7 +871,7 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                                         <Input
                                           value={ef.phone}
                                           onChange={(e) => handleInlineChange(subscription.id, 'phone', e.target.value)}
-                                          placeholder="04XXXXXXXXX"
+                                          placeholder="+584XXXXXXXXX"
                                           className="mt-2 border border-[#FFC966]/30 bg-[#0b172a] text-white placeholder:text-slate-400 focus-visible:ring-[#FFC966]/50"
                                         />
                                       </div>
