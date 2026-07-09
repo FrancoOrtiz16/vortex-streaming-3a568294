@@ -39,7 +39,6 @@ export function SalesSection() {
   const [profileMap, setProfileMap] = useState<Map<string, string>>(new Map());
   const [providerCosts, setProviderCosts] = useState<ProviderCost[]>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
-  const [activeSubscriptions, setActiveSubscriptions] = useState<Subscription[]>([]);
   const [loading, setLoading] = useState(true);
   const [totalRevenue, setTotalRevenue] = useState<number>(0);
   const [totalProviderCost, setTotalProviderCost] = useState<number>(0);
@@ -161,41 +160,66 @@ export function SalesSection() {
   useEffect(() => {
     isMountedRef.current = true;
     fetchSubscriptionsAndPrices();
-    // fetch active subscriptions separately for KPI calculations
-    const fetchActive = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('subscriptions' as any)
-          .select('id, user_id, service_name, status, created_at, credential_email, service_id')
-          .eq('status', 'active');
-        if (error) throw error;
-        if (isMountedRef.current) setActiveSubscriptions((data as unknown as Subscription[]) || []);
-      } catch (err) {
-        console.error('[SalesSection] fetchActive error', err);
-      }
-    };
-    void fetchActive();
     return () => {
       isMountedRef.current = false;
     };
   }, [fetchSubscriptionsAndPrices]);
 
-  // re-fetch active subscriptions whenever base subscriptions change (realtime updates)
-  useEffect(() => {
-    const fetchActive = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('subscriptions' as any)
-          .select('id, user_id, service_name, status, created_at, credential_email, service_id')
-          .eq('status', 'active');
-        if (error) throw error;
-        if (isMountedRef.current) setActiveSubscriptions((data as unknown as Subscription[]) || []);
-      } catch (err) {
-        console.error('[SalesSection] fetchActive error', err);
+  const computeMonthlyMetrics = useCallback(async (monthKey: string) => {
+    const [year, month] = monthKey.split('-').map(Number);
+    const startDate = new Date(year, month - 1, 1).toISOString();
+    const endDate = new Date(year, month, 1).toISOString();
+
+    const { data: paymentsData, error: paymentsError } = await supabase
+      .from('payment_history' as any)
+      .select('amount')
+      .eq('status', 'approved')
+      .eq('is_renewal', false)
+      .gte('created_at', startDate)
+      .lt('created_at', endDate);
+
+    if (paymentsError) throw paymentsError;
+
+    const payments = (paymentsData as any[]) || [];
+    const revenue = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+
+    const { data: costLogData, error: costLogError } = await (supabase
+      .from('provider_cost_history_log' as any)
+      .select('total_cost')
+      .lt('changed_at', endDate)
+      .order('changed_at', { ascending: false })
+      .limit(1) as any);
+
+    if (costLogError) throw costLogError;
+
+    const providerCost = (costLogData && costLogData[0])
+      ? Number((costLogData[0] as { total_cost?: number | string | null }).total_cost) || 0
+      : 0;
+
+    const profit = revenue - providerCost;
+    const margin = revenue === 0 ? 0 : (profit / revenue) * 100;
+
+    return { revenue, providerCost, profit, margin };
+  }, []);
+
+  const currentMonthKey = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }, []);
+
+  const refreshTopKpis = useCallback(async () => {
+    try {
+      const result = await computeMonthlyMetrics(currentMonthKey);
+      if (isMountedRef.current) {
+        setTotalRevenue(result.revenue);
+        setTotalProviderCost(result.providerCost);
+        setRealProfit(result.profit);
+        setMargin(result.margin);
       }
-    };
-    void fetchActive();
-  }, [subscriptions]);
+    } catch (err) {
+      console.error('[SalesSection] refreshTopKpis error:', err);
+    }
+  }, [computeMonthlyMetrics, currentMonthKey]);
 
   useEffect(() => {
     console.debug('[SalesSection] Setting up Realtime channel');
@@ -238,6 +262,14 @@ export function SalesSection() {
       console.debug('[SalesSection] Realtime provider_costs event:', eventType, payload);
       if (!isMountedRef.current) return;
       await fetchSubscriptionsAndPrices();
+      await refreshTopKpis();
+      markUpdated();
+    };
+
+    const handlePaymentHistoryRealtime = () => {
+      console.debug('[SalesSection] Realtime payment_history event');
+      if (!isMountedRef.current) return;
+      void refreshTopKpis();
       markUpdated();
     };
 
@@ -245,6 +277,7 @@ export function SalesSection() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'subscriptions' }, handleSubscriptionRealtime)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, handleServicesRealtime)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_costs' }, handleProviderCostsRealtime)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_history' }, handlePaymentHistoryRealtime)
       .subscribe((status) => {
         console.debug('[SalesSection] Realtime channel status:', status);
       });
@@ -257,7 +290,7 @@ export function SalesSection() {
       }
       supabase.removeChannel(channel);
     };
-  }, [fetchSubscriptionsAndPrices, markUpdated]);
+  }, [fetchSubscriptionsAndPrices, markUpdated, refreshTopKpis]);
 
   const now = useMemo(() => new Date(), []);
   const thisMonth = useMemo(() => new Date(now.getFullYear(), now.getMonth(), 1), [now]);
@@ -270,41 +303,9 @@ export function SalesSection() {
   const fetchRealSalesForMonth = useCallback(async (monthKey: string) => {
     setLoadingRealSales(true);
     try {
-      const [year, month] = monthKey.split('-').map(Number);
-      const startDate = new Date(year, month - 1, 1).toISOString();
-      const endDate = new Date(year, month, 1).toISOString();
-
-      const { data: paymentsData, error: paymentsError } = await supabase
-        .from('payment_history' as any)
-        .select('amount')
-        .eq('status', 'approved')
-        .eq('is_renewal', false)
-        .gte('created_at', startDate)
-        .lt('created_at', endDate);
-
-      if (paymentsError) throw paymentsError;
-
-      const payments = (paymentsData as any[]) || [];
-      const revenue = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-
-      const { data: costLogData, error: costLogError } = await supabase
-        .from('provider_cost_history_log' as any)
-        .select('total_cost')
-        .lt('changed_at', endDate)
-        .order('changed_at', { ascending: false })
-        .limit(1);
-
-      if (costLogError) throw costLogError;
-
-      const providerCost = (costLogData && costLogData[0])
-        ? Number(costLogData[0].total_cost) || 0
-        : 0;
-
-      const profit = revenue - providerCost;
-      const margin = revenue === 0 ? 0 : (profit / revenue) * 100;
-
+      const result = await computeMonthlyMetrics(monthKey);
       if (isMountedRef.current) {
-        setPeriodMetrics({ revenue, providerCost, profit, margin });
+        setPeriodMetrics(result);
       }
     } catch (err) {
       console.error('[SalesSection] fetchRealSalesForMonth error:', err);
@@ -314,7 +315,11 @@ export function SalesSection() {
     } finally {
       if (isMountedRef.current) setLoadingRealSales(false);
     }
-  }, []);
+  }, [computeMonthlyMetrics]);
+
+  useEffect(() => {
+    refreshTopKpis();
+  }, [refreshTopKpis]);
 
   useEffect(() => {
     fetchRealSalesForMonth(selectedMonth);
@@ -395,30 +400,6 @@ export function SalesSection() {
   }, [activeSubscriptionCountByEmail, providerAccounts, providerCosts]);
 
   
-
-  const recomputeTotals = useCallback((activeSubs: Subscription[]) => {
-    let revenue = 0;
-
-    activeSubs.forEach((sub) => {
-      const price = servicePrices[sub.service_name.toLowerCase()] || 0;
-      revenue += price;
-    });
-
-    const providerCostSum = providerCosts
-      .filter((c) => c.is_active)
-      .reduce((sum, c) => sum + (c.cost_per_account ?? 0), 0);
-    const profit = revenue - providerCostSum;
-    const marginPct = revenue === 0 ? 0 : (profit / revenue) * 100;
-
-    setTotalRevenue(revenue);
-    setTotalProviderCost(providerCostSum);
-    setRealProfit(profit);
-    setMargin(marginPct);
-  }, [servicePrices, providerCosts]);
-
-  useEffect(() => {
-    recomputeTotals(activeSubscriptions);
-  }, [activeSubscriptions, recomputeTotals]);
 
   const monthlyRevenue = useMemo(() => {
     return subscriptions
