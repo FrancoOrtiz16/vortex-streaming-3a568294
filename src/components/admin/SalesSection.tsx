@@ -48,9 +48,15 @@ export function SalesSection() {
   const [syncStatus, setSyncStatus] = useState('synced');
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
     const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const prevMonth = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+    return `${prevMonth.getFullYear()}-${String(prevMonth.getMonth() + 1).padStart(2, '0')}`;
   });
-  const [realSalesPeriod, setRealSalesPeriod] = useState<number>(0);
+  const [periodMetrics, setPeriodMetrics] = useState({
+    revenue: 0,
+    providerCost: 0,
+    profit: 0,
+    margin: 0,
+  });
   const [loadingRealSales, setLoadingRealSales] = useState(false);
   const isMountedRef = useRef(true);
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -294,10 +300,17 @@ export function SalesSection() {
         ? Number(costLogData[0].total_cost) || 0
         : 0;
 
-      if (isMountedRef.current) setRealSalesPeriod(revenue);
+      const profit = revenue - providerCost;
+      const margin = revenue === 0 ? 0 : (profit / revenue) * 100;
+
+      if (isMountedRef.current) {
+        setPeriodMetrics({ revenue, providerCost, profit, margin });
+      }
     } catch (err) {
       console.error('[SalesSection] fetchRealSalesForMonth error:', err);
-      if (isMountedRef.current) setRealSalesPeriod(0);
+      if (isMountedRef.current) {
+        setPeriodMetrics({ revenue: 0, providerCost: 0, profit: 0, margin: 0 });
+      }
     } finally {
       if (isMountedRef.current) setLoadingRealSales(false);
     }
@@ -605,12 +618,13 @@ export function SalesSection() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, delay: isMobile ? 0 : 0.2 }}
           className="admin-card p-3 sm:p-4 mt-4"
+          style={{ gridColumn: '1 / -1' }}
         >
           <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
             <div>
               <span className="kpi-label text-muted-foreground">Ventas reales del período</span>
               <p className="text-[11px] text-muted-foreground/70 mt-0.5">
-                Basado en pagos aprobados reales (incluye renovaciones)
+                Solo ventas nuevas (sin renovaciones)
               </p>
             </div>
             <select
@@ -623,9 +637,28 @@ export function SalesSection() {
               ))}
             </select>
           </div>
-          <p className="font-semibold text-[20px] text-emerald-400">
-            {loadingRealSales ? 'Calculando...' : `$${realSalesPeriod.toFixed(2)}`}
-          </p>
+          {loadingRealSales ? (
+            <p className="text-sm text-muted-foreground">Calculando...</p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Ingresos brutos</p>
+                <p className="mt-1 font-semibold text-[16px] text-white">${periodMetrics.revenue.toFixed(2)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Costos proveedor</p>
+                <p className="mt-1 font-semibold text-[16px] text-red-400">${periodMetrics.providerCost.toFixed(2)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Ganancia real</p>
+                <p className="mt-1 font-semibold text-[16px] text-emerald-400">${periodMetrics.profit.toFixed(2)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Margen</p>
+                <p className="mt-1 font-semibold text-[16px] text-blue-400">{periodMetrics.margin.toFixed(1)}%</p>
+              </div>
+            </div>
+          )}
         </AnimatedCard>
         <AnimatedCard
           initial={isMobile ? false : { opacity: 0, y: 20 }}
