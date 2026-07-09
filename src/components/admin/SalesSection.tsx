@@ -46,6 +46,12 @@ export function SalesSection() {
   const [realProfit, setRealProfit] = useState<number>(0);
   const [margin, setMargin] = useState<number>(0);
   const [syncStatus, setSyncStatus] = useState('synced');
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [realSalesPeriod, setRealSalesPeriod] = useState<number>(0);
+  const [loadingRealSales, setLoadingRealSales] = useState(false);
   const isMountedRef = useRef(true);
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
@@ -254,6 +260,50 @@ export function SalesSection() {
     weekStart.setDate(now.getDate() - now.getDay());
     return weekStart;
   }, [now]);
+
+  const fetchRealSalesForMonth = useCallback(async (monthKey: string) => {
+    setLoadingRealSales(true);
+    try {
+      const [year, month] = monthKey.split('-').map(Number);
+      const startDate = new Date(year, month - 1, 1).toISOString();
+      const endDate = new Date(year, month, 1).toISOString();
+
+      const { data, error } = await supabase
+        .from('payment_history' as any)
+        .select('amount')
+        .eq('status', 'approved')
+        .gte('created_at', startDate)
+        .lt('created_at', endDate);
+
+      if (error) throw error;
+
+      const total = ((data as any[]) || []).reduce(
+        (sum, row) => sum + (Number(row.amount) || 0), 0
+      );
+      if (isMountedRef.current) setRealSalesPeriod(total);
+    } catch (err) {
+      console.error('[SalesSection] fetchRealSalesForMonth error:', err);
+      if (isMountedRef.current) setRealSalesPeriod(0);
+    } finally {
+      if (isMountedRef.current) setLoadingRealSales(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchRealSalesForMonth(selectedMonth);
+  }, [selectedMonth, fetchRealSalesForMonth]);
+
+  const monthOptions = useMemo(() => {
+    const opts: Array<{ value: string; label: string }> = [];
+    const nowDate = new Date();
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(nowDate.getFullYear(), nowDate.getMonth() - i, 1);
+      const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const label = d.toLocaleDateString('es-VE', { month: 'long', year: 'numeric' });
+      opts.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
+    }
+    return opts;
+  }, []);
 
   const activeSubscriptionCountByEmail = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -536,6 +586,33 @@ export function SalesSection() {
             </AnimatedCard>
           );
         })}
+        <AnimatedCard
+          initial={isMobile ? false : { opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, delay: isMobile ? 0 : 0.2 }}
+          className="admin-card p-3 sm:p-4 mt-4"
+        >
+          <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+            <div>
+              <span className="kpi-label text-muted-foreground">Ventas reales del período</span>
+              <p className="text-[11px] text-muted-foreground/70 mt-0.5">
+                Basado en pagos aprobados reales (incluye renovaciones)
+              </p>
+            </div>
+            <select
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="px-3 py-1.5 rounded-xl bg-secondary text-xs border border-border focus:border-primary focus:outline-none"
+            >
+              {monthOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
+          <p className="font-semibold text-[20px] text-emerald-400">
+            {loadingRealSales ? 'Calculando...' : `$${realSalesPeriod.toFixed(2)}`}
+          </p>
+        </AnimatedCard>
         <AnimatedCard
           initial={isMobile ? false : { opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
