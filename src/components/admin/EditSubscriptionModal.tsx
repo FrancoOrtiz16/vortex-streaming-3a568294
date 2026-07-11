@@ -484,9 +484,21 @@ export function EditSubscriptionModal({
     const nativeUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
     const webUrl = 'https://wa.me/' + cleanPhone + '?text=' + encoded;
 
+    let appOpened = false;
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        appOpened = true;
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
     window.location.href = nativeUrl;
+
     window.setTimeout(() => {
-      window.location.href = webUrl;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (!appOpened) {
+        window.location.href = webUrl;
+      }
     }, 1000);
   };
 
