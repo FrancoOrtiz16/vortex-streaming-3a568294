@@ -476,12 +476,26 @@ export function EditSubscriptionModal({
     }
 
     const cleanPhone = phone.replace(/[\s()+-.]/g, '');
-    const message = '🚫 SERVICIO CANCELADO 🚫\n' +
-      'Hola ' + (subscription.profile_name || '') + ',\n' +
-      'Su servicio de ' + (subscription.service_name || '').toUpperCase() + '\n' +
-      'ha sido cortado por expiración.\n' +
-      '📧 Cuenta: ' + (form.credential_email || '') + '\n' +
-      'Para renovar, póngase en contacto con su proveedor.';
+    let message = '';
+
+    if (isCombo && comboItems.length > 0) {
+      message = '🚫 SERVICIO CANCELADO 🚫\n' +
+        'Hola ' + (clientDisplayName || subscription.client_label || '') + ',\n' +
+        'Su combo ' + (subscription.service_name || '').toUpperCase() + '\n' +
+        'ha sido cortado por expiración.\n\n';
+      comboItems.forEach((item) => {
+        message += '▶️ ' + item.service_name + '\n';
+        message += '📧 Cuenta: ' + (item.credential_email || '-') + '\n\n';
+      });
+      message += 'Para renovar, póngase en contacto con su proveedor.';
+    } else {
+      message = '🚫 SERVICIO CANCELADO 🚫\n' +
+        'Hola ' + (subscription.profile_name || '') + ',\n' +
+        'Su servicio de ' + (subscription.service_name || '').toUpperCase() + '\n' +
+        'ha sido cortado por expiración.\n' +
+        '📧 Cuenta: ' + (form.credential_email || '') + '\n' +
+        'Para renovar, póngase en contacto con su proveedor.';
+    }
 
     const encoded = encodeURIComponent(message);
     const nativeUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
@@ -703,6 +717,15 @@ export function EditSubscriptionModal({
                       <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
                         ⏸ Esperando Reposición
                       </span>
+                    )}
+                    {form.status === 'cancelled' && (
+                      <button
+                        type="button"
+                        onClick={handleNotifyCancellation}
+                        className="mt-3 w-full rounded-2xl bg-green-500/10 border border-green-500/20 px-4 py-2 text-sm font-semibold text-green-100 hover:bg-green-500/15 transition"
+                      >
+                        📲 Notificar cancelación al cliente
+                      </button>
                     )}
                   </div>
                 </div>
