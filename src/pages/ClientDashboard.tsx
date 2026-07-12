@@ -231,18 +231,21 @@ const ClientDashboard = () => {
         const loadedSubs = (subsData as Subscription[]) || [];
         if (loadedSubs.length > 0) {
           const subIds = loadedSubs.map(s => s.id);
-          const { data: comboData } = await supabase
-            .from('combo_subscription_items')
-            .select('id, subscription_id, service_name, credential_email, credential_password, profile_name, profile_pin')
-            .in('subscription_id', subIds)
-            .order('sort_order', { ascending: true });
+          const comboResults = await Promise.all(
+            subIds.map((subId) =>
+              supabase.rpc('get_combo_items_credentials', { _subscription_id: subId })
+            )
+          );
 
           const grouped: Record<string, ComboItem[]> = {};
-          for (const item of comboData || []) {
-            if (!item.subscription_id) continue;
-            if (!grouped[item.subscription_id]) grouped[item.subscription_id] = [];
-            grouped[item.subscription_id].push(item as ComboItem);
-          }
+          comboResults.forEach((result, index) => {
+            const subId = subIds[index];
+            const items = (result.data as any[]) || [];
+            if (items.length > 0) {
+              grouped[subId] = items.map((item) => ({ ...item }));
+            }
+          });
+
           setComboItemsMap(grouped);
         }
 

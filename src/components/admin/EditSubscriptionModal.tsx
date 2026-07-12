@@ -120,11 +120,9 @@ export function EditSubscriptionModal({
       
       const fetchComboItems = async () => {
         try {
-          const { data, error } = await supabase
-            .from('combo_subscription_items')
-            .select('id, service_name, credential_email, credential_password, profile_name, profile_pin')
-            .eq('subscription_id', subscription.id)
-            .order('sort_order', { ascending: true });
+          const { data, error } = await supabase.rpc('get_combo_items_credentials', {
+            _subscription_id: subscription.id,
+          });
 
           if (error) {
             console.warn('[EditSubscriptionModal] Error fetching combo items:', error);
@@ -180,16 +178,21 @@ export function EditSubscriptionModal({
       setSaving(true);
       try {
         for (const item of comboItems) {
-          const { error } = await supabase
+          const { error: profileError } = await supabase
             .from('combo_subscription_items')
             .update({
-              credential_email: item.credential_email || null,
-              credential_password: item.credential_password || null,
               profile_name: item.profile_name || null,
               profile_pin: item.profile_pin || null,
             })
             .eq('id', item.id);
-          if (error) throw error;
+          if (profileError) throw profileError;
+
+          const { error: credError } = await supabase.rpc('set_combo_item_credentials', {
+            _item_id: item.id,
+            _credential_email: item.credential_email || null,
+            _credential_password: item.credential_password || null,
+          });
+          if (credError) throw credError;
         }
         if (form.status === 'esperando_reposicion') {
           // No tocar next_renewal cuando la suscripción entra en pausa por reposición.
