@@ -333,22 +333,21 @@ export function EditSubscriptionModal({
       toast.error('No se encontró un teléfono válido');
       return;
     }
-
+const perfil = "Perfil";
     const expiryDate = formatExpiryDate(subscription.next_renewal);
     const message =
-      '\u{1F4E6} INFORMACIÓN DE SU PEDIDO\n' +
+      '\u{1F4E6} INFORMACIÓN DE SU PEDIDO🛒\n' +
       '\u{1F6D2} Servicio: ' + (subscription.service_name || '') + '\n' +
       '\u{1F4E7} Correo: ' + (form.credential_email || '') + '\n' +
       '\u{1F511} Contraseña: ' + (form.credential_password || '') + '\n' +
-      '\u{1F4FA} Tipo de servicio: ' + (subscription.profile_name || '') + '\n' +
+      '\u{1F4FA} Tipo de servicio: ' + (perfil || '') + '\n' + 
       '\u{1F4C5} Fecha de expiración: ' + expiryDate + '\n' +
       '\u{1F504} Renovable: Sí\n' +
-      '\u{1F464} PERFIL ASIGNADO\n' +
+      '\u{1F464} PERFIL Asignado\n' +
       '\u{1F194} Nombre: ' + (subscription.profile_name || '') + '\n' +
       '\u{1F194} PIN: ' + (subscription.profile_pin || '') + '\n' +
       '\u{1F389} ¡GRACIAS POR TU COMPRA!\n' +
       '\u{1F4DC} Términos y Condiciones:\n' +
-      '\u{1F389} ¡GRACIAS POR SU COMPRA!\n' +
       '\u{1F4DC} ⚠️ Por favor no compartir la clave de no cumplir se le ‼️suspenderá‼️ la cuenta sin derecho a reembolso, perfil extra solo permite la reproducción de un dispositivo a la vez';
 
     const encoded = encodeURIComponent(message);
