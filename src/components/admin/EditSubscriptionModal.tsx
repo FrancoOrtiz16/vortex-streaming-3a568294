@@ -484,22 +484,17 @@ export function EditSubscriptionModal({
     const nativeUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
     const webUrl = 'https://wa.me/' + cleanPhone + '?text=' + encoded;
 
-    let appOpened = false;
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        appOpened = true;
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
     window.location.href = nativeUrl;
 
-    window.setTimeout(() => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      if (!appOpened) {
-        window.location.href = webUrl;
-      }
-    }, 1000);
+    toast.info('¿No se abrió WhatsApp automáticamente?', {
+      duration: 8000,
+      action: {
+        label: 'Abrir manualmente',
+        onClick: () => {
+          window.open(webUrl, '_blank', 'noopener,noreferrer');
+        },
+      },
+    });
   };
 
   const handleNotifyRenewal = () => {
