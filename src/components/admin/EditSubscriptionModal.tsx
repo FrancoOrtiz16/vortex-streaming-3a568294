@@ -482,19 +482,8 @@ export function EditSubscriptionModal({
 
     const encoded = encodeURIComponent(message);
     const nativeUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
-    const webUrl = 'https://wa.me/' + cleanPhone + '?text=' + encoded;
 
     window.location.href = nativeUrl;
-
-    toast.info('¿No se abrió WhatsApp automáticamente?', {
-      duration: 8000,
-      action: {
-        label: 'Abrir manualmente',
-        onClick: () => {
-          window.open(webUrl, '_blank', 'noopener,noreferrer');
-        },
-      },
-    });
   };
 
   const handleNotifyRenewal = () => {
