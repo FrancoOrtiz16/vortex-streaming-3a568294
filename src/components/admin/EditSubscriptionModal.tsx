@@ -320,9 +320,6 @@ export function EditSubscriptionModal({
       message += '⚠️ No compartas tus credenciales. De no cumplir se suspenderá la cuenta sin reembolso.';
       const encoded = encodeURIComponent(message);
       window.location.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
-      window.setTimeout(() => {
-        window.location.href = 'https://wa.me/' + cleanPhone + '?text=' + encoded;
-      }, 1000);
       return;
     }
 
