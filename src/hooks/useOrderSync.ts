@@ -1,36 +1,13 @@
 import { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import type { Database } from '@/integrations/supabase/types';
 import { toast } from 'sonner';
 import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
 
-type OrderRow = {
-  id: string;
-  user_id: string;
-  customer_email: string;
-  product_name: string;
-  total: number;
-  notes?: string | null;
-  status: string;
-  created_at: string;
-};
-
-type SubscriptionRow = {
-  id: string;
-  service_id: string | null;
-  service_name: string | null;
-  next_renewal: string | null;
-  duration_days: number | null;
-  status: string;
-};
-
-type ServiceInfoRow = {
-  plan_type: string | null;
-};
-
-type CatalogServiceRow = {
-  id: string | null;
-  plan_type: string | null;
-};
+type OrderRow = Database['public']['Tables']['orders']['Row'];
+type SubscriptionRow = Database['public']['Tables']['subscriptions']['Row'];
+type ServiceInfoRow = Database['public']['Tables']['services']['Row'];
+type CatalogServiceRow = Database['public']['Tables']['services']['Row'];
 
 const parseDurationDaysFromProductName = (productName: string): number => {
   const durationMatch = productName.match(/(\d{1,3})\s*(?:dí?as|days|d)\b/i);
@@ -56,8 +33,8 @@ export function useOrderSync(onSyncComplete: () => void) {
     setSyncing(true);
     try {
       const { data, error } = await supabase
-        .from<OrderRow>('orders')
-        .select('id, user_id, customer_email, product_name, total, notes, status, created_at' as const)
+        .from('orders')
+        .select('id, user_id, customer_email, product_name, total, notes, status, created_at')
         .eq('status', 'pending')
         .order('created_at', { ascending: false })
         .limit(50);
@@ -120,19 +97,21 @@ export function useOrderSync(onSyncComplete: () => void) {
             let planType: string | null = null;
             if (serviceId) {
               const { data: serviceInfo } = await supabase
-                .from<ServiceInfoRow>('services')
+                .from('services')
                 .select('plan_type')
                 .eq('id', serviceId)
                 .maybeSingle();
-              planType = serviceInfo?.plan_type ?? null;
+              const typedServiceInfo = serviceInfo as ServiceInfoRow | null;
+              planType = typedServiceInfo?.plan_type ?? null;
             }
             if (!planType && serviceName) {
               const { data: serviceInfo } = await supabase
-                .from<ServiceInfoRow>('services')
+                .from('services')
                 .select('plan_type')
                 .ilike('name', serviceName)
                 .maybeSingle();
-              planType = serviceInfo?.plan_type ?? null;
+              const typedServiceInfo = serviceInfo as ServiceInfoRow | null;
+              planType = typedServiceInfo?.plan_type ?? null;
             }
             if (!planType || String(planType).trim() === '') {
               throw new Error('El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.');
@@ -167,12 +146,13 @@ export function useOrderSync(onSyncComplete: () => void) {
             if (updateError) throw updateError;
           } else {
             const { data: catalogService, error: catalogError } = await supabase
-              .from<CatalogServiceRow>('services')
+              .from('services')
               .select('id, plan_type')
               .ilike('name', cleanServiceName)
               .maybeSingle();
             if (catalogError) throw catalogError;
-            const planType = catalogService?.plan_type ? String(catalogService.plan_type).trim() : '';
+            const typedCatalogService = catalogService as CatalogServiceRow | null;
+            const planType = typedCatalogService?.plan_type ? String(typedCatalogService.plan_type).trim() : '';
             if (!planType) {
               throw new Error('El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.');
             }
@@ -186,7 +166,7 @@ export function useOrderSync(onSyncComplete: () => void) {
               .from('subscriptions')
               .insert([{
                 user_id: resolvedUserId,
-                service_id: catalogService?.id ?? null,
+                service_id: typedCatalogService?.id ?? null,
                 service_name: cleanServiceName,
                 status: 'active',
                 duration_days: durationDays,
