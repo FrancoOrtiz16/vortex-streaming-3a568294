@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Loader2, Zap, Download } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -12,6 +12,7 @@ import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
 import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
 import { useAuth } from '@/hooks/useAuth';
+import { calculateSubscriptionProfit, findProviderCostForSubscription } from '@/lib/subscriptionCostUtils';
 import { useOrderSync } from '@/hooks/useOrderSync';
 import type { ServiceRowData } from './ServiceRow';
 /**
@@ -90,88 +91,12 @@ export default function AdminSubscriptionsNew() {
     return counts;
   }, [rows]);
 
-  const findProviderCostForSubscription = useCallback((subscription: ServiceRowData) => {
-    const email = subscription.credential_email?.trim().toLowerCase() || '';
-
-    if (subscription.service_id) {
-      const profileCost = providerCosts.find(
-        (cost) => cost.is_active && cost.tipo === 'profile' && cost.service_id === subscription.service_id
-      );
-      if (profileCost) return profileCost;
-    }
-
-    if (email) {
-      let accountCost = providerCosts.find(
-        (cost) =>
-          cost.is_active &&
-          cost.tipo === 'account' &&
-          (cost as any).credential_email?.trim().toLowerCase() === email
-      );
-
-      if (!accountCost) {
-        const accountEntry = providerAccounts.find((acc) => acc.credential_email?.trim().toLowerCase() === email);
-        if (accountEntry) {
-          accountCost = providerCosts.find(
-            (cost) =>
-              cost.is_active &&
-              cost.tipo === 'account' &&
-              cost.service_name?.toLowerCase() === accountEntry.service_name?.toLowerCase()
-          );
-        }
-      }
-
-      if (accountCost) return accountCost;
-    }
-
-    const exactCost = providerCosts.find(
-      (cost) => cost.is_active && cost.service_name?.toLowerCase() === subscription.service_name?.toLowerCase()
-    );
-    if (exactCost) return exactCost;
-
-    return providerCosts.find(
-      (cost) => cost.is_active && subscription.service_name?.toLowerCase().includes(cost.service_name?.toLowerCase() || '')
-    ) || null;
-  }, [providerAccounts, providerCosts]);
-
-  const calculateSubscriptionProfit = useCallback((subscription: ServiceRowData): number | null => {
-    if (!subscription.service_id) return null;
-
-    const providerCost = providerCosts.find(
-      (cost) =>
-        cost.is_active &&
-        cost.tipo === 'profile' &&
-        cost.service_id === subscription.service_id
-    );
-
-    if (!providerCost || providerCost.cost_per_profile == null) return null;
-
-    const costPerProfile = Number(providerCost.cost_per_profile) || 0;
-    const resellerPrice = resellerPrices.find(
-      (row) =>
-        row.user_id === subscription.user_id &&
-        row.service_id === subscription.service_id
-    );
-
-    if (
-      resellerPrice &&
-      resellerPrice.custom_price !== null &&
-      resellerPrice.custom_price !== undefined
-    ) {
-      return Number(resellerPrice.custom_price) - costPerProfile;
-    }
-
-    const servicePrice = services.find((service) => service.id === subscription.service_id)?.price;
-    if (typeof servicePrice !== 'number') return null;
-
-    return servicePrice - costPerProfile;
-  }, [providerCosts, resellerPrices, services]);
-
   const rowsWithProfit = useMemo(() => {
     return rows.map((row) => ({
       ...row,
-      profit: calculateSubscriptionProfit(row),
+      profit: calculateSubscriptionProfit(row, providerCosts, resellerPrices, services),
     }));
-  }, [calculateSubscriptionProfit, rows]);
+  }, [rows, providerCosts, resellerPrices, services]);
 
   const clearHighlightTimer = (id: string) => {
     const existing = highlightTimerRef.current[id];
