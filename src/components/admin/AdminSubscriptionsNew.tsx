@@ -1299,14 +1299,24 @@ export default function AdminSubscriptionsNew() {
                     altText="Comprobante de pago"
                     className="w-full h-auto max-h-[70vh] object-contain"
                   />
-                  <div className="flex justify-end">
+                  <div className="space-y-2">
                     <button
                       type="button"
-                      onClick={closeReceiptModal}
-                      className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition"
+                      onClick={handleDeleteReceipt}
+                      disabled={deletingReceipt}
+                      className="w-full rounded-xl px-4 py-3 bg-destructive/10 border border-destructive/30 text-destructive text-sm font-semibold hover:bg-destructive/20 transition disabled:opacity-50"
                     >
-                      Cerrar
+                      {deletingReceipt ? 'Eliminando...' : '🗑️ Eliminar comprobante'}
                     </button>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={closeReceiptModal}
+                        className="rounded-xl px-4 py-2 bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition"
+                      >
+                        Cerrar
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : (
