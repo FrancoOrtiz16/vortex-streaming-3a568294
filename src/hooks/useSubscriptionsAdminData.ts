@@ -1,0 +1,277 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
+import type { ServiceRowData } from '@/components/admin/ServiceRow';
+
+interface ProfileInfo {
+  display_name: string | null;
+  email: string | null;
+  phone: string | null;
+  profile_phone: string | null;
+}
+
+export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]) => void) {
+  const [rows, setRows] = useState<ServiceRowData[]>([]);
+  const [highlightedRows, setHighlightedRows] = useState<Record<string, boolean>>({});
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [services, setServices] = useState<Array<{ id: string; name: string; price: number; plan_type: string | null }>>([]);
+  const [providerCosts, setProviderCosts] = useState<Array<{ id: string; service_name: string; cost_per_account: number | null; cost_per_profile: number | null; profiles_per_account: number | null; tipo: string | null; is_active: boolean; service_id?: string | null }>>([]);
+  const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
+  const [resellerPrices, setResellerPrices] = useState<Array<{ user_id: string; service_id: string; custom_price: number | null }>>([]);
+
+  const isMountedRef = useRef(true);
+  const profileCacheRef = useRef<Map<string, ProfileInfo>>(new Map());
+  const highlightTimerRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  const getProfileLabel = (profile: ProfileInfo | null, subscription: any) => {
+    return profile?.display_name || profile?.email || subscription.user_id?.slice(0, 8) || 'Desconocido';
+  };
+
+  const clearHighlightTimer = (id: string) => {
+    const existing = highlightTimerRef.current[id];
+    if (existing) {
+      clearTimeout(existing);
+      delete highlightTimerRef.current[id];
+    }
+  };
+
+  const highlightRow = (id: string) => {
+    if (!id) return;
+    clearHighlightTimer(id);
+    setHighlightedRows((prev) => ({ ...prev, [id]: true }));
+    highlightTimerRef.current[id] = setTimeout(() => {
+      setHighlightedRows((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      delete highlightTimerRef.current[id];
+    }, 1800);
+  };
+
+  const fetchServices = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('services')
+        .select('id, name, price, plan_type')
+        .eq('is_available', true)
+        .order('name');
+
+      if (error) throw error;
+      setServices(data || []);
+    } catch (err) {
+      console.error('[useSubscriptionsAdminData] Error fetching services:', err);
+    }
+  };
+
+  const mapSubscriptionRow = (subscription: any, profile?: ProfileInfo | null): ServiceRowData => {
+    const prof = profile || profileCacheRef.current.get(subscription.user_id) || null;
+    return {
+      id: subscription.id,
+      user_id: subscription.user_id,
+      service_name: subscription.service_name,
+      status: subscription.status,
+      next_renewal: subscription.next_renewal,
+      last_renewal: subscription.last_renewal,
+      credential_email: subscription.credential_email,
+      credential_password: subscription.credential_password,
+      profile_name: subscription.profile_name,
+      profile_pin: subscription.profile_pin,
+      subscription_code: subscription.subscription_code ?? null,
+      receipt_url: subscription.receipt_url ?? null,
+      phone: prof?.phone ?? prof?.profile_phone ?? undefined,
+      profile_phone: prof?.profile_phone ?? prof?.phone ?? undefined,
+      profile_display_name: prof?.display_name ?? null,
+      profile_email: prof?.email ?? null,
+      service_id: subscription.service_id ?? null,
+      client_label: getProfileLabel(prof, subscription),
+      order_id: null,
+    };
+  };
+
+  const fetchAll = useCallback(async () => {
+    try {
+      setFetchError(null);
+      setLoading(true);
+      const [subsRes, profilesRes, costsRes, accountsRes, resellerPricesRes] = await Promise.all([
+        supabase
+          .from('subscriptions')
+          .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, profile_name, profile_pin, receipt_url, service_id')
+          .order('created_at', { ascending: false }),
+        supabase.from('profiles').select('user_id, display_name, email, phone, profile_phone'),
+        supabase.from('provider_costs').select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, tipo, is_active, service_id'),
+        supabase.from('provider_accounts').select('service_name, credential_email'),
+        supabase.from('reseller_prices').select('user_id:reseller_id, service_id, custom_price'),
+      ]);
+
+      if (subsRes.error) {
+        const message = subsRes.error.message || 'Error cargando suscripciones';
+        setFetchError(message);
+        toast.error(message);
+        return;
+      }
+
+      const profileMap = new Map<string, ProfileInfo>();
+      (profilesRes.data || []).forEach((p: any) => profileMap.set(p.user_id, {
+        display_name: p.display_name,
+        email: p.email,
+        phone: p.phone,
+        profile_phone: p.profile_phone,
+      }));
+      profileCacheRef.current = profileMap;
+      setProviderCosts((costsRes.data as any[]) || []);
+      setProviderAccounts((accountsRes.data as any[]) || []);
+      setResellerPrices((resellerPricesRes.data as any[]) || []);
+
+      const mapped: ServiceRowData[] = (subsRes.data || []).map((s: any) => {
+        const prof = profileMap.get(s.user_id) ?? null;
+        return mapSubscriptionRow(s, prof);
+      });
+
+      if (isMountedRef.current) {
+        setRows(mapped);
+        onRowsLoaded?.(mapped);
+      }
+    } catch (err: any) {
+      const message = err?.message || 'Error cargando suscripciones';
+      console.error('[useSubscriptionsAdminData] fetch error', err);
+      setFetchError(message);
+      toast.error(message);
+    } finally {
+      if (isMountedRef.current) setLoading(false);
+    }
+  }, [onRowsLoaded]);
+
+  const fetchProfile = async (userId: string) => {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('user_id, display_name, email, phone, profile_phone')
+      .eq('user_id', userId)
+      .single();
+
+    if (error) {
+      console.warn('[useSubscriptionsAdminData] Error fetching profile for realtime update:', error);
+      return null;
+    }
+
+    return data as ProfileInfo & { user_id: string };
+  };
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    fetchServices();
+    fetchAll();
+    return () => { isMountedRef.current = false; };
+  }, []);
+
+  useEffect(() => {
+    const channel = supabase.channel('admin-subscriptions-realtime');
+
+    const handleSubscriptionChange = async (payload: any) => {
+      const { eventType, new: newRow, old: oldRow } = payload;
+
+      if (eventType === 'INSERT' && newRow) {
+        const profile = newRow.user_id ? await fetchProfile(newRow.user_id) : null;
+        const row = mapSubscriptionRow(newRow, profile);
+        if (isMountedRef.current) {
+          setRows((prev) => [row, ...prev]);
+          highlightRow(row.id);
+          toast.success('Nueva suscripción recibida');
+        }
+        return;
+      }
+
+      if (eventType === 'UPDATE' && newRow) {
+        const profile = newRow.user_id ? await fetchProfile(newRow.user_id) : null;
+        const row = mapSubscriptionRow(newRow, profile);
+        if (isMountedRef.current) {
+          setRows((prev) => {
+            const hasExisting = prev.some((item) => item.id === row.id);
+            if (hasExisting) {
+              return prev.map((item) => (item.id === row.id ? row : item));
+            }
+            return [row, ...prev];
+          });
+          highlightRow(row.id);
+          toast.success('Suscripción actualizada en tiempo real');
+        }
+        return;
+      }
+
+      if (eventType === 'DELETE' && oldRow) {
+        if (isMountedRef.current) {
+          setRows((prev) => prev.filter((item) => item.id !== oldRow.id));
+          toast.success('Suscripción eliminada');
+        }
+        return;
+      }
+
+      if (isMountedRef.current) {
+        fetchAll();
+      }
+    };
+
+    const handleProfileChange = async (payload: any) => {
+      const profile = payload.new;
+      if (!profile?.user_id) return;
+      profileCacheRef.current.set(profile.user_id, {
+        display_name: profile.display_name,
+        email: profile.email,
+        phone: profile.phone,
+        profile_phone: profile.profile_phone,
+      });
+
+      if (!isMountedRef.current) return;
+      setRows((prev) => {
+        const updatedIds: string[] = [];
+        const next = prev.map((item) => {
+          if (item.user_id !== profile.user_id) return item;
+          updatedIds.push(item.id);
+          return {
+            ...item,
+            phone: profile.phone ?? profile.profile_phone ?? item.phone,
+            profile_phone: profile.profile_phone ?? profile.phone ?? item.profile_phone,
+            client_label: getProfileLabel(profile, item),
+          };
+        });
+
+        updatedIds.forEach(highlightRow);
+        return next;
+      });
+
+      toast.success('Datos de contacto actualizados');
+    };
+
+    const handlePaymentHistoryChange = () => {
+      if (isMountedRef.current) {
+        fetchAll();
+        toast.info('Actividad de pago registrada, tabla actualizada.');
+      }
+    };
+
+    channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'subscriptions' }, handleSubscriptionChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, handleProfileChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_history' }, handlePaymentHistoryChange)
+      .subscribe();
+
+    return () => {
+      Object.values(highlightTimerRef.current).forEach(clearTimeout);
+      supabase.removeChannel(channel);
+    };
+  }, [fetchAll]);
+
+  return {
+    rows,
+    setRows,
+    highlightedRows,
+    loading,
+    fetchError,
+    services,
+    providerCosts,
+    providerAccounts,
+    resellerPrices,
+    fetchAll,
+  };
+}
