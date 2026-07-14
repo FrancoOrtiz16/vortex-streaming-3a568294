@@ -117,7 +117,7 @@ export function TestimonialsSection() {
 
       if (error) throw error;
 
-      toast.success('¡Gracias por tu opinión! Será visible una vez sea revisada.');
+      toast.success('¡Gracias por tu opinión!');
       setFormOpen(false);
       setSelectedServiceId('');
       setRating(0);
