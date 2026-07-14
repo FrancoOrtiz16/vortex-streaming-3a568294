@@ -1,0 +1,236 @@
+import { useState, useEffect, useCallback } from 'react';
+import { Star, Loader2, MessageSquarePlus } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
+import { toast } from 'sonner';
+
+interface PublicReview {
+  id: string;
+  display_name: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+}
+
+interface EligibleService {
+  service_id: string;
+  service_name: string;
+}
+
+export function TestimonialsSection() {
+  const { user } = useAuth();
+  const [reviews, setReviews] = useState<PublicReview[]>([]);
+  const [loadingReviews, setLoadingReviews] = useState(true);
+  const [eligibleServices, setEligibleServices] = useState<EligibleService[]>([]);
+  const [formOpen, setFormOpen] = useState(false);
+  const [selectedServiceId, setSelectedServiceId] = useState('');
+  const [rating, setRating] = useState(0);
+  const [hoverRating, setHoverRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const fetchPublicReviews = useCallback(async () => {
+    setLoadingReviews(true);
+    try {
+      const { data, error } = await supabase.rpc<PublicReview[]>('get_public_reviews');
+      if (error) throw error;
+      setReviews(data || []);
+    } catch (err: unknown) {
+      console.error('[TestimonialsSection] fetchPublicReviews error:', err);
+    } finally {
+      setLoadingReviews(false);
+    }
+  }, []);
+
+  const fetchEligibleServices = useCallback(async () => {
+    if (!user?.id) {
+      setEligibleServices([]);
+      return;
+    }
+    try {
+      const { data, error } = await supabase
+        .from<EligibleService>('subscriptions')
+        .select('service_id, service_name')
+        .eq('user_id', user.id)
+        .not('service_id', 'is', null);
+
+      if (error) throw error;
+
+      const seen = new Set<string>();
+      const unique: EligibleService[] = [];
+      (data || []).forEach((row) => {
+        if (row.service_id && !seen.has(row.service_id)) {
+          seen.add(row.service_id);
+          unique.push({ service_id: row.service_id, service_name: row.service_name });
+        }
+      });
+      setEligibleServices(unique);
+    } catch (err: unknown) {
+      console.error('[TestimonialsSection] fetchEligibleServices error:', err);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    fetchPublicReviews();
+  }, [fetchPublicReviews]);
+
+  useEffect(() => {
+    fetchEligibleServices();
+  }, [fetchEligibleServices]);
+
+  const handleSubmit = async () => {
+    if (!selectedServiceId) {
+      toast.error('Selecciona el servicio que deseas calificar');
+      return;
+    }
+    if (rating < 1) {
+      toast.error('Selecciona una calificación de 1 a 5 estrellas');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.rpc('submit_service_review', {
+        _service_id: selectedServiceId,
+        _rating: rating,
+        _comment: comment.trim() || null,
+      });
+
+      if (error) throw error;
+
+      toast.success('¡Gracias por tu opinión! Será visible una vez sea revisada.');
+      setFormOpen(false);
+      setSelectedServiceId('');
+      setRating(0);
+      setComment('');
+    } catch (err: unknown) {
+      console.error('[TestimonialsSection] handleSubmit error:', err);
+      const message = err instanceof Error ? err.message : 'Error enviando tu reseña';
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="py-16 bg-transparent">
+      <div className="mx-auto max-w-[1480px] px-4">
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-display text-3xl font-bold text-white">
+              Lo que dicen nuestros <span className="text-blue-500">clientes</span>
+            </h2>
+            <p className="mt-2 text-sm text-slate-400">Opiniones reales de quienes ya nos conocen</p>
+          </div>
+          {user && (
+            <button
+              type="button"
+              onClick={() => setFormOpen((prev) => !prev)}
+              className="inline-flex items-center gap-2 self-start rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition"
+            >
+              <MessageSquarePlus className="w-4 h-4" />
+              Dejar mi opinión
+            </button>
+          )}
+        </div>
+
+        {formOpen && user && (
+          <div className="mb-8 rounded-3xl border border-white/10 bg-[#111111] p-6">
+            {eligibleServices.length === 0 ? (
+              <p className="text-sm text-slate-400">
+                Solo puedes calificar servicios que hayas contratado. Aún no tienes ninguno registrado.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <label className="text-xs text-slate-400 mb-1.5 block">Servicio a calificar</label>
+                  <select
+                    value={selectedServiceId}
+                    onChange={(e) => setSelectedServiceId(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none"
+                  >
+                    <option value="">Selecciona un servicio...</option>
+                    {eligibleServices.map((svc) => (
+                      <option key={svc.service_id} value={svc.service_id}>{svc.service_name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs text-slate-400 mb-1.5 block">Tu calificación</label>
+                  <div className="flex items-center gap-1">
+                    {Array.from({ length: 5 }).map((_, i) => {
+                      const value = i + 1;
+                      const filled = value <= (hoverRating || rating);
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          onMouseEnter={() => setHoverRating(value)}
+                          onMouseLeave={() => setHoverRating(0)}
+                          onClick={() => setRating(value)}
+                          className="p-0.5"
+                        >
+                          <Star className={`w-7 h-7 transition-colors ${filled ? 'fill-amber-400 text-amber-400' : 'text-slate-600'}`} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs text-slate-400 mb-1.5 block">Comentario (opcional)</label>
+                  <textarea
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    rows={3}
+                    placeholder="Cuéntanos tu experiencia..."
+                    className="w-full px-3 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none resize-none"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={submitting}
+                  className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition disabled:opacity-50"
+                >
+                  {submitting ? 'Enviando...' : 'Enviar opinión'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {loadingReviews ? (
+          <div className="flex justify-center py-10">
+            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : reviews.length === 0 ? (
+          <div className="rounded-3xl border border-slate-700/30 bg-slate-800/10 p-8 text-center">
+            <p className="text-sm text-slate-400">Aún no hay opiniones publicadas. ¡Sé el primero!</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {reviews.map((review) => (
+              <div key={review.id} className="rounded-2xl border border-white/10 bg-[#111111] p-5">
+                <div className="flex items-center gap-1 mb-2">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Star
+                      key={i}
+                      className={`w-4 h-4 ${i < review.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-600'}`}
+                    />
+                  ))}
+                </div>
+                {review.comment && (
+                  <p className="text-sm text-slate-300 mb-3 leading-relaxed">"{review.comment}"</p>
+                )}
+                <p className="text-xs font-semibold text-white">{review.display_name}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

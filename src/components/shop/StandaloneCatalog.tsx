@@ -10,6 +10,7 @@ import ProductCard from './ProductCard';
 import { AdminPreviewBar } from '../AdminPreviewBar';
 import { LayoutGrid, AlertCircle } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
 
 interface Category {
   id: string;
@@ -586,6 +587,8 @@ const StandaloneCatalog: React.FC = () => {
           )}
         </div>
       </section>
+
+      <TestimonialsSection />
 
       <footer className="w-full py-6 flex justify-center">
         <button
