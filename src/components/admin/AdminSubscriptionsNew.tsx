@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search, Loader2, Zap, Download } from 'lucide-react';
+import { Loader2, Zap, Download } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { ManualSubscriptionModal } from './ManualSubscriptionModal';
@@ -8,6 +8,8 @@ import { UserSubscriptionGroupComponent, type UserGroup } from './UserSubscripti
 import { useReceiptModal } from '@/hooks/useReceiptModal';
 import { useSubscriptionsAdminData } from '@/hooks/useSubscriptionsAdminData';
 import { ReceiptPreviewModal } from './ReceiptPreviewModal';
+import { SubscriptionKpiCards } from './SubscriptionKpiCards';
+import { SubscriptionFiltersBar } from './SubscriptionFiltersBar';
 import { approvePayment } from '@/services/orderService';
 import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
@@ -346,34 +348,12 @@ export default function AdminSubscriptionsNew() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-3 sm:p-4">
-          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-2 sm:mb-3">Suscripciones totales</p>
-          <p className="text-xl sm:text-2xl font-bold text-white">{activeSubscriptionsCount}</p>
-        </div>
-        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-3 sm:p-4">
-          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-2 sm:mb-3">Pendientes</p>
-          <p className="text-xl sm:text-2xl font-bold text-white">{pendingCount}</p>
-        </div>
-        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-3 sm:p-4">
-          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-2 sm:mb-3">Vencen en 7 días</p>
-          <p className="text-xl sm:text-2xl font-bold text-white">{dueSoonCount}</p>
-        </div>
-        <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-3 sm:p-4">
-          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-2 sm:mb-3">Servicios distintos</p>
-          <p className="text-xl sm:text-2xl font-bold text-white">{uniqueServicesCount}</p>
-        </div>
-      </div>
-
-      <div className="relative w-full md:max-w-md">
-        <Search className="absolute left-3 sm:left-4 top-1/2 h-3.5 sm:h-4 w-3.5 sm:w-4 -translate-y-1/2 text-muted-foreground" />
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por cliente o servicio..."
-          className="w-full rounded-3xl border border-border bg-secondary/70 py-2 sm:py-3 pl-10 sm:pl-12 pr-3 sm:pr-4 text-xs sm:text-sm text-white outline-none focus:border-primary transition"
-        />
-      </div>
+      <SubscriptionKpiCards
+        activeSubscriptionsCount={activeSubscriptionsCount}
+        pendingCount={pendingCount}
+        dueSoonCount={dueSoonCount}
+        uniqueServicesCount={uniqueServicesCount}
+      />
 
       <div className="flex justify-end mb-2">
         <button
@@ -385,107 +365,21 @@ export default function AdminSubscriptionsNew() {
         </button>
       </div>
 
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap gap-2 overflow-x-auto pb-2 md:pb-0">
-          <button
-            type="button"
-            onClick={expandAllUsers}
-            className="rounded-2xl bg-white/5 px-3 sm:px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10 whitespace-nowrap flex-shrink-0"
-          >
-            Expandir todo
-          </button>
-          <button
-            type="button"
-            onClick={collapseAllUsers}
-            className="rounded-2xl bg-white/5 px-3 sm:px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10 whitespace-nowrap flex-shrink-0"
-          >
-            Contraer todo
-          </button>
-        </div>
-        <div className="flex flex-col gap-3 sm:gap-2 sm:flex-row sm:items-center">
-          {filter === 'pending' && (
-            <div className="inline-flex rounded-3xl border border-white/10 bg-white/5 p-1">
-              <button
-                type="button"
-                onClick={() => setPendingRenewalScope('all')}
-                className={`px-3 py-2 rounded-2xl text-xs font-semibold transition ${pendingRenewalScope === 'all'
-                  ? 'bg-[#1a6fff] text-white shadow-[0_0_20px_rgba(26,111,255,0.35)]'
-                  : 'text-slate-300 hover:bg-white/10'
-                }`}
-              >
-                Todos los pendientes
-              </button>
-              <button
-                type="button"
-                onClick={() => setPendingRenewalScope('renewals')}
-                className={`px-3 py-2 rounded-2xl text-xs font-semibold transition ${pendingRenewalScope === 'renewals'
-                  ? 'bg-[#1a6fff] text-white shadow-[0_0_20px_rgba(26,111,255,0.35)]'
-                  : 'text-slate-300 hover:bg-white/10'
-                }`}
-              >
-                Solo renovaciones
-              </button>
-            </div>
-          )}
-          <div className="flex flex-wrap gap-1.5 sm:gap-2 overflow-x-auto pb-2 md:pb-0">
-            <button
-              type="button"
-              onClick={() => setFilter('all')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
-                filter === 'all'
-                  ? 'bg-primary text-primary-foreground shadow-[0_0_20px_hsl(var(--primary)/0.3)]'
-                  : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
-              }`}
-            >
-              Todas ({data.rows.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter('dueSoon')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
-                filter === 'dueSoon'
-                  ? 'bg-amber-500 text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.35)]'
-                  : 'bg-amber-500/10 border border-amber-500/30 text-amber-200 hover:bg-amber-500/20'
-              }`}
-            >
-              Vence pronto ({dueSoonCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter('pending')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5 sm:gap-2 flex-shrink-0 whitespace-nowrap ${
-                filter === 'pending'
-                  ? 'bg-emerald-600 text-white shadow-[0_0_20px_rgba(16,185,129,0.35)]'
-                  : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
-              }`}
-            >
-              Confirmaciones Pendientes ({pendingCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter('expired')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
-                filter === 'expired'
-                  ? 'bg-gray-600 text-white shadow-[0_0_20px_rgba(75,85,99,0.35)]'
-                  : 'bg-gray-500/10 border border-gray-500/30 text-gray-300 hover:bg-gray-500/20'
-              }`}
-            >
-              Expirados ({expiredCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter('cancelled')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
-                filter === 'cancelled'
-                  ? 'bg-red-600 text-white shadow-[0_0_20px_rgba(220,38,38,0.35)]'
-                  : 'bg-red-500/10 border border-red-500/30 text-red-300 hover:bg-red-500/20'
-              }`}
-            >
-              Cancelados ({cancelledCount})
-            </button>
-          </div>
-        </div>
-      </div>
+      <SubscriptionFiltersBar
+        search={search}
+        onSearchChange={setSearch}
+        filter={filter}
+        onFilterChange={setFilter}
+        pendingRenewalScope={pendingRenewalScope}
+        onPendingRenewalScopeChange={setPendingRenewalScope}
+        totalCount={data.rows.length}
+        dueSoonCount={dueSoonCount}
+        pendingCount={pendingCount}
+        expiredCount={expiredCount}
+        cancelledCount={cancelledCount}
+        onExpandAll={expandAllUsers}
+        onCollapseAll={collapseAllUsers}
+      />
 
       <div className="space-y-3">
         {groupedUsers.map((group) => (
