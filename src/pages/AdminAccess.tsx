@@ -16,6 +16,7 @@ import AdminSubscriptionsNew from '@/components/admin/AdminSubscriptionsNew';
 import { InventorySection } from '@/components/admin/InventorySection';
 import { CategoriesSection } from '@/components/admin/CategoriesSection';
 import { SettingsSection } from '@/components/admin/SettingsSection';
+import { ReviewsModerationSection } from '@/components/admin/ReviewsModerationSection';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { InstallPWABanner } from '@/components/InstallPWABanner';
 
@@ -27,6 +28,7 @@ const adminPageConfig: Record<string, { title: string; subtitle: string; primary
   '/admin-access/payments': { title: 'Pagos', subtitle: 'Configurar canales de pago', primaryAction: 'Nuevo método' },
   '/admin-access/provider-costs': { title: 'Costos de Proveedor', subtitle: 'Registra lo que pagas al proveedor por cada servicio', primaryAction: 'Nuevo costo' },
   '/admin-access/categories': { title: 'Categorías', subtitle: 'Gestión de categorías del catálogo', primaryAction: 'Nueva categoría' },
+  '/admin-access/reviews': { title: 'Comentarios', subtitle: 'Aprobar y revisar reseñas de clientes', primaryAction: 'Gestionar reseñas' },
   '/admin-access/settings': { title: 'Ajustes', subtitle: 'Configurar tasas e información de contacto', primaryAction: 'Guardar cambios' },
 };
 
@@ -105,6 +107,7 @@ export default function AdminAccess() {
               <Route path="products" element={<ProductsSection />} />
               <Route path="provider-costs" element={<ProviderCostsSection />} />
               <Route path="payments" element={<PaymentsSection />} />
+              <Route path="reviews" element={<ReviewsModerationSection />} />
               <Route path="settings" element={<SettingsSection />} />
             </Routes>
           </main>
