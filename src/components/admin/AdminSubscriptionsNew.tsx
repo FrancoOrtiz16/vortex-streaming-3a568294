@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Loader2, Zap, Download, X } from 'lucide-react';
+import { Search, Loader2, Zap, Download } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import ReceiptImageViewer from './ReceiptImageViewer';
-import { resolveReceiptPublicUrl } from './receiptPreviewUtils';
 import { ManualSubscriptionModal } from './ManualSubscriptionModal';
 import { EditSubscriptionModal } from './EditSubscriptionModal';
 import { UserSubscriptionGroupComponent, type UserGroup } from './UserSubscriptionGroupComponent';
+import { useReceiptModal } from '@/hooks/useReceiptModal';
+import { ReceiptPreviewModal } from './ReceiptPreviewModal';
 import { approvePayment } from '@/services/orderService';
 import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
@@ -39,19 +39,9 @@ export default function AdminSubscriptionsNew() {
   const [providerCosts, setProviderCosts] = useState<Array<{ id: string; service_name: string; cost_per_account: number | null; cost_per_profile: number | null; profiles_per_account: number | null; tipo: string | null; is_active: boolean; service_id?: string | null }>>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [resellerPrices, setResellerPrices] = useState<Array<{ user_id: string; service_id: string; custom_price: number | null }>>([]);
-  const { syncing, handleSyncOrders } = useOrderSync(fetchAll);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [editingSubscription, setEditingSubscription] = useState<ServiceRowData | null>(null);
-  const [receiptModalOpen, setReceiptModalOpen] = useState(false);
-  const [receiptModalLoading, setReceiptModalLoading] = useState(false);
-  const [selectedReceiptUrl, setSelectedReceiptUrl] = useState<string | null>(null);
-  const [receiptModalError, setReceiptModalError] = useState<string | null>(null);
-  const [receiptAvailableBySubscriptionId, setReceiptAvailableBySubscriptionId] = useState<Record<string, boolean>>({});
-  const [receiptAvailableByUserId, setReceiptAvailableByUserId] = useState<Record<string, boolean>>({});
-  const [receiptOwnerLabel, setReceiptOwnerLabel] = useState<string>('');
-  const [currentReceiptSubscriptionId, setCurrentReceiptSubscriptionId] = useState<string | undefined>(undefined);
-  const [currentReceiptUserId, setCurrentReceiptUserId] = useState<string | undefined>(undefined);
-  const [deletingReceipt, setDeletingReceipt] = useState(false);
+  const receiptModal = useReceiptModal();
   const [expandedUsers, setExpandedUsers] = useState<Record<string, boolean>>({});
   const [fetchError, setFetchError] = useState<string | null>(null);
   const isMountedRef = useRef(true);
@@ -286,7 +276,7 @@ export default function AdminSubscriptionsNew() {
 
       if (isMountedRef.current) {
         setRows(mapped);
-        fetchReceiptAvailability(mapped);
+        receiptModal.fetchReceiptAvailability(mapped);
       }
     } catch (err: any) {
       const message = err?.message || 'Error cargando suscripciones';
@@ -298,258 +288,7 @@ export default function AdminSubscriptionsNew() {
     }
   };
 
-  const fetchReceiptAvailability = async (rows: ServiceRowData[]) => {
-    try {
-      const subscriptionIds = Array.from(new Set(rows.map((row) => row.id))).filter(Boolean);
-      const userIds = Array.from(new Set(rows.map((row) => row.user_id))).filter(Boolean);
-      
-      if (subscriptionIds.length === 0 && userIds.length === 0) {
-        setReceiptAvailableBySubscriptionId({});
-        setReceiptAvailableByUserId({});
-        return;
-      }
-
-      // ⭐ NUEVA LÓGICA: Buscar en subscriptions.receipt_url (donde se guardan ahora)
-      const subscriptionsQuery = supabase
-        .from('subscriptions')
-        .select('id, user_id, receipt_url')
-        .neq('receipt_url', null);
-
-      const { data: subscriptionsData, error: subsError } = await (async () => {
-        if (subscriptionIds.length > 0 && userIds.length > 0) {
-          return subscriptionsQuery.or(
-            `id.in.(${subscriptionIds.join(',')}),user_id.in.(${userIds.join(',')})`
-          );
-        }
-        if (subscriptionIds.length > 0) {
-          return subscriptionsQuery.in('id', subscriptionIds);
-        }
-        return subscriptionsQuery.in('user_id', userIds);
-      })();
-
-      if (subsError) {
-        console.warn('[AdminSubscriptionsNew] subscriptions receipt_url load error:', subsError);
-      }
-
-      // ⭐ FALLBACK: También buscar en payment_history para compatibilidad hacia atrás
-      // Búsqueda más robusta: primero por subscription_id, luego por user_id
-      let paymentData: any[] = [];
-
-      // Intento 1: Buscar por subscription_id (más específico)
-      if (subscriptionIds.length > 0) {
-        const { data: phBySubId } = await supabase
-          .from('payment_history')
-          .select('subscription_id, user_id, receipt_url')
-          .in('subscription_id', subscriptionIds)
-          .neq('receipt_url', null)
-          .order('created_at', { ascending: false });
-        
-        if (phBySubId && phBySubId.length > 0) {
-          paymentData = [...paymentData, ...phBySubId];
-          console.debug('[AdminSubscriptionsNew] Found receipts by subscription_id:', phBySubId.length);
-        }
-      }
-
-      // Intento 2: También buscar por user_id para capturar comprobantes sin subscription_id asociado
-      // (esto es importante para clientes que subieron comprobantes en pagos anteriores)
-      if (userIds.length > 0) {
-        const { data: phByUserId } = await supabase
-          .from('payment_history')
-          .select('subscription_id, user_id, receipt_url')
-          .in('user_id', userIds)
-          .neq('receipt_url', null)
-          .order('created_at', { ascending: false });
-        
-        if (phByUserId && phByUserId.length > 0) {
-          // Evitar duplicados: solo añadir si no está ya en paymentData
-          const existingUserIds = new Set(paymentData.map((p: any) => p.user_id));
-          const newReceipts = phByUserId.filter((r: any) => !existingUserIds.has(r.user_id));
-          paymentData = [...paymentData, ...newReceipts];
-          console.debug('[AdminSubscriptionsNew] Found receipts by user_id:', newReceipts.length);
-        }
-      }
-
-      if (paymentData.length === 0) {
-        console.debug('[AdminSubscriptionsNew] No receipt found in payment_history');
-      }
-
-      const subscriptionMap: Record<string, boolean> = {};
-      const userMap: Record<string, boolean> = {};
-
-      // Procesar subscriptions.receipt_url (PRIORIDAD)
-      (subscriptionsData || []).forEach((item: any) => {
-        if (item.receipt_url) {
-          subscriptionMap[item.id] = true;
-          if (item.user_id) userMap[item.user_id] = true;
-        }
-      });
-
-      // Procesar payment_history.receipt_url (FALLBACK)
-      (paymentData || []).forEach((item: any) => {
-        if (item.receipt_url) {
-          if (item.subscription_id) subscriptionMap[item.subscription_id] = true;
-          if (item.user_id) userMap[item.user_id] = true;
-        }
-      });
-
-      if (isMountedRef.current) {
-        setReceiptAvailableBySubscriptionId(subscriptionMap);
-        setReceiptAvailableByUserId(userMap);
-      }
-    } catch (err) {
-      console.error('[AdminSubscriptionsNew] fetchReceiptAvailability error:', err);
-    }
-  };
-
-  const openReceiptModal = async (subscriptionId: string | undefined, userId?: string | undefined, label?: string) => {
-    setReceiptModalOpen(true);
-    setReceiptModalLoading(true);
-    setSelectedReceiptUrl(null);
-    setReceiptModalError(null);
-    setReceiptOwnerLabel(label || 'Comprobante de pago');
-    setCurrentReceiptSubscriptionId(subscriptionId);
-    setCurrentReceiptUserId(userId);
-
-    try {
-      let receiptUrl: string | null = null;
-
-      // ⭐ PASO 1: Buscar en subscriptions.receipt_url (PRIORIDAD)
-      if (subscriptionId) {
-        const { data: subData, error: subError } = await supabase
-          .from('subscriptions')
-          .select('receipt_url')
-          .eq('id', subscriptionId)
-          .maybeSingle();
-
-        if (!subError && subData?.receipt_url) {
-          receiptUrl = subData.receipt_url;
-          console.debug('[AdminSubscriptionsNew] Receipt found in subscriptions:', subscriptionId);
-        }
-      }
-
-      // ⭐ PASO 2: Si no encontró en subscriptions, buscar en payment_history (FALLBACK)
-      if (!receiptUrl) {
-        // Búsqueda progresiva en payment_history:
-        // 1. Primero por subscription_id (si existe)
-        // 2. Luego por user_id (para casos donde subscription_id sea NULL)
-        
-        if (subscriptionId) {
-          const { data: phBySub } = await supabase
-            .from('payment_history')
-            .select('receipt_url')
-            .eq('subscription_id', subscriptionId)
-            .neq('receipt_url', null)
-            .order('created_at', { ascending: false })
-            .limit(1);
-          
-          if (phBySub?.[0]?.receipt_url) {
-            receiptUrl = phBySub[0].receipt_url;
-            console.debug('[AdminSubscriptionsNew] Receipt found in payment_history by subscription_id');
-          }
-        }
-
-        // Si no encontró por subscription_id, buscar por user_id
-        if (!receiptUrl && userId) {
-          const { data: phByUser } = await supabase
-            .from('payment_history')
-            .select('receipt_url')
-            .eq('user_id', userId)
-            .neq('receipt_url', null)
-            .order('created_at', { ascending: false })
-            .limit(1);
-          
-          if (phByUser?.[0]?.receipt_url) {
-            receiptUrl = phByUser[0].receipt_url;
-            console.debug('[AdminSubscriptionsNew] Receipt found in payment_history by user_id');
-          }
-        }
-      }
-
-      if (!receiptUrl) {
-        setReceiptModalError('No se encontró comprobante para esta suscripción.');
-        return;
-      }
-
-      const normalizedReceiptUrl = await resolveReceiptPublicUrl(receiptUrl, userId);
-
-      if (!normalizedReceiptUrl) {
-        setReceiptModalError('No se pudo resolver la URL del comprobante.');
-      } else {
-        setSelectedReceiptUrl(normalizedReceiptUrl);
-      }
-    } catch (err: any) {
-      console.error('[AdminSubscriptionsNew] openReceiptModal error:', err);
-      setReceiptModalError(err?.message || 'Error cargando el comprobante');
-    } finally {
-      setReceiptModalLoading(false);
-    }
-  };
-
-  const closeReceiptModal = () => {
-    setReceiptModalOpen(false);
-    setSelectedReceiptUrl(null);
-    setReceiptModalError(null);
-    setReceiptModalLoading(false);
-    setReceiptOwnerLabel('');
-    setCurrentReceiptSubscriptionId(undefined);
-    setCurrentReceiptUserId(undefined);
-  };
-
-  const handleDeleteReceipt = async () => {
-    if (!selectedReceiptUrl) return;
-    setDeletingReceipt(true);
-    try {
-      const marker = '/object/public/receipts/';
-      const markerIndex = selectedReceiptUrl.indexOf(marker);
-      if (markerIndex !== -1) {
-        const storagePath = selectedReceiptUrl.slice(markerIndex + marker.length).split('?')[0];
-        const { error: storageError } = await supabase.storage
-          .from('receipts')
-          .remove([storagePath]);
-        if (storageError) {
-          console.warn('[AdminSubscriptionsNew] Error borrando archivo del storage:', storageError);
-        }
-      } else {
-        console.warn('[AdminSubscriptionsNew] No se pudo determinar el path del storage para:', selectedReceiptUrl);
-      }
-
-      if (currentReceiptSubscriptionId) {
-        await supabase
-          .from('subscriptions')
-          .update({ receipt_url: null })
-          .eq('id', currentReceiptSubscriptionId)
-          .eq('receipt_url', selectedReceiptUrl);
-      }
-
-      await supabase
-        .from('payment_history')
-        .update({ receipt_url: null })
-        .eq('receipt_url', selectedReceiptUrl);
-
-      if (currentReceiptSubscriptionId) {
-        setReceiptAvailableBySubscriptionId((prev) => {
-          const next = { ...prev };
-          delete next[currentReceiptSubscriptionId];
-          return next;
-        });
-      }
-      if (currentReceiptUserId) {
-        setReceiptAvailableByUserId((prev) => {
-          const next = { ...prev };
-          delete next[currentReceiptUserId];
-          return next;
-        });
-      }
-
-      toast.success('Comprobante eliminado correctamente');
-      closeReceiptModal();
-    } catch (err: any) {
-      console.error('[AdminSubscriptionsNew] handleDeleteReceipt error:', err);
-      toast.error(err?.message || 'Error eliminando el comprobante');
-    } finally {
-      setDeletingReceipt(false);
-    }
-  };
+  const { syncing, handleSyncOrders } = useOrderSync(fetchAll);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1086,7 +825,7 @@ export default function AdminSubscriptionsNew() {
             onToggleExpand={toggleUserExpanded}
             statusBadgeClasses={statusBadgeClasses}
             formatDate={formatDate}
-            openReceiptModal={openReceiptModal}
+            openReceiptModal={receiptModal.openReceiptModal}
             onEditSubscription={handleEditSubscription}
             onDeleteSubscription={handleDeleteSubscription}
             onApprovePayment={handleApprovePayment}
@@ -1122,69 +861,16 @@ export default function AdminSubscriptionsNew() {
         }}
       />
 
-      {receiptModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={closeReceiptModal} />
-          <div className="relative w-full max-w-4xl overflow-hidden rounded-3xl border border-white/10 bg-[#030712] shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-4">
-              <div>
-                <p className="text-sm font-semibold text-white">Previsualizar comprobante</p>
-                <p className="text-xs text-slate-400">{receiptOwnerLabel || 'Comprobante de pago'}</p>
-              </div>
-              <button
-                type="button"
-                onClick={closeReceiptModal}
-                className="rounded-full p-2 text-slate-300 hover:bg-white/10 transition"
-                aria-label="Cerrar previsualización"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="min-h-[260px] max-h-[calc(100vh-10rem)] overflow-auto p-5">
-              {receiptModalLoading ? (
-                <div className="flex min-h-[240px] items-center justify-center">
-                  <Loader2 className="w-6 h-6 animate-spin text-primary" />
-                </div>
-              ) : receiptModalError ? (
-                <div className="rounded-3xl border border-destructive/20 bg-destructive/10 p-6 text-center text-sm text-destructive">
-                  {receiptModalError}
-                </div>
-              ) : selectedReceiptUrl ? (
-                <div className="space-y-4">
-                  <ReceiptImageViewer
-                    receiptUrl={selectedReceiptUrl}
-                    altText="Comprobante de pago"
-                    className="w-full h-auto max-h-[70vh] object-contain"
-                  />
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      onClick={handleDeleteReceipt}
-                      disabled={deletingReceipt}
-                      className="w-full rounded-xl px-4 py-3 bg-destructive/10 border border-destructive/30 text-destructive text-sm font-semibold hover:bg-destructive/20 transition disabled:opacity-50"
-                    >
-                      {deletingReceipt ? 'Eliminando...' : '🗑️ Eliminar comprobante'}
-                    </button>
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={closeReceiptModal}
-                        className="rounded-xl px-4 py-2 bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition"
-                      >
-                        Cerrar
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-3xl border border-white/10 bg-white/5 p-6 text-center text-sm text-slate-300">
-                  No se encontró ningún comprobante para esta suscripción.
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <ReceiptPreviewModal
+        isOpen={receiptModal.receiptModalOpen}
+        loading={receiptModal.receiptModalLoading}
+        error={receiptModal.receiptModalError}
+        receiptUrl={receiptModal.selectedReceiptUrl}
+        ownerLabel={receiptModal.receiptOwnerLabel}
+        deleting={receiptModal.deletingReceipt}
+        onClose={receiptModal.closeReceiptModal}
+        onDelete={receiptModal.handleDeleteReceipt}
+      />
     </div>
   );
 }
