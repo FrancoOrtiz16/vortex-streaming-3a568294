@@ -7,6 +7,7 @@ export function useReceiptModal() {
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [receiptModalLoading, setReceiptModalLoading] = useState(false);
   const [selectedReceiptUrl, setSelectedReceiptUrl] = useState<string | null>(null);
+  const [rawReceiptUrl, setRawReceiptUrl] = useState<string | null>(null);
   const [receiptModalError, setReceiptModalError] = useState<string | null>(null);
   const [receiptAvailableBySubscriptionId, setReceiptAvailableBySubscriptionId] = useState<Record<string, boolean>>({});
   const [receiptAvailableByUserId, setReceiptAvailableByUserId] = useState<Record<string, boolean>>({});
@@ -105,6 +106,7 @@ export function useReceiptModal() {
     setReceiptModalOpen(true);
     setReceiptModalLoading(true);
     setSelectedReceiptUrl(null);
+    setRawReceiptUrl(null);
     setReceiptModalError(null);
     setReceiptOwnerLabel(label || 'Comprobante de pago');
     setCurrentReceiptSubscriptionId(subscriptionId);
@@ -160,6 +162,8 @@ export function useReceiptModal() {
         return;
       }
 
+      setRawReceiptUrl(receiptUrl);
+
       const normalizedReceiptUrl = await resolveReceiptPublicUrl(receiptUrl, userId);
 
       if (!normalizedReceiptUrl) {
@@ -178,6 +182,7 @@ export function useReceiptModal() {
   const closeReceiptModal = () => {
     setReceiptModalOpen(false);
     setSelectedReceiptUrl(null);
+    setRawReceiptUrl(null);
     setReceiptModalError(null);
     setReceiptModalLoading(false);
     setReceiptOwnerLabel('');
@@ -186,15 +191,21 @@ export function useReceiptModal() {
   };
 
   const handleDeleteReceipt = async () => {
-    if (!selectedReceiptUrl) return;
+    if (!rawReceiptUrl || !currentReceiptSubscriptionId) return;
     setDeletingReceipt(true);
     try {
       const possibleMarkers = ['/object/public/receipts/', '/object/sign/receipts/'];
-      const matchedMarker = possibleMarkers.find((marker) => selectedReceiptUrl.includes(marker));
+      const matchedMarker = possibleMarkers.find((marker) => rawReceiptUrl.includes(marker));
 
+      let storagePath: string | null = null;
       if (matchedMarker) {
-        const markerIndex = selectedReceiptUrl.indexOf(matchedMarker);
-        const storagePath = selectedReceiptUrl.slice(markerIndex + matchedMarker.length).split('?')[0];
+        const markerIndex = rawReceiptUrl.indexOf(matchedMarker);
+        storagePath = rawReceiptUrl.slice(markerIndex + matchedMarker.length).split('?')[0];
+      } else if (!rawReceiptUrl.startsWith('http')) {
+        storagePath = rawReceiptUrl.replace(/^\/+/, '');
+      }
+
+      if (storagePath) {
         const { error: storageError } = await supabase.storage
           .from('receipts')
           .remove([storagePath]);
@@ -202,7 +213,7 @@ export function useReceiptModal() {
           console.warn('[useReceiptModal] Error borrando archivo del storage:', storageError);
         }
       } else {
-        console.warn('[useReceiptModal] No se pudo determinar el path del storage para:', selectedReceiptUrl);
+        console.warn('[useReceiptModal] No se pudo determinar el path del storage para:', rawReceiptUrl);
       }
 
       if (currentReceiptSubscriptionId) {
@@ -210,13 +221,13 @@ export function useReceiptModal() {
           .from('subscriptions')
           .update({ receipt_url: null })
           .eq('id', currentReceiptSubscriptionId)
-          .eq('receipt_url', selectedReceiptUrl);
+          .eq('receipt_url', rawReceiptUrl);
       }
 
       await supabase
         .from('payment_history')
         .update({ receipt_url: null })
-        .eq('receipt_url', selectedReceiptUrl);
+        .eq('receipt_url', rawReceiptUrl);
 
       if (currentReceiptSubscriptionId) {
         setReceiptAvailableBySubscriptionId((prev) => {
