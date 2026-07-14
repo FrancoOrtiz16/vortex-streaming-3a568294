@@ -189,10 +189,12 @@ export function useReceiptModal() {
     if (!selectedReceiptUrl) return;
     setDeletingReceipt(true);
     try {
-      const marker = '/object/public/receipts/';
-      const markerIndex = selectedReceiptUrl.indexOf(marker);
-      if (markerIndex !== -1) {
-        const storagePath = selectedReceiptUrl.slice(markerIndex + marker.length).split('?')[0];
+      const possibleMarkers = ['/object/public/receipts/', '/object/sign/receipts/'];
+      const matchedMarker = possibleMarkers.find((marker) => selectedReceiptUrl.includes(marker));
+
+      if (matchedMarker) {
+        const markerIndex = selectedReceiptUrl.indexOf(matchedMarker);
+        const storagePath = selectedReceiptUrl.slice(markerIndex + matchedMarker.length).split('?')[0];
         const { error: storageError } = await supabase.storage
           .from('receipts')
           .remove([storagePath]);
