@@ -58,24 +58,22 @@ export function ReceiptPreviewModal({
                 altText="Comprobante de pago"
                 className="w-full h-auto max-h-[70vh] object-contain"
               />
-              <div className="space-y-2">
+              <div className="flex flex-col items-end gap-2">
                 <button
                   type="button"
                   onClick={onDelete}
                   disabled={deleting}
-                  className="w-full rounded-xl px-4 py-3 bg-destructive/10 border border-destructive/30 text-destructive text-sm font-semibold hover:bg-destructive/20 transition disabled:opacity-50"
+                  className="rounded-xl px-4 py-2 bg-destructive/10 border border-destructive/30 text-destructive text-sm font-semibold hover:bg-destructive/20 transition disabled:opacity-50"
                 >
                   {deleting ? 'Eliminando...' : '🗑️ Eliminar comprobante'}
                 </button>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="rounded-xl px-4 py-2 bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition"
-                  >
-                    Cerrar
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-xl px-4 py-2 bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition"
+                >
+                  Cerrar
+                </button>
               </div>
             </div>
           ) : (
