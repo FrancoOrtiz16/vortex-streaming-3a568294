@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Star, Loader2, MessageSquarePlus } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Star, Loader2, MessageSquarePlus, Quote, BadgeCheck } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -10,11 +11,34 @@ interface PublicReview {
   rating: number;
   comment: string | null;
   created_at: string;
+  service_name: string | null;
 }
 
 interface EligibleService {
   service_id: string;
   service_name: string;
+}
+
+const AVATAR_PALETTE = [
+  { bg: 'bg-blue-500/20', text: 'text-blue-300', ring: 'ring-blue-500/30' },
+  { bg: 'bg-emerald-500/20', text: 'text-emerald-300', ring: 'ring-emerald-500/30' },
+  { bg: 'bg-amber-500/20', text: 'text-amber-300', ring: 'ring-amber-500/30' },
+  { bg: 'bg-purple-500/20', text: 'text-purple-300', ring: 'ring-purple-500/30' },
+  { bg: 'bg-rose-500/20', text: 'text-rose-300', ring: 'ring-rose-500/30' },
+  { bg: 'bg-cyan-500/20', text: 'text-cyan-300', ring: 'ring-cyan-500/30' },
+];
+
+function getAvatarStyle(name: string) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length];
+}
+
+function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'VX';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 export function TestimonialsSection() {
@@ -32,10 +56,10 @@ export function TestimonialsSection() {
   const fetchPublicReviews = useCallback(async () => {
     setLoadingReviews(true);
     try {
-      const { data, error } = await supabase.rpc<PublicReview[]>('get_public_reviews');
+      const { data, error } = await supabase.rpc('get_public_reviews' as any);
       if (error) throw error;
-      setReviews(data || []);
-    } catch (err: unknown) {
+      setReviews((data as PublicReview[]) || []);
+    } catch (err: any) {
       console.error('[TestimonialsSection] fetchPublicReviews error:', err);
     } finally {
       setLoadingReviews(false);
@@ -49,7 +73,7 @@ export function TestimonialsSection() {
     }
     try {
       const { data, error } = await supabase
-        .from<EligibleService>('subscriptions')
+        .from('subscriptions')
         .select('service_id, service_name')
         .eq('user_id', user.id)
         .not('service_id', 'is', null);
@@ -58,25 +82,20 @@ export function TestimonialsSection() {
 
       const seen = new Set<string>();
       const unique: EligibleService[] = [];
-      (data || []).forEach((row) => {
+      (data || []).forEach((row: any) => {
         if (row.service_id && !seen.has(row.service_id)) {
           seen.add(row.service_id);
           unique.push({ service_id: row.service_id, service_name: row.service_name });
         }
       });
       setEligibleServices(unique);
-    } catch (err: unknown) {
+    } catch (err: any) {
       console.error('[TestimonialsSection] fetchEligibleServices error:', err);
     }
   }, [user?.id]);
 
-  useEffect(() => {
-    fetchPublicReviews();
-  }, [fetchPublicReviews]);
-
-  useEffect(() => {
-    fetchEligibleServices();
-  }, [fetchEligibleServices]);
+  useEffect(() => { fetchPublicReviews(); }, [fetchPublicReviews]);
+  useEffect(() => { fetchEligibleServices(); }, [fetchEligibleServices]);
 
   const handleSubmit = async () => {
     if (!selectedServiceId) {
@@ -90,7 +109,7 @@ export function TestimonialsSection() {
 
     setSubmitting(true);
     try {
-      const { error } = await supabase.rpc('submit_service_review', {
+      const { error } = await supabase.rpc('submit_service_review' as any, {
         _service_id: selectedServiceId,
         _rating: rating,
         _comment: comment.trim() || null,
@@ -98,15 +117,14 @@ export function TestimonialsSection() {
 
       if (error) throw error;
 
-      toast.success('¡Gracias por tu opinión!');
+      toast.success('¡Gracias por tu opinión! Será visible una vez sea revisada.');
       setFormOpen(false);
       setSelectedServiceId('');
       setRating(0);
       setComment('');
-    } catch (err: unknown) {
+    } catch (err: any) {
       console.error('[TestimonialsSection] handleSubmit error:', err);
-      const message = err instanceof Error ? err.message : 'Error enviando tu reseña';
-      toast.error(message);
+      toast.error(err?.message || 'Error enviando tu reseña');
     } finally {
       setSubmitting(false);
     }
@@ -115,18 +133,19 @@ export function TestimonialsSection() {
   return (
     <section className="py-16 bg-transparent">
       <div className="mx-auto max-w-[1480px] px-4">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h2 className="font-display text-3xl font-bold text-white">
+            <p className="text-xs uppercase tracking-[0.32em] text-blue-400 mb-2">Testimonios reales</p>
+            <h2 className="font-display text-3xl font-bold text-white sm:text-4xl">
               Lo que dicen nuestros <span className="text-blue-500">clientes</span>
             </h2>
-            <p className="mt-2 text-sm text-slate-400">Opiniones reales de quienes ya nos conocen</p>
+            <p className="mt-2 text-sm text-slate-400">Opiniones verificadas de clientes con suscripción activa</p>
           </div>
           {user && (
             <button
               type="button"
               onClick={() => setFormOpen((prev) => !prev)}
-              className="inline-flex items-center gap-2 self-start rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition"
+              className="inline-flex items-center gap-2 self-start rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary/90 hover:shadow-primary/30 transition-all"
             >
               <MessageSquarePlus className="w-4 h-4" />
               Dejar mi opinión
@@ -135,7 +154,11 @@ export function TestimonialsSection() {
         </div>
 
         {formOpen && user && (
-          <div className="mb-8 rounded-3xl border border-white/10 bg-[#111111] p-6">
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            className="mb-10 rounded-3xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-transparent p-6 backdrop-blur-sm"
+          >
             {eligibleServices.length === 0 ? (
               <p className="text-sm text-slate-400">
                 Solo puedes calificar servicios que hayas contratado. Aún no tienes ninguno registrado.
@@ -169,7 +192,7 @@ export function TestimonialsSection() {
                           onMouseEnter={() => setHoverRating(value)}
                           onMouseLeave={() => setHoverRating(0)}
                           onClick={() => setRating(value)}
-                          className="p-0.5"
+                          className="p-0.5 transition-transform hover:scale-110"
                         >
                           <Star className={`w-7 h-7 transition-colors ${filled ? 'fill-amber-400 text-amber-400' : 'text-slate-600'}`} />
                         </button>
@@ -199,7 +222,7 @@ export function TestimonialsSection() {
                 </button>
               </div>
             )}
-          </div>
+          </motion.div>
         )}
 
         {loadingReviews ? (
@@ -211,23 +234,52 @@ export function TestimonialsSection() {
             <p className="text-sm text-slate-400">Aún no hay opiniones publicadas. ¡Sé el primero!</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {reviews.map((review) => (
-              <div key={review.id} className="rounded-2xl border border-white/10 bg-[#111111] p-5">
-                <div className="flex items-center gap-1 mb-2">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star
-                      key={i}
-                      className={`w-4 h-4 ${i < review.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-600'}`}
-                    />
-                  ))}
-                </div>
-                {review.comment && (
-                  <p className="text-sm text-slate-300 mb-3 leading-relaxed">"{review.comment}"</p>
-                )}
-                <p className="text-xs font-semibold text-white">{review.display_name}</p>
-              </div>
-            ))}
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+            {reviews.map((review, index) => {
+              const avatarStyle = getAvatarStyle(review.display_name);
+              return (
+                <motion.div
+                  key={review.id}
+                  initial={{ opacity: 0, y: 16 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.3, delay: Math.min(index * 0.06, 0.24) }}
+                  className="group relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-b from-white/[0.05] to-white/[0.02] p-6 transition-all hover:border-white/20 hover:shadow-xl hover:shadow-black/20"
+                >
+                  <Quote className="absolute -top-2 right-4 w-16 h-16 text-white/[0.04] rotate-180" strokeWidth={1} />
+
+                  <div className="relative flex items-center gap-3 mb-4">
+                    <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${avatarStyle.bg} ring-2 ${avatarStyle.ring} text-sm font-bold ${avatarStyle.text}`}>
+                      {getInitials(review.display_name)}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-white truncate">{review.display_name}</p>
+                      {review.service_name && (
+                        <p className="text-xs text-slate-400 truncate">{review.service_name}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="relative flex items-center gap-1 mb-3">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star
+                        key={i}
+                        className={`w-4 h-4 ${i < review.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-700'}`}
+                      />
+                    ))}
+                  </div>
+
+                  {review.comment && (
+                    <p className="relative text-sm text-slate-300 mb-4 leading-relaxed">{review.comment}</p>
+                  )}
+
+                  <div className="relative flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
+                    <BadgeCheck className="w-3.5 h-3.5" />
+                    Cliente verificado
+                  </div>
+                </motion.div>
+              );
+            })}
           </div>
         )}
       </div>
