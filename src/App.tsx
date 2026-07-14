@@ -10,7 +10,7 @@ import UpdateNotificationBanner from '@/components/UpdateNotificationBanner';
 import SplashScreen from '@/components/SplashScreen';
 import Index from "./pages/Index";
 import BannedGuard from "./components/BannedGuard";
-import { useAuth } from '@/hooks/useAuth';
+import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { initDevToolsBlocker } from '@/utils/devtoolsBlocker';
 
 // Lazy load heavy components
@@ -69,86 +69,88 @@ const App = () => {
 
   return (
     <EmergencyErrorBoundary level="page">
-      <CurrencyProvider>
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <Toaster />
-          <Sonner />
-          <div className="relative min-h-screen overflow-hidden bg-[#030303] text-white">
-            <div className="absolute inset-0 app-background-layer" />
-            <div className="absolute inset-0 pointer-events-none">
-              {particles.map(particle => (
-                <span
-                  key={particle.id}
-                  className="particle"
-                  style={{
-                    top: particle.top,
-                    left: particle.left,
-                    width: particle.size,
-                    height: particle.size,
-                    animationDuration: particle.duration,
-                    animationDelay: particle.delay,
-                    opacity: particle.opacity,
-                  }}
-                />
-              ))}
-            </div>
+      <AuthProvider>
+        <CurrencyProvider>
+          <QueryClientProvider client={queryClient}>
+            <TooltipProvider>
+              <Toaster />
+              <Sonner />
+              <div className="relative min-h-screen overflow-hidden bg-[#030303] text-white">
+                <div className="absolute inset-0 app-background-layer" />
+                <div className="absolute inset-0 pointer-events-none">
+                  {particles.map(particle => (
+                    <span
+                      key={particle.id}
+                      className="particle"
+                      style={{
+                        top: particle.top,
+                        left: particle.left,
+                        width: particle.size,
+                        height: particle.size,
+                        animationDuration: particle.duration,
+                        animationDelay: particle.delay,
+                        opacity: particle.opacity,
+                      }}
+                    />
+                  ))}
+                </div>
 
-            <div className="relative z-10">
-              <BrowserRouter>
-                <BannedGuard>
-                  <Routes>
-                    <Route path="/" element={<Index />} />
-                    <Route path="/catalog" element={
-                      <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando catálogo...</div>}>
-                        <Catalog />
-                      </Suspense>
-                    } />
-                    <Route path="/auth" element={
-                      <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
-                        <AuthPage />
-                      </Suspense>
-                    } />
-                    <Route path="/cart" element={
-                      <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
-                        <CartPage />
-                      </Suspense>
-                    } />
-                    <Route path="/dashboard" element={
-                      <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
-                        <ClientDashboard />
-                      </Suspense>
-                    } />
-                    <Route path="/reseller" element={
-                      <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando panel de reseller...</div>}>
-                        <ResellerDashboard />
-                      </Suspense>
-                    } />
-                    <Route path="/profile" element={
-                      <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando perfil...</div>}>
-                        <ProfilePage />
-                      </Suspense>
-                    } />
-                    <Route path="/admin-access/*" element={
-                      <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando panel de administración...</div>}>
-                        <AdminAccess />
-                      </Suspense>
-                    } />
-                    <Route path="*" element={
-                      <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
-                        <NotFound />
-                      </Suspense>
-                    } />
-                  </Routes>
-                </BannedGuard>
-              </BrowserRouter>
-            </div>
-            <UpdateNotificationBanner />
-            <SplashScreen />
-          </div>
-        </TooltipProvider>
-      </QueryClientProvider>
-      </CurrencyProvider>
+                <div className="relative z-10">
+                  <BrowserRouter>
+                    <BannedGuard>
+                      <Routes>
+                        <Route path="/" element={<Index />} />
+                        <Route path="/catalog" element={
+                          <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando catálogo...</div>}>
+                            <Catalog />
+                          </Suspense>
+                        } />
+                        <Route path="/auth" element={
+                          <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
+                            <AuthPage />
+                          </Suspense>
+                        } />
+                        <Route path="/cart" element={
+                          <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
+                            <CartPage />
+                          </Suspense>
+                        } />
+                        <Route path="/dashboard" element={
+                          <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
+                            <ClientDashboard />
+                          </Suspense>
+                        } />
+                        <Route path="/reseller" element={
+                          <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando panel de reseller...</div>}>
+                            <ResellerDashboard />
+                          </Suspense>
+                        } />
+                        <Route path="/profile" element={
+                          <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando perfil...</div>}>
+                            <ProfilePage />
+                          </Suspense>
+                        } />
+                        <Route path="/admin-access/*" element={
+                          <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando panel de administración...</div>}>
+                            <AdminAccess />
+                          </Suspense>
+                        } />
+                        <Route path="*" element={
+                          <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
+                            <NotFound />
+                          </Suspense>
+                        } />
+                      </Routes>
+                    </BannedGuard>
+                  </BrowserRouter>
+                </div>
+                <UpdateNotificationBanner />
+                <SplashScreen />
+              </div>
+            </TooltipProvider>
+          </QueryClientProvider>
+        </CurrencyProvider>
+      </AuthProvider>
     </EmergencyErrorBoundary>
   );
 };

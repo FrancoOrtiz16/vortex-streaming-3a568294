@@ -1,10 +1,23 @@
-import { useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, createElement, type ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import type { User, Session } from '@supabase/supabase-js';
 
 const AUTH_READY_TIMEOUT_MS = 4000;
 
-export function useAuth() {
+interface AuthContextValue {
+  user: User | null;
+  session: Session | null;
+  loading: boolean;
+  isAdmin: boolean;
+  isReseller: boolean;
+  isBanned: boolean;
+  signOut: () => Promise<void>;
+  refreshProfile: (userId: string | null) => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -33,7 +46,6 @@ export function useAuth() {
 
       if (error) {
         console.error('[Auth] Profile fetch error:', error);
-        console.error('[Auth] Error details:', { code: error?.code, message: error?.message });
         setIsAdmin(false);
         setIsBanned(false);
         return;
@@ -41,13 +53,11 @@ export function useAuth() {
 
       if (!data) {
         console.warn('[Auth] No profile data found for userId:', userId.slice(0, 8) + '...');
-        console.log('[Auth] Creating default profile entry or profile does not exist yet');
         setIsAdmin(false);
         setIsBanned(false);
         return;
       }
 
-      // Validar role desde user_roles
       const userRole = roles.includes('admin') ? 'admin' : (roles[0] ?? null);
       const isActive = data?.is_active ?? true;
       const isUserReseller = roles.includes('reseller');
@@ -59,11 +69,8 @@ export function useAuth() {
         isReseller: isUserReseller,
       });
 
-      // Establecer estado de admin si role === 'admin' (case-sensitive)
       setIsAdmin(userRole === 'admin');
       setIsReseller(isUserReseller);
-      
-      // Establecer estado de ban si is_active === false
       setIsBanned(isActive === false);
 
       if (userRole === 'admin') {
@@ -77,9 +84,8 @@ export function useAuth() {
   };
 
   useEffect(() => {
-    console.debug('[Auth] Initializing auth state...');
+    console.debug('[Auth] Initializing auth state (shared context)...');
     let isActive = true;
-    let isInitialSessionApplied = false;
 
     const applySession = (nextSession: Session | null, isInitial = false) => {
       if (!isActive) return;
@@ -88,9 +94,8 @@ export function useAuth() {
       setUser(nextSession?.user ?? null);
 
       if (nextSession?.user) {
-        // Only show loading spinner on initial mount, not on token refresh
         if (isInitial) setLoading(true);
-        
+
         const profileTimeout = window.setTimeout(() => {
           if (isActive) setLoading(false);
         }, AUTH_READY_TIMEOUT_MS);
@@ -116,21 +121,17 @@ export function useAuth() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (_event, session) => {
         console.debug('[Auth] Auth state changed:', { event: _event, hasSession: !!session });
-        // TOKEN_REFRESHED should never trigger loading state
         applySession(session, false);
       }
     );
 
-    // Initial session check
     supabase.auth.getSession().then(({ data: { session } }) => {
       console.debug('[Auth] Initial session check:', { hasSession: !!session });
       applySession(session, true);
-      isInitialSessionApplied = true;
     }).catch((err) => {
       if (!isActive) return;
       console.error('[Auth] getSession error:', err);
       setLoading(false);
-      isInitialSessionApplied = true;
     }).finally(() => {
       window.clearTimeout(readyTimeout);
     });
@@ -155,5 +156,15 @@ export function useAuth() {
     }
   };
 
-  return { user, session, loading, isAdmin, isReseller, isBanned, signOut, refreshProfile };
+  const value: AuthContextValue = { user, session, loading, isAdmin, isReseller, isBanned, signOut, refreshProfile };
+
+  return createElement(AuthContext.Provider, { value }, children);
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth debe usarse dentro de <AuthProvider>');
+  }
+  return ctx;
 }
