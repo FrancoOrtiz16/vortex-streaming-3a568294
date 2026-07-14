@@ -48,6 +48,9 @@ export default function AdminSubscriptionsNew() {
   const [receiptAvailableBySubscriptionId, setReceiptAvailableBySubscriptionId] = useState<Record<string, boolean>>({});
   const [receiptAvailableByUserId, setReceiptAvailableByUserId] = useState<Record<string, boolean>>({});
   const [receiptOwnerLabel, setReceiptOwnerLabel] = useState<string>('');
+  const [currentReceiptSubscriptionId, setCurrentReceiptSubscriptionId] = useState<string | undefined>(undefined);
+  const [currentReceiptUserId, setCurrentReceiptUserId] = useState<string | undefined>(undefined);
+  const [deletingReceipt, setDeletingReceipt] = useState(false);
   const [expandedUsers, setExpandedUsers] = useState<Record<string, boolean>>({});
   const [fetchError, setFetchError] = useState<string | null>(null);
   const isMountedRef = useRef(true);
@@ -603,6 +606,8 @@ export default function AdminSubscriptionsNew() {
     setSelectedReceiptUrl(null);
     setReceiptModalError(null);
     setReceiptOwnerLabel(label || 'Comprobante de pago');
+    setCurrentReceiptSubscriptionId(subscriptionId);
+    setCurrentReceiptUserId(userId);
 
     try {
       let receiptUrl: string | null = null;
@@ -685,14 +690,65 @@ export default function AdminSubscriptionsNew() {
     setReceiptModalError(null);
     setReceiptModalLoading(false);
     setReceiptOwnerLabel('');
+    setCurrentReceiptSubscriptionId(undefined);
+    setCurrentReceiptUserId(undefined);
   };
 
-  useEffect(() => {
-    isMountedRef.current = true;
-    fetchServices();
-    fetchAll();
-    return () => { isMountedRef.current = false; };
-  }, []);
+  const handleDeleteReceipt = async () => {
+    if (!selectedReceiptUrl) return;
+    setDeletingReceipt(true);
+    try {
+      const marker = '/object/public/receipts/';
+      const markerIndex = selectedReceiptUrl.indexOf(marker);
+      if (markerIndex !== -1) {
+        const storagePath = selectedReceiptUrl.slice(markerIndex + marker.length).split('?')[0];
+        const { error: storageError } = await supabase.storage
+          .from('receipts')
+          .remove([storagePath]);
+        if (storageError) {
+          console.warn('[AdminSubscriptionsNew] Error borrando archivo del storage:', storageError);
+        }
+      } else {
+        console.warn('[AdminSubscriptionsNew] No se pudo determinar el path del storage para:', selectedReceiptUrl);
+      }
+
+      if (currentReceiptSubscriptionId) {
+        await supabase
+          .from('subscriptions')
+          .update({ receipt_url: null })
+          .eq('id', currentReceiptSubscriptionId)
+          .eq('receipt_url', selectedReceiptUrl);
+      }
+
+      await supabase
+        .from('payment_history')
+        .update({ receipt_url: null })
+        .eq('receipt_url', selectedReceiptUrl);
+
+      if (currentReceiptSubscriptionId) {
+        setReceiptAvailableBySubscriptionId((prev) => {
+          const next = { ...prev };
+          delete next[currentReceiptSubscriptionId];
+          return next;
+        });
+      }
+      if (currentReceiptUserId) {
+        setReceiptAvailableByUserId((prev) => {
+          const next = { ...prev };
+          delete next[currentReceiptUserId];
+          return next;
+        });
+      }
+
+      toast.success('Comprobante eliminado correctamente');
+      closeReceiptModal();
+    } catch (err: any) {
+      console.error('[AdminSubscriptionsNew] handleDeleteReceipt error:', err);
+      toast.error(err?.message || 'Error eliminando el comprobante');
+    } finally {
+      setDeletingReceipt(false);
+    }
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
