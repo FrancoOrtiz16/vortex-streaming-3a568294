@@ -264,7 +264,11 @@ export function EditSubscriptionModal({
             .in('status', ['pending', 'completed', 'processing_credentials']);
         }
 
-        toast.success('Credenciales del combo actualizadas correctamente');
+        if (exitingReposicion && reposicionDaysToAdd > 0) {
+          toast.success(`✅ Suscripción reactivada. Se repusieron ${reposicionDaysToAdd} día(s) por el tiempo en pausa.`);
+        } else {
+          toast.success('Credenciales del combo actualizadas correctamente');
+        }
         onSuccess();
       } catch (err: any) {
         toast.error(err?.message || 'Error guardando cambios');
@@ -322,7 +326,11 @@ export function EditSubscriptionModal({
           .in('status', ['pending', 'completed', 'processing_credentials']);
       }
 
-      toast.success('Suscripcion actualizada correctamente');
+      if (exitingReposicion && reposicionDaysToAdd > 0) {
+        toast.success(`✅ Suscripción reactivada. Se repusieron ${reposicionDaysToAdd} día(s) por el tiempo en pausa.`);
+      } else {
+        toast.success('Suscripcion actualizada correctamente');
+      }
       onSuccess();
     } catch (err: any) {
       toast.error(err?.message || 'Error guardando cambios');
