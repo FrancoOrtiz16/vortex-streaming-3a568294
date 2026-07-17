@@ -1,51 +1,21 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { DollarSign, Clock, TrendingUp, Package } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { useSalesData } from '@/hooks/sales/useSalesData';
+import type { SalesSubscription, ServicePrice, ProviderCost } from '@/hooks/sales/useSalesData';
 import {
   ComposedChart, Bar, Line, XAxis, YAxis,
   CartesianGrid, Tooltip, ResponsiveContainer, Legend
 } from 'recharts';
 
-interface Subscription {
-  id: string;
-  user_id: string;
-  service_name: string;
-  status: string;
-  created_at: string;
-  proxima_fecha?: string;
-}
-
-interface ServicePrice {
-  [key: string]: number;
-}
-
-interface ProviderCost {
-  id: string;
-  service_name: string;
-  cost_per_account?: number | null;
-  cost_per_profile?: number | null;
-  profiles_per_account?: number | null;
-  is_active: boolean;
-  tipo?: string | null;
-  service_id?: string | null;
-  linked_subscription_id?: string | null;
-}
-
 export function SalesSection() {
-  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
-  const [servicePrices, setServicePrices] = useState<ServicePrice>({});
-  const [profileMap, setProfileMap] = useState<Map<string, string>>(new Map());
-  const [providerCosts, setProviderCosts] = useState<ProviderCost[]>([]);
-  const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
-  const [decryptedEmailById, setDecryptedEmailById] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
+  const salesData = useSalesData();
   const [totalRevenue, setTotalRevenue] = useState<number>(0);
   const [totalProviderCost, setTotalProviderCost] = useState<number>(0);
   const [realProfit, setRealProfit] = useState<number>(0);
   const [margin, setMargin] = useState<number>(0);
-  const [syncStatus, setSyncStatus] = useState('synced');
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
     const d = new Date();
     const prevMonth = new Date(d.getFullYear(), d.getMonth() - 1, 1);
@@ -60,132 +30,8 @@ export function SalesSection() {
   const [loadingRealSales, setLoadingRealSales] = useState(false);
   const [weeklyChartData, setWeeklyChartData] = useState<Array<{ day: string; ventas: number; costos: number; ganancia: number }>>([]);
   const [weeklyChartLoading, setWeeklyChartLoading] = useState(false);
-  const isMountedRef = useRef(true);
-  const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   const AnimatedCard: any = isMobile ? 'div' : motion.div;
-
-  const markUpdated = useCallback(() => {
-    setSyncStatus('updated');
-    if (syncTimeoutRef.current) {
-      clearTimeout(syncTimeoutRef.current);
-    }
-    syncTimeoutRef.current = setTimeout(() => {
-      if (isMountedRef.current) {
-        setSyncStatus('synced');
-      }
-      syncTimeoutRef.current = null;
-    }, 1200);
-  }, []);
-
-  const fetchSubscriptionsAndPrices = useCallback(async () => {
-    try {
-      setSyncStatus('syncing');
-      const timeoutId = setTimeout(() => {
-        if (isMountedRef.current) {
-          setLoading(false);
-          setSyncStatus('synced');
-        }
-      }, 8000);
-
-      const [
-        { data: subsData, error: subsError },
-        { data: servicesData, error: servicesError },
-        { data: costsData, error: costsError },
-        { data: profilesData, error: profilesError },
-        { data: accountsData, error: accountsError },
-      ] = await Promise.all([
-        supabase.from('subscriptions' as any).select('id, user_id, service_name, status, next_renewal, created_at').order('created_at', { ascending: false }),
-        supabase.from('services' as any).select('name, price'),
-        supabase.from('provider_costs' as any).select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id'),
-        supabase.from('profiles' as any).select('user_id, display_name, email'),
-        supabase.from('provider_accounts' as any).select('service_name, credential_email'),
-      ]);
-
-      if (subsError) throw subsError;
-      if (servicesError) throw servicesError;
-      if (costsError) throw costsError;
-      if (profilesError) throw profilesError;
-      if (accountsError) throw accountsError;
-
-      if (isMountedRef.current) {
-        clearTimeout(timeoutId);
-        type SubscriptionRow = {
-          id: string;
-          user_id: string;
-          service_name: string;
-          status: string;
-          created_at: string;
-          next_renewal?: string;
-        };
-
-        const mapped = (subsData as unknown as SubscriptionRow[] | null)?.map((s) => ({
-          id: s.id,
-          user_id: s.user_id,
-          service_name: s.service_name,
-          status: s.status,
-          created_at: s.created_at,
-          proxima_fecha: s.next_renewal,
-        })) || [];
-        setSubscriptions(mapped);
-
-        const subscriptionIds = mapped.map((s) => s.id).filter(Boolean);
-        if (subscriptionIds.length > 0) {
-          const { data: credsData, error: credsError } = await supabase.rpc(
-            'get_subscriptions_credentials_batch',
-            { _subscription_ids: subscriptionIds },
-          );
-          if (!credsError && credsData) {
-            const emailMap: Record<string, string> = {};
-            (credsData as any[]).forEach((row) => {
-              if (row?.id && row?.credential_email) {
-                emailMap[row.id] = String(row.credential_email).trim().toLowerCase();
-              }
-            });
-            setDecryptedEmailById(emailMap);
-          } else if (credsError) {
-            console.error('[SalesSection] Error descifrando correos en batch:', credsError);
-          }
-        }
-
-        const pMap = new Map<string, string>();
-        ((profilesData as any[]) || []).forEach((p: any) => {
-          if (p.user_id) {
-            pMap.set(p.user_id, p.display_name || p.email || p.user_id.slice(0, 8).toUpperCase());
-          }
-        });
-        setProfileMap(pMap);
-        setProviderCosts((costsData as unknown as ProviderCost[] | null) || []);
-        setProviderAccounts((accountsData as unknown as Array<{ service_name: string; credential_email: string | null }> | null) || []);
-
-        const prices: ServicePrice = {};
-        type ServiceRow = { name: string; price: number };
-        ((servicesData as unknown as ServiceRow[] | null) || []).forEach((s) => {
-          if (!s) return;
-          prices[s.name.toLowerCase()] = s.price;
-        });
-        setServicePrices(prices);
-
-        setSyncStatus('synced');
-        setLoading(false);
-      }
-    } catch (err) {
-      console.error('[SalesSection] Fetch error:', err);
-      if (isMountedRef.current) {
-        toast.error('Error cargando métricas');
-        setSyncStatus('error');
-        setLoading(false);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    fetchSubscriptionsAndPrices();
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, [fetchSubscriptionsAndPrices]);
 
   const computeMonthlyMetrics = useCallback(async (monthKey: string) => {
     const [year, month] = monthKey.split('-').map(Number);
@@ -232,7 +78,7 @@ export function SalesSection() {
   const refreshTopKpis = useCallback(async () => {
     try {
       const result = await computeMonthlyMetrics(currentMonthKey);
-      if (isMountedRef.current) {
+      if (salesData.isMountedRef.current) {
         setTotalRevenue(result.revenue);
         setTotalProviderCost(result.providerCost);
         setRealProfit(result.profit);
@@ -253,21 +99,21 @@ export function SalesSection() {
 
   const activeSubscriptionCountByEmail = useMemo(() => {
     const counts: Record<string, number> = {};
-    subscriptions.forEach((sub) => {
-      const email = decryptedEmailById[sub.id] || '';
+    salesData.subscriptions.forEach((sub) => {
+      const email = salesData.decryptedEmailById[sub.id] || '';
       if (!email) return;
       if (sub.status === 'active' || sub.status === 'confirmed') {
         counts[email] = (counts[email] || 0) + 1;
       }
     });
     return counts;
-  }, [subscriptions, decryptedEmailById]);
+  }, [salesData.subscriptions, salesData.decryptedEmailById]);
 
-  const getProviderCost = useCallback((subscription: Subscription & { service_id?: string | null }): number => {
+  const getProviderCost = useCallback((subscription: SalesSubscription & { service_id?: string | null }): number => {
     const name = subscription.service_name?.toLowerCase() || '';
-    const email = decryptedEmailById[(subscription as any).id] || '';
+    const email = salesData.decryptedEmailById[(subscription as any).id] || '';
 
-    const linkedCost = providerCosts.find(
+    const linkedCost = salesData.providerCosts.find(
       (c) => c.is_active && c.tipo === 'profile' && c.linked_subscription_id === (subscription as any).id
     );
 
@@ -276,7 +122,7 @@ export function SalesSection() {
     }
 
     const profileCost = subscription.service_id
-      ? providerCosts.find(
+      ? salesData.providerCosts.find(
           (c) => c.is_active && c.tipo === 'profile' && c.service_id === subscription.service_id
         )
       : null;
@@ -287,9 +133,9 @@ export function SalesSection() {
 
     let accountCost: ProviderCost | null = null;
     if (email) {
-      const accountEntry = providerAccounts.find((acc) => acc.credential_email?.trim().toLowerCase() === email);
+      const accountEntry = salesData.providerAccounts.find((acc) => acc.credential_email?.trim().toLowerCase() === email);
       if (accountEntry) {
-        accountCost = providerCosts.find(
+        accountCost = salesData.providerCosts.find(
           (c) => c.is_active && c.tipo === 'account' && c.service_name?.toLowerCase() === accountEntry.service_name?.toLowerCase()
         ) || null;
       }
@@ -300,18 +146,18 @@ export function SalesSection() {
       return (accountCost.cost_per_account ?? 0) / activeCount;
     }
 
-    const exactCost = providerCosts.find(
+    const exactCost = salesData.providerCosts.find(
       (c) => c.is_active && c.service_name?.toLowerCase() === name
     );
     if (exactCost) {
       return exactCost.cost_per_profile ?? exactCost.cost_per_account ?? 0;
     }
 
-    const partialCost = providerCosts.find(
+    const partialCost = salesData.providerCosts.find(
       (c) => c.is_active && name.includes(c.service_name?.toLowerCase() || '')
     );
     return partialCost ? (partialCost.cost_per_profile ?? partialCost.cost_per_account ?? 0) : 0;
-  }, [activeSubscriptionCountByEmail, providerAccounts, providerCosts]);
+  }, [activeSubscriptionCountByEmail, salesData.providerAccounts, salesData.providerCosts]);
 
   const fetchWeeklyTrend = useCallback(async () => {
     try {
@@ -333,7 +179,7 @@ export function SalesSection() {
       if (paymentsError) throw paymentsError;
 
       const payments = (paymentsData as any[]) || [];
-      const subsById = new Map(subscriptions.map((s) => [s.id, s]));
+      const subsById = new Map(salesData.subscriptions.map((s) => [s.id, s]));
 
       const dayBuckets: Record<string, { ventas: number; costos: number }> = {};
       days.forEach((day) => { dayBuckets[day] = { ventas: 0, costos: 0 }; });
@@ -359,28 +205,28 @@ export function SalesSection() {
         ganancia: Math.round(dayBuckets[day].ventas - dayBuckets[day].costos),
       }));
 
-      if (isMountedRef.current) setWeeklyChartData(result);
+      if (salesData.isMountedRef.current) setWeeklyChartData(result);
     } catch (err) {
       console.error('[SalesSection] fetchWeeklyTrend error:', err);
     } finally {
-      if (isMountedRef.current) setWeeklyChartLoading(false);
+      if (salesData.isMountedRef.current) setWeeklyChartLoading(false);
     }
-  }, [thisWeekStart, subscriptions, getProviderCost]);
+  }, [thisWeekStart, salesData.subscriptions, getProviderCost]);
 
   const fetchRealSalesForMonth = useCallback(async (monthKey: string) => {
     setLoadingRealSales(true);
     try {
       const result = await computeMonthlyMetrics(monthKey);
-      if (isMountedRef.current) {
+      if (salesData.isMountedRef.current) {
         setPeriodMetrics(result);
       }
     } catch (err) {
       console.error('[SalesSection] fetchRealSalesForMonth error:', err);
-      if (isMountedRef.current) {
+      if (salesData.isMountedRef.current) {
         setPeriodMetrics({ revenue: 0, providerCost: 0, profit: 0, margin: 0 });
       }
     } finally {
-      if (isMountedRef.current) setLoadingRealSales(false);
+      if (salesData.isMountedRef.current) setLoadingRealSales(false);
     }
   }, [computeMonthlyMetrics]);
 
@@ -391,12 +237,12 @@ export function SalesSection() {
 
     const handleSubscriptionRealtime = (payload: unknown) => {
       const eventType = (payload as { eventType?: string }).eventType;
-      const newRecord = (payload as { new?: Subscription }).new;
-      const oldRecord = (payload as { old?: Subscription }).old;
+      const newRecord = (payload as { new?: SalesSubscription }).new;
+      const oldRecord = (payload as { old?: SalesSubscription }).old;
       console.debug('[SalesSection] Realtime subscription event:', eventType, newRecord, oldRecord);
-      if (!isMountedRef.current) return;
+      if (!salesData.isMountedRef.current) return;
 
-      setSubscriptions((prev) => {
+      salesData.setSubscriptions((prev) => {
         if (eventType === 'INSERT' && newRecord) {
           return [newRecord, ...prev];
         }
@@ -409,32 +255,32 @@ export function SalesSection() {
         return prev;
       });
 
-      markUpdated();
+      salesData.markUpdated();
     };
 
     const handleServicesRealtime = async (payload: unknown) => {
       const eventType = (payload as { eventType?: string }).eventType;
       console.debug('[SalesSection] Realtime services event:', eventType, payload);
-      if (!isMountedRef.current) return;
-      await fetchSubscriptionsAndPrices();
-      markUpdated();
+      if (!salesData.isMountedRef.current) return;
+      await salesData.fetchSubscriptionsAndPrices();
+      salesData.markUpdated();
     };
 
     const handleProviderCostsRealtime = async (payload: unknown) => {
       const eventType = (payload as { eventType?: string }).eventType;
       console.debug('[SalesSection] Realtime provider_costs event:', eventType, payload);
-      if (!isMountedRef.current) return;
-      await fetchSubscriptionsAndPrices();
+      if (!salesData.isMountedRef.current) return;
+      await salesData.fetchSubscriptionsAndPrices();
       await refreshTopKpis();
-      markUpdated();
+      salesData.markUpdated();
     };
 
     const handlePaymentHistoryRealtime = () => {
       console.debug('[SalesSection] Realtime payment_history event');
-      if (!isMountedRef.current) return;
+      if (!salesData.isMountedRef.current) return;
       void refreshTopKpis();
       void fetchWeeklyTrend();
-      markUpdated();
+      salesData.markUpdated();
     };
 
     channel
@@ -448,13 +294,9 @@ export function SalesSection() {
 
     return () => {
       console.debug('[SalesSection] Cleaning up Realtime channel');
-      if (syncTimeoutRef.current) {
-        clearTimeout(syncTimeoutRef.current);
-        syncTimeoutRef.current = null;
-      }
       supabase.removeChannel(channel);
     };
-  }, [fetchSubscriptionsAndPrices, markUpdated, refreshTopKpis, fetchWeeklyTrend]);
+  }, [salesData.fetchSubscriptionsAndPrices, salesData.markUpdated, refreshTopKpis, fetchWeeklyTrend]);
 
   useEffect(() => {
     refreshTopKpis();
@@ -481,19 +323,19 @@ export function SalesSection() {
   }, []);
 
   const monthlyRevenue = useMemo(() => {
-    return subscriptions
+    return salesData.subscriptions
       .filter((sub) => new Date(sub.created_at) >= thisMonth)
       .reduce((sum, sub) => {
-        const price = servicePrices[sub.service_name.toLowerCase()] || 0;
+        const price = salesData.servicePrices[sub.service_name.toLowerCase()] || 0;
         return sum + price;
       }, 0);
-  }, [subscriptions, servicePrices, thisMonth]);
+  }, [salesData.subscriptions, salesData.servicePrices, thisMonth]);
 
   const monthlyCosts = useMemo(() => {
-    return providerCosts
+    return salesData.providerCosts
       .filter((c) => c.is_active)
       .reduce((sum, c) => sum + (c.cost_per_account ?? 0), 0);
-  }, [providerCosts]);
+  }, [salesData.providerCosts]);
 
   const monthlyProfit = useMemo(() => {
     return monthlyRevenue - monthlyCosts;
@@ -507,19 +349,19 @@ export function SalesSection() {
   // totalProviderCost is managed via state and updated by recomputeTotals
 
   const pendingCount = useMemo(() => {
-    return subscriptions.filter(
+    return salesData.subscriptions.filter(
       (sub) => sub.status === 'pending_approval' || sub.status === 'pending'
     ).length;
-  }, [subscriptions]);
+  }, [salesData.subscriptions]);
 
   const top3Services = useMemo(() => {
-    if (subscriptions.length === 0) return [];
+    if (salesData.subscriptions.length === 0) return [];
     const map: Record<string, { 
       count: number; revenue: number; profit: number 
     }> = {};
     
-    subscriptions.forEach((sub) => {
-      const price = servicePrices[sub.service_name.toLowerCase()] || 0;
+    salesData.subscriptions.forEach((sub) => {
+      const price = salesData.servicePrices[sub.service_name.toLowerCase()] || 0;
       const cost = getProviderCost(sub as any);
       const profit = price - cost;
       
@@ -535,13 +377,13 @@ export function SalesSection() {
       .sort((a, b) => b[1].count - a[1].count)
       .slice(0, 3)
       .map(([name, data]) => ({ name, ...data }));
-  }, [subscriptions, servicePrices, getProviderCost]);
+  }, [salesData.subscriptions, salesData.servicePrices, getProviderCost]);
 
   const recentSubscriptions = useMemo(() => {
-    return [...subscriptions]
+    return [...salesData.subscriptions]
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .slice(0, 5);
-  }, [subscriptions]);
+  }, [salesData.subscriptions]);
 
   const metrics = [
     {
@@ -587,17 +429,17 @@ export function SalesSection() {
         <div className="flex items-center gap-2 text-xs">
           <div
             className={`w-2 h-2 rounded-full ${
-              syncStatus === 'synced'
+              salesData.syncStatus === 'synced'
                 ? 'bg-emerald-400'
-                : syncStatus === 'updated'
+                : salesData.syncStatus === 'updated'
                   ? 'bg-primary'
                   : 'bg-destructive'
             }`}
           />
           <span className="text-muted-foreground">
-            {syncStatus === 'synced' && 'En sincronización'}
-            {syncStatus === 'updated' && 'Actualizado'}
-            {syncStatus === 'error' && 'Error'}
+            {salesData.syncStatus === 'synced' && 'En sincronización'}
+            {salesData.syncStatus === 'updated' && 'Actualizado'}
+            {salesData.syncStatus === 'error' && 'Error'}
           </span>
         </div>
       </div>
@@ -833,8 +675,8 @@ export function SalesSection() {
               </thead>
               <tbody>
                 {recentSubscriptions.map((subscription) => {
-                  const price = servicePrices[subscription.service_name.toLowerCase()] || 0;
-                  const clientName = profileMap.get(subscription.user_id)
+                  const price = salesData.servicePrices[subscription.service_name.toLowerCase()] || 0;
+                  const clientName = salesData.profileMap.get(subscription.user_id)
                     || subscription.user_id.slice(0, 8).toUpperCase();
                   const statusLabel =
                     subscription.status === 'pending_approval' ? 'Pendiente' : subscription.status;
