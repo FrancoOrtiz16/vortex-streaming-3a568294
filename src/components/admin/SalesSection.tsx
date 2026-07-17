@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { useSalesData } from '@/hooks/sales/useSalesData';
 import { useMonthlyMetrics } from '@/hooks/sales/useMonthlyMetrics';
 import { useWeeklyTrend } from '@/hooks/sales/useWeeklyTrend';
+import { SalesKpiBento } from './sales/SalesKpiBento';
 import type { SalesSubscription, ServicePrice, ProviderCost } from '@/hooks/sales/useSalesData';
 import { getProviderCost as getProviderCostUtil, buildActiveSubscriptionCountByEmail } from '@/lib/sales/salesCostUtils';
 import {
@@ -171,37 +172,6 @@ export function SalesSection() {
       .slice(0, 5);
   }, [salesData.subscriptions]);
 
-  const metrics = [
-    {
-      label: 'Ingresos brutos',
-      value: `$${monthlyMetrics.totalRevenue.toFixed(2)}`,
-      icon: DollarSign,
-      color: 'text-white',
-      labelClass: 'text-muted-foreground',
-    },
-    {
-      label: 'Costos proveedor',
-      value: `$${monthlyMetrics.totalProviderCost.toFixed(2)}`,
-      icon: TrendingUp,
-      color: 'text-red-500',
-      labelClass: 'text-muted-foreground',
-    },
-    {
-      label: 'Ganancia real',
-      value: `$${monthlyMetrics.realProfit.toFixed(2)}`,
-      icon: Package,
-      color: 'text-emerald-400',
-      labelClass: 'text-muted-foreground',
-    },
-    {
-      label: 'Margen',
-      value: `${monthlyMetrics.margin.toFixed(1)}%`,
-      icon: Clock,
-      color: 'text-blue-500',
-      labelClass: 'text-muted-foreground',
-    },
-  ];
-
   return (
     <div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4 sm:mb-6">
@@ -230,118 +200,18 @@ export function SalesSection() {
         </div>
       </div>
 
-      <div className="admin-kpi-grid grid-cols-2 xl:grid-cols-4">
-        {metrics.map((metric, index) => {
-          const Icon = metric.icon;
-          const cardMotionProps = {
-            initial: isMobile ? false : { opacity: 0, y: 20 },
-            animate: { opacity: 1, y: 0 },
-            transition: { duration: 0.25, delay: isMobile ? 0 : Math.min(index * 0.04, 0.15) },
-          };
-
-          return (
-            <AnimatedCard
-              key={metric.label}
-              {...cardMotionProps}
-              className="admin-card relative p-3 sm:p-4 min-w-0"
-            >
-              <div className="flex items-start justify-between gap-2 mb-2 sm:mb-3">
-                <span className={`kpi-label ${metric.labelClass} truncate`}>{metric.label}</span>
-                <Icon className={`w-4 h-4 flex-shrink-0 ${metric.color}`} />
-              </div>
-              <p className={`font-semibold text-[17px] sm:text-[20px] truncate ${metric.color}`}>{metric.value}</p>
-            </AnimatedCard>
-          );
-        })}
-        <AnimatedCard
-          initial={isMobile ? false : { opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: isMobile ? 0 : 0.2 }}
-          className="admin-card p-3 sm:p-4 mt-4"
-          style={{ gridColumn: '1 / -1' }}
-        >
-          <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-            <div>
-              <span className="kpi-label text-muted-foreground">Ventas reales del período</span>
-              <p className="text-[11px] text-muted-foreground/70 mt-0.5">
-                Solo ventas nuevas (sin renovaciones)
-              </p>
-            </div>
-            <select
-              value={monthlyMetrics.selectedMonth}
-              onChange={(e) => monthlyMetrics.setSelectedMonth(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-secondary text-xs border border-border focus:border-primary focus:outline-none"
-            >
-              {monthlyMetrics.monthOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </div>
-          {monthlyMetrics.loadingRealSales ? (
-            <p className="text-sm text-muted-foreground">Calculando...</p>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Ingresos brutos</p>
-                <p className="mt-1 font-semibold text-[16px] text-white">${monthlyMetrics.periodMetrics.revenue.toFixed(2)}</p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Costos proveedor</p>
-                <p className="mt-1 font-semibold text-[16px] text-red-400">${monthlyMetrics.periodMetrics.providerCost.toFixed(2)}</p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Ganancia real</p>
-                <p className="mt-1 font-semibold text-[16px] text-emerald-400">${monthlyMetrics.periodMetrics.profit.toFixed(2)}</p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Margen</p>
-                <p className="mt-1 font-semibold text-[16px] text-blue-400">{monthlyMetrics.periodMetrics.margin.toFixed(1)}%</p>
-              </div>
-            </div>
-          )}
-        </AnimatedCard>
-        <AnimatedCard
-          initial={isMobile ? false : { opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: isMobile ? 0 : 0.2 }}
-          className="admin-card relative overflow-hidden w-full p-3 sm:p-4"
-          style={{
-            background: 'rgba(255,255,255,0.03)',
-            border: '0.5px solid rgba(255,255,255,0.07)',
-            borderRadius: '8px',
-            gridColumn: '1 / -1',
-            minWidth: 0,
-          }}
-        >
-          <div style={{ fontSize: '10px', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: '10px' }}>
-            Top 3 Servicios
-          </div>
-          {top3Services.length === 0 ? (
-            <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)' }}>Sin datos</span>
-          ) : (
-            top3Services.map((svc, i) => (
-              <div
-                key={svc.name}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  marginBottom: i < top3Services.length - 1 ? '8px' : 0,
-                  flexWrap: 'wrap',
-                  minWidth: 0,
-                }}
-              >
-                <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.3)', width: '14px', flexShrink: 0 }}>{i + 1}</span>
-                <span style={{ fontSize: '12px', color: '#fff', flex: '1 1 140px', fontWeight: 500, minWidth: 0, wordBreak: 'break-word' }}>{svc.name}</span>
-                <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)', whiteSpace: 'nowrap' }}>{svc.count} ventas</span>
-                <span style={{ fontSize: '12px', color: '#22c55e', fontWeight: 500, whiteSpace: 'nowrap' }}>
-                  ${svc.profit.toFixed(2)}
-                </span>
-              </div>
-            ))
-          )}
-        </AnimatedCard>
-      </div>
+      <SalesKpiBento
+        totalRevenue={monthlyMetrics.totalRevenue}
+        totalProviderCost={monthlyMetrics.totalProviderCost}
+        realProfit={monthlyMetrics.realProfit}
+        margin={monthlyMetrics.margin}
+        periodMetrics={monthlyMetrics.periodMetrics}
+        loadingRealSales={monthlyMetrics.loadingRealSales}
+        selectedMonth={monthlyMetrics.selectedMonth}
+        setSelectedMonth={monthlyMetrics.setSelectedMonth}
+        monthOptions={monthlyMetrics.monthOptions}
+        top3Services={top3Services}
+      />
 
       {/* Formula display */}
       <div className="mt-3 sm:mt-4 text-xs text-muted-foreground px-1 sm:px-2">
