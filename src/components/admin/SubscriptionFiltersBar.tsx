@@ -89,11 +89,11 @@ export function SubscriptionFiltersBar({
               </button>
             </div>
           )}
-          <div className="flex flex-wrap gap-1.5 sm:gap-2 overflow-x-auto pb-2 md:pb-0">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => onFilterChange('all')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center ${
                 filter === 'all'
                   ? 'bg-primary text-primary-foreground shadow-[0_0_20px_hsl(var(--primary)/0.3)]'
                   : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
@@ -104,7 +104,7 @@ export function SubscriptionFiltersBar({
             <button
               type="button"
               onClick={() => onFilterChange('dueSoon')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center ${
                 filter === 'dueSoon'
                   ? 'bg-amber-500 text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.35)]'
                   : 'bg-amber-500/10 border border-amber-500/30 text-amber-200 hover:bg-amber-500/20'
@@ -115,7 +115,7 @@ export function SubscriptionFiltersBar({
             <button
               type="button"
               onClick={() => onFilterChange('pending')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5 sm:gap-2 flex-shrink-0 whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5 sm:gap-2 w-full text-center ${
                 filter === 'pending'
                   ? 'bg-emerald-600 text-white shadow-[0_0_20px_rgba(16,185,129,0.35)]'
                   : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
@@ -126,7 +126,7 @@ export function SubscriptionFiltersBar({
             <button
               type="button"
               onClick={() => onFilterChange('expired')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center ${
                 filter === 'expired'
                   ? 'bg-gray-600 text-white shadow-[0_0_20px_rgba(75,85,99,0.35)]'
                   : 'bg-gray-500/10 border border-gray-500/30 text-gray-300 hover:bg-gray-500/20'
@@ -137,7 +137,7 @@ export function SubscriptionFiltersBar({
             <button
               type="button"
               onClick={() => onFilterChange('cancelled')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center ${
                 filter === 'cancelled'
                   ? 'bg-red-600 text-white shadow-[0_0_20px_rgba(220,38,38,0.35)]'
                   : 'bg-red-500/10 border border-red-500/30 text-red-300 hover:bg-red-500/20'
@@ -148,7 +148,7 @@ export function SubscriptionFiltersBar({
             <button
               type="button"
               onClick={() => onFilterChange('waitingReplacement')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center ${
                 filter === 'waitingReplacement'
                   ? 'bg-amber-600 text-white shadow-[0_0_20px_rgba(217,119,6,0.35)]'
                   : 'bg-amber-600/10 border border-amber-600/30 text-amber-300 hover:bg-amber-600/20'
