@@ -5,6 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { useSalesData } from '@/hooks/sales/useSalesData';
 import { useMonthlyMetrics } from '@/hooks/sales/useMonthlyMetrics';
+import { useWeeklyTrend } from '@/hooks/sales/useWeeklyTrend';
 import type { SalesSubscription, ServicePrice, ProviderCost } from '@/hooks/sales/useSalesData';
 import {
   ComposedChart, Bar, Line, XAxis, YAxis,
@@ -14,18 +15,11 @@ import {
 export function SalesSection() {
   const salesData = useSalesData();
   const monthlyMetrics = useMonthlyMetrics();
-  const [weeklyChartData, setWeeklyChartData] = useState<Array<{ day: string; ventas: number; costos: number; ganancia: number }>>([]);
-  const [weeklyChartLoading, setWeeklyChartLoading] = useState(false);
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   const AnimatedCard: any = isMobile ? 'div' : motion.div;
 
   const now = useMemo(() => new Date(), []);
   const thisMonth = useMemo(() => new Date(now.getFullYear(), now.getMonth(), 1), [now]);
-  const thisWeekStart = useMemo(() => {
-    const weekStart = new Date(now);
-    weekStart.setDate(now.getDate() - now.getDay());
-    return weekStart;
-  }, [now]);
 
   const activeSubscriptionCountByEmail = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -89,59 +83,7 @@ export function SalesSection() {
     return partialCost ? (partialCost.cost_per_profile ?? partialCost.cost_per_account ?? 0) : 0;
   }, [activeSubscriptionCountByEmail, salesData.providerAccounts, salesData.providerCosts]);
 
-  const fetchWeeklyTrend = useCallback(async () => {
-    try {
-      setWeeklyChartLoading(true);
-      const days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-      const weekStartDate = new Date(thisWeekStart);
-      weekStartDate.setHours(0, 0, 0, 0);
-      const weekEndDate = new Date(weekStartDate);
-      weekEndDate.setDate(weekEndDate.getDate() + 7);
-
-      const { data: paymentsData, error: paymentsError } = await supabase
-        .from('payment_history' as any)
-        .select('amount, subscription_id, created_at')
-        .eq('status', 'approved')
-        .eq('is_renewal', false)
-        .gte('created_at', weekStartDate.toISOString())
-        .lt('created_at', weekEndDate.toISOString());
-
-      if (paymentsError) throw paymentsError;
-
-      const payments = (paymentsData as any[]) || [];
-      const subsById = new Map(salesData.subscriptions.map((s) => [s.id, s]));
-
-      const dayBuckets: Record<string, { ventas: number; costos: number }> = {};
-      days.forEach((day) => { dayBuckets[day] = { ventas: 0, costos: 0 }; });
-
-      payments.forEach((payment) => {
-        const paymentDate = new Date(payment.created_at);
-        const dayIndex = (paymentDate.getDay() + 6) % 7;
-        const dayLabel = days[dayIndex];
-
-        const amount = Number(payment.amount) || 0;
-        dayBuckets[dayLabel].ventas += amount;
-
-        const relatedSub = payment.subscription_id ? subsById.get(payment.subscription_id) : null;
-        if (relatedSub) {
-          dayBuckets[dayLabel].costos += getProviderCost(relatedSub as any);
-        }
-      });
-
-      const result = days.map((day) => ({
-        day,
-        ventas: Math.round(dayBuckets[day].ventas),
-        costos: Math.round(dayBuckets[day].costos),
-        ganancia: Math.round(dayBuckets[day].ventas - dayBuckets[day].costos),
-      }));
-
-      if (salesData.isMountedRef.current) setWeeklyChartData(result);
-    } catch (err) {
-      console.error('[SalesSection] fetchWeeklyTrend error:', err);
-    } finally {
-      if (salesData.isMountedRef.current) setWeeklyChartLoading(false);
-    }
-  }, [thisWeekStart, salesData.subscriptions, getProviderCost]);
+  const weeklyTrend = useWeeklyTrend(salesData.subscriptions, getProviderCost);
 
   useEffect(() => {
     console.debug('[SalesSection] Setting up Realtime channel');
@@ -192,7 +134,7 @@ export function SalesSection() {
       console.debug('[SalesSection] Realtime payment_history event');
       if (!salesData.isMountedRef.current) return;
       void monthlyMetrics.refreshTopKpis();
-      void fetchWeeklyTrend();
+      void weeklyTrend.fetchWeeklyTrend();
       salesData.markUpdated();
     };
 
@@ -209,11 +151,7 @@ export function SalesSection() {
       console.debug('[SalesSection] Cleaning up Realtime channel');
       supabase.removeChannel(channel);
     };
-  }, [salesData.fetchSubscriptionsAndPrices, salesData.markUpdated, monthlyMetrics.refreshTopKpis, fetchWeeklyTrend]);
-
-  useEffect(() => {
-    fetchWeeklyTrend();
-  }, [fetchWeeklyTrend]);
+  }, [salesData.fetchSubscriptionsAndPrices, salesData.markUpdated, monthlyMetrics.refreshTopKpis, weeklyTrend.fetchWeeklyTrend]);
 
   const monthlyRevenue = useMemo(() => {
     return salesData.subscriptions
@@ -468,7 +406,7 @@ export function SalesSection() {
           <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Tendencia — última semana</h3>
           <div className="h-[200px] sm:h-[160px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={weeklyChartData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+              <ComposedChart data={weeklyTrend.weeklyChartData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
                 <XAxis
                   dataKey="day"
