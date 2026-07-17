@@ -4,6 +4,7 @@ import { DollarSign, Clock, TrendingUp, Package } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { useSalesData } from '@/hooks/sales/useSalesData';
+import { useMonthlyMetrics } from '@/hooks/sales/useMonthlyMetrics';
 import type { SalesSubscription, ServicePrice, ProviderCost } from '@/hooks/sales/useSalesData';
 import {
   ComposedChart, Bar, Line, XAxis, YAxis,
@@ -12,82 +13,11 @@ import {
 
 export function SalesSection() {
   const salesData = useSalesData();
-  const [totalRevenue, setTotalRevenue] = useState<number>(0);
-  const [totalProviderCost, setTotalProviderCost] = useState<number>(0);
-  const [realProfit, setRealProfit] = useState<number>(0);
-  const [margin, setMargin] = useState<number>(0);
-  const [selectedMonth, setSelectedMonth] = useState<string>(() => {
-    const d = new Date();
-    const prevMonth = new Date(d.getFullYear(), d.getMonth() - 1, 1);
-    return `${prevMonth.getFullYear()}-${String(prevMonth.getMonth() + 1).padStart(2, '0')}`;
-  });
-  const [periodMetrics, setPeriodMetrics] = useState({
-    revenue: 0,
-    providerCost: 0,
-    profit: 0,
-    margin: 0,
-  });
-  const [loadingRealSales, setLoadingRealSales] = useState(false);
+  const monthlyMetrics = useMonthlyMetrics();
   const [weeklyChartData, setWeeklyChartData] = useState<Array<{ day: string; ventas: number; costos: number; ganancia: number }>>([]);
   const [weeklyChartLoading, setWeeklyChartLoading] = useState(false);
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   const AnimatedCard: any = isMobile ? 'div' : motion.div;
-
-  const computeMonthlyMetrics = useCallback(async (monthKey: string) => {
-    const [year, month] = monthKey.split('-').map(Number);
-    const startDate = new Date(year, month - 1, 1).toISOString();
-    const endDate = new Date(year, month, 1).toISOString();
-
-    const { data: paymentsData, error: paymentsError } = await supabase
-      .from('payment_history' as any)
-      .select('amount')
-      .eq('status', 'approved')
-      .eq('is_renewal', false)
-      .gte('created_at', startDate)
-      .lt('created_at', endDate);
-
-    if (paymentsError) throw paymentsError;
-
-    const payments = (paymentsData as any[]) || [];
-    const revenue = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-
-    const { data: costLogData, error: costLogError } = await (supabase
-      .from('provider_cost_history_log' as any)
-      .select('total_cost')
-      .lt('changed_at', endDate)
-      .order('changed_at', { ascending: false })
-      .limit(1) as any);
-
-    if (costLogError) throw costLogError;
-
-    const providerCost = (costLogData && costLogData[0])
-      ? Number((costLogData[0] as { total_cost?: number | string | null }).total_cost) || 0
-      : 0;
-
-    const profit = revenue - providerCost;
-    const margin = revenue === 0 ? 0 : (profit / revenue) * 100;
-
-    return { revenue, providerCost, profit, margin };
-  }, []);
-
-  const currentMonthKey = useMemo(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  }, []);
-
-  const refreshTopKpis = useCallback(async () => {
-    try {
-      const result = await computeMonthlyMetrics(currentMonthKey);
-      if (salesData.isMountedRef.current) {
-        setTotalRevenue(result.revenue);
-        setTotalProviderCost(result.providerCost);
-        setRealProfit(result.profit);
-        setMargin(result.margin);
-      }
-    } catch (err) {
-      console.error('[SalesSection] refreshTopKpis error:', err);
-    }
-  }, [computeMonthlyMetrics, currentMonthKey]);
 
   const now = useMemo(() => new Date(), []);
   const thisMonth = useMemo(() => new Date(now.getFullYear(), now.getMonth(), 1), [now]);
@@ -213,23 +143,6 @@ export function SalesSection() {
     }
   }, [thisWeekStart, salesData.subscriptions, getProviderCost]);
 
-  const fetchRealSalesForMonth = useCallback(async (monthKey: string) => {
-    setLoadingRealSales(true);
-    try {
-      const result = await computeMonthlyMetrics(monthKey);
-      if (salesData.isMountedRef.current) {
-        setPeriodMetrics(result);
-      }
-    } catch (err) {
-      console.error('[SalesSection] fetchRealSalesForMonth error:', err);
-      if (salesData.isMountedRef.current) {
-        setPeriodMetrics({ revenue: 0, providerCost: 0, profit: 0, margin: 0 });
-      }
-    } finally {
-      if (salesData.isMountedRef.current) setLoadingRealSales(false);
-    }
-  }, [computeMonthlyMetrics]);
-
   useEffect(() => {
     console.debug('[SalesSection] Setting up Realtime channel');
 
@@ -271,14 +184,14 @@ export function SalesSection() {
       console.debug('[SalesSection] Realtime provider_costs event:', eventType, payload);
       if (!salesData.isMountedRef.current) return;
       await salesData.fetchSubscriptionsAndPrices();
-      await refreshTopKpis();
+      await monthlyMetrics.refreshTopKpis();
       salesData.markUpdated();
     };
 
     const handlePaymentHistoryRealtime = () => {
       console.debug('[SalesSection] Realtime payment_history event');
       if (!salesData.isMountedRef.current) return;
-      void refreshTopKpis();
+      void monthlyMetrics.refreshTopKpis();
       void fetchWeeklyTrend();
       salesData.markUpdated();
     };
@@ -296,31 +209,11 @@ export function SalesSection() {
       console.debug('[SalesSection] Cleaning up Realtime channel');
       supabase.removeChannel(channel);
     };
-  }, [salesData.fetchSubscriptionsAndPrices, salesData.markUpdated, refreshTopKpis, fetchWeeklyTrend]);
-
-  useEffect(() => {
-    refreshTopKpis();
-  }, [refreshTopKpis]);
+  }, [salesData.fetchSubscriptionsAndPrices, salesData.markUpdated, monthlyMetrics.refreshTopKpis, fetchWeeklyTrend]);
 
   useEffect(() => {
     fetchWeeklyTrend();
   }, [fetchWeeklyTrend]);
-
-  useEffect(() => {
-    fetchRealSalesForMonth(selectedMonth);
-  }, [selectedMonth, fetchRealSalesForMonth]);
-
-  const monthOptions = useMemo(() => {
-    const opts: Array<{ value: string; label: string }> = [];
-    const nowDate = new Date();
-    for (let i = 0; i < 6; i++) {
-      const d = new Date(nowDate.getFullYear(), nowDate.getMonth() - i, 1);
-      const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const label = d.toLocaleDateString('es-VE', { month: 'long', year: 'numeric' });
-      opts.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
-    }
-    return opts;
-  }, []);
 
   const monthlyRevenue = useMemo(() => {
     return salesData.subscriptions
@@ -388,28 +281,28 @@ export function SalesSection() {
   const metrics = [
     {
       label: 'Ingresos brutos',
-      value: `$${totalRevenue.toFixed(2)}`,
+      value: `$${monthlyMetrics.totalRevenue.toFixed(2)}`,
       icon: DollarSign,
       color: 'text-white',
       labelClass: 'text-muted-foreground',
     },
     {
       label: 'Costos proveedor',
-      value: `$${totalProviderCost.toFixed(2)}`,
+      value: `$${monthlyMetrics.totalProviderCost.toFixed(2)}`,
       icon: TrendingUp,
       color: 'text-red-500',
       labelClass: 'text-muted-foreground',
     },
     {
       label: 'Ganancia real',
-      value: `$${realProfit.toFixed(2)}`,
+      value: `$${monthlyMetrics.realProfit.toFixed(2)}`,
       icon: Package,
       color: 'text-emerald-400',
       labelClass: 'text-muted-foreground',
     },
     {
       label: 'Margen',
-      value: `${margin.toFixed(1)}%`,
+      value: `${monthlyMetrics.margin.toFixed(1)}%`,
       icon: Clock,
       color: 'text-blue-500',
       labelClass: 'text-muted-foreground',
@@ -482,34 +375,34 @@ export function SalesSection() {
               </p>
             </div>
             <select
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
+              value={monthlyMetrics.selectedMonth}
+              onChange={(e) => monthlyMetrics.setSelectedMonth(e.target.value)}
               className="px-3 py-1.5 rounded-xl bg-secondary text-xs border border-border focus:border-primary focus:outline-none"
             >
-              {monthOptions.map((opt) => (
+              {monthlyMetrics.monthOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
             </select>
           </div>
-          {loadingRealSales ? (
+          {monthlyMetrics.loadingRealSales ? (
             <p className="text-sm text-muted-foreground">Calculando...</p>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
                 <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Ingresos brutos</p>
-                <p className="mt-1 font-semibold text-[16px] text-white">${periodMetrics.revenue.toFixed(2)}</p>
+                <p className="mt-1 font-semibold text-[16px] text-white">${monthlyMetrics.periodMetrics.revenue.toFixed(2)}</p>
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Costos proveedor</p>
-                <p className="mt-1 font-semibold text-[16px] text-red-400">${periodMetrics.providerCost.toFixed(2)}</p>
+                <p className="mt-1 font-semibold text-[16px] text-red-400">${monthlyMetrics.periodMetrics.providerCost.toFixed(2)}</p>
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Ganancia real</p>
-                <p className="mt-1 font-semibold text-[16px] text-emerald-400">${periodMetrics.profit.toFixed(2)}</p>
+                <p className="mt-1 font-semibold text-[16px] text-emerald-400">${monthlyMetrics.periodMetrics.profit.toFixed(2)}</p>
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Margen</p>
-                <p className="mt-1 font-semibold text-[16px] text-blue-400">{periodMetrics.margin.toFixed(1)}%</p>
+                <p className="mt-1 font-semibold text-[16px] text-blue-400">{monthlyMetrics.periodMetrics.margin.toFixed(1)}%</p>
               </div>
             </div>
           )}
