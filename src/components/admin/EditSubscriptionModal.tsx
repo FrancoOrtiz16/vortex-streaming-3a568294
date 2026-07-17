@@ -42,6 +42,7 @@ export function EditSubscriptionModal({
   const [durationDays, setDurationDays] = useState<number | null>(null);
   const [phone, setPhone] = useState<string | null>(null);
   const [clientDisplayName, setClientDisplayName] = useState<string | null>(null);
+  const [reposicionStartedAt, setReposicionStartedAt] = useState<string | null>(null);
 
   useEffect(() => {
     if (subscription) {
@@ -90,6 +91,25 @@ export function EditSubscriptionModal({
           }
         } catch (err) {
           console.warn('Error fetching duration:', err);
+        }
+      };
+
+      const fetchReposicionStart = async () => {
+        try {
+          const { data, error } = await supabase
+            .from('subscriptions')
+            .select('reposicion_started_at')
+            .eq('id', subscription.id)
+            .single();
+
+          if (error) {
+            console.warn('Error fetching reposicion_started_at:', error);
+            return;
+          }
+
+          setReposicionStartedAt((data as any)?.reposicion_started_at ?? null);
+        } catch (err) {
+          console.warn('Error fetching reposicion_started_at:', err);
         }
       };
 
@@ -153,11 +173,13 @@ export function EditSubscriptionModal({
       };
 
       fetchDuration();
+      fetchReposicionStart();
       fetchPhone();
       fetchComboItems();
     } else {
       setPhone(null);
       setClientDisplayName(null);
+      setReposicionStartedAt(null);
       setIsCombo(false);
       setComboItems([]);
     }
@@ -174,6 +196,18 @@ export function EditSubscriptionModal({
   };
 
   const handleSave = async () => {
+    const wasInReposicion = subscription?.status === 'esperando_reposicion';
+    const enteringReposicion = form.status === 'esperando_reposicion' && !wasInReposicion;
+    const exitingReposicion = wasInReposicion && form.status !== 'esperando_reposicion';
+
+    let reposicionDaysToAdd = 0;
+    if (exitingReposicion && reposicionStartedAt) {
+      const startedAt = new Date(reposicionStartedAt);
+      const now = new Date();
+      const msElapsed = now.getTime() - startedAt.getTime();
+      reposicionDaysToAdd = Math.max(0, Math.floor(msElapsed / (24 * 60 * 60 * 1000)));
+    }
+
     if (isCombo && comboItems.length > 0) {
       setSaving(true);
       try {
@@ -195,19 +229,26 @@ export function EditSubscriptionModal({
           if (credError) throw credError;
         }
         if (form.status === 'esperando_reposicion') {
-          // No tocar next_renewal cuando la suscripción entra en pausa por reposición.
           const { error } = await supabase
             .from('subscriptions')
-            .update({ status: form.status })
+            .update({
+              status: form.status,
+              reposicion_started_at: enteringReposicion ? new Date().toISOString() : reposicionStartedAt,
+            })
             .eq('id', subscription.id);
           if (error) throw error;
         } else if (form.next_renewal) {
           const [y, m, d] = form.next_renewal.split('-').map(Number);
+          const baseDate = new Date(Date.UTC(y, m - 1, d, 4, 0, 0, 0));
+          if (exitingReposicion && reposicionDaysToAdd > 0) {
+            baseDate.setUTCDate(baseDate.getUTCDate() + reposicionDaysToAdd);
+          }
           const { error } = await supabase
             .from('subscriptions')
             .update({
-              next_renewal: new Date(Date.UTC(y, m - 1, d, 4, 0, 0, 0)).toISOString(),
+              next_renewal: baseDate.toISOString(),
               status: form.status,
+              reposicion_started_at: null,
             })
             .eq('id', subscription.id);
           if (error) throw error;
@@ -241,12 +282,19 @@ export function EditSubscriptionModal({
         profile_pin: form.profile_pin || null,
         status: form.status,
       };
-      // Regla de oro: si el estatus es 'esperando_reposicion', NO tocar next_renewal.
-      if (form.status !== 'esperando_reposicion') {
+
+      if (form.status === 'esperando_reposicion') {
+        updatePayload.reposicion_started_at = enteringReposicion ? new Date().toISOString() : reposicionStartedAt;
+      } else {
+        updatePayload.reposicion_started_at = null;
         updatePayload.next_renewal = form.next_renewal
           ? (() => {
               const [y, m, d] = form.next_renewal.split('-').map(Number);
-              return new Date(Date.UTC(y, m - 1, d, 4, 0, 0, 0)).toISOString();
+              const baseDate = new Date(Date.UTC(y, m - 1, d, 4, 0, 0, 0));
+              if (exitingReposicion && reposicionDaysToAdd > 0) {
+                baseDate.setUTCDate(baseDate.getUTCDate() + reposicionDaysToAdd);
+              }
+              return baseDate.toISOString();
             })()
           : null;
       }
