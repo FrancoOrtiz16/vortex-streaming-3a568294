@@ -29,7 +29,7 @@ import type { ServiceRowData } from './ServiceRow';
 export default function AdminSubscriptionsNew() {
   const [approvingSubIds, setApprovingSubIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'pending' | 'dueSoon' | 'expired' | 'cancelled'>('all');
+  const [filter, setFilter] = useState<'all' | 'pending' | 'dueSoon' | 'expired' | 'cancelled' | 'waitingReplacement'>('all');
   const [pendingRenewalScope, setPendingRenewalScope] = useState<'all' | 'renewals'>('all');
   const MANUAL_MODAL_KEY = 'admin_manual_subscription_modal_open_v1';
   const [showManualModal, setShowManualModal] = useState<boolean>(() => {
@@ -99,6 +99,11 @@ export default function AdminSubscriptionsNew() {
     [data.rows]
   );
 
+  const waitingReplacementCount = useMemo(
+    () => data.rows.filter((r) => r.status === 'esperando_reposicion').length,
+    [data.rows]
+  );
+
   const uniqueServicesCount = useMemo(
     () => new Set(data.rows.map((r) => r.service_name)).size,
     [data.rows]
@@ -157,6 +162,9 @@ export default function AdminSubscriptionsNew() {
     }
     if (filter === 'cancelled') {
       list = list.filter((r) => r.status === 'cancelled');
+    }
+    if (filter === 'waitingReplacement') {
+      list = list.filter((r) => r.status === 'esperando_reposicion');
     }
     if (q) {
       list = list.filter((r) => {
@@ -377,6 +385,7 @@ export default function AdminSubscriptionsNew() {
         pendingCount={pendingCount}
         expiredCount={expiredCount}
         cancelledCount={cancelledCount}
+        waitingReplacementCount={waitingReplacementCount}
         onExpandAll={expandAllUsers}
         onCollapseAll={collapseAllUsers}
       />

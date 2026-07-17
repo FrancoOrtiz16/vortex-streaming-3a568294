@@ -1,6 +1,6 @@
 import { Search } from 'lucide-react';
 
-type FilterValue = 'all' | 'pending' | 'dueSoon' | 'expired' | 'cancelled';
+type FilterValue = 'all' | 'pending' | 'dueSoon' | 'expired' | 'cancelled' | 'waitingReplacement';
 
 interface SubscriptionFiltersBarProps {
   search: string;
@@ -14,6 +14,7 @@ interface SubscriptionFiltersBarProps {
   pendingCount: number;
   expiredCount: number;
   cancelledCount: number;
+  waitingReplacementCount: number;
   onExpandAll: () => void;
   onCollapseAll: () => void;
 }
@@ -30,6 +31,7 @@ export function SubscriptionFiltersBar({
   pendingCount,
   expiredCount,
   cancelledCount,
+  waitingReplacementCount,
   onExpandAll,
   onCollapseAll,
 }: SubscriptionFiltersBarProps) {
@@ -142,6 +144,17 @@ export function SubscriptionFiltersBar({
               }`}
             >
               Cancelados ({cancelledCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => onFilterChange('waitingReplacement')}
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex-shrink-0 whitespace-nowrap ${
+                filter === 'waitingReplacement'
+                  ? 'bg-amber-600 text-white shadow-[0_0_20px_rgba(217,119,6,0.35)]'
+                  : 'bg-amber-600/10 border border-amber-600/30 text-amber-300 hover:bg-amber-600/20'
+              }`}
+            >
+              Esperando Reposición ({waitingReplacementCount})
             </button>
           </div>
         </div>
