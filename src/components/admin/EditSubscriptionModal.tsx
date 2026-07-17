@@ -389,14 +389,23 @@ export function EditSubscriptionModal({
       toast.error('No se encontró un teléfono válido');
       return;
     }
-const perfil = "Perfil";
+
+    const serviceNameLower = (subscription.service_name || '').toLowerCase();
+    const isFullAccount = !serviceNameLower.includes('perfil');
+    const tipoServicio = isFullAccount ? 'Cuenta Completa' : 'Perfil';
+    const isNetflixFullAccount = isFullAccount && serviceNameLower.includes('netflix');
+
+    const terminosYCondiciones = isNetflixFullAccount
+      ? '⚠️ La cuenta completa es únicamente para su hogar. No comparta la clave o el acceso a terceros ya que estaría incumpliendo los términos y condiciones. Si la cuenta sufre fallas o caídas por incumplir estos términos, la cuenta queda sin derecho a reembolso.'
+      : '⚠️ Por favor no compartir la clave de no cumplir se le ‼️suspenderá‼️ la cuenta sin derecho a reembolso, perfil extra solo permite la reproducción de un dispositivo a la vez';
+
     const expiryDate = formatExpiryDate(subscription.next_renewal);
     const message =
       '\u{1F4E6} INFORMACIÓN DE SU PEDIDO🛒\n' +
       '\u{1F6D2} Servicio: ' + (subscription.service_name || '') + '\n' +
       '\u{1F4E7} Correo: ' + (form.credential_email || '') + '\n' +
       '\u{1F511} Contraseña: ' + (form.credential_password || '') + '\n' +
-      '\u{1F4FA} Tipo de servicio: ' + (perfil || '') + '\n' + 
+      '\u{1F4FA} Tipo de servicio: ' + tipoServicio + '\n' + 
       '\u{1F4C5} Fecha de expiración: ' + expiryDate + '\n' +
       '\u{1F504} Renovable: Sí\n' +
       '\u{1F464} PERFIL Asignado\n' +
@@ -404,7 +413,7 @@ const perfil = "Perfil";
       '\u{1F194} PIN: ' + (subscription.profile_pin || '') + '\n' +
       '\u{1F389} ¡GRACIAS POR TU COMPRA!\n' +
       '\u{1F4DC} Términos y Condiciones:\n' +
-      '\u{1F4DC} ⚠️ Por favor no compartir la clave de no cumplir se le ‼️suspenderá‼️ la cuenta sin derecho a reembolso, perfil extra solo permite la reproducción de un dispositivo a la vez';
+      '\u{1F4DC} ' + terminosYCondiciones;
 
     const encoded = encodeURIComponent(message);
     const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
