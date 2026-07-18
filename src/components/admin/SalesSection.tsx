@@ -168,14 +168,7 @@ export function SalesSection() {
   }, [salesData.subscriptions]);
 
   return (
-    <div className="relative">
-      <div
-        className="pointer-events-none absolute inset-0 rounded-3xl"
-        style={{
-          background: '#030303',
-        }}
-      />
-      <div className="relative">
+    <div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4 sm:mb-6">
           <div className="flex items-center gap-3">
             <TrendingUp className="w-5 h-5 text-primary" />
@@ -231,6 +224,5 @@ export function SalesSection() {
           />
         </div>
       </div>
-    </div>
   );
 }

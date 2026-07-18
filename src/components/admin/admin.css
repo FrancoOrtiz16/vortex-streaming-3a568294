@@ -46,7 +46,7 @@
 .admin-btn.primary:hover { background: #155edb }
 
 /* Main content */
-.admin-main { background: #0d0d14; padding:16px; overflow-y:auto; flex:1 }
+.admin-main { background: #030303; padding:16px; overflow-y:auto; flex:1 }
 
 /* Backwards compatibility: map existing utility class `glass` to admin card styles inside admin */
 .admin-root .glass { background: var(--admin-surface); border: 0.5px solid var(--admin-border); border-radius:8px; padding:12px 14px }
