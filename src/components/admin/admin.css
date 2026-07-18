@@ -14,8 +14,8 @@
 }
 
 /* Layout */
-.admin-root { height: 100%; min-height: 100vh; background: #030303; color: var(--admin-text); display: flex; }
-.admin-sidebar { width: 210px; background: #030303; color: var(--admin-text); display: flex; flex-direction: column; }
+.admin-root { height: 100%; min-height: 100vh; background: transparent; color: var(--admin-text); display: flex; }
+.admin-sidebar { width: 210px; background: transparent; color: var(--admin-text); display: flex; flex-direction: column; }
 .admin-sidebar .logo { padding: 16px 14px 12px; border-bottom: 0.5px solid var(--admin-border); display:flex; align-items:center; gap:10px }
 .admin-sidebar .logo-icon {
   width: 32px;
@@ -57,7 +57,7 @@
 }
 
 /* Topbar */
-.admin-topbar { height:50px; background: #030303; border-bottom: 0.5px solid var(--admin-border); display:flex; align-items:center; padding:0 14px }
+.admin-topbar { height:50px; background: transparent; border-bottom: 0.5px solid var(--admin-border); display:flex; align-items:center; padding:0 14px }
 .admin-topbar .left { display:flex; align-items:center; gap:8px }
 .admin-topbar .title { font-size:14px; font-weight:500 }
 .admin-topbar .subtitle { font-size:11px; color: rgba(255,255,255,0.35) }
@@ -70,7 +70,7 @@
 .admin-btn.primary:hover { background: #155edb }
 
 /* Main content */
-.admin-main { background: #030303; padding:16px; overflow-y:auto; flex:1 }
+.admin-main { background: transparent; padding:16px; overflow-y:auto; flex:1 }
 
 /* Backwards compatibility: map existing utility class `glass` to admin card styles inside admin */
 .admin-root .glass { background: var(--admin-surface); border: 0.5px solid var(--admin-border); border-radius:8px; padding:12px 14px }
