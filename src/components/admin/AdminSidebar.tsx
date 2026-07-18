@@ -74,13 +74,9 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
     <Sidebar collapsible="icon" className="admin-sidebar">
       <SidebarContent className="admin-sidebar">
         <div className="logo">
-          <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden>
-            <g fill="none" fillRule="evenodd">
-              <path d="M8 52 L24 12 L32 28 L40 12 L56 52 Z" fill="#1a6fff" />
-              <path d="M20 20 L28 24" stroke="#1a6fff" strokeWidth="2" strokeLinecap="round" />
-              <path d="M36 20 L44 24" stroke="#1a6fff" strokeWidth="2" strokeLinecap="round" />
-            </g>
-          </svg>
+          <div className="logo-icon">
+            <img src="/apple-touch-icon.png" alt="Vortex Streaming" />
+          </div>
           {!collapsed && (
             <div>
               <div className="title">Vortex</div>
