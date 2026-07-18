@@ -172,7 +172,7 @@ export function SalesSection() {
       <div
         className="pointer-events-none absolute inset-0 rounded-3xl"
         style={{
-          background: 'radial-gradient(ellipse 600px 300px at 15% 0%, rgba(59,130,246,0.06), transparent 70%)',
+          background: 'radial-gradient(ellipse 700px 350px at 15% 0%, rgba(59,130,246,0.14), transparent 70%)',
         }}
       />
       <div className="relative">
