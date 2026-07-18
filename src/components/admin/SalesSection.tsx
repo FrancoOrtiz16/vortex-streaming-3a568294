@@ -168,60 +168,68 @@ export function SalesSection() {
   }, [salesData.subscriptions]);
 
   return (
-    <div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4 sm:mb-6">
-        <div className="flex items-center gap-3">
-          <TrendingUp className="w-5 h-5 text-primary" />
-          <div>
-            <h2 className="font-display font-bold text-xl">Ventas</h2>
-            <p className="text-sm text-muted-foreground">Resumen del rendimiento y pedidos recientes</p>
+    <div className="relative">
+      <div
+        className="pointer-events-none absolute inset-0 rounded-3xl"
+        style={{
+          background: 'radial-gradient(ellipse 600px 300px at 15% 0%, rgba(59,130,246,0.06), transparent 70%)',
+        }}
+      />
+      <div className="relative">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4 sm:mb-6">
+          <div className="flex items-center gap-3">
+            <TrendingUp className="w-5 h-5 text-primary" />
+            <div>
+              <h2 className="font-display font-bold text-xl">Ventas</h2>
+              <p className="text-sm text-muted-foreground">Resumen del rendimiento y pedidos recientes</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <div
+              className={`w-2 h-2 rounded-full ${
+                salesData.syncStatus === 'synced'
+                  ? 'bg-emerald-400'
+                  : salesData.syncStatus === 'updated'
+                    ? 'bg-primary'
+                    : 'bg-destructive'
+              }`}
+            />
+            <span className="text-muted-foreground">
+              {salesData.syncStatus === 'synced' && 'En sincronización'}
+              {salesData.syncStatus === 'updated' && 'Actualizado'}
+              {salesData.syncStatus === 'error' && 'Error'}
+            </span>
           </div>
         </div>
-        <div className="flex items-center gap-2 text-xs">
-          <div
-            className={`w-2 h-2 rounded-full ${
-              salesData.syncStatus === 'synced'
-                ? 'bg-emerald-400'
-                : salesData.syncStatus === 'updated'
-                  ? 'bg-primary'
-                  : 'bg-destructive'
-            }`}
-          />
-          <span className="text-muted-foreground">
-            {salesData.syncStatus === 'synced' && 'En sincronización'}
-            {salesData.syncStatus === 'updated' && 'Actualizado'}
-            {salesData.syncStatus === 'error' && 'Error'}
-          </span>
-        </div>
-      </div>
 
-      <SalesKpiBento
-        totalRevenue={monthlyMetrics.totalRevenue}
-        totalProviderCost={monthlyMetrics.totalProviderCost}
-        realProfit={monthlyMetrics.realProfit}
-        margin={monthlyMetrics.margin}
-        periodMetrics={monthlyMetrics.periodMetrics}
-        loadingRealSales={monthlyMetrics.loadingRealSales}
-        selectedMonth={monthlyMetrics.selectedMonth}
-        setSelectedMonth={monthlyMetrics.setSelectedMonth}
-        monthOptions={monthlyMetrics.monthOptions}
-        top3Services={top3Services}
-      />
-
-      {/* Formula display */}
-      <div className="mt-3 sm:mt-4 text-xs text-muted-foreground px-1 sm:px-2">
-        Ganancia = Ingresos (${monthlyRevenue.toFixed(2)}) - Costos proveedor ($
-        {monthlyCosts.toFixed(2)})
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr] mt-3 sm:mt-4">
-        <SalesTrendChart data={weeklyTrend.weeklyChartData} />
-
-        <RecentSubscriptionsTable
-          subscriptions={recentSubscriptions}
-          servicePrices={salesData.servicePrices}
-          profileMap={salesData.profileMap}
+        <SalesKpiBento
+          totalRevenue={monthlyMetrics.totalRevenue}
+          totalProviderCost={monthlyMetrics.totalProviderCost}
+          realProfit={monthlyMetrics.realProfit}
+          margin={monthlyMetrics.margin}
+          periodMetrics={monthlyMetrics.periodMetrics}
+          loadingRealSales={monthlyMetrics.loadingRealSales}
+          selectedMonth={monthlyMetrics.selectedMonth}
+          setSelectedMonth={monthlyMetrics.setSelectedMonth}
+          monthOptions={monthlyMetrics.monthOptions}
+          top3Services={top3Services}
         />
+
+        {/* Formula display */}
+        <div className="mt-3 sm:mt-4 text-xs text-muted-foreground px-1 sm:px-2">
+          Ganancia = Ingresos (${monthlyRevenue.toFixed(2)}) - Costos proveedor ($
+          {monthlyCosts.toFixed(2)})
+        </div>
+
+        <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr] mt-3 sm:mt-4">
+          <SalesTrendChart data={weeklyTrend.weeklyChartData} />
+
+          <RecentSubscriptionsTable
+            subscriptions={recentSubscriptions}
+            servicePrices={salesData.servicePrices}
+            profileMap={salesData.profileMap}
+          />
+        </div>
       </div>
     </div>
   );
