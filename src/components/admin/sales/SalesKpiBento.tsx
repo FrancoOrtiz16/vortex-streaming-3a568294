@@ -27,8 +27,8 @@ export function SalesKpiBento({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-[1.3fr_1fr] grid-rows-2 sm:grid-cols-4 sm:grid-rows-1 gap-3">
-        <div className="row-span-2 sm:row-span-1 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 p-4 flex flex-col justify-center min-w-0">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/25 p-4 flex flex-col justify-center min-w-0">
           <p className="text-[10px] uppercase tracking-[0.2em] text-emerald-300/80 truncate">Ganancia real</p>
           <p className="mt-1 font-semibold text-[22px] sm:text-[20px] text-emerald-400 truncate">${realProfit.toFixed(2)}</p>
           <p className="mt-1 text-[11px] text-emerald-300/70 truncate">Margen {margin.toFixed(1)}%</p>
@@ -43,10 +43,7 @@ export function SalesKpiBento({
           <p className="mt-1 font-semibold text-[16px] sm:text-[18px] text-red-200 truncate">${totalProviderCost.toFixed(2)}</p>
           <p className="mt-1 text-[11px] text-red-300/60 truncate">{costPercentOfRevenue.toFixed(1)}% de los ingresos</p>
         </div>
-        <div className="rounded-2xl bg-blue-500/10 border border-blue-500/25 p-3 sm:p-4 min-w-0">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-blue-300/80 truncate">Margen</p>
-          <p className="mt-1 font-semibold text-[18px] text-blue-200 truncate">{margin.toFixed(1)}%</p>
-        </div>
+        
       </div>
 
       <div className="rounded-2xl bg-[#101216] border border-white/[0.04] p-3 sm:p-4">
