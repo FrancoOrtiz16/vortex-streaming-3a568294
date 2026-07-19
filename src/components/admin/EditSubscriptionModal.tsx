@@ -705,177 +705,193 @@ export function EditSubscriptionModal({
             {isCombo ? (
               <>
                 {comboItems.map((item, idx) => (
-                  <div key={item.id} className="col-span-2 space-y-3 pb-3 border-b border-white/10 last:border-0">
-                    <p className="text-xs font-semibold text-primary uppercase tracking-widest">
-                      {item.service_name}
-                    </p>
-                    <div className="grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
-                      <div>
-                        <label className={labelClass}>Email de acceso</label>
-                        <input className={inputClass} placeholder="email@servicio.com"
-                          value={item.credential_email}
-                          onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                            i === idx ? { ...ci, credential_email: e.target.value } : ci))} />
-                      </div>
-                      <div>
-                        <label className={labelClass}>Contraseña</label>
-                        <input className={inputClass} placeholder="••••••••"
-                          value={item.credential_password}
-                          onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                            i === idx ? { ...ci, credential_password: e.target.value } : ci))} />
-                      </div>
-                      <div>
-                        <label className={labelClass}>Nombre del perfil</label>
-                        <input className={inputClass} placeholder="Perfil 1"
-                          value={item.profile_name}
-                          onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                            i === idx ? { ...ci, profile_name: e.target.value } : ci))} />
-                      </div>
-                      <div>
-                        <label className={labelClass}>PIN del perfil</label>
-                        <input className={inputClass} placeholder="1234"
-                          value={item.profile_pin}
-                          onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                            i === idx ? { ...ci, profile_pin: e.target.value } : ci))} />
+                  <div key={item.id} className="col-span-2 rounded-xl p-4" style={{ background: 'linear-gradient(135deg, #332411, #3d2b12)', border: '1px solid #F59E0B' }}>
+                    <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3" style={{ color: '#f0c37a' }}>🔒 Credenciales</p>
+                    <div className="space-y-3">
+                      <p className="text-xs font-semibold text-primary uppercase tracking-widest">
+                        {item.service_name}
+                      </p>
+                      <div className="grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
+                        <div>
+                          <label className={labelClass}>Email de acceso</label>
+                          <input className={inputClass} placeholder="email@servicio.com"
+                            value={item.credential_email}
+                            onChange={e => setComboItems(prev => prev.map((ci, i) =>
+                              i === idx ? { ...ci, credential_email: e.target.value } : ci))} />
+                        </div>
+                        <div>
+                          <label className={labelClass}>Contraseña</label>
+                          <input className={inputClass} placeholder="••••••••"
+                            value={item.credential_password}
+                            onChange={e => setComboItems(prev => prev.map((ci, i) =>
+                              i === idx ? { ...ci, credential_password: e.target.value } : ci))} />
+                        </div>
+                        <div>
+                          <label className={labelClass}>Nombre del perfil</label>
+                          <input className={inputClass} placeholder="Perfil 1"
+                            value={item.profile_name}
+                            onChange={e => setComboItems(prev => prev.map((ci, i) =>
+                              i === idx ? { ...ci, profile_name: e.target.value } : ci))} />
+                        </div>
+                        <div>
+                          <label className={labelClass}>PIN del perfil</label>
+                          <input className={inputClass} placeholder="1234"
+                            value={item.profile_pin}
+                            onChange={e => setComboItems(prev => prev.map((ci, i) =>
+                              i === idx ? { ...ci, profile_pin: e.target.value } : ci))} />
+                        </div>
                       </div>
                     </div>
                   </div>
                 ))}
-                <div className="col-span-2 grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
-                  <div>
-                    <label className={labelClass}>Proxima renovacion</label>
-                    {(form.status === 'pending_approval' || form.status === 'procesando_credenciales') ? (
-                      <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-                        Se calculará automáticamente al aprobar el pago
-                      </div>
-                    ) : form.status === 'esperando_reposicion' ? (
-                      <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200">
-                        ⏸ Esperando Reposición · fecha de vencimiento en pausa
-                      </div>
-                    ) : (
-                      <div className="flex gap-2">
-                        <input type="date" className={inputClass} value={form.next_renewal}
-                          onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
-                        <button type="button" onClick={handleAutoCalculate}
-                          className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
-                          Recalcular
+                <div className="col-span-2 rounded-xl p-4" style={{ background: 'linear-gradient(135deg, #0f1f3a, #14284a)', border: '1px solid #3B82F6' }}>
+                  <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3" style={{ color: '#7cb3ff' }}>📅 Vigencia y estado</p>
+                  <div className="grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
+                    <div>
+                      <label className={labelClass}>Proxima renovacion</label>
+                      {(form.status === 'pending_approval' || form.status === 'procesando_credenciales') ? (
+                        <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                          Se calculará automáticamente al aprobar el pago
+                        </div>
+                      ) : form.status === 'esperando_reposicion' ? (
+                        <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200">
+                          ⏸ Esperando Reposición · fecha de vencimiento en pausa
+                        </div>
+                      ) : (
+                        <div className="flex gap-2">
+                          <input type="date" className={inputClass} value={form.next_renewal}
+                            onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
+                          <button type="button" onClick={handleAutoCalculate}
+                            className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
+                            Recalcular
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <label className={labelClass}>Estado</label>
+                      <select className={inputClass} value={form.status}
+                        onChange={e => setForm(f => ({...f, status: e.target.value}))}>
+                        <option value="active">Activo</option>
+                        <option value="pending_approval">Pago Pendiente</option>
+                        <option value="procesando_credenciales">Procesando</option>
+                        <option value="esperando_reposicion">Esperando Reposición</option>
+                        <option value="expired">Expirado</option>
+                        <option value="cancelled">Cancelado</option>
+                      </select>
+                      {form.status === 'esperando_reposicion' && (
+                        <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                          ⏸ Esperando Reposición
+                        </span>
+                      )}
+                      {form.status === 'cancelled' && (
+                        <button
+                          type="button"
+                          onClick={handleNotifyCancellation}
+                          className="mt-3 w-full rounded-2xl bg-green-500/10 border border-green-500/20 px-4 py-2 text-sm font-semibold text-green-100 hover:bg-green-500/15 transition"
+                        >
+                          📲 Notificar cancelación al cliente
                         </button>
-                      </div>
-                    )}
-                  </div>
-                  <div>
-                    <label className={labelClass}>Estado</label>
-                    <select className={inputClass} value={form.status}
-                      onChange={e => setForm(f => ({...f, status: e.target.value}))}>
-                      <option value="active">Activo</option>
-                      <option value="pending_approval">Pago Pendiente</option>
-                      <option value="procesando_credenciales">Procesando</option>
-                      <option value="esperando_reposicion">Esperando Reposición</option>
-                      <option value="expired">Expirado</option>
-                      <option value="cancelled">Cancelado</option>
-                    </select>
-                    {form.status === 'esperando_reposicion' && (
-                      <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
-                        ⏸ Esperando Reposición
-                      </span>
-                    )}
-                    {form.status === 'cancelled' && (
-                      <button
-                        type="button"
-                        onClick={handleNotifyCancellation}
-                        className="mt-3 w-full rounded-2xl bg-green-500/10 border border-green-500/20 px-4 py-2 text-sm font-semibold text-green-100 hover:bg-green-500/15 transition"
-                      >
-                        📲 Notificar cancelación al cliente
-                      </button>
-                    )}
+                      )}
+                    </div>
                   </div>
                 </div>
               </>
             ) : (
               <>
-                <div>
-                  <label className={labelClass}>Email de acceso</label>
-                  <input className={inputClass} value={form.credential_email} onChange={e => setForm(f => ({...f, credential_email: e.target.value}))} placeholder="email@servicio.com" />
-                </div>
-                <div>
-                  <label className={labelClass}>Contrasena</label>
-                  <input className={inputClass} value={form.credential_password} onChange={e => setForm(f => ({...f, credential_password: e.target.value}))} placeholder="••••••••" />
-                </div>
-                {isAdmin && (
-                  <div>
-                    <label className={labelClass}>ID del servicio</label>
-                      <div className="flex items-center gap-2">
-                        <input
-                                className={inputClass}
-                                        value={`VORTEX-${subscription.id.slice(0, 8).toUpperCase()}`}
-                                                readOnly
-                                                        disabled
-                                                              />
-                                                                    <button
-                                                                            type="button"
-                                                                                    onClick={() => {
-                                                                                                  navigator.clipboard.writeText(`VORTEX-${subscription.id.slice(0, 8).toUpperCase()}`);
-                                                                                                            toast.success('ID copiado');
-                                                                                    }}
-                                                                                            className="shrink-0 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300 hover:bg-white/10 transition"
-                                                                                                  >
+                <div className="col-span-2 rounded-xl p-4" style={{ background: 'linear-gradient(135deg, #332411, #3d2b12)', border: '1px solid #F59E0B' }}>
+                  <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3" style={{ color: '#f0c37a' }}>🔒 Credenciales</p>
+                  <div className="grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
+                    <div>
+                      <label className={labelClass}>Email de acceso</label>
+                      <input className={inputClass} value={form.credential_email} onChange={e => setForm(f => ({...f, credential_email: e.target.value}))} placeholder="email@servicio.com" />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Contrasena</label>
+                      <input className={inputClass} value={form.credential_password} onChange={e => setForm(f => ({...f, credential_password: e.target.value}))} placeholder="••••••••" />
+                    </div>
+                    {isAdmin && (
+                      <div>
+                        <label className={labelClass}>ID del servicio</label>
+                          <div className="flex items-center gap-2">
+                            <input
+                                    className={inputClass}
+                                            value={`VORTEX-${subscription.id.slice(0, 8).toUpperCase()}`}
+                                                    readOnly
+                                                            disabled
+                                                                  />
+                                                                        <button
+                                                                                type="button"
+                                                                                        onClick={() => {
+                                                                                                      navigator.clipboard.writeText(`VORTEX-${subscription.id.slice(0, 8).toUpperCase()}`);
+                                                                                                                toast.success('ID copiado');
+                                                                                        }}
+                                                                                                className="shrink-0 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300 hover:bg-white/10 transition"
+                                                                                              >
                                                                                                           Copiar
                                                                                                                 </button>
-                                                                                                                    </div>
-                                                                                                                      </div>
-                )}
-                <div>
-                  <label className={labelClass}>Nombre del perfil</label>
-                  <input className={inputClass} value={form.profile_name} onChange={e => setForm(f => ({...f, profile_name: e.target.value}))} placeholder="Perfil 1" />
-                </div>
-                <div>
-                  <label className={labelClass}>PIN del perfil</label>
-                  <input className={inputClass} value={form.profile_pin} onChange={e => setForm(f => ({...f, profile_pin: e.target.value}))} placeholder="1234" />
-                </div>
-                <div>
-                  <label className={labelClass}>Proxima renovacion</label>
-                  {(form.status === 'pending_approval' || form.status === 'procesando_credenciales') ? (
-                    <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-                      Se calculará automáticamente al aprobar el pago
+                                                                                                                        </div>
+                                                                                                                          </div>
+                    )}
+                    <div>
+                      <label className={labelClass}>Nombre del perfil</label>
+                      <input className={inputClass} value={form.profile_name} onChange={e => setForm(f => ({...f, profile_name: e.target.value}))} placeholder="Perfil 1" />
                     </div>
-                  ) : form.status === 'esperando_reposicion' ? (
-                    <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200">
-                      ⏸ Esperando Reposición · fecha de vencimiento en pausa
+                    <div>
+                      <label className={labelClass}>PIN del perfil</label>
+                      <input className={inputClass} value={form.profile_pin} onChange={e => setForm(f => ({...f, profile_pin: e.target.value}))} placeholder="1234" />
                     </div>
-                  ) : (
-                    <div className="flex gap-2">
-                      <input type="date" className={inputClass} value={form.next_renewal} onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
-                      <button type="button" onClick={handleAutoCalculate}
-                        className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
-                        Recalcular
-                      </button>
-                    </div>
-                  )}
+                  </div>
                 </div>
-                <div>
-                  <label className={labelClass}>Estado</label>
-                  <select className={inputClass} value={form.status} onChange={e => setForm(f => ({...f, status: e.target.value}))}>
-                    <option value="active">Activo</option>
-                    <option value="pending_approval">Pago Pendiente</option>
-                    <option value="procesando_credenciales">Procesando</option>
-                    <option value="esperando_reposicion">Esperando Reposición</option>
-                    <option value="expired">Expirado</option>
-                    <option value="cancelled">Cancelado</option>
-                  </select>
-                  {form.status === 'esperando_reposicion' && (
-                    <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
-                      ⏸ Esperando Reposición
-                    </span>
-                  )}
-                  {form.status === 'cancelled' && (
-                    <button
-                      type="button"
-                      onClick={handleNotifyCancellation}
-                      className="mt-3 w-full rounded-2xl bg-green-500/10 border border-green-500/20 px-4 py-2 text-sm font-semibold text-green-100 hover:bg-green-500/15 transition"
-                    >
-                      📲 Notificar cancelación al cliente
-                    </button>
-                  )}
+                <div className="col-span-2 rounded-xl p-4" style={{ background: 'linear-gradient(135deg, #0f1f3a, #14284a)', border: '1px solid #3B82F6' }}>
+                  <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3" style={{ color: '#7cb3ff' }}>📅 Vigencia y estado</p>
+                  <div className="grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
+                    <div>
+                      <label className={labelClass}>Proxima renovacion</label>
+                      {(form.status === 'pending_approval' || form.status === 'procesando_credenciales') ? (
+                        <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                          Se calculará automáticamente al aprobar el pago
+                        </div>
+                      ) : form.status === 'esperando_reposicion' ? (
+                        <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200">
+                          ⏸ Esperando Reposición · fecha de vencimiento en pausa
+                        </div>
+                      ) : (
+                        <div className="flex gap-2">
+                          <input type="date" className={inputClass} value={form.next_renewal} onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
+                          <button type="button" onClick={handleAutoCalculate}
+                            className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
+                            Recalcular
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <label className={labelClass}>Estado</label>
+                      <select className={inputClass} value={form.status} onChange={e => setForm(f => ({...f, status: e.target.value}))}>
+                        <option value="active">Activo</option>
+                        <option value="pending_approval">Pago Pendiente</option>
+                        <option value="procesando_credenciales">Procesando</option>
+                        <option value="esperando_reposicion">Esperando Reposición</option>
+                        <option value="expired">Expirado</option>
+                        <option value="cancelled">Cancelado</option>
+                      </select>
+                      {form.status === 'esperando_reposicion' && (
+                        <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                          ⏸ Esperando Reposición
+                        </span>
+                      )}
+                      {form.status === 'cancelled' && (
+                        <button
+                          type="button"
+                          onClick={handleNotifyCancellation}
+                          className="mt-3 w-full rounded-2xl bg-green-500/10 border border-green-500/20 px-4 py-2 text-sm font-semibold text-green-100 hover:bg-green-500/15 transition"
+                        >
+                          📲 Notificar cancelación al cliente
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </>
             )}
@@ -923,7 +939,7 @@ export function EditSubscriptionModal({
             <button type="button" onClick={onClose} className="w-full px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-slate-300 hover:bg-white/10 transition">
               Cancelar
             </button>
-            <button type="button" onClick={handleSave} disabled={saving} className="w-full px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50 hover:bg-primary/90 transition">
+            <button type="button" onClick={handleSave} disabled={saving} className="w-full px-4 py-2 rounded-xl text-white text-sm font-semibold disabled:opacity-50 transition" style={{ background: 'linear-gradient(135deg, #3B82F6, #1a5fd6)' }}>
               {saving ? 'Guardando...' : 'Guardar cambios'}
             </button>
           </div>
