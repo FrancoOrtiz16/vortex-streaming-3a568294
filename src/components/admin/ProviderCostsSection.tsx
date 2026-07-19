@@ -139,13 +139,6 @@ export function ProviderCostsSection() {
       .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id, sale_price_per_profile, linked_subscription_id')
       .order('created_at', { ascending: false });
 
-    const { data: userData } = await supabase.auth.getUser();
-    window.alert(
-      'DEBUG — user_id actual: ' + (userData?.user?.id || 'SIN SESIÓN') +
-      ' | filas recibidas: ' + (data ? data.length : 0) +
-      ' | error: ' + (error ? error.message : 'ninguno')
-    );
-
     if (error) {
       toast.error('Error cargando los costos de proveedor');
       setCosts([]);
@@ -679,7 +672,7 @@ export function ProviderCostsSection() {
                   </tr>
                 ) : (
                   costs.map((cost) => (
-                    <tr key={cost.id} className={!cost.is_active ? 'hidden' : ''}>
+                    <tr key={cost.id} className={!cost.is_active ? 'opacity-45 grayscale-[0.6]' : ''}>
                       <td className="font-medium text-foreground">
                         {cost.service_name}
                         {cost.tipo === 'profile' && (
@@ -689,15 +682,21 @@ export function ProviderCostsSection() {
                         )}
                       </td>
                       <td>
-                        <span
-                          className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium"
-                          style={{
-                            backgroundColor: cost.tipo === 'profile' ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
-                            color: cost.tipo === 'profile' ? '#4ade80' : '#60a5fa',
-                          }}
-                        >
-                          {cost.tipo === 'profile' ? 'Perfil' : 'Cuenta'}
-                        </span>
+                        {!cost.is_active ? (
+                          <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium" style={{ backgroundColor: 'rgba(255,255,255,0.08)', color: '#9a9a96' }}>
+                            Inactivo
+                          </span>
+                        ) : (
+                          <span
+                            className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium"
+                            style={{
+                              backgroundColor: cost.tipo === 'profile' ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
+                              color: cost.tipo === 'profile' ? '#4ade80' : '#60a5fa',
+                            }}
+                          >
+                            {cost.tipo === 'profile' ? 'Perfil' : 'Cuenta'}
+                          </span>
+                        )}
                       </td>
                       <td className="text-emerald-400 font-semibold">{formatMoney(cost.cost_per_account)}</td>
                       <td className="hidden md:table-cell text-center">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
@@ -801,8 +800,6 @@ export function ProviderCostsSection() {
           <div className="admin-card p-4 text-center text-sm text-muted-foreground">No hay costos registrados.</div>
         ) : (
           costs.map((cost) => {
-            if (!cost.is_active) return null;
-
             const email = cost.account_email;
             const active = email ? activeCounts[email] || 0 : 0;
             const totalProfiles = cost.profiles_per_account || 0;
@@ -813,7 +810,7 @@ export function ProviderCostsSection() {
             const profit = salePrice - perProfileCost;
 
             return (
-              <div key={cost.id} className="admin-card p-4">
+              <div key={cost.id} className={`admin-card p-4 ${!cost.is_active ? 'opacity-45 grayscale-[0.6]' : ''}`}>
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="font-semibold text-sm leading-5">{cost.service_name}</div>
@@ -823,15 +820,21 @@ export function ProviderCostsSection() {
                       </div>
                     )}
                   </div>
-                  <span
-                    className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium shrink-0"
-                    style={{
-                      backgroundColor: cost.tipo === 'profile' ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
-                      color: cost.tipo === 'profile' ? '#4ade80' : '#60a5fa',
-                    }}
-                  >
-                    {cost.tipo === 'profile' ? 'Perfil' : 'Cuenta'}
-                  </span>
+                  {!cost.is_active ? (
+                    <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium shrink-0" style={{ backgroundColor: 'rgba(255,255,255,0.08)', color: '#9a9a96' }}>
+                      Inactivo
+                    </span>
+                  ) : (
+                    <span
+                      className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium shrink-0"
+                      style={{
+                        backgroundColor: cost.tipo === 'profile' ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
+                        color: cost.tipo === 'profile' ? '#4ade80' : '#60a5fa',
+                      }}
+                    >
+                      {cost.tipo === 'profile' ? 'Perfil' : 'Cuenta'}
+                    </span>
+                  )}
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
