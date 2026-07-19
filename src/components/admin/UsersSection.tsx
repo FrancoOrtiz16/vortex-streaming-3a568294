@@ -461,21 +461,21 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
             </div>
           </div>
 
-          <div className="search-row flex flex-col gap-2 items-stretch sm:flex-row sm:items-center sm:justify-between">
-            <span className="break-words">Mostrando {currentProfiles.length} de {totalResults} usuarios</span>
-            <div className="flex flex-col gap-2 w-full sm:flex-row sm:w-auto">
+          <div className="search-row flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs sm:text-sm">Mostrando {currentProfiles.length} de {totalResults} usuarios</span>
+            <div className="flex gap-2">
               <button
                 type="button"
                 disabled={currentPage === 1}
                 onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                className="admin-btn w-full sm:w-auto"
-              >Anterior</button>
+                className="admin-btn"
+              >‹ Anterior</button>
               <button
                 type="button"
                 disabled={currentPage === totalPages}
                 onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                className="admin-btn w-full sm:w-auto"
-              >Siguiente</button>
+                className="admin-btn"
+              >Siguiente ›</button>
             </div>
           </div>
 
@@ -487,20 +487,18 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                 return (
                   <AccordionItem key={p.id} value={p.id}>
                     <AccordionTrigger className="w-full rounded-xl border border-white/10 bg-[#0d0d14] px-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div
-                            className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-semibold shrink-0"
-                            style={{ background: getAvatarColor(p.user_id || p.display_name || p.email || '') }}
-                          >
-                            {getInitials(p.display_name || p.email || '')}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="font-medium text-sm truncate">{p.display_name || '—'}</div>
-                            <div className="text-xs text-muted-foreground max-w-[120px] truncate">{p.email || '—'}</div>
-                          </div>
+                      <div className="flex items-center gap-3 w-full">
+                        <div
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-semibold shrink-0"
+                          style={{ background: getAvatarColor(p.user_id || p.display_name || p.email || '') }}
+                        >
+                          {getInitials(p.display_name || p.email || '')}
                         </div>
-                        <span className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Ver</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-sm truncate">{p.display_name || '—'}</div>
+                          <div className="text-xs text-muted-foreground truncate">{p.email || '—'}</div>
+                        </div>
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${p.is_active ? 'bg-emerald-400' : 'bg-red-400'}`} />
                       </div>
                     </AccordionTrigger>
                     <AccordionContent>
