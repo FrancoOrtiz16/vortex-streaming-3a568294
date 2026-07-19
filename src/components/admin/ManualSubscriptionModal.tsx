@@ -447,8 +447,11 @@ export function ManualSubscriptionModal({
 
         <form onSubmit={handleSubmit} className="w-full space-y-4 flex flex-col items-center">
           {/* Información del Cliente */}
-          <div className="w-full bg-slate-900/40 border border-white/5 rounded-lg p-4 space-y-3 text-center">
-            <h3 className="text-sm font-semibold text-slate-300 text-center">Información del Cliente</h3>
+          <div
+            className="w-full rounded-xl p-4 space-y-3 text-center"
+            style={{ background: 'linear-gradient(135deg, #0f1f3a, #14284a)', border: '1px solid #3B82F6' }}
+          >
+            <h3 className="text-sm font-semibold text-center" style={{ color: '#7cb3ff' }}>👤 Información del Cliente</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 justify-center">
               <input
                 type="text"
@@ -487,8 +490,11 @@ export function ManualSubscriptionModal({
           </div>
 
           {/* Servicio y Fechas */}
-          <div className="w-full bg-slate-900/40 border border-white/5 rounded-lg p-4 space-y-3 text-center">
-            <h3 className="text-sm font-semibold text-slate-300 text-center">Servicio y Vigencia</h3>
+          <div
+            className="w-full rounded-xl p-4 space-y-3 text-center"
+            style={{ background: 'linear-gradient(135deg, #241536, #2c1a42)', border: '1px solid #8B5CF6' }}
+          >
+            <h3 className="text-sm font-semibold text-center" style={{ color: '#c4a8f0' }}>📦 Servicio y Vigencia</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-end justify-center">
               <select
                 name="serviceName"
@@ -545,8 +551,11 @@ export function ManualSubscriptionModal({
           </div>
 
           {/* Credenciales del Servicio */}
-          <div className="w-full bg-slate-900/40 border border-white/5 rounded-lg p-4 space-y-3 text-center">
-            <h3 className="text-sm font-semibold text-slate-300 text-center">Credenciales del Servicio</h3>
+          <div
+            className="w-full rounded-xl p-4 space-y-3 text-center"
+            style={{ background: 'linear-gradient(135deg, #332411, #3d2b12)', border: '1px solid #F59E0B' }}
+          >
+            <h3 className="text-sm font-semibold text-center" style={{ color: '#f0c37a' }}>🔒 Credenciales del Servicio</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 justify-center">
               <input
                 type="email"
@@ -603,7 +612,8 @@ export function ManualSubscriptionModal({
             </button>
             <button
               type="submit"
-              className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
+              className="flex-1 px-4 py-2 text-white rounded-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
+              style={{ background: 'linear-gradient(135deg, #3B82F6, #1a5fd6)' }}
               disabled={loading || emailStatus !== 'found'}
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
