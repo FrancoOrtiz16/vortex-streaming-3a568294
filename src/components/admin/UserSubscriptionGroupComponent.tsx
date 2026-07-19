@@ -41,12 +41,22 @@ export function UserSubscriptionGroupComponent({
   isAdmin,
   approvingSubIds,
 }: UserSubscriptionGroupProps) {
+  const avatarPalette = ['#2F6FED', '#8B5CF6', '#EF4444', '#F59E0B', '#22C55E'];
+  const avatarSeed = `${group.user_id || ''}${group.display_name || ''}`;
+  const avatarIndex = Array.from(avatarSeed).reduce((sum, char) => sum + char.charCodeAt(0), 0) % avatarPalette.length;
+  const avatarBackgroundColor = avatarPalette[avatarIndex];
+
   return (
     <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)]">
       <div className="flex flex-col gap-3 px-4 py-4 sm:px-5 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center md:gap-3 min-w-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-800 text-sm font-semibold text-white flex-shrink-0">{group.initials}</div>
+            <div
+              className="flex h-12 w-12 items-center justify-center rounded-full text-sm font-semibold text-white flex-shrink-0"
+              style={{ backgroundColor: avatarBackgroundColor }}
+            >
+              {group.initials}
+            </div>
             <div className="min-w-0">
               <p className="text-sm font-medium text-white truncate">{group.display_name}</p>
               <p className="text-xs text-slate-400 truncate">{group.email || 'No disponible'}</p>
