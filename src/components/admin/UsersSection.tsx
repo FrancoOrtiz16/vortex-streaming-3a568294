@@ -34,6 +34,19 @@ export function UsersSection() {
   const scrollKey = 'usersSectionScrollY';
   const rowsPerPage = 15;
 
+  const AVATAR_COLORS = ['#2F6FED', '#8B5CF6', '#EF4444', '#F59E0B', '#22C55E'];
+  const getAvatarColor = (seed: string) => {
+    let hash = 0;
+    for (let i = 0; i < seed.length; i++) hash = seed.charCodeAt(i) + ((hash << 5) - hash);
+    return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+  };
+  const getInitials = (name: string) => {
+    const trimmed = (name || '').trim();
+    if (!trimmed) return '??';
+    const parts = trimmed.split(/\s+/);
+    return parts.length === 1 ? parts[0].slice(0, 2).toUpperCase() : (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  };
+
   const fetchData = async () => {
     try {
       const profilesRes = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
@@ -475,9 +488,17 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                   <AccordionItem key={p.id} value={p.id}>
                     <AccordionTrigger className="w-full rounded-xl border border-white/10 bg-[#0d0d14] px-3">
                       <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="font-medium text-sm truncate">{p.display_name || '—'}</div>
-                          <div className="text-xs text-muted-foreground max-w-[120px] truncate">{p.email || '—'}</div>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-semibold shrink-0"
+                            style={{ background: getAvatarColor(p.user_id || p.display_name || p.email || '') }}
+                          >
+                            {getInitials(p.display_name || p.email || '')}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-medium text-sm truncate">{p.display_name || '—'}</div>
+                            <div className="text-xs text-muted-foreground max-w-[120px] truncate">{p.email || '—'}</div>
+                          </div>
                         </div>
                         <span className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Ver</span>
                       </div>
@@ -516,7 +537,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                           <div>
                             <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Estado</div>
                             <div className="mt-1">
-                              <span className={`status-chip ${p.is_active ? 'success' : ''} ${p.is_active ? '' : 'bg-red-500/20 text-red-400'}`}>
+                              <span className={`status-chip ${p.is_active ? 'success' : 'danger'}`}>
                                 {p.is_active ? 'Activo' : 'Baneado'}
                               </span>
                             </div>
@@ -612,7 +633,17 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                       animate={{ opacity: 1 }}
                       transition={{ delay: i * 0.03 }}
                     >
-                      <td className="font-medium">{p.display_name || '—'}</td>
+                      <td className="font-medium">
+                        <div className="flex items-center gap-2.5">
+                          <div
+                            className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-semibold shrink-0"
+                            style={{ background: getAvatarColor(p.user_id || p.display_name || p.email || '') }}
+                          >
+                            {getInitials(p.display_name || p.email || '')}
+                          </div>
+                          <span>{p.display_name || '—'}</span>
+                        </div>
+                      </td>
                       <td className="text-muted-foreground">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="max-w-[120px] truncate">{p.email || '—'}</span>
@@ -651,7 +682,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                         <span className={svcStatus.className}>{svcStatus.label}</span>
                       </td>
                       <td className="text-center">
-                        <span className={`status-chip ${p.is_active ? 'success' : ''} ${p.is_active ? '' : 'bg-red-500/20 text-red-400'}`}>
+                        <span className={`status-chip ${p.is_active ? 'success' : 'danger'}`}>
                           {p.is_active ? 'Activo' : 'Baneado'}
                         </span>
                       </td>
