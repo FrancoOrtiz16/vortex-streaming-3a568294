@@ -459,7 +459,7 @@ export function ManualSubscriptionModal({
                 placeholder="Nombre del cliente"
                 value={form.clientName}
                 onChange={handleChange}
-                className="w-full px-3 py-2 bg-slate-800 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
                 required
               />
               <div className="space-y-2">
@@ -469,7 +469,7 @@ export function ManualSubscriptionModal({
                   placeholder="Correo del Cliente"
                   value={form.clientEmail}
                   onChange={handleChange}
-                  className="w-full px-3 py-2 bg-slate-800 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
                   required
                 />
                 {emailMessage && (
@@ -500,7 +500,7 @@ export function ManualSubscriptionModal({
                 name="serviceName"
                 value={form.serviceId || ''}
                 onChange={handleChange}
-                className="w-full px-3 py-2 bg-slate-800 border border-white/10 rounded-lg text-white focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white focus:outline-none focus:border-blue-500"
                 required
               >
                 <option value="">Seleccionar servicio</option>
@@ -517,7 +517,7 @@ export function ManualSubscriptionModal({
                   value={form.servicePrice ? `$${form.servicePrice.toFixed(2)}` : ''}
                   readOnly
                   placeholder="Precio auto"
-                  className="w-full px-3 py-2 bg-slate-800/70 border border-white/10 rounded-lg text-emerald-300 focus:outline-none"
+                  className="w-full px-3 py-2 bg-black/30 border border-white/10 rounded-lg text-emerald-300 focus:outline-none"
                 />
                 {isReseller && form.serviceId && (
                   <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-violet-600 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-white">
@@ -531,21 +531,21 @@ export function ManualSubscriptionModal({
                 value={form.durationLabel || '1 Mes'}
                 readOnly
                 placeholder="Duración auto"
-                className="w-full px-3 py-2 bg-slate-800/70 border border-white/10 rounded-lg text-sky-300 focus:outline-none"
+                className="w-full px-3 py-2 bg-black/30 border border-white/10 rounded-lg text-sky-300 focus:outline-none"
               />
               <input
                 type="date"
                 name="startDate"
                 value={form.startDate}
                 onChange={handleChange}
-                className="w-full px-3 py-2 bg-slate-800 border border-white/10 rounded-lg text-white focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white focus:outline-none focus:border-blue-500"
               />
               <input
                 type="date"
                 name="expiryDate"
                 value={form.expiryDate}
                 onChange={handleChange}
-                className="w-full px-3 py-2 bg-slate-800 border border-white/10 rounded-lg text-white focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white focus:outline-none focus:border-blue-500"
               />
             </div>
           </div>
@@ -563,7 +563,7 @@ export function ManualSubscriptionModal({
                 placeholder="Email/Usuario de la cuenta"
                 value={form.credentialEmail}
                 onChange={handleChange}
-                className="w-full px-3 py-2 bg-slate-800 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
               />
               <input
                 type="password"
@@ -571,7 +571,7 @@ export function ManualSubscriptionModal({
                 placeholder="Contraseña"
                 value={form.credentialPassword}
                 onChange={handleChange}
-                className="w-full px-3 py-2 bg-slate-800 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
               />
               <input
                 type="text"
@@ -579,7 +579,7 @@ export function ManualSubscriptionModal({
                 placeholder="ID-Externo (solo admin)"
                 value={form.externalId}
                 onChange={handleChange}
-                className="w-full px-3 py-2 bg-slate-800 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
               />
               <input
                 type="text"
@@ -587,7 +587,7 @@ export function ManualSubscriptionModal({
                 placeholder="Nombre de perfil (opcional)"
                 value={form.profileName}
                 onChange={handleChange}
-                className="w-full px-3 py-2 bg-slate-800 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
               />
               <input
                 type="text"
@@ -595,7 +595,7 @@ export function ManualSubscriptionModal({
                 placeholder="PIN/Código (opcional)"
                 value={form.profilePin}
                 onChange={handleChange}
-                className="w-full px-3 py-2 bg-slate-800 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
               />
             </div>
           </div>
