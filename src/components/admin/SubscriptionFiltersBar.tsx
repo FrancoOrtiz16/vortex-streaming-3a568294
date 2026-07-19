@@ -93,10 +93,10 @@ export function SubscriptionFiltersBar({
             <button
               type="button"
               onClick={() => onFilterChange('all')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center border ${
                 filter === 'all'
-                  ? 'bg-primary text-primary-foreground shadow-[0_0_20px_hsl(var(--primary)/0.3)]'
-                  : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
+                  ? 'bg-[linear-gradient(135deg,#3B82F6,#1a5fd6)] text-white shadow-[0_0_20px_rgba(59,130,246,0.35)] border-transparent'
+                  : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
               }`}
             >
               Todas ({totalCount})
@@ -104,10 +104,10 @@ export function SubscriptionFiltersBar({
             <button
               type="button"
               onClick={() => onFilterChange('dueSoon')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center border ${
                 filter === 'dueSoon'
-                  ? 'bg-amber-500 text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.35)]'
-                  : 'bg-amber-500/10 border border-amber-500/30 text-amber-200 hover:bg-amber-500/20'
+                  ? 'bg-[#332411] border-[#F59E0B] text-[#FBBF24] shadow-[0_0_20px_rgba(245,158,11,0.18)]'
+                  : 'bg-[#332411] border-[#F59E0B] text-[#FBBF24] hover:bg-[#3b2914]'
               }`}
             >
               Vence pronto ({dueSoonCount})
@@ -115,10 +115,10 @@ export function SubscriptionFiltersBar({
             <button
               type="button"
               onClick={() => onFilterChange('pending')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5 sm:gap-2 w-full text-center ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5 sm:gap-2 w-full text-center border ${
                 filter === 'pending'
-                  ? 'bg-emerald-600 text-white shadow-[0_0_20px_rgba(16,185,129,0.35)]'
-                  : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
+                  ? 'bg-[#0f2a1a] border-[#22C55E] text-[#4ADE80] shadow-[0_0_20px_rgba(34,197,94,0.18)]'
+                  : 'bg-[#0f2a1a] border-[#22C55E] text-[#4ADE80] hover:bg-[#12331d]'
               }`}
             >
               Confirmaciones Pendientes ({pendingCount})
@@ -126,10 +126,10 @@ export function SubscriptionFiltersBar({
             <button
               type="button"
               onClick={() => onFilterChange('expired')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center border ${
                 filter === 'expired'
-                  ? 'bg-gray-600 text-white shadow-[0_0_20px_rgba(75,85,99,0.35)]'
-                  : 'bg-gray-500/10 border border-gray-500/30 text-gray-300 hover:bg-gray-500/20'
+                  ? 'bg-[#331013] border-[#EF4444] text-[#F87171] shadow-[0_0_20px_rgba(239,68,68,0.18)]'
+                  : 'bg-[#331013] border-[#EF4444] text-[#F87171] hover:bg-[#43151c]'
               }`}
             >
               Expirados ({expiredCount})
@@ -137,10 +137,10 @@ export function SubscriptionFiltersBar({
             <button
               type="button"
               onClick={() => onFilterChange('cancelled')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center border ${
                 filter === 'cancelled'
-                  ? 'bg-red-600 text-white shadow-[0_0_20px_rgba(220,38,38,0.35)]'
-                  : 'bg-red-500/10 border border-red-500/30 text-red-300 hover:bg-red-500/20'
+                  ? 'bg-[#2a0d10] border-[#b91c1c] text-[#e59090] shadow-[0_0_20px_rgba(185,28,28,0.18)]'
+                  : 'bg-[#2a0d10] border-[#b91c1c] text-[#e59090] hover:bg-[#371116]'
               }`}
             >
               Cancelados ({cancelledCount})
@@ -148,10 +148,10 @@ export function SubscriptionFiltersBar({
             <button
               type="button"
               onClick={() => onFilterChange('waitingReplacement')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center border ${
                 filter === 'waitingReplacement'
-                  ? 'bg-amber-600 text-white shadow-[0_0_20px_rgba(217,119,6,0.35)]'
-                  : 'bg-amber-600/10 border border-amber-600/30 text-amber-300 hover:bg-amber-600/20'
+                  ? 'bg-[#332411] border-[#F59E0B] text-[#FBBF24] shadow-[0_0_20px_rgba(245,158,11,0.18)]'
+                  : 'bg-[#332411] border-[#F59E0B] text-[#FBBF24] hover:bg-[#3b2914]'
               }`}
             >
               Esperando Reposición ({waitingReplacementCount})
