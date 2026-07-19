@@ -487,16 +487,16 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                 return (
                   <AccordionItem key={p.id} value={p.id}>
                     <AccordionTrigger className="w-full rounded-xl border border-white/10 bg-[#0d0d14] px-3">
-                      <div className="flex items-center gap-3 w-full">
+                      <div className="flex items-center gap-3 flex-1 min-w-0 text-left">
                         <div
                           className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-semibold shrink-0"
                           style={{ background: getAvatarColor(p.user_id || p.display_name || p.email || '') }}
                         >
                           {getInitials(p.display_name || p.email || '')}
                         </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="font-medium text-sm truncate">{p.display_name || '—'}</div>
-                          <div className="text-xs text-muted-foreground truncate">{p.email || '—'}</div>
+                        <div className="min-w-0 flex-1 text-left">
+                          <div className="font-medium text-sm truncate text-left">{p.display_name || '—'}</div>
+                          <div className="text-xs text-muted-foreground truncate text-left">{p.email || '—'}</div>
                         </div>
                         <span className={`w-2 h-2 rounded-full shrink-0 ${p.is_active ? 'bg-emerald-400' : 'bg-red-400'}`} />
                       </div>
