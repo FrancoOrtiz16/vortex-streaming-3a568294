@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { X } from 'lucide-react';
+import { X, Lock, CalendarClock } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { formatUTCDate } from '@/lib/trafficLightUtils';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
@@ -706,7 +706,9 @@ export function EditSubscriptionModal({
               <>
                 {comboItems.map((item, idx) => (
                   <div key={item.id} className="col-span-2 rounded-xl p-4" style={{ background: 'linear-gradient(135deg, #332411, #3d2b12)', border: '1px solid #F59E0B' }}>
-                    <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3" style={{ color: '#f0c37a' }}>🔒 Credenciales</p>
+                    <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3 flex items-center gap-1.5" style={{ color: '#f0c37a' }}>
+                      <Lock className="w-3 h-3" /> Credenciales
+                    </p>
                     <div className="space-y-3">
                       <p className="text-xs font-semibold text-primary uppercase tracking-widest">
                         {item.service_name}
@@ -745,7 +747,9 @@ export function EditSubscriptionModal({
                   </div>
                 ))}
                 <div className="col-span-2 rounded-xl p-4" style={{ background: 'linear-gradient(135deg, #0f1f3a, #14284a)', border: '1px solid #3B82F6' }}>
-                  <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3" style={{ color: '#7cb3ff' }}>📅 Vigencia y estado</p>
+                  <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3 flex items-center gap-1.5" style={{ color: '#7cb3ff' }}>
+                    <CalendarClock className="w-3 h-3" /> Vigencia y estado
+                  </p>
                   <div className="grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
                     <div>
                       <label className={labelClass}>Proxima renovacion</label>
@@ -800,7 +804,9 @@ export function EditSubscriptionModal({
             ) : (
               <>
                 <div className="col-span-2 rounded-xl p-4" style={{ background: 'linear-gradient(135deg, #332411, #3d2b12)', border: '1px solid #F59E0B' }}>
-                  <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3" style={{ color: '#f0c37a' }}>🔒 Credenciales</p>
+                  <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3 flex items-center gap-1.5" style={{ color: '#f0c37a' }}>
+                    <Lock className="w-3 h-3" /> Credenciales
+                  </p>
                   <div className="grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
                     <div>
                       <label className={labelClass}>Email de acceso</label>
@@ -844,7 +850,9 @@ export function EditSubscriptionModal({
                   </div>
                 </div>
                 <div className="col-span-2 rounded-xl p-4" style={{ background: 'linear-gradient(135deg, #0f1f3a, #14284a)', border: '1px solid #3B82F6' }}>
-                  <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3" style={{ color: '#7cb3ff' }}>📅 Vigencia y estado</p>
+                  <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3 flex items-center gap-1.5" style={{ color: '#7cb3ff' }}>
+                    <CalendarClock className="w-3 h-3" /> Vigencia y estado
+                  </p>
                   <div className="grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
                     <div>
                       <label className={labelClass}>Proxima renovacion</label>
