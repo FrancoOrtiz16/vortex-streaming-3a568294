@@ -758,8 +758,8 @@ export function EditSubscriptionModal({
                           ⏸ Esperando Reposición · fecha de vencimiento en pausa
                         </div>
                       ) : (
-                        <div className="flex gap-2">
-                          <input type="date" className={inputClass} value={form.next_renewal}
+                        <div className="flex gap-2 min-w-0">
+                          <input type="date" className={`${inputClass} flex-1 min-w-0`} value={form.next_renewal}
                             onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
                           <button type="button" onClick={handleAutoCalculate}
                             className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
@@ -857,8 +857,8 @@ export function EditSubscriptionModal({
                           ⏸ Esperando Reposición · fecha de vencimiento en pausa
                         </div>
                       ) : (
-                        <div className="flex gap-2">
-                          <input type="date" className={inputClass} value={form.next_renewal} onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
+                        <div className="flex gap-2 min-w-0">
+                          <input type="date" className={`${inputClass} flex-1 min-w-0`} value={form.next_renewal} onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
                           <button type="button" onClick={handleAutoCalculate}
                             className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
                             Recalcular
