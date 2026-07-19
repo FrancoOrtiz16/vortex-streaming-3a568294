@@ -333,7 +333,7 @@ export default function AdminSubscriptionsNew() {
             type='button'
             onClick={handleSyncOrders}
             disabled={syncing}
-            className="w-full inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold disabled:opacity-50 transition"
+            className="w-full inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-2xl bg-[linear-gradient(135deg,#3B82F6,#1a5fd6)] text-white text-xs sm:text-sm font-semibold disabled:opacity-50 transition"
             title="Sincronizar órdenes completadas con suscripciones"
           >
             {syncing ? (
@@ -347,7 +347,7 @@ export default function AdminSubscriptionsNew() {
             type='button'
             onClick={handleExportExcel}
             disabled={exportingExcel || filtered.length === 0}
-            className="w-full inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-2xl bg-emerald-600/90 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold disabled:opacity-50 transition"
+            className="w-full inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-2xl bg-[linear-gradient(135deg,#22C55E,#158a44)] text-white text-xs sm:text-sm font-semibold disabled:opacity-50 transition"
             title="Exportar el listado actual a Excel"
           >
             {exportingExcel ? <Loader2 className="w-3.5 sm:w-4 h-3.5 sm:h-4 animate-spin" /> : <Download className="w-3.5 sm:w-4 h-3.5 sm:h-4" />}
@@ -367,7 +367,7 @@ export default function AdminSubscriptionsNew() {
         <button
           type="button"
           onClick={() => setShowManualModal(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs sm:text-sm font-semibold transition"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[linear-gradient(135deg,#3B82F6,#1a5fd6)] text-primary-foreground text-xs sm:text-sm font-semibold transition"
         >
           <span>+ Nueva suscripción manual</span>
         </button>
