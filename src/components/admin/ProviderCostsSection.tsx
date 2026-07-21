@@ -64,6 +64,7 @@ export function ProviderCostsSection() {
   const [servicePricesByName, setServicePricesByName] = useState<Record<string, number>>({});
   const [accountsByService, setAccountsByService] = useState<Record<string, string>>({});
   const [activeCounts, setActiveCounts] = useState<Record<string, number>>({});
+  const [linkedActiveMap, setLinkedActiveMap] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<ProviderCostForm | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -212,11 +213,40 @@ export function ProviderCostsSection() {
     setActiveCounts(counts);
   };
 
+  const fetchLinkedProfileStatus = async (currentCosts: ProviderCost[]) => {
+    const linkedIds = Array.from(new Set(
+      currentCosts
+        .filter((c) => c.tipo === 'profile' && c.linked_subscription_id)
+        .map((c) => c.linked_subscription_id as string)
+    ));
+    if (linkedIds.length === 0) {
+      setLinkedActiveMap({});
+      return;
+    }
+    const { data, error } = await supabase
+      .from('subscriptions')
+      .select('id, status')
+      .in('id', linkedIds);
+    if (error || !data) {
+      setLinkedActiveMap({});
+      return;
+    }
+    const map: Record<string, boolean> = {};
+    (data as { id: string; status: string }[]).forEach((s) => {
+      map[s.id] = s.status === 'active';
+    });
+    setLinkedActiveMap(map);
+  };
+
   useEffect(() => {
     fetchCosts();
     fetchServiceNames();
     fetchProviderAccountsAndActiveCounts();
   }, []);
+
+  useEffect(() => {
+    fetchLinkedProfileStatus(costs);
+  }, [costs]);
 
   const activeCosts = useMemo(() => costs.filter((cost) => cost.is_active), [costs]);
 
@@ -706,11 +736,18 @@ export function ProviderCostsSection() {
                       <td className="hidden md:table-cell text-center">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
                       {/* Dynamic calculations only for Cuenta rows */}
                       {cost.tipo === 'profile' ? (
-                        <>
-                          <td className="hidden md:table-cell">—</td>
-                          <td className="hidden md:table-cell">—</td>
-                          <td className="hidden md:table-cell">—</td>
-                        </>
+                        (() => {
+                          const isActive = cost.linked_subscription_id
+                            ? (linkedActiveMap[cost.linked_subscription_id] || false)
+                            : false;
+                          return (
+                            <>
+                              <td className="hidden md:table-cell text-center">{isActive ? 1 : 0}</td>
+                              <td className="hidden md:table-cell text-center">{isActive ? 0 : 1}</td>
+                              <td className="hidden md:table-cell">—</td>
+                            </>
+                          );
+                        })()
                       ) : (
                         (() => {
                           // For Cuenta type, use real-time count from subscriptions
@@ -852,11 +889,11 @@ export function ProviderCostsSection() {
                   </div>
                   <div className="rounded-lg bg-secondary/50 p-2">
                     <div className="text-[11px] text-muted-foreground">Perfiles Activos</div>
-                    <div className="font-semibold">{cost.tipo === 'profile' ? '—' : active}</div>
+                    <div className="font-semibold">{cost.tipo === 'profile' ? ((cost.linked_subscription_id && linkedActiveMap[cost.linked_subscription_id]) ? 1 : 0) : active}</div>
                   </div>
                   <div className="rounded-lg bg-secondary/50 p-2">
                     <div className="text-[11px] text-muted-foreground">Perfiles Libres</div>
-                    <div className="font-semibold">{cost.tipo === 'profile' ? '—' : freeProfiles}</div>
+                    <div className="font-semibold">{cost.tipo === 'profile' ? ((cost.linked_subscription_id && linkedActiveMap[cost.linked_subscription_id]) ? 0 : 1) : freeProfiles}</div>
                   </div>
                 </div>
 
