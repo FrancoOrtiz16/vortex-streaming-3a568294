@@ -7,6 +7,7 @@ import {
   X,
   ToggleLeft,
   CheckCircle2,
+  Search,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -59,6 +60,7 @@ const formatMoney = (value: number) => `$${value.toFixed(2)}`;
 
 export function ProviderCostsSection() {
   const [costs, setCosts] = useState<ProviderCost[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [serviceOptions, setServiceOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [servicePricesById, setServicePricesById] = useState<Record<string, number>>({});
   const [servicePricesByName, setServicePricesByName] = useState<Record<string, number>>({});
@@ -250,6 +252,17 @@ export function ProviderCostsSection() {
 
   const activeCosts = useMemo(() => costs.filter((cost) => cost.is_active), [costs]);
 
+  const filteredCosts = useMemo(() => {
+    if (!searchQuery.trim()) return costs;
+    const q = searchQuery.trim().toLowerCase();
+    return costs.filter((cost) => {
+      const serviceName = (cost.service_name || '').toLowerCase();
+      const accountEmail = (cost.account_email || '').toLowerCase();
+      const notes = (cost.notes || '').toLowerCase();
+      return serviceName.includes(q) || accountEmail.includes(q) || notes.includes(q);
+    });
+  }, [costs, searchQuery]);
+
   const kpiStats = useMemo(() => {
     const count = activeCosts.length;
     const total = activeCosts.reduce((sum, cost) => sum + cost.cost_per_account, 0);
@@ -424,6 +437,17 @@ export function ProviderCostsSection() {
           <Plus className="w-3.5 h-3.5" />
           <span>Nuevo costo</span>
         </button>
+      </div>
+
+      <div className="mb-6 relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Buscar por servicio, correo o notas..."
+          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-secondary/50 text-sm border border-transparent focus:border-primary/50 focus:outline-none transition-colors"
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-6">
@@ -698,14 +722,14 @@ export function ProviderCostsSection() {
                       Cargando...
                     </td>
                   </tr>
-                ) : costs.length === 0 ? (
+                ) : filteredCosts.length === 0 ? (
                   <tr>
                     <td colSpan={11} className="px-4 py-12 text-center text-muted-foreground">
-                      No hay costos registrados.
+                      {searchQuery.trim() ? 'No se encontraron costos con esa búsqueda.' : 'No hay costos registrados.'}
                     </td>
                   </tr>
                 ) : (
-                  costs.map((cost) => (
+                  filteredCosts.map((cost) => (
                     <tr key={cost.id} className={!cost.is_active ? 'opacity-45 grayscale-[0.6]' : ''}>
                       <td className="font-medium text-foreground">
                         {cost.service_name}
@@ -837,10 +861,12 @@ export function ProviderCostsSection() {
       <div className="space-y-3 sm:hidden">
         {loading ? (
           <div className="admin-card p-4 text-center text-sm text-muted-foreground">Cargando...</div>
-        ) : costs.length === 0 ? (
-          <div className="admin-card p-4 text-center text-sm text-muted-foreground">No hay costos registrados.</div>
+        ) : filteredCosts.length === 0 ? (
+          <div className="admin-card p-4 text-center text-sm text-muted-foreground">
+            {searchQuery.trim() ? 'No se encontraron costos con esa búsqueda.' : 'No hay costos registrados.'}
+          </div>
         ) : (
-          costs.map((cost) => {
+          filteredCosts.map((cost) => {
             const email = cost.account_email;
             const active = email ? activeCounts[email] || 0 : 0;
             const totalProfiles = cost.profiles_per_account || 0;
