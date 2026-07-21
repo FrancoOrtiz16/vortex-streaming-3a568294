@@ -328,12 +328,16 @@ export function ProviderCostsSection() {
       setSubscriptionCodeInput(code);
       supabase
         .from('subscriptions')
-        .select('service_name, credential_email, profile_name')
+        .select('service_name, profile_name')
         .eq('id', cost.linked_subscription_id)
         .single()
-        .then(({ data }) => {
+        .then(async ({ data }) => {
           if (data) {
-            setResolvedSubscriptionLabel(`${data.service_name} — ${data.credential_email || data.profile_name || 'sin datos'}`);
+            const { data: credData } = await supabase.rpc('get_subscription_credentials', {
+              _subscription_id: cost.linked_subscription_id,
+            });
+            const credRow = Array.isArray(credData) ? credData[0] : credData;
+            setResolvedSubscriptionLabel(`${data.service_name} — ${credRow?.credential_email || data.profile_name || 'sin datos'}`);
           }
         });
     } else {
