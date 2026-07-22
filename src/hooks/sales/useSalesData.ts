@@ -31,6 +31,7 @@ export interface ProviderCost {
 export function useSalesData() {
   const [subscriptions, setSubscriptions] = useState<SalesSubscription[]>([]);
   const [servicePrices, setServicePrices] = useState<ServicePrice>({});
+  const [servicePricesById, setServicePricesById] = useState<Record<string, number>>({});
   const [profileMap, setProfileMap] = useState<Map<string, string>>(new Map());
   const [providerCosts, setProviderCosts] = useState<ProviderCost[]>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
@@ -74,7 +75,7 @@ export function useSalesData() {
         { data: resellerPricesData, error: resellerPricesError },
       ] = await Promise.all([
         supabase.from('subscriptions' as any).select('id, user_id, service_name, status, next_renewal, created_at, service_id').order('created_at', { ascending: false }),
-        supabase.from('services' as any).select('name, price'),
+        supabase.from('services' as any).select('id, name, price'),
         supabase.from('provider_costs' as any).select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id'),
         supabase.from('profiles' as any).select('user_id, display_name, email'),
         supabase.from('provider_accounts' as any).select('service_name, credential_email'),
@@ -148,6 +149,14 @@ export function useSalesData() {
           prices[s.name.toLowerCase()] = s.price;
         });
 
+        const pricesById: Record<string, number> = {};
+        type ServiceRowWithId = { id: string; name: string; price: number };
+        ((servicesData as unknown as ServiceRowWithId[] | null) || []).forEach((s) => {
+          if (!s?.id) return;
+          pricesById[s.id] = s.price;
+        });
+        setServicePricesById(pricesById);
+
         const resellerMap: Record<string, number> = {};
         type ResellerPriceRow = { reseller_id: string; service_id: string; custom_price: number | null };
         ((resellerPricesData as unknown as ResellerPriceRow[] | null) || []).forEach((rp) => {
@@ -184,6 +193,7 @@ export function useSalesData() {
     subscriptions,
     setSubscriptions,
     servicePrices,
+    servicePricesById,
     profileMap,
     providerCosts,
     providerAccounts,
