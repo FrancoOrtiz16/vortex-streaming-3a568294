@@ -143,7 +143,9 @@ export function SalesSection() {
     }> = {};
     
     salesData.subscriptions.forEach((sub) => {
-      const price = salesData.servicePrices[sub.service_name.toLowerCase()] || 0;
+      const price = (sub.service_id && salesData.servicePricesById[sub.service_id] !== undefined)
+        ? salesData.servicePricesById[sub.service_id]
+        : (salesData.servicePrices[sub.service_name.toLowerCase()] || 0);
       const cost = getProviderCost(sub as any);
       const profit = price - cost;
       
