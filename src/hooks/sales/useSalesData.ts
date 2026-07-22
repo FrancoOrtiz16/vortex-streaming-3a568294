@@ -9,6 +9,7 @@ export interface SalesSubscription {
   status: string;
   created_at: string;
   proxima_fecha?: string;
+  service_id?: string | null;
 }
 
 export interface ServicePrice {
@@ -34,6 +35,7 @@ export function useSalesData() {
   const [providerCosts, setProviderCosts] = useState<ProviderCost[]>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [decryptedEmailById, setDecryptedEmailById] = useState<Record<string, string>>({});
+  const [resellerPriceMap, setResellerPriceMap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState('synced');
 
@@ -69,12 +71,14 @@ export function useSalesData() {
         { data: costsData, error: costsError },
         { data: profilesData, error: profilesError },
         { data: accountsData, error: accountsError },
+        { data: resellerPricesData, error: resellerPricesError },
       ] = await Promise.all([
-        supabase.from('subscriptions' as any).select('id, user_id, service_name, status, next_renewal, created_at').order('created_at', { ascending: false }),
+        supabase.from('subscriptions' as any).select('id, user_id, service_name, status, next_renewal, created_at, service_id').order('created_at', { ascending: false }),
         supabase.from('services' as any).select('name, price'),
         supabase.from('provider_costs' as any).select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id'),
         supabase.from('profiles' as any).select('user_id, display_name, email'),
         supabase.from('provider_accounts' as any).select('service_name, credential_email'),
+        supabase.from('reseller_prices' as any).select('reseller_id, service_id, custom_price'),
       ]);
 
       if (subsError) throw subsError;
@@ -82,6 +86,7 @@ export function useSalesData() {
       if (costsError) throw costsError;
       if (profilesError) throw profilesError;
       if (accountsError) throw accountsError;
+      if (resellerPricesError) throw resellerPricesError;
 
       if (isMountedRef.current) {
         clearTimeout(timeoutId);
@@ -93,6 +98,7 @@ export function useSalesData() {
           status: string;
           created_at: string;
           next_renewal?: string;
+          service_id?: string | null;
         };
 
         const mapped = (subsData as unknown as SubscriptionRow[] | null)?.map((s) => ({
@@ -102,6 +108,7 @@ export function useSalesData() {
           status: s.status,
           created_at: s.created_at,
           proxima_fecha: s.next_renewal,
+          service_id: s.service_id,
         })) || [];
         setSubscriptions(mapped);
 
@@ -140,6 +147,16 @@ export function useSalesData() {
           if (!s) return;
           prices[s.name.toLowerCase()] = s.price;
         });
+
+        const resellerMap: Record<string, number> = {};
+        type ResellerPriceRow = { reseller_id: string; service_id: string; custom_price: number | null };
+        ((resellerPricesData as unknown as ResellerPriceRow[] | null) || []).forEach((rp) => {
+          if (rp.reseller_id && rp.service_id && rp.custom_price !== null && rp.custom_price !== undefined) {
+            resellerMap[`${rp.reseller_id}::${rp.service_id}`] = Number(rp.custom_price);
+          }
+        });
+        setResellerPriceMap(resellerMap);
+
         setServicePrices(prices);
 
         setSyncStatus('synced');
@@ -171,6 +188,7 @@ export function useSalesData() {
     providerCosts,
     providerAccounts,
     decryptedEmailById,
+    resellerPriceMap,
     loading,
     syncStatus,
     markUpdated,
