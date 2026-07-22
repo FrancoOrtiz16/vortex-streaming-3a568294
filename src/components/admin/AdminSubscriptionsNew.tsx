@@ -56,11 +56,12 @@ export default function AdminSubscriptionsNew() {
   }, [data.rows]);
 
   const rowsWithProfit = useMemo(() => {
-    return data.rows.map((row) => ({
-      ...row,
-      profit: calculateSubscriptionProfit(row, data.providerCosts, data.resellerPrices, data.services),
-    }));
-  }, [data.rows, data.providerCosts, data.resellerPrices, data.services]);
+    return data.rows.map((row) => {
+      const profileProfit = calculateSubscriptionProfit(row, data.providerCosts, data.resellerPrices, data.services);
+      const profit = profileProfit !== null ? profileProfit : (data.accountProfitBySubId[row.id] ?? null);
+      return { ...row, profit };
+    });
+  }, [data.rows, data.providerCosts, data.resellerPrices, data.services, data.accountProfitBySubId]);
 
   const { syncing, handleSyncOrders } = useOrderSync(data.fetchAll);
 
