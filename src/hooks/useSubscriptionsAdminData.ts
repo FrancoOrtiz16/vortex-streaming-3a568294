@@ -19,6 +19,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   const [providerCosts, setProviderCosts] = useState<Array<{ id: string; service_name: string; cost_per_account: number | null; cost_per_profile: number | null; profiles_per_account: number | null; tipo: string | null; is_active: boolean; service_id?: string | null }>>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [resellerPrices, setResellerPrices] = useState<Array<{ user_id: string; service_id: string; custom_price: number | null }>>([]);
+  const [accountProfitBySubId, setAccountProfitBySubId] = useState<Record<string, number>>({});
 
   const isMountedRef = useRef(true);
   const profileCacheRef = useRef<Map<string, ProfileInfo>>(new Map());
@@ -132,6 +133,20 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       if (isMountedRef.current) {
         setRows(mapped);
         onRowsLoaded?.(mapped);
+      }
+      const subIds = mapped.map((r) => r.id);
+      if (subIds.length > 0) {
+        const { data: profitData, error: profitError } = await supabase.rpc(
+          'get_subscription_profit_batch',
+          { p_subscription_ids: subIds }
+        );
+        if (!profitError && profitData) {
+          const profitMap: Record<string, number> = {};
+          (profitData as { subscription_id: string; ganancia: number | null }[]).forEach((row) => {
+            if (row.ganancia !== null) profitMap[row.subscription_id] = Number(row.ganancia);
+          });
+          if (isMountedRef.current) setAccountProfitBySubId(profitMap);
+        }
       }
     } catch (err: any) {
       const message = err?.message || 'Error cargando suscripciones';
@@ -272,6 +287,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     providerCosts,
     providerAccounts,
     resellerPrices,
+    accountProfitBySubId,
     fetchAll,
   };
 }
