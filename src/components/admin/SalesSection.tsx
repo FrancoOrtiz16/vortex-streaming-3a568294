@@ -386,6 +386,7 @@ export function SalesSection() {
             subscriptions={recentSubscriptions}
             servicePrices={salesData.servicePrices}
             profileMap={salesData.profileMap}
+            resellerPriceMap={salesData.resellerPriceMap}
           />
         </div>
       </div>
