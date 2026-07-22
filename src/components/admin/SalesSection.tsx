@@ -296,6 +296,7 @@ export function SalesSection() {
                       </div>
                       <span className="text-[12px] text-white font-medium flex-1 min-w-0 truncate">{svc.name}</span>
                       <span className="text-[11px] text-muted-foreground/60 flex-shrink-0 whitespace-nowrap">{svc.count} ventas</span>
+                      <span className="text-[11px] text-[#60A5FA] flex-shrink-0 whitespace-nowrap">${svc.revenue.toFixed(2)}</span>
                       <span className="text-[12px] text-emerald-400 font-medium flex-shrink-0 whitespace-nowrap">${svc.profit.toFixed(2)}</span>
                     </div>
                   );
