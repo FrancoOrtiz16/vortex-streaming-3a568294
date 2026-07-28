@@ -156,6 +156,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
     : [];
   const useTierAxis = variantsForSelectedType.length > 1 && variantsForSelectedType.every(v => !!v.tier_name);
   const { isReseller, getPrice } = useResellerPrice();
+  const showGenericInfo = allHaveAccountType && !selectedAccountType;
+  const cheapestPrice = showGenericInfo
+    ? Math.min(...variants!.map(v => getPrice(v.id, v.price)))
+    : null;
   const displayPrice = getPrice(selected.id, selected.price);
   const priceText = formatPrice(displayPrice);
   const scale = (selected.image_scale ?? 100) / 100;
@@ -314,10 +318,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
       {/* Contenedor de información responsivo */}
       <div className="px-3 sm:px-4 md:px-5 pb-3 sm:pb-4 md:pb-5 flex flex-col flex-1 text-center">
         <h3 className="font-display font-bold text-sm sm:text-base md:text-lg text-foreground mb-0.5 line-clamp-2">
-          {selected.name}
+          {showGenericInfo ? (product.group_name || product.name) : selected.name}
         </h3>
         <p className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-4">
-          Premium Mensual
+          {showGenericInfo ? 'Elegí un tipo de cuenta' : 'Premium Mensual'}
         </p>
 
         {/* Select de variantes responsivo */}
@@ -396,9 +400,11 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
         )}
 
         {/* Descripción responsiva */}
-        <p className="text-[0.6875rem] sm:text-sm md:text-sm text-[hsl(var(--foreground)/0.55)] mb-2 sm:mb-4 line-clamp-2 flex-1">
-          {selected.description}
-        </p>
+        {!showGenericInfo && (
+          <p className="text-[0.6875rem] sm:text-sm md:text-sm text-[hsl(var(--foreground)/0.55)] mb-2 sm:mb-4 line-clamp-2 flex-1">
+            {selected.description}
+          </p>
+        )}
 
         {/* Precio responsivo */}
         <div className="font-display font-bold text-2xl sm:text-2.5xl md:text-3xl mb-2 sm:mb-4">
@@ -407,7 +413,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
               color: serviceStyles.accent,
             }}
           >
-            {priceText}
+            {showGenericInfo ? `Desde ${formatPrice(cheapestPrice!)}` : priceText}
           </span>
         </div>
 
