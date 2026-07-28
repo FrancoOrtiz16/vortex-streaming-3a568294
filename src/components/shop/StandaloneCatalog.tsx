@@ -32,6 +32,8 @@ interface Product {
   orden_prioridad: number | null;
   is_available: boolean;
   group_name: string | null;
+  account_type: string | null;
+  tier_name: string | null;
 }
 
 interface GroupedItem {
@@ -53,6 +55,8 @@ const mapServiceToProduct = (item: any): Product => ({
   orden_prioridad: item.sort_order ?? 999,
   is_available: item.is_available ?? false,
   group_name: item.group_name ?? null,
+  account_type: item.account_type ?? null,
+  tier_name: item.tier_name ?? null,
 });
 
 const CategoryDivider: React.FC<{ label: string; color: string }> = ({ label, color }) => {
@@ -119,7 +123,7 @@ const StandaloneCatalog: React.FC = () => {
       console.debug('[StandaloneCatalog] Fetching catalog from Supabase products');
       const { data, error: supabaseError } = await supabase
         .from('services')
-        .select('id, name, price, image_url, description, category, badge, plan_type, sort_order, is_available, group_name, image_scale')
+        .select('id, name, price, image_url, description, category, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name')
         .eq('is_available', true)
         .order('sort_order', { ascending: true });
 
