@@ -16,6 +16,8 @@ export interface Product {
   is_available: boolean;
   group_name: string | null;
   image_scale: number;
+  account_type: string | null;
+  tier_name: string | null;
 }
 
 interface ServiceRow {
@@ -31,6 +33,8 @@ interface ServiceRow {
   is_available: boolean;
   group_name: string | null;
   image_scale: number;
+  account_type: string | null;
+  tier_name: string | null;
 }
 
 export function useProducts() {
@@ -61,6 +65,8 @@ export function useProducts() {
           is_available: true,
           group_name: null,
           image_scale: 100,
+          account_type: null,
+          tier_name: null,
         }));
 
         setProducts(fallback);
@@ -72,7 +78,7 @@ export function useProducts() {
       try {
         const { data, error: supabaseError } = await supabase
           .from('services')
-          .select('id, name, description, price, category, image_url, badge, plan_type, sort_order, is_available, group_name, image_scale')
+          .select('id, name, description, price, category, image_url, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name')
           .eq('is_available', true)
           .order('sort_order', { ascending: true });
 
@@ -91,6 +97,8 @@ export function useProducts() {
           is_available: item.is_available ?? false,
           group_name: item.group_name ?? null,
           image_scale: item.image_scale ?? 100,
+          account_type: item.account_type ?? null,
+          tier_name: item.tier_name ?? null,
         }));
 
         if (!isMounted) return;
