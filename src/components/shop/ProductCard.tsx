@@ -424,11 +424,17 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
 
         {/* Precio responsivo */}
         {!showSecondStepPicker && (
-          <div className="font-display font-bold text-2xl sm:text-2.5xl md:text-3xl mb-2 sm:mb-4">
-            <span style={{ color: serviceStyles.accent }}>
-              {showGenericInfo ? `Desde ${formatPrice(cheapestPrice!)}` : priceText}
-            </span>
-          </div>
+          showGenericInfo ? (
+            <div className="mb-2 sm:mb-4 flex-1 flex items-end justify-center">
+              <span className="font-display font-semibold text-sm sm:text-base" style={{ color: serviceStyles.accent }}>
+                Desde {formatPrice(cheapestPrice!)}
+              </span>
+            </div>
+          ) : (
+            <div className="font-display font-bold text-2xl sm:text-2.5xl md:text-3xl mb-2 sm:mb-4">
+              <span style={{ color: serviceStyles.accent }}>{priceText}</span>
+            </div>
+          )
         )}
 
         {isReseller && displayPrice !== selected.price && (
