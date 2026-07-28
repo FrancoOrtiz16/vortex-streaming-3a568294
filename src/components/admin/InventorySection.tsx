@@ -17,7 +17,9 @@ type Category = {
   sort_order: number;
 };
 
-const emptyService: Omit<Service, 'id'> & { id?: string } = {
+type EditableService = Omit<Service, 'id'> & { id?: string; account_type: string | null; tier_name: string | null };
+
+const emptyService: EditableService = {
   name: '',
   description: '',
   price: 0,
@@ -29,6 +31,8 @@ const emptyService: Omit<Service, 'id'> & { id?: string } = {
   sort_order: 0,
   group_name: null,
   image_scale: 100,
+  account_type: null,
+  tier_name: null,
 };
 
 export function InventorySection() {
@@ -36,7 +40,7 @@ export function InventorySection() {
   const [loading, setLoading] = useState(true);
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
-  const [editing, setEditing] = useState<(Omit<Service, 'id'> & { id?: string }) | null>(null);
+  const [editing, setEditing] = useState<EditableService | null>(null);
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -66,7 +70,7 @@ export function InventorySection() {
   const fetchServices = async () => {
     const { data } = await supabase
       .from('services')
-      .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale')
+      .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name')
       .order('sort_order');
     setServices((data as Service[]) || []);
     setLoading(false);
@@ -97,6 +101,8 @@ export function InventorySection() {
             group_name: editing.group_name || null,
             image_scale: editing.image_scale ?? 100,
             duration_days: planTypeToDays(editing.plan_type),
+            account_type: editing.account_type || null,
+            tier_name: editing.tier_name || null,
           })
           .eq('id', editing.id);
         if (error) throw error;
@@ -114,6 +120,8 @@ export function InventorySection() {
           group_name: editing.group_name || null,
           image_scale: editing.image_scale ?? 100,
           duration_days: planTypeToDays(editing.plan_type),
+          account_type: editing.account_type || null,
+          tier_name: editing.tier_name || null,
         });
         if (error) throw error;
       }
@@ -273,6 +281,26 @@ export function InventorySection() {
             placeholder="Ej: Netflix (deja vacío si no agrupa)"
           />
           <p className="text-[10px] text-muted-foreground mt-1">Productos con el mismo grupo se muestran como variantes</p>
+        </div>
+        <div>
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Tipo de cuenta (opcional)</label>
+          <input
+            value={editing?.account_type ?? ''}
+            onChange={e => setEditing(prev => prev ? { ...prev, account_type: e.target.value || null } : null)}
+            className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+            placeholder="Ej: 1 pantalla, Cuenta completa, Perfil extra"
+          />
+          <p className="text-[10px] text-muted-foreground mt-1">Solo si este servicio debe verse como tarjeta plegable con varios tipos de cuenta.</p>
+        </div>
+        <div>
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Nivel de plan (opcional)</label>
+          <input
+            value={editing?.tier_name ?? ''}
+            onChange={e => setEditing(prev => prev ? { ...prev, tier_name: e.target.value || null } : null)}
+            className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+            placeholder="Ej: Básico, Estándar, Premium"
+          />
+          <p className="text-[10px] text-muted-foreground mt-1">Solo si el precio de este tipo de cuenta varía por nivel en vez de por duración.</p>
         </div>
         <div>
           <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Escala de Imagen (%)</label>
