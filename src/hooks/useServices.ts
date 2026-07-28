@@ -14,6 +14,8 @@ export interface Service {
   sort_order: number;
   group_name: string | null;
   image_scale: number;
+  account_type: string | null;
+  tier_name: string | null;
 }
 
 export function useServices() {
@@ -29,7 +31,7 @@ export function useServices() {
       try {
         const { data, error } = await supabase
           .from('services')
-          .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale')
+          .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name')
           .eq('is_available', true)
           .order('sort_order');
         
