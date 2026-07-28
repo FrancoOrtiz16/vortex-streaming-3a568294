@@ -397,7 +397,21 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       await supabase.auth.refreshSession();
 
       // Step 3: Send WhatsApp & clear
-      const displayName = user.user_metadata?.display_name || user.email?.split('@')[0] || 'Cliente';
+      let displayName = user.user_metadata?.display_name || 'Cliente';
+      try {
+        const { data: profileData } = await supabase
+          .from('profiles')
+          .select('display_name')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (profileData?.display_name) {
+          displayName = profileData.display_name;
+        } else if (!user.user_metadata?.display_name) {
+          displayName = user.email?.split('@')[0] || 'Cliente';
+        }
+      } catch {
+        // non-fatal: keep fallback name
+      }
       const hasOnlyRenewals = newOrderItems.length === 0 && renewalItems.length > 0;
       
       let message = '';
