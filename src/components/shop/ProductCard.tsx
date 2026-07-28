@@ -146,6 +146,15 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const [selected, setSelected] = useState<Product>(product);
   const [isOutOfStock, setIsOutOfStock] = useState(false);
   const hasVariants = !!variants && variants.length > 1;
+  const [selectedAccountType, setSelectedAccountType] = useState<string | null>(null);
+  const allHaveAccountType = hasVariants && variants!.every(v => !!v.account_type);
+  const accountTypes = allHaveAccountType
+    ? Array.from(new Set(variants!.map(v => v.account_type as string)))
+    : [];
+  const variantsForSelectedType = selectedAccountType
+    ? variants!.filter(v => v.account_type === selectedAccountType)
+    : [];
+  const useTierAxis = variantsForSelectedType.length > 1 && variantsForSelectedType.every(v => !!v.tier_name);
   const { isReseller, getPrice } = useResellerPrice();
   const displayPrice = getPrice(selected.id, selected.price);
   const priceText = formatPrice(displayPrice);
@@ -312,7 +321,60 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
         </p>
 
         {/* Select de variantes responsivo */}
-        {hasVariants ? (
+        {allHaveAccountType ? (
+          <div className="mb-2 sm:mb-4 mx-auto w-full max-w-[260px] text-left">
+            {!selectedAccountType ? (
+              <div className="flex flex-col gap-1.5">
+                {accountTypes.map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => {
+                      const forType = variants!.filter(v => v.account_type === type);
+                      setSelectedAccountType(type);
+                      setSelected(forType[0]);
+                    }}
+                    className="w-full rounded-xl border border-primary/20 bg-primary/10 px-3 py-2 text-xs sm:text-sm font-medium text-white text-left hover:bg-primary/20 transition-colors"
+                  >
+                    {type}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAccountType(null)}
+                  className="text-[10px] sm:text-xs text-slate-400 hover:text-white mb-1.5 inline-flex items-center gap-1"
+                >
+                  <ChevronDown className="w-3 h-3 rotate-90" /> Cambiar tipo
+                </button>
+                {variantsForSelectedType.length > 1 ? (
+                  <div className="flex flex-col gap-1.5">
+                    {variantsForSelectedType.map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => setSelected(v)}
+                        className={`w-full rounded-xl border px-3 py-2 text-xs sm:text-sm font-medium text-left transition-colors ${
+                          selected.id === v.id
+                            ? 'border-primary bg-primary/20 text-white'
+                            : 'border-primary/20 bg-primary/10 text-white hover:bg-primary/20'
+                        }`}
+                      >
+                        {useTierAxis ? v.tier_name : v.plan_type} — {formatPrice(getPrice(v.id, v.price))}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  selected.plan_type && (
+                    <p className="text-[0.625rem] sm:text-xs text-[hsl(var(--foreground)/0.6)]">{selected.plan_type}</p>
+                  )
+                )}
+              </div>
+            )}
+          </div>
+        ) : hasVariants ? (
           <div className="relative mb-2 sm:mb-4 mx-auto w-full max-w-[260px]">
             <select
               value={selected.id}
