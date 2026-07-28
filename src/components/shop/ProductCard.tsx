@@ -359,6 +359,29 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
               : 'Premium Mensual'}
         </p>
 
+        {/* Mini comparador de tipos disponibles, cuando aún no se eligió ninguno */}
+        {showGenericInfo && (
+          <div className="flex-1 flex flex-col justify-center gap-1.5 mb-2 sm:mb-4 w-full max-w-[240px] mx-auto">
+            {accountTypes.map((type) => {
+              const variantsOfType = variants!.filter(v => v.account_type === type);
+              const cheapestOfType = Math.min(...variantsOfType.map(v => getPrice(v.id, v.price)));
+              const hasMultiple = variantsOfType.length > 1;
+              return (
+                <div
+                  key={type}
+                  className="flex items-center justify-between rounded-lg border px-2.5 py-1.5"
+                  style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(255,255,255,0.03)' }}
+                >
+                  <span className="text-[0.6875rem] sm:text-xs text-white/85">{type}</span>
+                  <span className="text-[0.6875rem] sm:text-xs font-medium" style={{ color: serviceStyles.accent }}>
+                    {hasMultiple ? `Desde ${formatPrice(cheapestOfType)}` : formatPrice(cheapestOfType)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {showSecondStepPicker && (
           <div className="mb-2 sm:mb-4 mx-auto w-full max-w-[260px] text-left">
             <button
