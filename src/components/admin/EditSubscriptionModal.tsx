@@ -116,17 +116,22 @@ export function EditSubscriptionModal({
             .eq('id', subscription.service_id)
             .maybeSingle();
 
-          if (currentError || !currentService?.group_name || !currentService?.account_type) {
+          if (currentError || !currentService?.group_name) {
             setPlanSiblings([]);
             return;
           }
 
-          const { data: siblings, error: siblingsError } = await (supabase.from('services') as any)
+          let query = (supabase.from('services') as any)
             .select('id, name, price, plan_type, tier_name')
             .eq('group_name', currentService.group_name)
-            .eq('account_type', currentService.account_type)
             .eq('is_available', true)
             .neq('id', subscription.service_id);
+
+          query = currentService.account_type
+            ? query.eq('account_type', currentService.account_type)
+            : query.is('account_type', null);
+
+          const { data: siblings, error: siblingsError } = await query;
 
           if (siblingsError || !siblings) {
             setPlanSiblings([]);
