@@ -40,6 +40,16 @@ export function EditSubscriptionModal({
     profile_pin: string;
   }>>([]);
   const [durationDays, setDurationDays] = useState<number | null>(null);
+  const [planSiblings, setPlanSiblings] = useState<Array<{
+    id: string;
+    name: string;
+    price: number;
+    plan_type: string | null;
+    tier_name: string | null;
+  }>>([]);
+  const [planAxisIsTier, setPlanAxisIsTier] = useState(false);
+  const [loadingSiblings, setLoadingSiblings] = useState(false);
+  const [changingPlanId, setChangingPlanId] = useState<string | null>(null);
   const [phone, setPhone] = useState<string | null>(null);
   const [clientDisplayName, setClientDisplayName] = useState<string | null>(null);
   const [reposicionStartedAt, setReposicionStartedAt] = useState<string | null>(null);
@@ -91,6 +101,46 @@ export function EditSubscriptionModal({
           }
         } catch (err) {
           console.warn('Error fetching duration:', err);
+        }
+      };
+
+      const fetchPlanSiblings = async () => {
+        if (!subscription.service_id) {
+          setPlanSiblings([]);
+          return;
+        }
+        setLoadingSiblings(true);
+        try {
+          const { data: currentService, error: currentError } = await (supabase.from('services') as any)
+            .select('group_name, account_type, tier_name, plan_type')
+            .eq('id', subscription.service_id)
+            .maybeSingle();
+
+          if (currentError || !currentService?.group_name || !currentService?.account_type) {
+            setPlanSiblings([]);
+            return;
+          }
+
+          const { data: siblings, error: siblingsError } = await (supabase.from('services') as any)
+            .select('id, name, price, plan_type, tier_name')
+            .eq('group_name', currentService.group_name)
+            .eq('account_type', currentService.account_type)
+            .eq('is_available', true)
+            .neq('id', subscription.service_id);
+
+          if (siblingsError || !siblings) {
+            setPlanSiblings([]);
+            return;
+          }
+
+          const usesTiers = !!currentService.tier_name && siblings.every(s => !!s.tier_name);
+          setPlanAxisIsTier(usesTiers);
+          setPlanSiblings(siblings as any);
+        } catch (err) {
+          console.warn('[EditSubscriptionModal] Error fetching plan siblings:', err);
+          setPlanSiblings([]);
+        } finally {
+          setLoadingSiblings(false);
         }
       };
 
@@ -176,6 +226,7 @@ export function EditSubscriptionModal({
       fetchReposicionStart();
       fetchPhone();
       fetchComboItems();
+      fetchPlanSiblings();
     } else {
       setPhone(null);
       setClientDisplayName(null);
@@ -636,6 +687,29 @@ export function EditSubscriptionModal({
     document.body.removeChild(anchor);
   };
 
+  const handleChangePlan = async (newServiceId: string, newServiceName: string) => {
+    if (!subscription?.id) return;
+    setChangingPlanId(newServiceId);
+    try {
+      const { error } = await supabase
+        .from('subscriptions')
+        .update({
+          service_id: newServiceId,
+          service_name: newServiceName,
+        })
+        .eq('id', subscription.id);
+
+      if (error) throw error;
+
+      toast.success(`Plan actualizado a "${newServiceName}". La fecha de vencimiento no cambió.`);
+      onSuccess();
+    } catch (err: any) {
+      toast.error(err?.message || 'Error cambiando el plan');
+    } finally {
+      setChangingPlanId(null);
+    }
+  };
+
   const handleAutoCalculate = async () => {
     if (!subscription?.service_id) {
       toast.error('Esta suscripción no tiene un servicio vinculado; no se puede autocalcular.');
@@ -904,6 +978,35 @@ export function EditSubscriptionModal({
               </>
             )}
           </div>
+
+          {!loadingSiblings && planSiblings.length > 0 && (
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-4">
+              <p className="text-[11px] uppercase tracking-[0.18em] text-slate-400 mb-3">
+                {planAxisIsTier ? 'Cambiar nivel del plan' : 'Cambiar duración del plan'}
+              </p>
+              <div className="flex flex-col gap-2">
+                {planSiblings.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    disabled={changingPlanId !== null}
+                    onClick={() => handleChangePlan(s.id, s.name)}
+                    className="w-full flex items-center justify-between gap-3 rounded-xl border-[0.5px] border-violet-400/30 bg-violet-500/10 px-4 py-3 text-left transition hover:bg-violet-500/15 disabled:opacity-50"
+                  >
+                    <span className="text-sm font-medium text-white">
+                      {planAxisIsTier ? s.tier_name : s.plan_type}
+                    </span>
+                    <span className="text-sm font-semibold text-violet-200">
+                      {changingPlanId === s.id ? 'Aplicando...' : `$${Number(s.price).toFixed(2)}`}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-[10px] text-slate-500 mt-2">
+                El precio se aplica desde ya. La fecha de vencimiento actual no se modifica.
+              </p>
+            </div>
+          )}
 
           <div className="rounded-3xl border border-white/10 bg-white/5 p-4">
             <p className="text-[11px] uppercase tracking-[0.18em] text-slate-400 mb-3">Notificaciones WhatsApp</p>
