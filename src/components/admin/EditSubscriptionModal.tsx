@@ -927,7 +927,7 @@ export function EditSubscriptionModal({
                       <input className={inputClass} value={form.profile_pin} onChange={e => setForm(f => ({...f, profile_pin: e.target.value}))} placeholder="1234" />
                     </div>
                     {!loadingSiblings && planSiblings.length > 0 && (
-                      <div className="col-span-2">
+                      <div>
                         <label className={labelClass}>
                           {planAxisIsTier ? 'Nivel del plan' : 'Duración del plan'}
                         </label>
@@ -949,9 +949,6 @@ export function EditSubscriptionModal({
                             </option>
                           ))}
                         </select>
-                        <p className="text-[10px] text-slate-500 mt-1">
-                          El precio se aplica desde ya. La fecha de vencimiento no cambia.
-                        </p>
                       </div>
                     )}
                   </div>
