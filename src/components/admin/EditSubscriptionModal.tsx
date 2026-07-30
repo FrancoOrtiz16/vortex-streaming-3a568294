@@ -926,6 +926,34 @@ export function EditSubscriptionModal({
                       <label className={labelClass}>PIN del perfil</label>
                       <input className={inputClass} value={form.profile_pin} onChange={e => setForm(f => ({...f, profile_pin: e.target.value}))} placeholder="1234" />
                     </div>
+                    {!loadingSiblings && planSiblings.length > 0 && (
+                      <div className="col-span-2">
+                        <label className={labelClass}>
+                          {planAxisIsTier ? 'Nivel del plan' : 'Duración del plan'}
+                        </label>
+                        <select
+                          className={inputClass}
+                          value=""
+                          disabled={changingPlanId !== null}
+                          onChange={(e) => {
+                            const chosen = planSiblings.find(s => s.id === e.target.value);
+                            if (chosen) handleChangePlan(chosen.id, chosen.name);
+                          }}
+                        >
+                          <option value="" disabled>
+                            {changingPlanId ? 'Aplicando...' : 'Cambiar a otro plan...'}
+                          </option>
+                          {planSiblings.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {(planAxisIsTier ? s.tier_name : s.plan_type)} — ${Number(s.price).toFixed(2)}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="text-[10px] text-slate-500 mt-1">
+                          El precio se aplica desde ya. La fecha de vencimiento no cambia.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="col-span-2 rounded-xl p-4" style={{ background: 'linear-gradient(135deg, #0f1f3a, #14284a)', border: '1px solid #3B82F6' }}>
@@ -984,34 +1012,7 @@ export function EditSubscriptionModal({
             )}
           </div>
 
-          {!loadingSiblings && planSiblings.length > 0 && (
-            <div className="rounded-3xl border border-white/10 bg-white/5 p-4">
-              <p className="text-[11px] uppercase tracking-[0.18em] text-slate-400 mb-3">
-                {planAxisIsTier ? 'Cambiar nivel del plan' : 'Cambiar duración del plan'}
-              </p>
-              <div className="flex flex-col gap-2">
-                {planSiblings.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    disabled={changingPlanId !== null}
-                    onClick={() => handleChangePlan(s.id, s.name)}
-                    className="w-full flex items-center justify-between gap-3 rounded-xl border-[0.5px] border-violet-400/30 bg-violet-500/10 px-4 py-3 text-left transition hover:bg-violet-500/15 disabled:opacity-50"
-                  >
-                    <span className="text-sm font-medium text-white">
-                      {planAxisIsTier ? s.tier_name : s.plan_type}
-                    </span>
-                    <span className="text-sm font-semibold text-violet-200">
-                      {changingPlanId === s.id ? 'Aplicando...' : `$${Number(s.price).toFixed(2)}`}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <p className="text-[10px] text-slate-500 mt-2">
-                El precio se aplica desde ya. La fecha de vencimiento actual no se modifica.
-              </p>
-            </div>
-          )}
+
 
           <div className="rounded-3xl border border-white/10 bg-white/5 p-4">
             <p className="text-[11px] uppercase tracking-[0.18em] text-slate-400 mb-3">Notificaciones WhatsApp</p>
