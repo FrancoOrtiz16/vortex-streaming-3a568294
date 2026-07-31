@@ -38,11 +38,11 @@ const UserMenu = () => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-secondary transition-colors outline-none">
-          <div className="w-7 h-7 rounded-full gradient-neon flex items-center justify-center text-primary-foreground text-xs font-bold">
+        <button className="flex items-center gap-2 px-2 py-1.5 rounded-full bg-white/5 border border-white/10 hover:bg-white/10 transition-colors outline-none">
+          <div className="w-[26px] h-[26px] rounded-full gradient-neon flex items-center justify-center text-primary-foreground text-sm font-bold">
             {displayName.charAt(0).toUpperCase()}
           </div>
-          <span className="hidden sm:block text-sm font-medium max-w-[100px] truncate">
+          <span className="hidden sm:block text-[13px] font-medium max-w-[100px] truncate">
             {displayName}
           </span>
         </button>

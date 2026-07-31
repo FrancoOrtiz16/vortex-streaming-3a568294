@@ -89,6 +89,15 @@ const formatBsPrice = (value: number | null | undefined, rate: number | null) =>
 };
 
 const HeroSection = () => {
+  const scrollToSection = (sectionId: string) => {
+    if (typeof window === 'undefined') return;
+    const target = document.getElementById(sectionId);
+    if (!target) return;
+    const offset = 90;
+    const top = target.getBoundingClientRect().top + window.scrollY - offset;
+    window.scrollTo({ top, behavior: 'smooth' });
+  };
+
   const [featuredServices, setFeaturedServices] = useState<FeaturedServiceItem[]>([]);
   const [isLoadingFeatured, setIsLoadingFeatured] = useState(true);
   const [usdVesRate, setUsdVesRate] = useState<number | null>(null);
@@ -171,7 +180,7 @@ const HeroSection = () => {
   const showFeaturedPanel = !isLoadingFeatured && hasFeaturedServices;
 
   return (
-    <section className="relative pt-24 pb-12 overflow-hidden">
+    <section className="relative pt-24 pb-12 overflow-hidden" role="region" aria-label="Hero">
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
@@ -205,20 +214,22 @@ const HeroSection = () => {
             </p>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <a
-                href="#catalogo"
+              <button
+                onClick={() => scrollToSection('catalogo')}
+                aria-label="Ver catálogo"
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-[14px] gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-all duration-150 active:scale-95"
               >
                 <Zap className="w-4 h-4" />
                 Ver Tienda
-              </a>
-              <a
-                href="#como"
+              </button>
+              <button
+                onClick={() => scrollToSection('como')}
+                aria-label="Cómo funciona"
                 className="inline-flex items-center px-6 py-3 rounded-[14px] border font-semibold text-sm transition-colors duration-150 hover:bg-white/5"
                 style={{ borderColor: 'hsl(220 15% 20%)', color: 'hsl(220 10% 92%)' }}
               >
                 Cómo funciona
-              </a>
+              </button>
             </div>
 
             <div className="flex flex-wrap gap-6 mt-6 pt-4" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
@@ -241,6 +252,8 @@ const HeroSection = () => {
             <div className="hidden lg:flex lg:justify-end">
               <div
                 className="w-full max-w-[460px] rounded-[24px] border border-white/10 p-5"
+                role="complementary"
+                aria-label="Destacados de hoy"
                 style={{
                   background: 'linear-gradient(160deg, rgba(255,255,255,0.05), rgba(255,255,255,0.015))',
                 }}
@@ -305,6 +318,39 @@ const HeroSection = () => {
                     })}
                   </div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* Mobile featured panel: show a compact list under the hero on small screens */}
+          {showFeaturedPanel && !isLoadingFeatured && (
+            <div className="lg:hidden mt-6">
+              <div className="space-y-3">
+                {featuredServices.slice(0, 3).map((service, idx) => {
+                  const serviceStyles = getServiceStyles(service.service_name);
+                  const accentColor = serviceStyles.accent;
+                  return (
+                    <a
+                      key={`mobile-featured-${idx}`}
+                      href="/checkout"
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="h-[38px] w-[38px] rounded-[11px] flex items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.05)', border: serviceStyles.border, color: accentColor }}>
+                          {((service.service_name ?? 'S').trim().charAt(0) || 'S').toUpperCase()}
+                        </div>
+                        <div>
+                          <div className="font-semibold text-sm text-foreground">{service.service_name || 'Servicio destacado'}</div>
+                          <div className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">{service.plan_type || 'Plan'}</div>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-bold" style={{ color: accentColor }}>{formatPrice(service.price)}</div>
+                        <div className="text-[11px]" style={{ color: 'rgba(255,255,255,0.45)' }}>{formatBsPrice(service.price, usdVesRate)}</div>
+                      </div>
+                    </a>
+                  );
+                })}
               </div>
             </div>
           )}

@@ -422,6 +422,51 @@
     background: linear-gradient(135deg, hsl(210 100% 55%), hsl(210 100% 65%));
   }
 
+  .header-nav {
+    display: none;
+  }
+
+  .header-hide-label-below-1180 .rate-label,
+  .header-hide-label-below-1180 .avatar-name {
+    display: none;
+  }
+
+  @media (min-width: 1180px) {
+    .header-nav {
+      display: flex;
+    }
+
+    .header-hide-label-below-1180 .rate-label {
+      display: block;
+    }
+  }
+
+  .header-avatar-name {
+    display: inline;
+  }
+
+  @media (max-width: 640px) {
+    .header-avatar-name {
+      display: none;
+    }
+  }
+
+  .catalog-toolbar {
+    position: sticky;
+    top: 68px;
+    z-index: 40;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    background: rgba(5, 7, 14, 0.92);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+
+  @media (max-width: 640px) {
+    .catalog-toolbar {
+      top: 58px;
+    }
+  }
+
   .gradient-gold {
     background: linear-gradient(135deg, hsl(var(--gold)), hsl(var(--gold-soft)));
   }

@@ -498,24 +498,33 @@ const StandaloneCatalog: React.FC = () => {
             </p>
           </div>
 
-          <div className="mb-8 flex flex-wrap items-center gap-3 pb-2">
-            {filters.map(f => {
-              const active = category === f.value;
-              return (
-                <button
-                  key={f.value}
-                  onClick={() => setCategory(f.value)}
-                  className={`rounded-[14px] px-4 py-3 text-sm font-semibold transition-all duration-150 ${
-                    active
-                      ? 'text-white'
-                      : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
-                  }`}
-                  style={active ? { backgroundColor: f.color } : undefined}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
+          <div className="catalog-toolbar rounded-[28px] border border-white/10 bg-white/5 px-5 py-4 mb-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] uppercase tracking-[0.28em] text-white/45">Filtrar por</p>
+                <p className="text-sm font-semibold text-white">Categorías</p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                {filters.map(f => {
+                  const active = category === f.value;
+                  return (
+                    <button
+                      key={f.value}
+                      onClick={() => setCategory(f.value)}
+                      className={`rounded-[14px] px-4 py-3 text-sm font-semibold transition-all duration-150 ${
+                        active
+                          ? 'text-white'
+                          : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
+                      }`}
+                      style={active ? { backgroundColor: f.color } : undefined}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {error && grouped.length > 0 && (

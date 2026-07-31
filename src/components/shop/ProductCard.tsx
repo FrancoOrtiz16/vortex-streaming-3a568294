@@ -220,7 +220,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
     <motion.div
       {...cardAnimationProps}
       layout={false}
-      className="group relative overflow-hidden flex flex-col min-w-0 w-full h-full transition-all duration-150"
+      id={`product-card-${product.id}`}
+      role="article"
+      aria-labelledby={`product-title-${product.id}`}
+      className="group relative overflow-hidden flex flex-col min-w-0 w-full h-full transition-all duration-150 hover:-translate-y-1"
       style={{
         background: serviceStyles.background,
         border: `1px solid ${serviceStyles.border}`,
@@ -258,7 +261,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
             />
           </span>
           <span className="min-w-0 text-left">
-            <h3 className="font-display font-bold text-[11px] md:text-[14.5px] text-white leading-[1.15] line-clamp-2 tracking-[-0.02em]">
+            <h3 id={`product-title-${product.id}`} className="font-display font-bold text-[11px] md:text-[14.5px] text-white leading-[1.15] line-clamp-2 tracking-[-0.02em]">
               {allHaveAccountType ? (product.group_name || product.name) : selected.name}
             </h3>
             <p className="mt-0.5 text-[9px] uppercase tracking-[0.28em]" style={{ color: 'rgba(255,255,255,0.45)' }}>
@@ -349,12 +352,17 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
           <button
             onClick={allHaveAccountType ? handleOpenPlanModal : handleAdd}
             disabled={!allHaveAccountType && isOutOfStock}
-            className="flex-shrink-0 inline-flex h-[22px] md:h-8 items-center gap-[3px] md:gap-1.5 rounded-[7px] md:rounded-[9px] px-1.5 md:px-3 text-[8px] md:text-[11px] font-semibold whitespace-nowrap"
+            aria-label={allHaveAccountType ? 'Ver planes' : (isOutOfStock ? 'Producto agotado' : `Añadir ${selected.name} al carrito`)}
+            aria-disabled={!allHaveAccountType && isOutOfStock}
+            title={allHaveAccountType ? 'Ver planes disponibles' : (isOutOfStock ? 'Agotado' : 'Añadir al carrito')}
+            className="flex-shrink-0 inline-flex h-[22px] md:h-8 items-center gap-[6px] md:gap-2 rounded-[9px] px-3 text-[9px] md:text-[11px] font-semibold whitespace-nowrap"
             style={{
-              backgroundColor: (!allHaveAccountType && isOutOfStock) ? 'rgba(100,116,139,0.15)' : 'rgba(255,255,255,0.12)',
-              border: (!allHaveAccountType && isOutOfStock) ? '1px solid rgba(148,163,184,0.25)' : '1px solid rgba(255,255,255,0.25)',
+              background: (!allHaveAccountType && isOutOfStock)
+                ? 'rgba(100,116,139,0.15)'
+                : 'linear-gradient(135deg, hsl(210 100% 55%), hsl(210 100% 65%))',
+              border: (!allHaveAccountType && isOutOfStock) ? '1px solid rgba(148,163,184,0.25)' : '1px solid rgba(255,255,255,0.08)',
               color: (!allHaveAccountType && isOutOfStock) ? '#cbd5e1' : '#ffffff',
-              backdropFilter: 'blur(4px)',
+              backdropFilter: 'blur(6px)',
             }}
           >
             <ShoppingCart className="w-2.5 h-2.5 md:w-3.5 md:h-3.5" style={{ color: 'rgba(255,255,255,0.7)' }} />

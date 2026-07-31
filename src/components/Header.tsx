@@ -90,77 +90,79 @@ const Header = () => {
   };
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 border-b border-border" style={{ background: 'hsla(220, 20%, 6%, 0.85)', backdropFilter: 'blur(20px)' }}>
-      <div className="container mx-auto px-2 sm:px-3 md:px-4 h-14 sm:h-16 flex items-center justify-between">
-        {/* Logo responsivo */}
+    <header
+      className="fixed top-0 left-0 right-0 z-50 border-b h-[58px] sm:h-[68px]"
+      style={{ background: 'rgba(6,7,12,.82)', backdropFilter: 'blur(20px)', borderColor: 'hsl(220 15% 20%)' }}
+    >
+      <div className="container mx-auto px-2 sm:px-3 md:px-4 h-full flex items-center justify-between">
         <Link to="/" className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
           <img
             src={logo}
             alt="Vortex Streaming"
-            width={32}
-            height={32}
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-md object-contain"
+            width={30}
+            height={30}
+            className="w-[30px] h-[30px] rounded-[8px] object-contain"
           />
-          <span className="font-display font-bold text-sm sm:text-base md:text-lg tracking-tight italic will-change-transform">
-            <span className="text-foreground">VORTEX</span>
+          <span className="font-display font-bold text-[15px] sm:text-[17px] tracking-tight italic will-change-transform">
+            <span className="text-white">VORTEX</span>
             <span className="neon-text"> STREAMING</span>
           </span>
         </Link>
 
-        <nav className="hidden lg:flex items-center gap-1 ml-6">
+        <nav className="header-nav items-center gap-1 ml-6" role="navigation" aria-label="Main navigation">
           <Link
             to="/"
-            className="px-3 py-2 rounded-[10px] text-[13.5px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground"
+            className="px-3 py-2 rounded-[10px] text-[13.5px] font-medium text-white/80 transition-colors hover:bg-white/5 hover:text-white"
           >
             Inicio
           </Link>
           <button
             type="button"
             onClick={() => handleSectionClick('catalogo')}
-            className="px-3 py-2 rounded-[10px] text-[13.5px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground"
+            className="px-3 py-2 rounded-[10px] text-[13.5px] font-medium text-white/80 transition-colors hover:bg-white/5 hover:text-white"
           >
             Catálogo
           </button>
           <button
             type="button"
             onClick={() => handleSectionClick('como')}
-            className="px-3 py-2 rounded-[10px] text-[13.5px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground"
+            className="px-3 py-2 rounded-[10px] text-[13.5px] font-medium text-white/80 transition-colors hover:bg-white/5 hover:text-white"
           >
             Cómo funciona
           </button>
           <Link
             to="/dashboard"
-            className="px-3 py-2 rounded-[10px] text-[13.5px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground"
+            className="px-3 py-2 rounded-[10px] text-[13.5px] font-medium text-white/80 transition-colors hover:bg-white/5 hover:text-white"
           >
             Mi panel
           </Link>
         </nav>
 
         {/* Right actions */}
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex items-center gap-2">
           <div
-            className="hidden sm:flex min-w-[94px] flex-col items-start rounded-full border px-3 py-1.5"
-            style={{ borderColor: 'hsl(var(--gold) / 0.28)', backgroundColor: 'hsl(var(--gold) / 0.07)' }}
+            className="min-w-[94px] flex flex-col items-start rounded-full border px-3 py-1.5 header-hide-label-below-1180"
+            style={{ borderColor: 'rgba(224,181,92,0.28)', backgroundColor: 'rgba(224,181,92,0.07)' }}
           >
-            <span className="text-[10px] uppercase tracking-[0.28em] font-semibold" style={{ color: 'hsl(var(--gold))' }}>
+            <span className="text-[10px] uppercase tracking-[0.2em] font-semibold rate-label" style={{ color: 'rgba(224,181,92,0.6)' }}>
               TASA HOY
             </span>
-            <span className="text-sm font-semibold" style={{ color: 'hsl(var(--gold))' }}>
+            <span className="text-[12.5px] font-semibold" style={{ color: '#e0b55c' }}>
               {rateLoading || !rateValue ? '—' : `${rateValue} Bs.`}
             </span>
           </div>
           <Link
             to="/cart"
             aria-label="Carrito de compras"
-            className="relative p-1.5 sm:p-2 rounded-lg hover:bg-secondary transition-colors will-change-transform active:scale-95"
+            className="relative w-[38px] h-[38px] rounded-[10px] border border-white/10 bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
           >
-            <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5" />
+            <ShoppingCart className="w-4 h-4" />
             {count > 0 && (
               <motion.span
                 initial={shouldAnimateOnDevice ? { scale: 0 } : false}
                 animate={shouldAnimateOnDevice ? { scale: 1 } : false}
                 transition={shouldAnimateOnDevice ? { duration: 0.2, type: 'spring', stiffness: 300 } : { duration: 0 }}
-                className="absolute -top-1 -right-1 w-4 h-4 sm:w-5 sm:h-5 rounded-full gradient-neon text-[0.5rem] sm:text-[10px] font-bold flex items-center justify-center text-primary-foreground"
+                className="absolute -top-1 -right-1 min-w-[18px] h-4 rounded-full gradient-neon text-[10px] font-bold flex items-center justify-center px-1 text-white"
               >
                 {count > 99 ? '99+' : count}
               </motion.span>
