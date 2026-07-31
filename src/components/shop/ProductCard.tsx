@@ -357,13 +357,13 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
         </div>
 
         {allHaveAccountType && (
-          <div className="flex flex-col md:flex-row gap-1 md:gap-1.5 px-2.5 md:px-4 mt-2 md:mt-2.5">
+          <div className="flex flex-col gap-1 md:gap-1.5 px-2.5 md:px-4 mt-2 md:mt-2.5">
             {accountTypes.map((type) => (
               <button
                 key={type}
                 type="button"
                 onClick={() => handleSelectAccountType(type)}
-                className="md:flex-1 text-center rounded-[7px] md:rounded-[9px] text-[8px] md:text-[10px] font-semibold py-1 md:py-1.5 px-1 leading-tight"
+                className="text-center rounded-[7px] md:rounded-[9px] text-[8px] md:text-[11px] font-semibold py-1 md:py-1.5 px-1 leading-tight"
                 style={{
                   background: 'rgba(255,255,255,0.03)',
                   border: `1px solid ${serviceStyles.border}`,
@@ -403,11 +403,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
           <p className="text-[0.625rem] sm:text-xs text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-4">{selected.plan_type}</p>
         )}
 
-        {!allHaveAccountType && (
-          <p className="text-[7.5px] md:text-[12.5px] leading-[1.4] md:leading-[1.5] px-2.5 md:px-4 mt-2 md:mt-3 flex-1" style={{ color: 'rgba(255,255,255,0.55)' }}>
-            {selected.description}
-          </p>
-        )}
+        <p className="text-[7.5px] md:text-[12.5px] leading-[1.4] md:leading-[1.5] px-2.5 md:px-4 mt-2 md:mt-3 flex-1" style={{ color: 'rgba(255,255,255,0.55)' }}>
+          {selected.description}
+        </p>
 
         <div className="flex items-end justify-between gap-1.5 md:gap-2 px-2.5 md:px-4 pb-2.5 md:pb-3.5 pt-2 md:pt-3">
           <div className="flex min-w-0 flex-col">
