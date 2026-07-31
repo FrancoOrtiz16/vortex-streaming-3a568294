@@ -93,7 +93,7 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
 
   if (error) {
     return (
-      <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4 text-sm text-rose-200">
+      <div className="rounded-[20px] border border-rose-500/25 bg-rose-500/10 p-4 text-sm text-rose-200">
         {error}
       </div>
     );
@@ -101,7 +101,7 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
 
   if (!methods || methods.length === 0) {
     return (
-      <div className="rounded-2xl border border-border bg-secondary/60 p-4 text-sm text-muted-foreground">
+      <div className="rounded-[20px] border border-white/10 bg-white/5 p-4 text-sm text-white/55">
         No hay métodos de pago disponibles en este momento. Intenta más tarde.
       </div>
     );
@@ -116,22 +116,22 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.05 }}
           onClick={() => onSelect(m)}
-          className={`w-full rounded-2xl border-2 p-5 text-left transition-all duration-200 flex items-center gap-4 group ${
+          className={`w-full rounded-[20px] border p-4 text-left transition-all duration-200 flex items-center gap-4 group ${
             selectedId === m.id
-              ? 'bg-gradient-to-r from-primary/20 to-primary/10 border-primary shadow-lg shadow-primary/20'
-              : 'bg-secondary/40 border-border/50 hover:border-primary/40 hover:bg-secondary/60'
+              ? 'border-primary/40 bg-primary/10 shadow-[0_0_0_1px_rgba(255,255,255,0.02)]'
+              : 'border-white/10 bg-white/5 hover:border-primary/30 hover:bg-white/10'
           }`}
         >
-          <div className={`w-14 h-14 rounded-xl flex items-center justify-center font-bold text-lg transition-all duration-200 ${
+          <div className={`w-14 h-14 rounded-[16px] flex items-center justify-center font-bold text-lg transition-all duration-200 ${
             selectedId === m.id
-              ? 'bg-gradient-to-br from-primary to-primary/80 text-primary-foreground shadow-lg'
-              : 'bg-secondary/80 text-muted-foreground group-hover:bg-primary/20 group-hover:text-primary'
+              ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20'
+              : 'bg-white/10 text-white/70 group-hover:bg-primary/15 group-hover:text-primary'
           }`}>
             {m.method_name.charAt(0)}
           </div>
           <div className="flex-1">
-            <p className="font-display font-semibold text-base leading-tight">{m.method_name}</p>
-            <p className="text-xs text-muted-foreground uppercase tracking-widest mt-1">
+            <p className="font-display font-semibold text-base leading-tight text-white">{m.method_name}</p>
+            <p className="text-[11px] uppercase tracking-[0.28em] text-white/45 mt-1">
               {normalizeMethodType(m.method_type)}
             </p>
           </div>
@@ -141,7 +141,7 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
               animate={{ scale: 1 }}
               className="w-6 h-6 rounded-full bg-primary flex items-center justify-center"
             >
-              <div className="w-2 h-2 rounded-full bg-primary-foreground" />
+              <div className="w-2.5 h-2.5 rounded-full bg-primary-foreground" />
             </motion.div>
           )}
         </motion.button>

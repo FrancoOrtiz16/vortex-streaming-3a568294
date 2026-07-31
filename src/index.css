@@ -275,9 +275,9 @@
     @apply text-foreground font-body antialiased;
     background-color: #030303;
     background-image:
-      radial-gradient(circle at center, rgba(255, 255, 255, 0.05), transparent 20%),
-      radial-gradient(circle at 20% 20%, rgba(59, 130, 246, 0.08), transparent 12%),
-      radial-gradient(circle at 80% 80%, rgba(255, 255, 255, 0.02), transparent 18%);
+      radial-gradient(60% 40% at 12% 0%, rgba(26,111,255,0.16), transparent 60%),
+      radial-gradient(45% 35% at 92% 8%, rgba(139,92,246,0.1), transparent 65%),
+      radial-gradient(50% 40% at 50% 100%, rgba(26,111,255,0.07), transparent 70%);
     background-repeat: no-repeat;
     background-attachment: scroll;
     min-height: 100vh;
@@ -371,11 +371,10 @@
   }
 
   .glass {
-    background: hsla(var(--glass-bg) / 0.6);
+    background: rgba(255,255,255,0.025);
     backdrop-filter: blur(20px);
-    border: 1px solid hsla(var(--glass-border) / 0.4);
-    box-shadow: inset 0 1px 1px hsla(0 0% 100% / 0.05),
-                0 8px 32px hsla(0 0% 0% / 0.3);
+    border: 1px solid rgba(255,255,255,0.06);
+    box-shadow: none;
   }
 
   .glass-hover {
@@ -383,11 +382,9 @@
   }
 
   .glass-hover:hover {
-    background: hsla(var(--glass-bg) / 0.75);
-    border-color: hsla(var(--neon-blue) / 0.3);
-    box-shadow: inset 0 1px 1px hsla(0 0% 100% / 0.08),
-                0 12px 40px hsla(0 0% 0% / 0.4),
-                0 0 20px hsla(var(--neon-blue) / 0.1);
+    background: rgba(255,255,255,0.05);
+    border-color: rgba(255,255,255,0.1);
+    box-shadow: none;
   }
 
   /* Reduce heavy backdrop-filter and shadows on small screens to avoid repaint/jank */
@@ -409,12 +406,11 @@
 
   .neon-text {
     color: hsl(var(--neon-blue));
-    text-shadow: 0 0 10px hsla(var(--neon-blue) / 0.5),
-                 0 0 30px hsla(var(--neon-blue) / 0.2);
+    text-shadow: none;
   }
 
   .gold-text {
-    color: hsl(var(--gold));
+    color: hsl(42 70% 55%);
   }
 
   .neon-border {
@@ -423,7 +419,7 @@
   }
 
   .gradient-neon {
-    background: linear-gradient(135deg, hsl(var(--neon-blue)), hsl(var(--neon-blue-glow)));
+    background: linear-gradient(135deg, hsl(210 100% 55%), hsl(210 100% 65%));
   }
 
   .gradient-gold {

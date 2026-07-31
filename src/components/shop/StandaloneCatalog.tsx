@@ -388,7 +388,7 @@ const StandaloneCatalog: React.FC = () => {
   ];
 
   const ProductCardSkeleton = () => (
-    <div className="rounded-2xl p-4 border border-border bg-secondary/50 overflow-hidden">
+    <div className="rounded-[20px] p-4 border border-white/10 bg-white/5 overflow-hidden">
       <div className="h-40 bg-muted rounded-xl mb-4 animate-pulse" />
       <div className="space-y-2">
         <Skeleton className="h-5 w-3/4" />
@@ -488,12 +488,13 @@ const StandaloneCatalog: React.FC = () => {
 
       <section id="catalogo" className="py-16 bg-transparent">
         <div className="mx-auto max-w-[1480px] px-4">
-          <div className="mb-10 rounded-3xl bg-[#111111] px-8 py-8">
-            <h2 className="font-display text-4xl font-bold text-white md:text-5xl">
-              Catálogo de <span className="text-blue-500">Streaming</span> y Gaming
+          <div className="mb-10 rounded-[28px] border border-white/10 bg-white/5 px-6 py-8 md:px-8 md:py-10">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-white/45">Catálogo en vivo</p>
+            <h2 className="mt-3 font-display text-3xl font-bold text-white md:text-4xl leading-[1.1] tracking-[-0.02em]">
+              Catálogo de <span className="text-primary">Streaming</span> y Gaming
             </h2>
-            <p className="mt-3 text-sm uppercase tracking-[0.32em] text-slate-400">
-              Productos disponibles en tiempo real
+            <p className="mt-3 text-[13px] text-white/55">
+              Productos disponibles en tiempo real con precio en USD y equivalente en Bs.
             </p>
           </div>
 
@@ -504,9 +505,9 @@ const StandaloneCatalog: React.FC = () => {
                 <button
                   key={f.value}
                   onClick={() => setCategory(f.value)}
-                  className={`rounded-2xl px-4 py-3 text-sm font-semibold transition-all ${
+                  className={`rounded-[14px] px-4 py-3 text-sm font-semibold transition-all duration-150 ${
                     active
-                      ? 'text-white shadow-[0_0_20px_rgba(59,130,246,0.22)]'
+                      ? 'text-white'
                       : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
                   }`}
                   style={active ? { backgroundColor: f.color } : undefined}
@@ -525,9 +526,9 @@ const StandaloneCatalog: React.FC = () => {
           )}
 
           {grouped.length === 0 ? (
-            <div className="rounded-3xl border border-slate-700/30 bg-slate-800/10 p-8 text-center">
+            <div className="rounded-[24px] border border-white/10 bg-white/5 p-8 text-center">
               <h3 className="font-display font-semibold text-lg text-slate-300 mb-2">No hay productos disponibles</h3>
-              <p className="text-sm text-slate-400">Vuelve pronto para más contenido</p>
+              <p className="text-sm text-white/45">Vuelve pronto para más contenido</p>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
@@ -598,7 +599,7 @@ const StandaloneCatalog: React.FC = () => {
         <button
           type="button"
           onClick={() => setTermsOpen(true)}
-          className="text-xs text-muted-foreground hover:text-primary transition-colors underline underline-offset-2"
+          className="text-[11px] uppercase tracking-[0.28em] text-white/45 hover:text-white transition-colors duration-150 underline underline-offset-2"
         >
           Términos y Condiciones
         </button>

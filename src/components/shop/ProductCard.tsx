@@ -9,6 +9,7 @@ import { useResponsive } from '@/hooks/useResponsive';
 import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
 import { toast } from 'sonner';
 import { getDurationDaysFromLabel } from '@/lib/durationVariants';
+import { getServiceSkin, formatUsdAndBs } from '@/lib/storeTheme';
 import { supabase } from '@/integrations/supabase/client';
 import {
   Dialog,
@@ -33,99 +34,8 @@ const formatPrice = (value: number) => {
   })}`;
 };
 
-const getServiceStyles = (serviceName: string) => {
-  const key = serviceName.toLowerCase();
-
-  if (key.includes('netflix')) {
-    return {
-      background: 'linear-gradient(135deg, #1a0000 0%, #2d0000 50%, #1a0000 100%)',
-      accent: '#e50914',
-      border: 'rgba(229,9,20,0.3)',
-    };
-  }
-  if (key.includes('disney')) {
-    return {
-      background: 'linear-gradient(135deg, #000b2e 0%, #001a6e 50%, #000b2e 100%)',
-      accent: '#0063e5',
-      border: 'rgba(0,99,229,0.3)',
-    };
-  }
-  if (key.includes('max')) {
-    return {
-      background: 'linear-gradient(135deg, #0a0018 0%, #1a0045 50%, #0a0018 100%)',
-      accent: '#5822b4',
-      border: 'rgba(88,34,180,0.3)',
-    };
-  }
-  if (key.includes('paramount')) {
-    return {
-      background: 'linear-gradient(135deg, #000d1a 0%, #00224d 50%, #000d1a 100%)',
-      accent: '#0066cc',
-      border: 'rgba(0,102,204,0.3)',
-    };
-  }
-  if (key.includes('spotify')) {
-    return {
-      background: 'linear-gradient(135deg, #001a09 0%, #003314 50%, #001a09 100%)',
-      accent: '#1db954',
-      border: 'rgba(29,185,84,0.3)',
-    };
-  }
-  if (key.includes('amazon') || key.includes('prime')) {
-    return {
-      background: 'linear-gradient(135deg, #001020 0%, #002040 50%, #001020 100%)',
-      accent: '#00a8e0',
-      border: 'rgba(0,168,224,0.3)',
-    };
-  }
-  if (key.includes('crunchyroll')) {
-    return {
-      background: 'linear-gradient(135deg, #1a0800 0%, #3d1500 50%, #1a0800 100%)',
-      accent: '#f47521',
-      border: 'rgba(244,117,33,0.3)',
-    };
-  }
-  if (key.includes('free fire')) {
-    return {
-      background: 'linear-gradient(135deg, #1a0a00 0%, #3d1f00 50%, #1a0a00 100%)',
-      accent: '#ff6600',
-      border: 'rgba(255,102,0,0.3)',
-    };
-  }
-  if (key.includes('mobile legends')) {
-    return {
-      background: 'linear-gradient(135deg, #1a0000 0%, #400000 50%, #1a0000 100%)',
-      accent: '#cc0000',
-      border: 'rgba(204,0,0,0.3)',
-    };
-  }
-  if (key.includes('roblox')) {
-    return {
-      background: 'linear-gradient(135deg, #0d0d0d 0%, #1a1a1a 50%, #0d0d0d 100%)',
-      accent: '#ff0000',
-      border: 'rgba(255,0,0,0.3)',
-    };
-  }
-  if (key.includes('pubg')) {
-    return {
-      background: 'linear-gradient(135deg, #0d0d00 0%, #1a1a00 50%, #0d0d00 100%)',
-      accent: '#f5c518',
-      border: 'rgba(245,197,24,0.3)',
-    };
-  }
-  if (key.includes('fortnite')) {
-    return {
-      background: 'linear-gradient(135deg, #000d1a 0%, #001433 50%, #000d1a 100%)',
-      accent: '#00d4ff',
-      border: 'rgba(0,212,255,0.3)',
-    };
-  }
-
-  return {
-    background: 'linear-gradient(135deg, #07070f 0%, #0d0d1a 50%, #07070f 100%)',
-    accent: '#1a6fff',
-    border: 'rgba(26,111,255,0.3)',
-  };
+const getServiceStyles = (serviceName: string, explicitSkin?: string | null) => {
+  return getServiceSkin(serviceName, explicitSkin);
 };
 
 type PlanModalStep = 'types' | 'variants' | 'added';
@@ -162,7 +72,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const priceText = formatPrice(displayPrice);
   const scale = (selected.image_scale ?? 100) / 100;
   const serviceName = selected.group_name || selected.name;
-  const serviceStyles = getServiceStyles(serviceName);
+  const serviceStyles = getServiceStyles(serviceName, (selected as any).skin);
 
   useEffect(() => {
     let isMounted = true;
@@ -310,15 +220,16 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
     <motion.div
       {...cardAnimationProps}
       layout={false}
-      className="group relative rounded-2xl overflow-hidden flex flex-col min-w-0 w-full h-full transition-shadow duration-300"
+      className="group relative overflow-hidden flex flex-col min-w-0 w-full h-full transition-all duration-150"
       style={{
         background: serviceStyles.background,
         border: `1px solid ${serviceStyles.border}`,
+        borderRadius: '20px',
         willChange: willChangeProps.style.willChange,
       }}
     >
       {selected.badge && (
-        <span className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[0.625rem] sm:text-[10px] font-bold uppercase tracking-wider gradient-neon text-primary-foreground">
+        <span className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[0.625rem] sm:text-[10px] font-semibold uppercase tracking-[0.28em] text-white/90" style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.08)' }}>
           {selected.badge}
         </span>
       )}
@@ -347,10 +258,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
             />
           </span>
           <span className="min-w-0 text-left">
-            <h3 className="font-display font-bold text-[11px] md:text-[14.5px] text-white leading-tight line-clamp-2">
+            <h3 className="font-display font-bold text-[11px] md:text-[14.5px] text-white leading-[1.15] line-clamp-2 tracking-[-0.02em]">
               {allHaveAccountType ? (product.group_name || product.name) : selected.name}
             </h3>
-            <p className="text-[7px] md:text-[9.5px] uppercase tracking-[0.15em] md:tracking-[0.2em] mt-0.5" style={{ color: 'rgba(255,255,255,0.45)' }}>
+            <p className="mt-0.5 text-[9px] uppercase tracking-[0.28em]" style={{ color: 'rgba(255,255,255,0.45)' }}>
               {allHaveAccountType ? 'Elegí un tipo de cuenta' : 'Premium Mensual'}
             </p>
           </span>
@@ -363,7 +274,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
                 key={type}
                 type="button"
                 onClick={() => handleSelectAccountType(type)}
-                className="text-center rounded-[7px] md:rounded-[9px] text-[8px] md:text-[11px] font-semibold py-1 md:py-1.5 px-1 leading-tight"
+                className="text-center rounded-[9px] text-[9px] md:text-[10px] font-semibold py-1.5 md:py-2 px-1 leading-tight transition-colors duration-150 hover:opacity-90"
                 style={{
                   background: 'rgba(255,255,255,0.03)',
                   border: `1px solid ${serviceStyles.border}`,
@@ -385,7 +296,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
                   key={v.id}
                   type="button"
                   onClick={() => setSelected(v)}
-                  className="flex-1 text-center rounded-[7px] md:rounded-[9px] text-[8px] md:text-[10px] font-semibold py-1 md:py-1.5 px-1 leading-tight transition-colors"
+                  className="flex-1 text-center rounded-[9px] text-[9px] md:text-[10px] font-semibold py-1.5 md:py-2 px-1 leading-tight transition-colors duration-150"
                   style={{
                     background: isActive ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.03)',
                     border: isActive ? '1px solid rgba(255,255,255,0.28)' : `1px solid ${serviceStyles.border}`,
@@ -403,7 +314,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
           <p className="text-[0.625rem] sm:text-xs text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-4">{selected.plan_type}</p>
         )}
 
-        <p className="text-[7.5px] md:text-[12.5px] leading-[1.4] md:leading-[1.5] px-2.5 md:px-4 mt-2 md:mt-3 flex-1" style={{ color: 'rgba(255,255,255,0.55)' }}>
+        <p className="text-[10px] md:text-[12px] leading-[1.5] px-2.5 md:px-4 mt-2 md:mt-3 flex-1" style={{ color: 'rgba(255,255,255,0.55)' }}>
           {selected.description}
         </p>
 
@@ -411,10 +322,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
           <div className="flex min-w-0 flex-col">
             {allHaveAccountType ? (
               <div className="flex flex-col">
-                <span className="text-[7px] md:text-[8.5px] uppercase tracking-widest" style={{ color: 'rgba(255,255,255,0.5)' }}>
+                <span className="text-[9px] uppercase tracking-[0.28em]" style={{ color: 'rgba(255,255,255,0.45)' }}>
                   Desde
                 </span>
-                <span className="font-display font-bold text-[14px] md:text-[21px] leading-tight" style={{ color: serviceStyles.accent }}>
+                <span className="font-display font-bold text-[14px] md:text-[20px] leading-[1.1] tracking-[-0.02em]" style={{ color: serviceStyles.accent }}>
                   {formatPrice(cheapestPrice!)}
                 </span>
               </div>

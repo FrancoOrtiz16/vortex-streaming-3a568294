@@ -28,7 +28,7 @@ const Steps = () => {
     <section id="como" className="container mx-auto px-4" style={{ padding: '56px 16px' }}>
       <div className="flex flex-wrap items-end justify-between gap-6 mb-6">
         <div>
-          <span className="text-[9px] font-semibold uppercase tracking-[0.24em]" style={{ color: 'rgba(255,255,255,0.45)' }}>
+          <span className="text-[9px] font-semibold uppercase tracking-[0.28em]" style={{ color: 'rgba(255,255,255,0.45)' }}>
             Pago manual, sin sorpresas
           </span>
           <h2 className="font-display font-bold text-2xl mt-2" style={{ letterSpacing: '-0.02em', color: '#fff' }}>
@@ -40,7 +40,7 @@ const Steps = () => {
         </div>
         <button
           onClick={scrollToCatalog}
-          className="inline-flex items-center h-[34px] px-4 rounded-lg border font-semibold text-xs whitespace-nowrap"
+          className="inline-flex items-center h-[34px] px-4 rounded-[12px] border font-semibold text-xs whitespace-nowrap transition-colors duration-150 hover:bg-white/5"
           style={{ borderColor: '#2b303a', color: '#e9eaec' }}
         >
           Empezar mi pedido
@@ -55,8 +55,8 @@ const Steps = () => {
             style={{
               padding: '22px 20px',
               borderRadius: '20px',
-              border: '1px solid #2b303a',
-              background: 'linear-gradient(165deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01))',
+              border: '1px solid rgba(255,255,255,0.06)',
+              background: 'rgba(255,255,255,0.025)',
             }}
           >
             <span
@@ -75,7 +75,7 @@ const Steps = () => {
             <h4 className="font-semibold text-[15px] mt-2.5 mb-1.5" style={{ color: '#fff' }}>
               {step.title}
             </h4>
-            <p className="text-xs" style={{ lineHeight: 1.6, color: '#7f8694' }}>
+            <p className="text-[12px]" style={{ lineHeight: 1.6, color: 'hsl(220 10% 55%)' }}>
               {step.body}
             </p>
           </div>

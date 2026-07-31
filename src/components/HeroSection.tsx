@@ -186,20 +186,20 @@ const HeroSection = () => {
         >
           <div className="max-w-2xl w-full">
             <span
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[9px] font-semibold uppercase tracking-widest mb-4"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[9px] font-semibold uppercase tracking-[0.28em] mb-4"
               style={{ border: '1px solid rgba(34,197,94,0.25)', background: 'rgba(34,197,94,0.08)', color: '#5ee29a' }}
             >
               <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#22c55e', boxShadow: '0 0 8px #22c55e' }} />
               Entrega verificada en 20–30 min
             </span>
 
-            <h1 className="font-display font-bold text-4xl md:text-5xl lg:text-6xl leading-tight mb-4">
+            <h1 className="font-display font-bold text-4xl md:text-5xl lg:text-6xl leading-[1.1] tracking-[-0.02em] mb-4">
               Tu centro de
               <br />
               <span className="neon-text">streaming</span> digital
             </h1>
 
-            <p className="text-muted-foreground max-w-md text-sm md:text-base mb-8">
+            <p className="max-w-md text-[13px] md:text-[15px] leading-6 mb-8" style={{ color: 'hsl(220 10% 55%)' }}>
               Suscripciones de streaming, recargas de juegos y más.
               Entrega inmediata y precios competitivos.
             </p>
@@ -207,14 +207,14 @@ const HeroSection = () => {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <a
                 href="#catalogo"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-opacity"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-[14px] gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-all duration-150 active:scale-95"
               >
                 <Zap className="w-4 h-4" />
                 Ver Tienda
               </a>
               <a
                 href="#como"
-                className="inline-flex items-center px-6 py-3 rounded-xl border font-semibold text-sm transition-colors"
+                className="inline-flex items-center px-6 py-3 rounded-[14px] border font-semibold text-sm transition-colors duration-150 hover:bg-white/5"
                 style={{ borderColor: 'hsl(220 15% 20%)', color: 'hsl(220 10% 92%)' }}
               >
                 Cómo funciona
@@ -224,15 +224,15 @@ const HeroSection = () => {
             <div className="flex flex-wrap gap-6 mt-6 pt-4" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
               <div>
                 <div className="font-display font-bold text-base text-white">1.240+</div>
-                <div className="text-[9px]" style={{ color: 'rgba(255,255,255,0.45)' }}>pedidos entregados</div>
+                <div className="text-[9px] uppercase tracking-[0.28em]" style={{ color: 'rgba(255,255,255,0.45)' }}>pedidos entregados</div>
               </div>
               <div>
                 <div className="font-display font-bold text-base text-white">4.9/5</div>
-                <div className="text-[9px]" style={{ color: 'rgba(255,255,255,0.45)' }}>86 opiniones verificadas</div>
+                <div className="text-[9px] uppercase tracking-[0.28em]" style={{ color: 'rgba(255,255,255,0.45)' }}>86 opiniones verificadas</div>
               </div>
               <div>
                 <div className="font-display font-bold text-base text-white">20–30 min</div>
-                <div className="text-[9px]" style={{ color: 'rgba(255,255,255,0.45)' }}>entrega promedio</div>
+                <div className="text-[9px] uppercase tracking-[0.28em]" style={{ color: 'rgba(255,255,255,0.45)' }}>entrega promedio</div>
               </div>
             </div>
           </div>

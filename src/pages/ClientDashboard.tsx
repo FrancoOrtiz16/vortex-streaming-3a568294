@@ -233,7 +233,7 @@ const ClientDashboard = () => {
           const subIds = loadedSubs.map(s => s.id);
           const comboResults = await Promise.all(
             subIds.map((subId) =>
-              supabase.rpc('get_combo_items_credentials', { _subscription_id: subId })
+              (supabase as any).rpc('get_combo_items_credentials', { _subscription_id: subId })
             )
           );
 
@@ -637,17 +637,17 @@ const ClientDashboard = () => {
       <Header />
       <main className="relative z-10 flex-1 pt-24 pb-12">
         <div className="container mx-auto px-4 max-w-4xl">
-          <Link to="/" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-6 transition-colors">
+          <Link to="/" className="inline-flex items-center gap-1 text-[11px] uppercase tracking-[0.28em] text-white/45 hover:text-white mb-6 transition-colors duration-150">
             <ArrowLeft className="w-3.5 h-3.5" />
             Inicio
           </Link>
 
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1" id="tutorial-dashboard-menu">
-            <h1 className="font-display font-bold text-2xl">Mi Panel</h1>
+            <h1 className="font-display font-bold text-2xl tracking-[-0.02em] text-white">Mi Panel</h1>
             {user && (
               <button
                 onClick={() => navigate('/profile')}
-                className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition"
+                className="px-4 py-2 rounded-[14px] gradient-neon text-primary-foreground text-xs font-semibold transition-all duration-150"
                 id="tutorial-dashboard-profile"
               >
                 {profilePhone ? 'Editar WhatsApp' : 'Añadir WhatsApp'}
@@ -656,8 +656,8 @@ const ClientDashboard = () => {
           </div>
 
           <div className="grid grid-cols-2 gap-2 mb-6 mt-3">
-            <div className="bg-white/5 border border-white/10 rounded-2xl px-4 py-3">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Vence más pronto</p>
+            <div className="rounded-[20px] border border-white/10 bg-white/5 px-4 py-3">
+              <p className="text-[10px] uppercase tracking-[0.28em] text-white/45 mb-1">Vence más pronto</p>
               {nextExpiring ? (
                 <p className={`text-sm font-semibold ${nextExpiring.days <= 3 ? 'text-amber-400' : 'text-foreground'}`}>
                   {nextExpiring.sub.service_name} · {nextExpiring.days <= 0 ? 'Vencido' : `${nextExpiring.days} día(s)`}
@@ -666,8 +666,8 @@ const ClientDashboard = () => {
                 <p className="text-sm font-semibold text-muted-foreground">Sin datos</p>
               )}
             </div>
-            <div className="bg-white/5 border border-white/10 rounded-2xl px-4 py-3">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Verificación</p>
+            <div className="rounded-[20px] border border-white/10 bg-white/5 px-4 py-3">
+              <p className="text-[10px] uppercase tracking-[0.28em] text-white/45 mb-1">Verificación</p>
               {profilePhone ? (
                 <p className="text-sm font-semibold text-emerald-400 flex items-center gap-1.5">
                   <CheckCircle className="w-3.5 h-3.5" /> WhatsApp ok
@@ -690,7 +690,7 @@ const ClientDashboard = () => {
                 {attentionList.map(({ sub, days }) => (
                   <div
                     key={sub.id}
-                    className="border-l-2 border-amber-400 bg-amber-500/[0.06] rounded-r-xl px-3 py-2.5 flex items-center justify-between"
+                    className="rounded-[18px] border border-amber-500/20 bg-amber-500/[0.08] px-3 py-2.5 flex items-center justify-between"
                   >
                     <div className="flex items-center gap-2.5">
                       <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center text-[11px] font-bold text-amber-300">
@@ -706,7 +706,7 @@ const ClientDashboard = () => {
                     <button
                       onClick={() => handleRenew(sub)}
                       disabled={renewing === sub?.id}
-                      className="text-xs px-3 py-1.5 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
+                      className="text-xs px-3 py-1.5 gradient-neon text-primary-foreground rounded-[12px] transition-all duration-150 disabled:opacity-50"
                     >
                       {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar'}
                     </button>
@@ -716,19 +716,19 @@ const ClientDashboard = () => {
             </div>
           )}
 
-          <div className="flex gap-1 bg-white/5 rounded-2xl p-1 mb-6">
+          <div className="flex gap-1 rounded-[18px] border border-white/10 bg-white/5 p-1 mb-6">
             <button
               onClick={() => setActiveTab('services')}
-              className={`flex-1 text-center text-xs font-medium py-2 rounded-xl transition-colors ${
-                activeTab === 'services' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+              className={`flex-1 text-center text-xs font-medium py-2 rounded-[12px] transition-colors duration-150 ${
+                activeTab === 'services' ? 'bg-primary text-primary-foreground' : 'text-white/55'
               }`}
             >
               Mis servicios
             </button>
             <button
               onClick={() => setActiveTab('history')}
-              className={`flex-1 text-center text-xs font-medium py-2 rounded-xl transition-colors ${
-                activeTab === 'history' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+              className={`flex-1 text-center text-xs font-medium py-2 rounded-[12px] transition-colors duration-150 ${
+                activeTab === 'history' ? 'bg-primary text-primary-foreground' : 'text-white/55'
               }`}
             >
               Historial
@@ -742,7 +742,7 @@ const ClientDashboard = () => {
             <Package className="w-4 h-4 text-primary" />
             Historial de Pedidos
           </h2>
-          <div className="bg-black/40 border border-white/10 backdrop-blur-xl rounded-3xl overflow-hidden mb-8" id="tutorial-dashboard-orders">
+          <div className="overflow-hidden rounded-[24px] border border-white/10 bg-white/5 backdrop-blur-xl mb-8" id="tutorial-dashboard-orders">
             {orders.length === 0 ? (
               <div className="px-4 py-8 text-center text-slate-400 text-sm">
                 No tienes pedidos aún.
@@ -831,9 +831,9 @@ const ClientDashboard = () => {
                 <RefreshCw className="w-4 h-4 text-[#1a6fff]" />
                 Historial de Suscripciones
               </h2>
-              <div className="bg-black/40 border border-white/10 backdrop-blur-xl rounded-3xl overflow-hidden" id="tutorial-dashboard-subs">
+              <div className="overflow-hidden rounded-[24px] border border-white/10 bg-white/5 backdrop-blur-xl" id="tutorial-dashboard-subs">
                 {subs.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-slate-400 text-sm">
+                  <div className="px-4 py-8 text-center text-white/45 text-sm">
                     No tienes servicios activos aún.
                   </div>
                 ) : (

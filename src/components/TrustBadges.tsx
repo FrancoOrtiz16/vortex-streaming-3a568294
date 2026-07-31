@@ -32,10 +32,9 @@ const TrustBadges = () => {
           return (
             <div
               key={item.title}
-              className="flex flex-col gap-2.5 rounded-2xl"
+              className="flex flex-col gap-2.5 rounded-[18px]"
               style={{
                 padding: '20px',
-                borderRadius: '16px',
                 border: '1px solid rgba(255,255,255,0.06)',
                 background: 'rgba(255,255,255,0.025)',
               }}
@@ -53,7 +52,7 @@ const TrustBadges = () => {
                 <Icon size={17} />
               </span>
               <b className="text-sm font-semibold text-white">{item.title}</b>
-              <p className="m-0 text-[12.5px] leading-[1.55]" style={{ color: '#7f8694' }}>
+              <p className="m-0 text-[12px] leading-[1.55]" style={{ color: 'hsl(220 10% 55%)' }}>
                 {item.body}
               </p>
             </div>
