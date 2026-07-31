@@ -28,16 +28,77 @@ const getAccentColor = (serviceName: string | null) => {
   return 'hsl(var(--primary))';
 };
 
+const getServiceStyles = (serviceName: string | null) => {
+  const normalized = (serviceName ?? '').toLowerCase();
+
+  if (normalized.includes('netflix')) {
+    return {
+      accent: '#e50914',
+      border: 'rgba(229, 9, 20, 0.3)',
+    };
+  }
+  if (normalized.includes('disney')) {
+    return {
+      accent: '#0063e5',
+      border: 'rgba(0, 99, 229, 0.3)',
+    };
+  }
+  if (normalized.includes('max')) {
+    return {
+      accent: '#5822b4',
+      border: 'rgba(88, 34, 180, 0.3)',
+    };
+  }
+  if (normalized.includes('paramount')) {
+    return {
+      accent: '#0066cc',
+      border: 'rgba(0, 102, 204, 0.3)',
+    };
+  }
+  if (normalized.includes('spotify')) {
+    return {
+      accent: '#1db954',
+      border: 'rgba(29, 185, 84, 0.3)',
+    };
+  }
+  if (normalized.includes('amazon') || normalized.includes('prime')) {
+    return {
+      accent: '#00a8e0',
+      border: 'rgba(0, 168, 224, 0.3)',
+    };
+  }
+
+  return {
+    accent: 'hsl(var(--primary))',
+    border: 'rgba(255,255,255,0.16)',
+  };
+};
+
+const formatBsPrice = (value: number | null | undefined, rate: number | null) => {
+  const safeValue = Number(value ?? 0);
+  const safeRate = Number(rate ?? 0);
+
+  if (!Number.isFinite(safeValue) || !Number.isFinite(safeRate) || safeRate <= 0) {
+    return '—';
+  }
+
+  return `${(safeValue * safeRate).toLocaleString('es-VE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} Bs.`;
+};
+
 const HeroSection = () => {
   const [featuredServices, setFeaturedServices] = useState<FeaturedServiceItem[]>([]);
   const [isLoadingFeatured, setIsLoadingFeatured] = useState(true);
+  const [usdVesRate, setUsdVesRate] = useState<number | null>(null);
 
   useEffect(() => {
     let isMounted = true;
 
     const loadFeaturedServices = async () => {
       try {
-        const { data, error } = await supabase.rpc('get_top_selling_services', {
+        const { data, error } = await (supabase as any).rpc('get_top_selling_services', {
           days_window: 7,
           limit_count: 3,
         });
@@ -50,7 +111,8 @@ const HeroSection = () => {
           return;
         }
 
-        setFeaturedServices((data as FeaturedServiceItem[] | null) ?? []);
+        const featuredPayload = (data as unknown) as FeaturedServiceItem[] | null;
+        setFeaturedServices(featuredPayload ?? []);
       } catch (error) {
         if (isMounted) {
           console.error('[HeroSection] Error loading featured services:', error);
@@ -70,28 +132,67 @@ const HeroSection = () => {
     };
   }, []);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadUsdVesRate = async () => {
+      try {
+        const { data, error } = await (supabase.from('app_settings' as any) as any)
+          .select('value')
+          .eq('key', 'usd_ves_rate')
+          .maybeSingle();
+
+        if (!isMounted) return;
+
+        if (error) {
+          console.error('[HeroSection] Error loading USD/VES rate:', error);
+          setUsdVesRate(null);
+          return;
+        }
+
+        const parsedRate = Number(data?.value ?? 0);
+        setUsdVesRate(Number.isFinite(parsedRate) && parsedRate > 0 ? parsedRate : null);
+      } catch (error) {
+        if (isMounted) {
+          console.error('[HeroSection] Error loading USD/VES rate:', error);
+          setUsdVesRate(null);
+        }
+      }
+    };
+
+    void loadUsdVesRate();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const hasFeaturedServices = featuredServices.length > 0;
   const showFeaturedPanel = !isLoadingFeatured && hasFeaturedServices;
 
   return (
     <section className="relative pt-24 pb-12 overflow-hidden">
-      {/* Dot grid background */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-[0.04] hidden md:block"
+        className="absolute inset-0 pointer-events-none"
         style={{
-          backgroundImage: 'radial-gradient(hsl(210 100% 55%) 1px, transparent 1px)',
-          backgroundSize: '24px 24px',
+          background:
+            'radial-gradient(60% 40% at 12% 0%, rgba(26,111,255,0.16), transparent 60%),radial-gradient(45% 35% at 92% 8%, rgba(139,92,246,0.10), transparent 65%),radial-gradient(50% 40% at 50% 100%, rgba(26,111,255,0.07), transparent 70%)',
         }}
       />
-      {/* Ambient glow */}
-      <div className="absolute top-20 left-1/4 w-96 h-96 rounded-full bg-primary/5 blur-[120px] pointer-events-none hidden md:block" />
-      <div className="absolute top-40 right-1/3 w-72 h-72 rounded-full bg-primary/3 blur-[100px] pointer-events-none hidden md:block" />
 
       <div className="container mx-auto px-4 relative z-10">
         <div
           className={`grid grid-cols-1 ${showFeaturedPanel || isLoadingFeatured ? 'lg:grid-cols-[1.08fr_0.92fr]' : 'lg:grid-cols-1'} lg:gap-12 lg:items-center`}
         >
           <div className="max-w-2xl w-full">
+            <span
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[9px] font-semibold uppercase tracking-widest mb-4"
+              style={{ border: '1px solid rgba(34,197,94,0.25)', background: 'rgba(34,197,94,0.08)', color: '#5ee29a' }}
+            >
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#22c55e', boxShadow: '0 0 8px #22c55e' }} />
+              Entrega verificada en 20–30 min
+            </span>
+
             <h1 className="font-display font-bold text-4xl md:text-5xl lg:text-6xl leading-tight mb-4">
               Tu centro de
               <br />
@@ -103,13 +204,37 @@ const HeroSection = () => {
               Entrega inmediata y precios competitivos.
             </p>
 
-            <a
-              href="#catalogo"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-opacity"
-            >
-              <Zap className="w-4 h-4" />
-              Ver Tienda
-            </a>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <a
+                href="#catalogo"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-opacity"
+              >
+                <Zap className="w-4 h-4" />
+                Ver Tienda
+              </a>
+              <a
+                href="#como"
+                className="inline-flex items-center px-6 py-3 rounded-xl border font-semibold text-sm transition-colors"
+                style={{ borderColor: 'hsl(220 15% 20%)', color: 'hsl(220 10% 92%)' }}
+              >
+                Cómo funciona
+              </a>
+            </div>
+
+            <div className="flex flex-wrap gap-6 mt-6 pt-4" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+              <div>
+                <div className="font-display font-bold text-base text-white">1.240+</div>
+                <div className="text-[9px]" style={{ color: 'rgba(255,255,255,0.45)' }}>pedidos entregados</div>
+              </div>
+              <div>
+                <div className="font-display font-bold text-base text-white">4.9/5</div>
+                <div className="text-[9px]" style={{ color: 'rgba(255,255,255,0.45)' }}>86 opiniones verificadas</div>
+              </div>
+              <div>
+                <div className="font-display font-bold text-base text-white">20–30 min</div>
+                <div className="text-[9px]" style={{ color: 'rgba(255,255,255,0.45)' }}>entrega promedio</div>
+              </div>
+            </div>
           </div>
 
           {(isLoadingFeatured || showFeaturedPanel) && (
@@ -143,7 +268,8 @@ const HeroSection = () => {
                 ) : (
                   <div className="space-y-3">
                     {featuredServices.map((service, index) => {
-                      const accentColor = getAccentColor(service.service_name);
+                      const serviceStyles = getServiceStyles(service.service_name);
+                      const accentColor = serviceStyles.accent;
                       const initial = (service.service_name ?? 'S').trim().charAt(0).toUpperCase();
 
                       return (
@@ -154,7 +280,7 @@ const HeroSection = () => {
                         >
                           <div
                             className="flex h-[38px] w-[38px] items-center justify-center rounded-[11px] border border-white/10 text-sm font-semibold"
-                            style={{ color: accentColor, backgroundColor: 'rgba(255,255,255,0.05)' }}
+                            style={{ color: accentColor, borderColor: serviceStyles.border, backgroundColor: 'rgba(255,255,255,0.05)' }}
                           >
                             {initial}
                           </div>
@@ -166,9 +292,14 @@ const HeroSection = () => {
                               {service.plan_type || 'Plan'}
                             </p>
                           </div>
-                          <p className="text-[17px] font-bold" style={{ color: accentColor }}>
-                            {formatPrice(service.price)}
-                          </p>
+                          <div className="text-right">
+                            <p className="text-[17px] font-bold" style={{ color: accentColor }}>
+                              {formatPrice(service.price)}
+                            </p>
+                            <p className="text-[8px]" style={{ color: 'rgba(255,255,255,0.45)' }}>
+                              {formatBsPrice(service.price, usdVesRate)}
+                            </p>
+                          </div>
                         </a>
                       );
                     })}
