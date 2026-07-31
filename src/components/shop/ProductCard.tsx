@@ -334,21 +334,6 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
         </span>
       )}
 
-      <div className="relative flex items-center justify-center h-24 sm:h-32 md:h-40 p-3 sm:p-4 md:p-6 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent to-transparent" />
-        <img
-          src={selected.image}
-          alt={selected.name}
-          className="w-full h-auto object-contain will-change-transform"
-          style={{
-            maxHeight: 'clamp(5rem, 12vw, 9rem)',
-            maxWidth: '100%',
-            transform: `scale(${scale})`,
-          }}
-          loading="lazy"
-        />
-      </div>
-
       <div className="px-3 sm:px-4 md:px-5 pb-3 sm:pb-4 md:pb-5 flex flex-col flex-1">
         <div className="flex items-center gap-2.5 px-4 pt-4">
           <span
