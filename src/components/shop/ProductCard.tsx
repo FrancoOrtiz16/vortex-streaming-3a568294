@@ -349,13 +349,35 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
         />
       </div>
 
-      <div className="px-3 sm:px-4 md:px-5 pb-3 sm:pb-4 md:pb-5 flex flex-col flex-1 text-center">
-        <h3 className="font-display font-bold text-sm sm:text-base md:text-lg text-foreground mb-0.5 line-clamp-2">
-          {allHaveAccountType ? (product.group_name || product.name) : selected.name}
-        </h3>
-        <p className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-4">
-          {allHaveAccountType ? 'Elegí un tipo de cuenta' : 'Premium Mensual'}
-        </p>
+      <div className="px-3 sm:px-4 md:px-5 pb-3 sm:pb-4 md:pb-5 flex flex-col flex-1">
+        <div className="flex items-center gap-2.5 px-4 pt-4">
+          <span
+            className="flex items-center justify-center flex-shrink-0 overflow-hidden"
+            style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: '11px',
+              background: 'rgba(255,255,255,0.08)',
+              border: `1px solid ${serviceStyles.border}`,
+            }}
+          >
+            <img
+              src={selected.image}
+              alt={selected.name}
+              className="w-full h-full object-contain"
+              style={{ padding: '4px' }}
+              loading="lazy"
+            />
+          </span>
+          <span className="min-w-0 text-left">
+            <h3 className="font-display font-bold text-[14.5px] text-white leading-tight line-clamp-1">
+              {allHaveAccountType ? (product.group_name || product.name) : selected.name}
+            </h3>
+            <p className="text-[9.5px] uppercase tracking-[0.2em] mt-0.5" style={{ color: 'rgba(255,255,255,0.45)' }}>
+              {allHaveAccountType ? 'Elegí un tipo de cuenta' : 'Premium Mensual'}
+            </p>
+          </span>
+        </div>
 
         {allHaveAccountType && (
           <div className="flex-1 flex flex-col justify-center gap-1.5 mb-2 sm:mb-4 w-full max-w-[240px] mx-auto">
@@ -366,11 +388,16 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
               return (
                 <div
                   key={type}
-                  className="flex items-center justify-between rounded-lg border px-2.5 py-1.5"
-                  style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(255,255,255,0.03)' }}
+                  className="flex items-center justify-between"
+                  style={{
+                    borderRadius: '10px',
+                    border: `1px solid ${serviceStyles.border}`,
+                    backgroundColor: 'rgba(255,255,255,0.03)',
+                    padding: '7px 10px',
+                  }}
                 >
-                  <span className="text-[0.6875rem] sm:text-xs text-white/85">{type}</span>
-                  <span className="text-[0.6875rem] sm:text-xs font-medium" style={{ color: serviceStyles.accent }}>
+                  <span className="text-[11px]" style={{ color: 'rgba(255,255,255,0.85)' }}>{type}</span>
+                  <span className="text-[11px] font-semibold" style={{ color: serviceStyles.accent }}>
                     {hasMultiple ? `Desde ${formatPrice(cheapestOfType)}` : formatPrice(cheapestOfType)}
                   </span>
                 </div>
@@ -401,29 +428,50 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
         )}
 
         {!allHaveAccountType && (
-          <p className="text-[0.6875rem] sm:text-sm md:text-sm text-[hsl(var(--foreground)/0.55)] mb-2 sm:mb-4 line-clamp-2 flex-1">
+          <p className="text-[12.5px] leading-[1.5] px-4 mt-3" style={{ color: 'rgba(255,255,255,0.55)' }}>
             {selected.description}
           </p>
         )}
 
-        {allHaveAccountType ? (
-          <div className="mb-2 sm:mb-4 flex-1 flex flex-col items-center justify-end gap-0.5">
-            <span className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.5)]">
-              Desde
-            </span>
-            <span className="font-display font-bold text-xl sm:text-2xl" style={{ color: serviceStyles.accent }}>
-              {formatPrice(cheapestPrice!)}
-            </span>
-          </div>
-        ) : (
-          <div className="font-display font-bold text-2xl sm:text-2.5xl md:text-3xl mb-2 sm:mb-4">
-            <span style={{ color: serviceStyles.accent }}>{priceText}</span>
-          </div>
-        )}
+        <div className="flex items-end justify-between gap-2.5 px-4 pb-4 pt-3.5">
+          <div className="flex min-w-0 flex-col">
+            {allHaveAccountType ? (
+              <div className="flex flex-col">
+                <span className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.5)]">
+                  Desde
+                </span>
+                <span className="font-display font-bold text-[23px]" style={{ color: serviceStyles.accent }}>
+                  {formatPrice(cheapestPrice!)}
+                </span>
+              </div>
+            ) : (
+              <div className="font-display font-bold text-[23px]">
+                <span style={{ color: serviceStyles.accent }}>{priceText}</span>
+              </div>
+            )}
 
-        {isReseller && !allHaveAccountType && displayPrice !== selected.price && (
-          <span style={{fontSize:'10px', color:'#a855f7', fontWeight:500}}>PRECIO RESELLER</span>
-        )}
+            {isReseller && !allHaveAccountType && displayPrice !== selected.price && (
+              <span style={{fontSize:'10px', color:'#a855f7', fontWeight:500}}>PRECIO RESELLER</span>
+            )}
+          </div>
+
+          <button
+            onClick={allHaveAccountType ? handleOpenPlanModal : handleAdd}
+            disabled={!allHaveAccountType && isOutOfStock}
+            className="inline-flex h-9 items-center gap-1.5 rounded-[11px] px-3.5 text-[10px] sm:text-xs font-semibold whitespace-nowrap"
+            style={{
+              backgroundColor: (!allHaveAccountType && isOutOfStock) ? 'rgba(100,116,139,0.15)' : 'rgba(255,255,255,0.12)',
+              border: (!allHaveAccountType && isOutOfStock) ? '1px solid rgba(148,163,184,0.25)' : '1px solid rgba(255,255,255,0.25)',
+              color: (!allHaveAccountType && isOutOfStock) ? '#cbd5e1' : '#ffffff',
+              backdropFilter: 'blur(4px)',
+            }}
+          >
+            <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[rgba(255,255,255,0.7)]" />
+            <span>
+              {allHaveAccountType ? 'Ver planes disponibles' : (isOutOfStock ? 'Agotado' : 'Añadir al Carrito')}
+            </span>
+          </button>
+        </div>
 
         {allHaveAccountType && (
           <Dialog
@@ -541,26 +589,6 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
             </DialogContent>
           </Dialog>
         )}
-
-        <button
-          onClick={allHaveAccountType ? handleOpenPlanModal : handleAdd}
-          disabled={!allHaveAccountType && isOutOfStock}
-          className="w-full flex h-8 sm:h-9 md:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-[rgba(255,255,255,0.25)] bg-[rgba(255,255,255,0.12)] text-[0.625rem] sm:text-xs font-semibold text-white transition-all duration-300 will-change-transform hover:bg-[rgba(255,255,255,0.2)] hover:border-[rgba(255,255,255,0.4)] hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[rgba(255,255,255,0.12)] disabled:hover:border-[rgba(255,255,255,0.25)]"
-          style={{
-            backgroundColor: (!allHaveAccountType && isOutOfStock) ? 'rgba(100,116,139,0.15)' : 'rgba(255,255,255,0.12)',
-            borderColor: (!allHaveAccountType && isOutOfStock) ? 'rgba(148,163,184,0.25)' : 'rgba(255,255,255,0.25)',
-            color: (!allHaveAccountType && isOutOfStock) ? '#cbd5e1' : '#ffffff',
-            backdropFilter: 'blur(4px)',
-          }}
-        >
-          <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[rgba(255,255,255,0.7)]" />
-          <span className="hidden sm:inline">
-            {allHaveAccountType ? 'Ver planes disponibles' : (isOutOfStock ? 'Agotado' : 'Añadir al Carrito')}
-          </span>
-          <span className="sm:hidden">
-            {allHaveAccountType ? 'Ver planes' : (isOutOfStock ? 'Agotado' : 'Añadir')}
-          </span>
-        </button>
 
         <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <DialogContent className="glass border-border sm:rounded-2xl max-w-md" style={{ background: '#0d0d1a', color: '#fff' }}>
