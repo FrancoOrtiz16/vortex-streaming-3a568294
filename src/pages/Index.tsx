@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
+import TrustBadges from '@/components/TrustBadges';
 import CatalogVault from '@/components/catalog/CatalogVault';
 import Footer from '@/components/Footer';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
@@ -19,6 +20,7 @@ const Index = () => {
         
         <main className="flex-1">
           <HeroSection />
+          <TrustBadges />
           <CatalogVault />
         </main>
 
