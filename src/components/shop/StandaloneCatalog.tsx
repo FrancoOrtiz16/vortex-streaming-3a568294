@@ -8,7 +8,8 @@ import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import ProductCard from './ProductCard';
 import { AdminPreviewBar } from '../AdminPreviewBar';
-import { LayoutGrid, AlertCircle } from 'lucide-react';
+import { AlertCircle, Clock, Search } from 'lucide-react';
+import { resolveSkinKey } from '@/lib/storeTheme';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
 
@@ -61,15 +62,37 @@ const mapServiceToProduct = (item: any): Product => ({
 
 const CategoryDivider: React.FC<{ label: string; color: string }> = ({ label, color }) => {
   return (
-    <div className="col-span-2 md:col-span-5 py-4 flex items-center gap-3">
+    <div className="flex items-center gap-3" style={{ margin: '34px 0 16px' }}>
       <div className="flex items-center gap-2">
         <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
-        <span className="text-xs font-semibold uppercase tracking-widest text-white/35">{label}</span>
+        <span className="text-[11px] font-semibold uppercase tracking-[0.28em]" style={{ color }}>
+          {label}
+        </span>
       </div>
-      <div className="flex-1 h-px bg-white/10" />
+      <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,.06)' }} />
     </div>
   );
 };
+
+const GRID_CLASS =
+  'grid grid-cols-2 gap-[10px] md:gap-[14px] md:[grid-template-columns:repeat(auto-fill,minmax(232px,1fr))]';
+
+const CatalogEmptyState = () => (
+  <div
+    className="text-center"
+    style={{
+      padding: '56px 24px',
+      borderRadius: '20px',
+      border: '1px dashed hsl(220 15% 20%)',
+      background: 'rgba(255,255,255,.015)',
+    }}
+  >
+    <h3 className="font-display font-bold text-[17px] text-white">No hay productos disponibles</h3>
+    <p className="mt-2 text-[13px]" style={{ color: 'rgba(255,255,255,.45)' }}>
+      Vuelve pronto para más contenido
+    </p>
+  </div>
+);
 
 const StandaloneCatalog: React.FC = () => {
   const navigate = useNavigate();
