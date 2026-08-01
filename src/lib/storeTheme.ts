@@ -49,20 +49,34 @@ const SKINS: Record<string, ProductSkin> = {
   default: DEFAULT_SKIN,
 };
 
+const SKIN_MATCHERS: Array<{ key: string; test: RegExp }> = [
+  { key: 'netflix', test: /netflix/ },
+  { key: 'disney', test: /disney/ },
+  { key: 'paramount', test: /paramount/ },
+  { key: 'spotify', test: /spotify/ },
+  { key: 'prime', test: /prime|amazon/ },
+  { key: 'crunchyroll', test: /crunchyroll/ },
+  { key: 'max', test: /\bmax\b|hbo/ },
+];
+
+/**
+ * Resuelve la clave de piel de un servicio UNA sola vez, en la capa de datos.
+ * Si el nombre menciona más de un servicio (combos tipo "Prime Video + Max")
+ * se usa la piel neutra en vez de la del último match.
+ */
+export function resolveSkinKey(serviceName: string): string {
+  const normalized = (serviceName ?? '').toLowerCase();
+  if (!normalized) return 'default';
+  const matches = SKIN_MATCHERS.filter((m) => m.test.test(normalized));
+  if (matches.length !== 1) return 'default';
+  return matches[0].key;
+}
+
 export function getServiceSkin(serviceName: string, explicitSkin?: string | null): ProductSkin {
   if (explicitSkin && SKINS[explicitSkin.toLowerCase()]) {
     return SKINS[explicitSkin.toLowerCase()];
   }
-
-  const normalized = (serviceName ?? '').toLowerCase();
-  if (normalized.includes('netflix')) return SKINS.netflix;
-  if (normalized.includes('disney')) return SKINS.disney;
-  if (normalized.includes('max')) return SKINS.max;
-  if (normalized.includes('paramount')) return SKINS.paramount;
-  if (normalized.includes('spotify')) return SKINS.spotify;
-  if (normalized.includes('amazon') || normalized.includes('prime')) return SKINS.prime;
-  if (normalized.includes('crunchyroll')) return SKINS.crunchyroll;
-  return SKINS.default;
+  return SKINS[resolveSkinKey(serviceName)] ?? DEFAULT_SKIN;
 }
 
 export function formatUsdAndBs(usd: number, rate: number) {
