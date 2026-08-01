@@ -453,7 +453,7 @@
 
   .catalog-toolbar {
     position: sticky;
-    top: 68px;
+    top: var(--vx-header-h, 68px);
     z-index: 40;
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
@@ -463,8 +463,30 @@
 
   @media (max-width: 640px) {
     .catalog-toolbar {
-      top: 58px;
+      top: var(--vx-header-h, 58px);
     }
+  }
+
+  /* Altura del header como token, para toolbars y anclas pegajosas */
+  .vx-tabbar-safe {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+
+  @media (min-width: 768px) {
+    .vx-tabbar-safe {
+      padding-bottom: 0;
+    }
+  }
+
+  /* Foco visible en todos los controles interactivos */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [role='button']:focus-visible {
+    outline: 2px solid hsl(210 100% 55%);
+    outline-offset: 2px;
   }
 
   .gradient-gold {
