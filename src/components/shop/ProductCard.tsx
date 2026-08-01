@@ -79,14 +79,14 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
 
     const checkStock = async () => {
       try {
-        const { data, error } = await supabase
-          .from('provider_stock' as any)
-          .select('service_name, profiles_available');
+        // RPC público: solo devuelve nombre de servicio y perfiles disponibles
+        // (la vista provider_stock contiene emails de proveedor y es solo-admin).
+        const { data, error } = await supabase.rpc('get_public_stock' as any);
 
         if (!isMounted) return;
 
         if (error) {
-          console.error('[ProductCard] Error loading provider_stock:', error);
+          console.error('[ProductCard] Error loading stock:', error);
           setIsOutOfStock(false);
           return;
         }
@@ -117,7 +117,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
         setIsOutOfStock(hasAnyMatch && !hasStock);
       } catch (err) {
         if (isMounted) {
-          console.error('[ProductCard] Error checking provider_stock:', err);
+          console.error('[ProductCard] Error checking stock:', err);
           setIsOutOfStock(false);
         }
       }

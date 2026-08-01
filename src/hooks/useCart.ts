@@ -13,6 +13,7 @@ import {
   clearCart,
   CartProduct,
   initCartForUser,
+  setCartItemQuantity,
 } from '@/store/cartStore';
 
 export function useCart() {
