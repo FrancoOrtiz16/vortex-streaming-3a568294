@@ -934,11 +934,6 @@ export type Database = {
       }
     }
     Functions: {
-      _debug_check_decrypt: { Args: { val: string }; Returns: boolean }
-      _diag_is_valid_encrypted: {
-        Args: { _key: string; _val: string }
-        Returns: boolean
-      }
       _try_decrypt_legacy: {
         Args: { key: string; val: string }
         Returns: string
@@ -1003,6 +998,13 @@ export type Database = {
           display_name: string
           id: string
           rating: number
+          service_name: string
+        }[]
+      }
+      get_public_stock: {
+        Args: never
+        Returns: {
+          profiles_available: number
           service_name: string
         }[]
       }
