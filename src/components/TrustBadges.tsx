@@ -16,7 +16,7 @@ const TrustBadges = () => (
           <div
             key={item.title}
             className="flex flex-col gap-2.5 rounded-[16px] p-5"
-            style={{ border: '1px solid var(--hairline)', background: 'var(--surface-2)' }}
+            style={{ border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)' }}
           >
             <span
               className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px]"
