@@ -56,22 +56,24 @@ export function AdminReceiptsViewer() {
         return;
       }
 
-      // Mapear archivos a URLs públicas
-      const receiptsData: ReceiptRecord[] = data
-        .filter(file => !file.name.startsWith('.'))
-        .map(file => {
-          const { data: urlData } = supabase.storage
-            .from('receipts')
-            .getPublicUrl(file.name);
+      // El bucket es privado: se generan URLs firmadas temporales.
+      const receiptsData: ReceiptRecord[] = await Promise.all(
+        data
+          .filter(file => !file.name.startsWith('.'))
+          .map(async file => {
+            const { data: urlData } = await supabase.storage
+              .from('receipts')
+              .createSignedUrl(file.name, 60 * 60);
 
-          return {
-            userId: file.name.split('/')[0] || 'unknown',
-            fileName: file.name.split('/')[1] || file.name,
-            fileUrl: urlData.publicUrl,
-            uploadedAt: file.updated_at || new Date().toISOString(),
-            size: file.metadata?.size || 0,
-          };
-        });
+            return {
+              userId: file.name.split('/')[0] || 'unknown',
+              fileName: file.name.split('/')[1] || file.name,
+              fileUrl: urlData?.signedUrl ?? '',
+              uploadedAt: file.updated_at || new Date().toISOString(),
+              size: file.metadata?.size || 0,
+            };
+          }),
+      );
 
       setReceipts(receiptsData);
     } catch (err: any) {
