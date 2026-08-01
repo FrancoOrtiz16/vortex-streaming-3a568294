@@ -10,10 +10,10 @@ import {
   getCartDiscount,
   addToCart,
   removeFromCart,
+  setCartItemQuantity,
   clearCart,
   CartProduct,
   initCartForUser,
-  setCartItemQuantity,
 } from '@/store/cartStore';
 
 export function useCart() {

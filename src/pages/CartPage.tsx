@@ -8,7 +8,6 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CheckoutDialog from '@/components/shop/CheckoutDialog';
 import { CheckoutErrorBoundary } from '@/components/shop/CheckoutErrorBoundary';
-import { toast } from 'sonner';
 import { formatDurationLabel } from '@/lib/durationVariants';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -18,8 +17,8 @@ interface AppSettingRow {
 }
 
 const CartPage = () => {
-  const { items, total, subtotal, discount, removeItem, setQuantity, clear } = useCart();
-  const { formatMoney } = useCurrency();
+  const { items, subtotal, removeItem, setQuantity } = useCart();
+  const { formatMoney, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [discountSettings, setDiscountSettings] = useState({
     minItems: 2,
@@ -68,162 +67,162 @@ const CartPage = () => {
     : 0;
   const localTotal = subtotal - localDiscount;
 
+  const bs = (usd: number) => formatMoney(convertToVES(usd), 'VES');
+
   return (
-    <div className="min-h-screen flex flex-col" style={{ background: 'hsl(222 47% 3%)' }}>
+    <div className="flex min-h-screen flex-col" style={{ background: 'hsl(222 47% 3%)' }}>
       <Header />
-      <main className="flex-1 pt-24 pb-12">
-        <div className="mx-auto max-w-[1080px] px-4 md:px-7">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between mb-6">
+      <main className="flex-1 pb-10 pt-[86px] sm:pt-[104px]">
+        <div className="vx-wrap" style={{ maxWidth: 1080 }}>
+          <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="min-w-0">
-              <p className="text-[11px] uppercase tracking-[0.34em] text-primary/60 mb-2">PASO 1 DE 3</p>
-              <h1 className="font-display font-bold text-3xl md:text-4xl tracking-[-0.03em] text-white mb-2">Tu carrito</h1>
-              <p className="text-sm text-white/60">{items.length} {items.length === 1 ? 'servicio' : 'servicios'} · {itemCount} {itemCount === 1 ? 'unidad' : 'unidades'}</p>
+              <p className="vx-eyebrow mb-2">Paso 1 de 3</p>
+              <h1 className="mb-2 font-display text-3xl font-bold tracking-[-0.02em] text-white md:text-4xl">Tu carrito</h1>
+              <p className="text-[13.5px]" style={{ color: 'hsl(220 10% 55%)' }}>
+                {items.length} {items.length === 1 ? 'servicio' : 'servicios'} · {itemCount} {itemCount === 1 ? 'unidad' : 'unidades'}
+              </p>
             </div>
             <Link
-              to="/catalog"
-              className="inline-flex items-center gap-2 rounded-[14px] border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10 hover:text-white transition-colors duration-150"
+              to="/"
+              className="inline-flex items-center gap-2 rounded-[14px] border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white/80 transition-colors duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="h-4 w-4" />
               Seguir comprando
             </Link>
           </div>
 
           {renewalItems.length > 0 && (
-            <div className="mb-6 rounded-[20px] border border-primary/20 bg-primary/10 p-4 text-sm text-primary">
+            <div className="mb-6 rounded-[16px] border border-primary/20 bg-primary/10 p-4 text-sm text-primary">
               Renovando servicio: {renewalItems.map(item => item.product.unique_service_id || item.product.subscription_id).join(', ')}. Este pago actualizará la fecha de expiración existente.
             </div>
           )}
 
           {items.length === 0 ? (
-            <div className="rounded-[24px] border border-dashed border-white/20 bg-white/5 px-6 py-16 text-center">
-              <ShoppingBag className="w-14 h-14 mx-auto text-white/45 mb-4" />
-              <h2 className="text-xl font-semibold text-white mb-2">Tu carrito está vacío.</h2>
-              <p className="text-sm text-white/60 mb-5">Explora el catálogo y añade tu primer servicio.</p>
+            <div className="rounded-[20px] border border-dashed border-white/15 bg-white/[0.015] px-6 py-14 text-center">
+              <ShoppingBag className="mx-auto mb-4 h-12 w-12 text-white/40" />
+              <h2 className="mb-1.5 font-display text-[18px] font-bold text-white">Tu carrito está vacío.</h2>
+              <p className="mb-5 text-[13px]" style={{ color: 'hsl(220 10% 55%)' }}>Explora el catálogo y añade tu primer servicio.</p>
               <Link
-                to="/catalog"
-                className="inline-flex items-center justify-center rounded-[16px] gradient-neon px-5 py-3 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-all duration-150"
+                to="/"
+                className="gradient-neon inline-flex items-center justify-center rounded-[14px] px-5 py-3 text-sm font-semibold text-primary-foreground transition-all duration-150 hover:opacity-90"
               >
                 Ver catálogo
               </Link>
             </div>
           ) : (
             <div className="grid gap-6 lg:grid-cols-[1fr_372px]">
-              <section className="space-y-4">
-                {items.map((item, i) => (
-                  <motion.article
-                    key={item.product.cart_key || item.product.id}
-                    initial={{ opacity: 0, y: 16 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.04 }}
-                    className="rounded-[20px] border border-white/10 bg-[rgba(255,255,255,0.025)] p-4 grid gap-4 lg:grid-cols-[44px_1fr_auto] lg:items-center min-w-0"
-                  >
-                    <div className="h-11 w-11 rounded-[14px] bg-white/5 overflow-hidden flex items-center justify-center">
-                      <img
-                        src={item.product.image || '/logo192.png'}
-                        alt={item.product.name}
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                    <div className="min-w-0 space-y-2">
+              <section className="flex flex-col gap-2.5">
+                {items.map((item, i) => {
+                  const lineTotal = item.product.price * item.quantity;
+                  const key = item.product.cart_key || item.product.id;
+                  return (
+                    <motion.article
+                      key={key}
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: i * 0.04 }}
+                      className="grid min-w-0 gap-3.5 rounded-[14px] border border-white/10 bg-[rgba(255,255,255,0.025)] p-4 sm:grid-cols-[44px_minmax(0,1fr)_auto] sm:items-center"
+                    >
+                      <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-[14px] bg-white/5">
+                        <img
+                          src={item.product.image || '/placeholder.svg'}
+                          alt=""
+                          className="h-full w-full object-contain p-1"
+                        />
+                      </div>
+
                       <div className="min-w-0">
-                        <h2 className="font-display font-semibold text-sm leading-tight text-white truncate">{item.product.name}</h2>
-                        <p className="text-[11.5px] text-white/55 mt-1 truncate">
-                          Plan · {item.product.duration_days ? formatDurationLabel(item.product.duration_days) : 'Servicio'} · entrega 20–30 min
+                        <h2 className="truncate font-display text-[14px] font-semibold leading-tight text-white">{item.product.name}</h2>
+                        <p className="mt-[3px] truncate text-[11.5px]" style={{ color: 'rgba(255,255,255,0.45)' }}>
+                          {item.product.duration_days ? formatDurationLabel(item.product.duration_days) : 'Servicio'} · entrega 20–30 min
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap gap-3 items-center">
-                        <div className="inline-flex items-center rounded-[10px] border border-white/10 bg-white/5 overflow-hidden">
+                      <div className="flex items-center justify-between gap-3.5 sm:justify-end">
+                        <div className="inline-flex items-center overflow-hidden rounded-[10px] border border-white/10">
                           <button
                             type="button"
-                            onClick={() => setQuantity(item.product.cart_key || item.product.id, item.quantity - 1)}
-                            className="h-7 w-7 flex items-center justify-center text-white/75 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                            onClick={() => setQuantity(key, item.quantity - 1)}
+                            className="flex h-7 w-7 items-center justify-center bg-white/[0.04] text-white/75 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
                             aria-label="Disminuir cantidad"
                           >
-                            <Minus className="w-3.5 h-3.5" />
+                            <Minus className="h-3.5 w-3.5" />
                           </button>
-                          <span className="px-3 text-sm text-white">{item.quantity}</span>
+                          <span className="min-w-[26px] px-2 text-center text-[13px] text-white">{item.quantity}</span>
                           <button
                             type="button"
-                            onClick={() => setQuantity(item.product.cart_key || item.product.id, item.quantity + 1)}
-                            className="h-7 w-7 flex items-center justify-center text-white/75 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                            onClick={() => setQuantity(key, item.quantity + 1)}
+                            className="flex h-7 w-7 items-center justify-center bg-white/[0.04] text-white/75 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
                             aria-label="Aumentar cantidad"
                           >
-                            <Plus className="w-3.5 h-3.5" />
+                            <Plus className="h-3.5 w-3.5" />
                           </button>
                         </div>
-                        <div className="text-[11px] text-white/50">Precio por unidad</div>
+
+                        <div className="min-w-[92px] text-right">
+                          <p className="font-display text-[15px] font-bold text-white">{formatMoney(lineTotal, 'USD')}</p>
+                          <p className="text-[10.5px]" style={{ color: 'rgba(255,255,255,0.45)' }}>{bs(lineTotal)}</p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => removeItem(key)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[#f87171] transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          aria-label={`Eliminar ${item.product.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
-                    </div>
-                    <div className="flex flex-col gap-3 items-end justify-between text-right min-w-0">
-                      <div className="min-w-0">
-                        <p className="font-display font-semibold text-sm text-white truncate">
-                          {formatMoney(item.product.price * item.quantity, 'USD')}
-                        </p>
-                        <p className="text-[11px] text-white/55 truncate">
-                          {formatMoney(item.product.price * item.quantity, 'VES')}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removeItem(item.product.cart_key || item.product.id)}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-[14px] text-[#f87171] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                        aria-label="Eliminar servicio"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </motion.article>
-                ))}
+                    </motion.article>
+                  );
+                })}
               </section>
 
               <aside className="lg:sticky lg:top-[92px] lg:self-start">
-                <div className="glass rounded-[20px] p-5 space-y-5">
-                  <div>
-                    <p className="text-[11px] uppercase tracking-[0.28em] text-white/60 mb-3">RESUMEN DEL PEDIDO</p>
-                    <div className="space-y-3 text-sm text-white/70">
-                      <div className="flex items-center justify-between">
-                        <span>Subtotal</span>
-                        <span>{formatMoney(subtotal, 'USD')}</span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span>Comisión</span>
-                        <span>$0.00</span>
-                      </div>
-                    </div>
+                <div className="glass rounded-[20px] p-5">
+                  <p className="vx-eyebrow mb-3.5">Resumen del pedido</p>
+
+                  <div className="flex items-baseline justify-between py-[7px] text-[13px]" style={{ color: 'hsl(220 10% 55%)' }}>
+                    <span>Subtotal</span>
+                    <b className="font-semibold text-white">{formatMoney(subtotal, 'USD')}</b>
                   </div>
 
-                  <div className="border-t border-white/10 pt-4">
-                    <div className="flex items-center justify-between text-sm text-white/70 mb-3">
-                      <span>Total</span>
-                      <span className="font-display font-bold text-lg gold-text">{formatMoney(localTotal, 'USD')}</span>
+                  {localDiscount > 0 && (
+                    <div className="flex items-baseline justify-between py-[7px] text-[13px]" style={{ color: 'hsl(220 10% 55%)' }}>
+                      <span>Descuento ({discountSettings.percentage}%)</span>
+                      <b className="font-semibold" style={{ color: '#4ade80' }}>−{formatMoney(localDiscount, 'USD')}</b>
                     </div>
-                    <div className="rounded-[16px] overflow-hidden bg-[#05070c] p-2">
-                      <div className="rounded-[16px] bg-white/5 p-4">
-                        <div className="flex items-center justify-between gap-3">
-                          <div>
-                            <p className="text-[11px] uppercase tracking-[0.28em] text-white/50 mb-2">Total a pagar</p>
-                            <p className="text-2xl font-display font-semibold text-white">{formatMoney(localTotal, 'USD')}</p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                  )}
+
+                  <div className="flex items-baseline justify-between py-[7px] text-[13px]" style={{ color: 'hsl(220 10% 55%)' }}>
+                    <span>Comisión</span>
+                    <b className="font-semibold text-white">$0.00</b>
+                  </div>
+
+                  <div className="my-2.5 h-px w-full bg-white/10" />
+
+                  <div className="flex items-end justify-between gap-3 py-[7px]">
+                    <span className="text-[14px] text-white">Total</span>
+                    <span className="text-right">
+                      <span className="block font-display text-[23px] font-bold leading-[1.15] gold-text">
+                        {formatMoney(localTotal, 'USD')}
+                      </span>
+                      <span className="block text-[10.5px]" style={{ color: 'rgba(255,255,255,0.45)' }}>{bs(localTotal)}</span>
+                    </span>
                   </div>
 
                   <button
                     onClick={() => setCheckoutOpen(true)}
-                    className="w-full py-3 rounded-[16px] gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                    className="gradient-neon mt-4 w-full rounded-[14px] py-3 text-sm font-semibold text-primary-foreground transition-all duration-150 hover:opacity-90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                   >
                     Ir al pago
                   </button>
 
-                  <div className="rounded-[12px] border border-[rgba(26,111,255,0.2)] bg-[rgba(26,111,255,0.08)] p-4 text-sm text-white/75">
-                    <div className="flex items-start gap-3 mb-2">
-                      <Shield className="w-5 h-5 text-[#60a5fa] flex-shrink-0" />
-                      <p className="leading-5">
-                        Pagas por tu canal habitual y subes el comprobante. Verificamos a mano antes de entregar.
-                      </p>
-                    </div>
+                  <div className="mt-3.5 flex items-start gap-2.5 rounded-[12px] border border-[rgba(26,111,255,0.2)] bg-[rgba(26,111,255,0.08)] p-3">
+                    <Shield className="h-[15px] w-[15px] flex-shrink-0 text-[#60a5fa]" />
+                    <p className="text-[11.5px] leading-[1.5]" style={{ color: 'hsl(220 10% 55%)' }}>
+                      Pagas por tu canal habitual y subes el comprobante. Verificamos a mano antes de entregar.
+                    </p>
                   </div>
                 </div>
               </aside>

@@ -7,40 +7,32 @@ import Steps from '@/components/Steps';
 import CatalogVault from '@/components/catalog/CatalogVault';
 import Footer from '@/components/Footer';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
-import MobileTabBar from '@/components/MobileTabBar';
 import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
 
-const Index = () => {
-  return (
-    <EmergencyErrorBoundary level="page">
-      <div 
-        className="min-h-screen flex flex-col vx-tabbar-safe"
-        style={{ background: 'hsl(222, 47%, 3%)' }}
-      >
-        <Suspense fallback={null}>
-          <Header />
-        </Suspense>
-        
-        <main className="flex-1">
-          <HeroSection />
-          <TrustBadges />
-          <ComboSection />
-          <Steps />
-          <CatalogVault />
-        </main>
+const Index = () => (
+  <EmergencyErrorBoundary level="page">
+    <div className="flex min-h-screen flex-col">
+      <Suspense fallback={null}>
+        <Header />
+      </Suspense>
 
-        <Suspense fallback={null}>
-          <Footer />
-        </Suspense>
+      <main className="flex-1">
+        <HeroSection />
+        <TrustBadges />
+        <ComboSection />
+        <Steps />
+        <CatalogVault />
+      </main>
 
-        <Suspense fallback={null}>
-          <WhatsAppFloat />
-        </Suspense>
+      <Suspense fallback={null}>
+        <Footer />
+      </Suspense>
 
-        <MobileTabBar />
-      </div>
-    </EmergencyErrorBoundary>
-  );
-};
+      <Suspense fallback={null}>
+        <WhatsAppFloat />
+      </Suspense>
+    </div>
+  </EmergencyErrorBoundary>
+);
 
 export default Index;
