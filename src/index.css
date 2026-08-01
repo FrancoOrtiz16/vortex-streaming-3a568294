@@ -223,6 +223,7 @@
   /* CSS Custom Properties */
   :root {
     --background: 222 47% 3%;
+    --vx-header-h: 58px;
     --foreground: 220 10% 92%;
     --card: 220 18% 12%;
     --card-foreground: 220 10% 92%;
