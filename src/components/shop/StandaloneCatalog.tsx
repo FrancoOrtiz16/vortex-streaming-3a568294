@@ -420,6 +420,71 @@ const StandaloneCatalog: React.FC = () => {
     })),
   ];
 
+  const toHookProduct = (p: Product) => ({
+    ...p,
+    image: p.image_url,
+    price: getPrice(p.id, p.price),
+    skin: resolveSkinKey(p.group_name || p.name),
+  });
+
+  const visibleItems = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    const list = term
+      ? grouped.filter((item) => {
+          const rep = item.representative;
+          return (
+            (rep.group_name || rep.name).toLowerCase().includes(term) ||
+            rep.name.toLowerCase().includes(term)
+          );
+        })
+      : [...grouped];
+
+    if (sortMode === 'price-asc') {
+      list.sort((a, b) => getPrice(a.representative.id, a.representative.price) - getPrice(b.representative.id, b.representative.price));
+    } else if (sortMode === 'price-desc') {
+      list.sort((a, b) => getPrice(b.representative.id, b.representative.price) - getPrice(a.representative.id, a.representative.price));
+    }
+
+    return list;
+  }, [grouped, search, sortMode, getPrice]);
+
+  const useBands = category === 'all' && sortMode === 'featured' && search.trim() === '';
+
+  const bands = useMemo(() => {
+    if (!useBands) return [];
+
+    const byCategory = new Map<string, GroupedItem[]>();
+    visibleItems.forEach((item) => {
+      const key = item.representative.category;
+      const list = byCategory.get(key) || [];
+      list.push(item);
+      byCategory.set(key, list);
+    });
+
+    const order = categories.length ? categories.map((c) => c.name) : Array.from(byCategory.keys());
+    const result: Array<{ label: string; color: string; items: GroupedItem[] }> = [];
+    const leftovers: GroupedItem[] = [];
+
+    order.forEach((categoryName) => {
+      const items = byCategory.get(categoryName) || [];
+      if (items.length === 0) return;
+      // Una categoría solo tiene banda propia con 3 o más productos:
+      // así evitamos filas de una sola tarjeta.
+      if (items.length >= 3) {
+        const cat = categories.find((c) => c.name === categoryName);
+        result.push({ label: cat?.name ?? categoryName, color: cat?.color || '#64748b', items });
+      } else {
+        leftovers.push(...items);
+      }
+    });
+
+    if (leftovers.length > 0) {
+      result.push({ label: 'Música, diseño y combos', color: '#8b5cf6', items: leftovers });
+    }
+
+    return result;
+  }, [useBands, visibleItems, categories]);
+
   const ProductCardSkeleton = () => (
     <div className="rounded-[20px] p-4 border border-white/10 bg-white/5 overflow-hidden">
       <div className="h-40 bg-muted rounded-xl mb-4 animate-pulse" />
