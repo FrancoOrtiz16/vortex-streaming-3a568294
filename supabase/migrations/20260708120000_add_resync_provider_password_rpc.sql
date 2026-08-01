@@ -5,7 +5,7 @@ SECURITY DEFINER
 SET search_path TO 'public', 'extensions'
 AS $function$
 DECLARE
-  _enc_key text := 'c1769208194a52bdcfdcf560ee1ac5c58610b9378b3c68dd8095f1817f18c76a';
+  _enc_key text := private.enc_key();
   _email text;
   _password text;
   _affected integer;
