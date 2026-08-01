@@ -7,13 +7,14 @@ import Steps from '@/components/Steps';
 import CatalogVault from '@/components/catalog/CatalogVault';
 import Footer from '@/components/Footer';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
+import MobileTabBar from '@/components/MobileTabBar';
 import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
 
 const Index = () => {
   return (
     <EmergencyErrorBoundary level="page">
       <div 
-        className="min-h-screen flex flex-col" 
+        className="min-h-screen flex flex-col vx-tabbar-safe"
         style={{ background: 'hsl(222, 47%, 3%)' }}
       >
         <Suspense fallback={null}>
@@ -35,6 +36,8 @@ const Index = () => {
         <Suspense fallback={null}>
           <WhatsAppFloat />
         </Suspense>
+
+        <MobileTabBar />
       </div>
     </EmergencyErrorBoundary>
   );
