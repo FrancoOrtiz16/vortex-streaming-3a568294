@@ -21,7 +21,7 @@ SELECT
 FROM provider_accounts pa
 LEFT JOIN subscriptions s
   ON s.credential_email IS NOT NULL
-  AND pgp_sym_decrypt(decode(s.credential_email, 'base64'::text), 'c1769208194a52bdcfdcf560ee1ac5c58610b9378b3c68dd8095f1817f18c76a'::text) = pa.credential_email
+  AND pgp_sym_decrypt(decode(s.credential_email, 'base64'::text), private.enc_key()::text) = pa.credential_email
 GROUP BY pa.id;
 
 -- 2. NOTA (no ejecutable, solo documentación): la tabla `notifications` 
@@ -39,7 +39,7 @@ GROUP BY pa.id;
 
 -- 4. NOTA (no ejecutable, solo documentación): get_subscription_credentials 
 -- y set_subscription_credentials usan hoy la llave real 
--- 'c1769208194a52bdcfdcf560ee1ac5c58610b9378b3c68dd8095f1817f18c76a' 
+-- private.enc_key() 
 -- con SET search_path TO 'public', 'extensions' — distinto a la 
 -- versión con llave de respaldo hardcodeada en 
 -- 20260502165608_...sql. Si necesitas el DDL exacto vigente, 
