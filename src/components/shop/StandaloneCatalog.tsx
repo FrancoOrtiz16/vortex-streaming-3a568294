@@ -118,6 +118,16 @@ const StandaloneCatalog: React.FC = () => {
   const [shouldAskName, setShouldAskName] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const [termsText, setTermsText] = useState('');
+  const [search, setSearch] = useState('');
+  const [sortMode, setSortMode] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
+  const [loadedAt] = useState<number>(() => Date.now());
+  const [minutesAgo, setMinutesAgo] = useState(0);
+
+  useEffect(() => {
+    const tick = () => setMinutesAgo(Math.floor((Date.now() - loadedAt) / 60000));
+    const id = window.setInterval(tick, 30000);
+    return () => window.clearInterval(id);
+  }, [loadedAt]);
 
   // Detectar si estamos en modo previsualización admin
   const isAdminPreview = searchParams.get('preview') === 'admin' && isAdmin;
