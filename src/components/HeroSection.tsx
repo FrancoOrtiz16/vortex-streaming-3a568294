@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Zap } from 'lucide-react';
+import { Zap, Clock, ArrowRight } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { getServiceSkin } from '@/lib/storeTheme';
 
 interface FeaturedServiceItem {
   service_name: string | null;
@@ -14,64 +15,6 @@ const formatPrice = (value: number | null | undefined) => {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
-};
-
-const getAccentColor = (serviceName: string | null) => {
-  const normalized = (serviceName ?? '').toLowerCase();
-
-  if (normalized.includes('netflix')) return 'hsl(var(--primary))';
-  if (normalized.includes('disney')) return 'hsl(var(--accent))';
-  if (normalized.includes('spotify')) return 'hsl(142 70% 45%)';
-  if (normalized.includes('amazon') || normalized.includes('prime')) return 'hsl(191 100% 45%)';
-  if (normalized.includes('max')) return 'hsl(270 70% 63%)';
-
-  return 'hsl(var(--primary))';
-};
-
-const getServiceStyles = (serviceName: string | null) => {
-  const normalized = (serviceName ?? '').toLowerCase();
-
-  if (normalized.includes('netflix')) {
-    return {
-      accent: '#e50914',
-      border: 'rgba(229, 9, 20, 0.3)',
-    };
-  }
-  if (normalized.includes('disney')) {
-    return {
-      accent: '#0063e5',
-      border: 'rgba(0, 99, 229, 0.3)',
-    };
-  }
-  if (normalized.includes('max')) {
-    return {
-      accent: '#5822b4',
-      border: 'rgba(88, 34, 180, 0.3)',
-    };
-  }
-  if (normalized.includes('paramount')) {
-    return {
-      accent: '#0066cc',
-      border: 'rgba(0, 102, 204, 0.3)',
-    };
-  }
-  if (normalized.includes('spotify')) {
-    return {
-      accent: '#1db954',
-      border: 'rgba(29, 185, 84, 0.3)',
-    };
-  }
-  if (normalized.includes('amazon') || normalized.includes('prime')) {
-    return {
-      accent: '#00a8e0',
-      border: 'rgba(0, 168, 224, 0.3)',
-    };
-  }
-
-  return {
-    accent: 'hsl(var(--primary))',
-    border: 'rgba(255,255,255,0.16)',
-  };
 };
 
 const formatBsPrice = (value: number | null | undefined, rate: number | null) => {
@@ -88,16 +31,16 @@ const formatBsPrice = (value: number | null | undefined, rate: number | null) =>
   })} Bs.`;
 };
 
-const HeroSection = () => {
-  const scrollToSection = (sectionId: string) => {
-    if (typeof window === 'undefined') return;
-    const target = document.getElementById(sectionId);
-    if (!target) return;
-    const offset = 90;
-    const top = target.getBoundingClientRect().top + window.scrollY - offset;
-    window.scrollTo({ top, behavior: 'smooth' });
-  };
+const scrollToSection = (sectionId: string) => {
+  if (typeof window === 'undefined') return;
+  const target = document.getElementById(sectionId);
+  if (!target) return;
+  const offset = 90;
+  const top = target.getBoundingClientRect().top + window.scrollY - offset;
+  window.scrollTo({ top, behavior: 'smooth' });
+};
 
+const HeroSection = () => {
   const [featuredServices, setFeaturedServices] = useState<FeaturedServiceItem[]>([]);
   const [isLoadingFeatured, setIsLoadingFeatured] = useState(true);
   const [usdVesRate, setUsdVesRate] = useState<number | null>(null);
@@ -178,97 +121,139 @@ const HeroSection = () => {
 
   const hasFeaturedServices = featuredServices.length > 0;
   const showFeaturedPanel = !isLoadingFeatured && hasFeaturedServices;
+  const twoColumns = showFeaturedPanel || isLoadingFeatured;
+
+  const renderFeaturedRow = (service: FeaturedServiceItem, index: number) => {
+    const skin = getServiceSkin(service.service_name ?? '');
+    const initial = (service.service_name ?? 'S').trim().charAt(0).toUpperCase() || 'S';
+
+    return (
+      <button
+        key={`${service.service_name ?? 'service'}-${index}`}
+        type="button"
+        onClick={() => scrollToSection('catalogo')}
+        className="grid w-full grid-cols-[38px_minmax(0,1fr)_auto] items-center gap-3.5 rounded-[16px] p-3.5 text-left transition-colors duration-150 hover:border-[rgba(26,111,255,0.45)] hover:bg-[rgba(26,111,255,0.06)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+        style={{ background: 'rgba(3,3,3,0.45)', border: '1px solid rgba(255,255,255,0.06)' }}
+      >
+        <span
+          className="flex h-[38px] w-[38px] items-center justify-center rounded-[11px] font-display text-[15px] font-bold"
+          style={{ background: 'rgba(255,255,255,0.05)', border: `1px solid ${skin.border}`, color: skin.accent }}
+        >
+          {initial}
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-[14px] font-semibold text-white">
+            {service.service_name || 'Servicio destacado'}
+          </span>
+          <span className="mt-0.5 block truncate text-[11px]" style={{ color: 'rgba(255,255,255,0.45)' }}>
+            {service.plan_type || 'Plan'}
+          </span>
+        </span>
+        <span className="text-right">
+          <span className="block font-display text-[17px] font-bold leading-tight" style={{ color: skin.accent }}>
+            {formatPrice(service.price)}
+          </span>
+          <span className="mt-0.5 block text-[10.5px]" style={{ color: 'rgba(255,255,255,0.45)' }}>
+            {formatBsPrice(service.price, usdVesRate)}
+          </span>
+        </span>
+      </button>
+    );
+  };
 
   return (
-    <section className="relative pt-24 pb-12 overflow-hidden" role="region" aria-label="Hero">
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(60% 40% at 12% 0%, rgba(26,111,255,0.16), transparent 60%),radial-gradient(45% 35% at 92% 8%, rgba(139,92,246,0.10), transparent 65%),radial-gradient(50% 40% at 50% 100%, rgba(26,111,255,0.07), transparent 70%)',
-        }}
-      />
-
-      <div className="container mx-auto px-4 relative z-10">
-        <div
-          className={`grid grid-cols-1 ${showFeaturedPanel || isLoadingFeatured ? 'lg:grid-cols-[1.08fr_0.92fr]' : 'lg:grid-cols-1'} lg:gap-12 lg:items-center`}
-        >
-          <div className="max-w-2xl w-full">
+    <section className="relative overflow-hidden pb-8 pt-[86px] sm:pt-[104px]" role="region" aria-label="Hero">
+      <div className="vx-wrap relative z-10">
+        <div className={`grid grid-cols-1 gap-8 ${twoColumns ? 'lg:grid-cols-[1.08fr_0.92fr]' : 'lg:max-w-[820px] lg:grid-cols-1'} lg:items-center lg:gap-12`}>
+          <div className="w-full min-w-0">
             <span
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[9px] font-semibold uppercase tracking-[0.28em] mb-4"
+              className="mb-5 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em]"
               style={{ border: '1px solid rgba(34,197,94,0.25)', background: 'rgba(34,197,94,0.08)', color: '#5ee29a' }}
             >
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#22c55e', boxShadow: '0 0 8px #22c55e' }} />
+              <span className="h-[7px] w-[7px] rounded-full" style={{ background: '#22c55e', boxShadow: '0 0 10px #22c55e' }} />
               Entrega verificada en 20–30 min
             </span>
 
-            <h1 className="font-display font-bold text-4xl md:text-5xl lg:text-6xl leading-[1.1] tracking-[-0.02em] mb-4">
+            <h1
+              className="font-display font-bold text-white"
+              style={{ fontSize: 'clamp(2.05rem, 4.4vw, 3.9rem)', lineHeight: 1.15, letterSpacing: '-0.02em' }}
+            >
               Tu centro de
               <br />
               <span className="neon-text">streaming</span> digital
             </h1>
 
-            <p className="max-w-md text-[13px] md:text-[15px] leading-6 mb-8" style={{ color: 'hsl(220 10% 55%)' }}>
-              Suscripciones de streaming, recargas de juegos y más.
-              Entrega inmediata y precios competitivos.
+            <p
+              className="mb-7 mt-[18px] text-[14.5px] leading-[1.6] md:text-[16.5px]"
+              style={{ color: 'hsl(220 10% 55%)', maxWidth: twoColumns ? '46ch' : '60ch' }}
+            >
+              Perfiles, combos y recargas con precio en dólares y su equivalente en bolívares del día.
+              Pagas por tu canal de siempre, subes el comprobante y nosotros verificamos.
             </p>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <button
                 onClick={() => scrollToSection('catalogo')}
                 aria-label="Ver catálogo"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-[14px] gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-all duration-150 active:scale-95"
+                className="gradient-neon inline-flex items-center justify-center gap-2 rounded-[14px] px-6 py-3 text-sm font-semibold text-primary-foreground transition-all duration-150 hover:opacity-90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
               >
-                <Zap className="w-4 h-4" />
-                Ver Tienda
+                <Zap className="h-4 w-4" />
+                Ver catálogo
               </button>
               <button
                 onClick={() => scrollToSection('como')}
                 aria-label="Cómo funciona"
-                className="inline-flex items-center px-6 py-3 rounded-[14px] border font-semibold text-sm transition-colors duration-150 hover:bg-white/5"
+                className="inline-flex items-center justify-center rounded-[14px] border px-6 py-3 text-sm font-semibold transition-colors duration-150 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
                 style={{ borderColor: 'hsl(220 15% 20%)', color: 'hsl(220 10% 92%)' }}
               >
                 Cómo funciona
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-6 mt-6 pt-4" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+            <div className="mt-7 flex flex-wrap gap-x-8 gap-y-4 pt-5" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
               <div>
-                <div className="font-display font-bold text-base text-white">1.240+</div>
-                <div className="text-[9px] uppercase tracking-[0.28em]" style={{ color: 'rgba(255,255,255,0.45)' }}>pedidos entregados</div>
+                <div className="font-display text-[17px] font-bold text-white md:text-[21px]">1.240+</div>
+                <div className="text-[10px] md:text-[11.5px]" style={{ color: 'rgba(255,255,255,0.45)' }}>pedidos entregados</div>
               </div>
               <div>
-                <div className="font-display font-bold text-base text-white">4.9/5</div>
-                <div className="text-[9px] uppercase tracking-[0.28em]" style={{ color: 'rgba(255,255,255,0.45)' }}>86 opiniones verificadas</div>
+                <div className="font-display text-[17px] font-bold text-white md:text-[21px]">4.9/5</div>
+                <div className="text-[10px] md:text-[11.5px]" style={{ color: 'rgba(255,255,255,0.45)' }}>86 opiniones verificadas</div>
               </div>
               <div>
-                <div className="font-display font-bold text-base text-white">20–30 min</div>
-                <div className="text-[9px] uppercase tracking-[0.28em]" style={{ color: 'rgba(255,255,255,0.45)' }}>entrega promedio</div>
+                <div className="font-display text-[17px] font-bold text-white md:text-[21px]">20–30 min</div>
+                <div className="text-[10px] md:text-[11.5px]" style={{ color: 'rgba(255,255,255,0.45)' }}>entrega promedio</div>
               </div>
             </div>
           </div>
 
-          {(isLoadingFeatured || showFeaturedPanel) && (
-            <div className="hidden lg:flex lg:justify-end">
+          {twoColumns && (
+            <div className="min-w-0 lg:flex lg:justify-end">
               <div
-                className="w-full max-w-[460px] rounded-[24px] border border-white/10 p-5"
+                className="flex w-full flex-col gap-2.5 rounded-[24px] p-5 lg:max-w-[460px]"
                 role="complementary"
                 aria-label="Destacados de hoy"
                 style={{
+                  border: '1px solid hsl(220 15% 20%)',
                   background: 'linear-gradient(160deg, rgba(255,255,255,0.05), rgba(255,255,255,0.015))',
                 }}
               >
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">
-                  Destacados de hoy
-                </p>
-                <h2 className="mb-4 font-display text-[19px] font-bold text-foreground">
-                  Lo que más se está vendiendo
-                </h2>
+                <div className="mb-0.5 flex items-baseline justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="vx-eyebrow">Destacados de hoy</p>
+                    <h2 className="mt-1.5 font-display text-[19px] font-bold leading-[1.15] tracking-[-0.02em] text-white">
+                      Lo que más se está vendiendo
+                    </h2>
+                  </div>
+                  <span className="flex flex-shrink-0 items-center gap-1.5 text-[11px]" style={{ color: 'rgba(255,255,255,0.45)' }}>
+                    <Clock size={12} />
+                    7 días
+                  </span>
+                </div>
 
                 {isLoadingFeatured ? (
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {[0, 1, 2].map((index) => (
-                      <div key={index} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3">
+                      <div key={index} className="flex items-center gap-3 rounded-[16px] border border-white/10 bg-white/5 p-3.5">
                         <div className="h-[38px] w-[38px] animate-pulse rounded-[11px] bg-white/10" />
                         <div className="flex-1 space-y-2">
                           <div className="h-3 w-24 animate-pulse rounded-full bg-white/10" />
@@ -279,78 +264,17 @@ const HeroSection = () => {
                     ))}
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    {featuredServices.map((service, index) => {
-                      const serviceStyles = getServiceStyles(service.service_name);
-                      const accentColor = serviceStyles.accent;
-                      const initial = (service.service_name ?? 'S').trim().charAt(0).toUpperCase();
-
-                      return (
-                        <a
-                          key={`${service.service_name ?? 'service'}-${index}`}
-                          href="/checkout"
-                          className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 transition-colors hover:bg-white/10"
-                        >
-                          <div
-                            className="flex h-[38px] w-[38px] items-center justify-center rounded-[11px] border border-white/10 text-sm font-semibold"
-                            style={{ color: accentColor, borderColor: serviceStyles.border, backgroundColor: 'rgba(255,255,255,0.05)' }}
-                          >
-                            {initial}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[14px] font-semibold text-foreground">
-                              {service.service_name || 'Servicio destacado'}
-                            </p>
-                            <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
-                              {service.plan_type || 'Plan'}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-[17px] font-bold" style={{ color: accentColor }}>
-                              {formatPrice(service.price)}
-                            </p>
-                            <p className="text-[8px]" style={{ color: 'rgba(255,255,255,0.45)' }}>
-                              {formatBsPrice(service.price, usdVesRate)}
-                            </p>
-                          </div>
-                        </a>
-                      );
-                    })}
-                  </div>
+                  <div className="space-y-2.5">{featuredServices.map(renderFeaturedRow)}</div>
                 )}
-              </div>
-            </div>
-          )}
 
-          {/* Mobile featured panel: show a compact list under the hero on small screens */}
-          {showFeaturedPanel && !isLoadingFeatured && (
-            <div className="lg:hidden mt-6">
-              <div className="space-y-3">
-                {featuredServices.slice(0, 3).map((service, idx) => {
-                  const serviceStyles = getServiceStyles(service.service_name);
-                  const accentColor = serviceStyles.accent;
-                  return (
-                    <a
-                      key={`mobile-featured-${idx}`}
-                      href="/checkout"
-                      className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-3"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="h-[38px] w-[38px] rounded-[11px] flex items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.05)', border: serviceStyles.border, color: accentColor }}>
-                          {((service.service_name ?? 'S').trim().charAt(0) || 'S').toUpperCase()}
-                        </div>
-                        <div>
-                          <div className="font-semibold text-sm text-foreground">{service.service_name || 'Servicio destacado'}</div>
-                          <div className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">{service.plan_type || 'Plan'}</div>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div className="font-bold" style={{ color: accentColor }}>{formatPrice(service.price)}</div>
-                        <div className="text-[11px]" style={{ color: 'rgba(255,255,255,0.45)' }}>{formatBsPrice(service.price, usdVesRate)}</div>
-                      </div>
-                    </a>
-                  );
-                })}
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('catalogo')}
+                  className="mt-0.5 inline-flex w-full items-center justify-center gap-2 rounded-[11px] py-2.5 text-[12.5px] font-semibold text-white/80 transition-colors duration-150 hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  Ver todo el catálogo
+                  <ArrowRight size={14} />
+                </button>
               </div>
             </div>
           )}

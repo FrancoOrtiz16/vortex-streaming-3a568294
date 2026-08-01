@@ -8,6 +8,13 @@ import { useResponsive } from '@/hooks/useResponsive';
 import { supabase } from '@/integrations/supabase/client';
 import logo from '@/assets/vortex-logo.png';
 
+const NAV_LINKS: { label: string; to?: string; section?: string }[] = [
+  { label: 'Inicio', to: '/' },
+  { label: 'Catálogo', section: 'catalogo' },
+  { label: 'Cómo funciona', section: 'como' },
+  { label: 'Mi panel', to: '/dashboard' },
+];
+
 const Header = () => {
   const { count } = useCart();
   const { shouldAnimateOnDevice } = useResponsive();
@@ -35,11 +42,11 @@ const Header = () => {
         const rawValue = (data as { value?: unknown } | null)?.value;
         const parsed = typeof rawValue === 'number' ? rawValue : parseFloat(String(rawValue ?? ''));
 
-        if (Number.isFinite(parsed) && parsed > 0) {
-          setRateValue(parsed.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-        } else {
-          setRateValue(null);
-        }
+        setRateValue(
+          Number.isFinite(parsed) && parsed > 0
+            ? parsed.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+            : null
+        );
       } catch (error) {
         console.warn('[Header] Error cargando tasa', error);
         if (active) setRateValue(null);
@@ -49,125 +56,100 @@ const Header = () => {
     };
 
     loadRate();
-
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
-
-  useEffect(() => {
-    if (!pendingSectionId || location.pathname !== '/') return;
-
-    const target = document.getElementById(pendingSectionId);
-    if (target) {
-      const offset = 90;
-      const top = target.getBoundingClientRect().top + window.scrollY - offset;
-      window.scrollTo({ top, behavior: 'smooth' });
-    }
-
-    setPendingSectionId(null);
-  }, [location.pathname, pendingSectionId]);
 
   const scrollToSection = (sectionId: string) => {
     if (typeof window === 'undefined') return;
-
     const target = document.getElementById(sectionId);
     if (!target) return;
-
-    const offset = 90;
-    const top = target.getBoundingClientRect().top + window.scrollY - offset;
+    const top = target.getBoundingClientRect().top + window.scrollY - 90;
     window.scrollTo({ top, behavior: 'smooth' });
   };
+
+  useEffect(() => {
+    if (!pendingSectionId || location.pathname !== '/') return;
+    scrollToSection(pendingSectionId);
+    setPendingSectionId(null);
+  }, [location.pathname, pendingSectionId]);
 
   const handleSectionClick = (sectionId: string) => {
     if (location.pathname === '/') {
       scrollToSection(sectionId);
       return;
     }
-
     setPendingSectionId(sectionId);
     navigate('/');
   };
 
+  const navClass =
+    'vx-focus whitespace-nowrap rounded-[10px] px-3 py-2 text-[13.5px] font-medium text-white/80 transition-colors duration-150 hover:bg-white/5 hover:text-white';
+
   return (
     <header
-      className="fixed top-0 left-0 right-0 z-50 border-b h-[58px] sm:h-[68px]"
-      style={{ background: 'rgba(6,7,12,.82)', backdropFilter: 'blur(20px)', borderColor: 'hsl(220 15% 20%)' }}
+      className="fixed inset-x-0 top-0 z-50 h-[58px] border-b sm:h-[68px]"
+      style={{ background: 'rgba(6,7,12,0.82)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', borderColor: 'hsl(220 15% 20%)' }}
     >
-      <div className="container mx-auto px-2 sm:px-3 md:px-4 h-full flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+      <div className="vx-wrap flex h-full items-center gap-3 sm:gap-5">
+        <Link to="/" className="vx-focus flex flex-shrink-0 items-center gap-2">
           <img
             src={logo}
             alt="Vortex Streaming"
             width={30}
             height={30}
-            className="w-[30px] h-[30px] rounded-[8px] object-contain"
+            className="h-[26px] w-[26px] rounded-[8px] object-contain sm:h-[30px] sm:w-[30px]"
           />
-          <span className="font-display font-bold text-[15px] sm:text-[17px] tracking-tight italic will-change-transform">
+          <span className="font-display text-[14px] font-bold italic tracking-tight sm:text-[17px]">
             <span className="text-white">VORTEX</span>
             <span className="neon-text"> STREAMING</span>
           </span>
         </Link>
 
-        <nav className="header-nav items-center gap-1 ml-6" role="navigation" aria-label="Main navigation">
-          <Link
-            to="/"
-            className="px-3 py-2 rounded-[10px] text-[13.5px] font-medium text-white/80 transition-colors hover:bg-white/5 hover:text-white"
-          >
-            Inicio
-          </Link>
-          <button
-            type="button"
-            onClick={() => handleSectionClick('catalogo')}
-            className="px-3 py-2 rounded-[10px] text-[13.5px] font-medium text-white/80 transition-colors hover:bg-white/5 hover:text-white"
-          >
-            Catálogo
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSectionClick('como')}
-            className="px-3 py-2 rounded-[10px] text-[13.5px] font-medium text-white/80 transition-colors hover:bg-white/5 hover:text-white"
-          >
-            Cómo funciona
-          </button>
-          <Link
-            to="/dashboard"
-            className="px-3 py-2 rounded-[10px] text-[13.5px] font-medium text-white/80 transition-colors hover:bg-white/5 hover:text-white"
-          >
-            Mi panel
-          </Link>
+        <nav className="header-nav items-center gap-1" role="navigation" aria-label="Navegación principal">
+          {NAV_LINKS.map(link =>
+            link.to ? (
+              <Link key={link.label} to={link.to} className={navClass}>{link.label}</Link>
+            ) : (
+              <button key={link.label} type="button" onClick={() => handleSectionClick(link.section!)} className={navClass}>
+                {link.label}
+              </button>
+            )
+          )}
         </nav>
 
-        {/* Right actions */}
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex flex-shrink-0 items-center gap-2">
           <div
-            className="min-w-[94px] flex flex-col items-start rounded-full border px-3 py-1.5 header-hide-label-below-1180"
+            className="header-hide-label-below-1180 flex flex-col items-start whitespace-nowrap rounded-full border px-2.5 py-1 sm:px-3 sm:py-1.5"
             style={{ borderColor: 'rgba(224,181,92,0.28)', backgroundColor: 'rgba(224,181,92,0.07)' }}
+            title="Tasa configurada por el administrador"
           >
-            <span className="text-[10px] uppercase tracking-[0.2em] font-semibold rate-label" style={{ color: 'rgba(224,181,92,0.6)' }}>
-              TASA HOY
+            <span className="rate-label text-[10px] font-semibold uppercase tracking-[0.2em]" style={{ color: 'rgba(224,181,92,0.6)' }}>
+              Tasa hoy
             </span>
-            <span className="text-[12.5px] font-semibold" style={{ color: '#e0b55c' }}>
+            <span className="font-display text-[11.5px] font-bold sm:text-[12.5px]" style={{ color: '#e0b55c' }}>
               {rateLoading || !rateValue ? '—' : `${rateValue} Bs.`}
             </span>
           </div>
+
           <Link
             to="/cart"
             aria-label="Carrito de compras"
-            className="relative w-[38px] h-[38px] rounded-[10px] border border-white/10 bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
+            className="vx-focus relative flex h-[36px] w-[36px] items-center justify-center rounded-[10px] transition-colors duration-150 hover:bg-white/10 sm:h-[38px] sm:w-[38px]"
+            style={{ background: 'var(--surface-3)', border: '1px solid hsl(220 15% 20%)' }}
           >
-            <ShoppingCart className="w-4 h-4" />
+            <ShoppingCart className="h-[18px] w-[18px]" />
             {count > 0 && (
               <motion.span
                 initial={shouldAnimateOnDevice ? { scale: 0 } : false}
                 animate={shouldAnimateOnDevice ? { scale: 1 } : false}
                 transition={shouldAnimateOnDevice ? { duration: 0.2, type: 'spring', stiffness: 300 } : { duration: 0 }}
-                className="absolute -top-1 -right-1 min-w-[18px] h-4 rounded-full gradient-neon text-[10px] font-bold flex items-center justify-center px-1 text-white"
+                className="gradient-neon absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white"
               >
                 {count > 99 ? '99+' : count}
               </motion.span>
             )}
           </Link>
+
           <UserMenu />
         </div>
       </div>
