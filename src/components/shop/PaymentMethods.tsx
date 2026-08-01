@@ -73,9 +73,10 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
           });
           setMethods(orderedMethods);
         }
-      } catch (err: any) {
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : String(err);
         console.error('[PaymentMethods] Error fetching payment methods:', err);
-        setError(err?.message || 'Error al cargar los métodos de pago.');
+        setError(errorMessage || 'Error al cargar los métodos de pago.');
         setMethods([]);
       } finally {
         setLoading(false);
@@ -108,7 +109,7 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {methods.map((m, i) => (
         <motion.button
           key={m.id}
