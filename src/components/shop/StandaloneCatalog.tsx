@@ -8,7 +8,8 @@ import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import ProductCard from './ProductCard';
 import { AdminPreviewBar } from '../AdminPreviewBar';
-import { LayoutGrid, AlertCircle } from 'lucide-react';
+import { AlertCircle, Clock, Search } from 'lucide-react';
+import { resolveSkinKey } from '@/lib/storeTheme';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
 
@@ -61,15 +62,37 @@ const mapServiceToProduct = (item: any): Product => ({
 
 const CategoryDivider: React.FC<{ label: string; color: string }> = ({ label, color }) => {
   return (
-    <div className="col-span-2 md:col-span-5 py-4 flex items-center gap-3">
+    <div className="flex items-center gap-3" style={{ margin: '34px 0 16px' }}>
       <div className="flex items-center gap-2">
         <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
-        <span className="text-xs font-semibold uppercase tracking-widest text-white/35">{label}</span>
+        <span className="text-[11px] font-semibold uppercase tracking-[0.28em]" style={{ color }}>
+          {label}
+        </span>
       </div>
-      <div className="flex-1 h-px bg-white/10" />
+      <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,.06)' }} />
     </div>
   );
 };
+
+const GRID_CLASS =
+  'grid grid-cols-2 gap-[10px] md:gap-[14px] md:[grid-template-columns:repeat(auto-fill,minmax(232px,1fr))]';
+
+const CatalogEmptyState = () => (
+  <div
+    className="text-center"
+    style={{
+      padding: '56px 24px',
+      borderRadius: '20px',
+      border: '1px dashed hsl(220 15% 20%)',
+      background: 'rgba(255,255,255,.015)',
+    }}
+  >
+    <h3 className="font-display font-bold text-[17px] text-white">No hay productos disponibles</h3>
+    <p className="mt-2 text-[13px]" style={{ color: 'rgba(255,255,255,.45)' }}>
+      Vuelve pronto para más contenido
+    </p>
+  </div>
+);
 
 const StandaloneCatalog: React.FC = () => {
   const navigate = useNavigate();
@@ -95,6 +118,16 @@ const StandaloneCatalog: React.FC = () => {
   const [shouldAskName, setShouldAskName] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const [termsText, setTermsText] = useState('');
+  const [search, setSearch] = useState('');
+  const [sortMode, setSortMode] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
+  const [loadedAt] = useState<number>(() => Date.now());
+  const [minutesAgo, setMinutesAgo] = useState(0);
+
+  useEffect(() => {
+    const tick = () => setMinutesAgo(Math.floor((Date.now() - loadedAt) / 60000));
+    const id = window.setInterval(tick, 30000);
+    return () => window.clearInterval(id);
+  }, [loadedAt]);
 
   // Detectar si estamos en modo previsualización admin
   const isAdminPreview = searchParams.get('preview') === 'admin' && isAdmin;
@@ -387,6 +420,71 @@ const StandaloneCatalog: React.FC = () => {
     })),
   ];
 
+  const toHookProduct = (p: Product) => ({
+    ...p,
+    image: p.image_url,
+    price: getPrice(p.id, p.price),
+    skin: resolveSkinKey(p.group_name || p.name),
+  });
+
+  const visibleItems = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    const list = term
+      ? grouped.filter((item) => {
+          const rep = item.representative;
+          return (
+            (rep.group_name || rep.name).toLowerCase().includes(term) ||
+            rep.name.toLowerCase().includes(term)
+          );
+        })
+      : [...grouped];
+
+    if (sortMode === 'price-asc') {
+      list.sort((a, b) => getPrice(a.representative.id, a.representative.price) - getPrice(b.representative.id, b.representative.price));
+    } else if (sortMode === 'price-desc') {
+      list.sort((a, b) => getPrice(b.representative.id, b.representative.price) - getPrice(a.representative.id, a.representative.price));
+    }
+
+    return list;
+  }, [grouped, search, sortMode, getPrice]);
+
+  const useBands = category === 'all' && sortMode === 'featured' && search.trim() === '';
+
+  const bands = useMemo(() => {
+    if (!useBands) return [];
+
+    const byCategory = new Map<string, GroupedItem[]>();
+    visibleItems.forEach((item) => {
+      const key = item.representative.category;
+      const list = byCategory.get(key) || [];
+      list.push(item);
+      byCategory.set(key, list);
+    });
+
+    const order = categories.length ? categories.map((c) => c.name) : Array.from(byCategory.keys());
+    const result: Array<{ label: string; color: string; items: GroupedItem[] }> = [];
+    const leftovers: GroupedItem[] = [];
+
+    order.forEach((categoryName) => {
+      const items = byCategory.get(categoryName) || [];
+      if (items.length === 0) return;
+      // Una categoría solo tiene banda propia con 3 o más productos:
+      // así evitamos filas de una sola tarjeta.
+      if (items.length >= 3) {
+        const cat = categories.find((c) => c.name === categoryName);
+        result.push({ label: cat?.name ?? categoryName, color: cat?.color || '#64748b', items });
+      } else {
+        leftovers.push(...items);
+      }
+    });
+
+    if (leftovers.length > 0) {
+      result.push({ label: 'Música, diseño y combos', color: '#8b5cf6', items: leftovers });
+    }
+
+    return result;
+  }, [useBands, visibleItems, categories]);
+
   const ProductCardSkeleton = () => (
     <div className="rounded-[20px] p-4 border border-white/10 bg-white/5 overflow-hidden">
       <div className="h-40 bg-muted rounded-xl mb-4 animate-pulse" />
@@ -486,117 +584,120 @@ const StandaloneCatalog: React.FC = () => {
         </div>
       )}
 
-      <section id="catalogo" className="py-16 bg-transparent">
-        <div className="mx-auto max-w-[1480px] px-4">
-          <div className="mb-10 rounded-[28px] border border-white/10 bg-white/5 px-6 py-8 md:px-8 md:py-10">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-white/45">Catálogo en vivo</p>
-            <h2 className="mt-3 font-display text-3xl font-bold text-white md:text-4xl leading-[1.1] tracking-[-0.02em]">
-              Catálogo de <span className="text-primary">Streaming</span> y Gaming
-            </h2>
-            <p className="mt-3 text-[13px] text-white/55">
-              Productos disponibles en tiempo real con precio en USD y equivalente en Bs.
-            </p>
+      <section id="catalogo" className="bg-transparent" style={{ paddingBottom: '56px' }}>
+        <div className="mx-auto w-full max-w-[1480px] px-4 md:px-7">
+          <div className="flex flex-wrap items-end justify-between gap-4 pt-14 pb-4">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.28em]" style={{ color: 'rgba(255,255,255,.45)' }}>
+                Catálogo en tiempo real
+              </p>
+              <h2 className="mt-3 font-display text-[1.9rem] md:text-[2.2rem] font-bold text-white leading-[1.15] tracking-[-0.02em]">
+                Streaming, música y <span className="neon-text">combos</span>
+              </h2>
+              <p className="mt-2 text-[13px]" style={{ color: 'hsl(220 10% 55%)' }}>
+                {visibleItems.length} productos disponibles · stock verificado hoy
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-[11.5px]" style={{ color: 'rgba(255,255,255,.45)' }}>
+              <Clock className="h-3.5 w-3.5" strokeWidth={2} />
+              <span>Actualizado hace {minutesAgo} min</span>
+            </div>
           </div>
 
-          <div className="catalog-toolbar rounded-[28px] border border-white/10 bg-white/5 px-5 py-4 mb-8">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-[0.28em] text-white/45">Filtrar por</p>
-                <p className="text-sm font-semibold text-white">Categorías</p>
-              </div>
+          <div
+            className="catalog-toolbar sticky z-40 flex flex-wrap items-center justify-between gap-3"
+            style={{
+              top: 'var(--vx-header-h, 68px)',
+              padding: '14px 0',
+              borderBottom: '1px solid rgba(255,255,255,.06)',
+              background: 'linear-gradient(rgba(6,7,12,.96), rgba(6,7,12,.86))',
+              backdropFilter: 'blur(12px)',
+            }}
+          >
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {filters.map((f) => {
+                const active = category === f.value;
+                return (
+                  <button
+                    key={f.value}
+                    onClick={() => setCategory(f.value)}
+                    aria-pressed={active}
+                    className="rounded-[999px] px-3.5 py-2 text-[12.5px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(210_100%_55%)]"
+                    style={
+                      active
+                        ? { background: 'rgba(255,255,255,.06)', border: `1px solid ${f.color}`, color: '#fff' }
+                        : { background: 'rgba(255,255,255,.03)', border: '1px solid rgba(255,255,255,.06)', color: 'hsl(220 10% 55%)' }
+                    }
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                {filters.map(f => {
-                  const active = category === f.value;
-                  return (
-                    <button
-                      key={f.value}
-                      onClick={() => setCategory(f.value)}
-                      className={`rounded-[14px] px-4 py-3 text-sm font-semibold transition-all duration-150 ${
-                        active
-                          ? 'text-white'
-                          : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
-                      }`}
-                      style={active ? { backgroundColor: f.color } : undefined}
-                    >
-                      {f.label}
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="flex items-center gap-2">
+              <label className="relative flex items-center">
+                <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5" strokeWidth={2} style={{ color: 'rgba(255,255,255,.45)' }} />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Buscar servicio…"
+                  aria-label="Buscar servicio"
+                  className="h-9 w-[160px] md:w-[200px] rounded-[10px] pl-9 pr-3 text-[12.5px] text-white placeholder:text-white/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(210_100%_55%)]"
+                  style={{ background: 'rgba(255,255,255,.03)', border: '1px solid hsl(220 15% 20%)' }}
+                />
+              </label>
+              <select
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as typeof sortMode)}
+                aria-label="Ordenar catálogo"
+                className="h-9 rounded-[10px] px-3 text-[12.5px] text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(210_100%_55%)]"
+                style={{ background: 'rgba(255,255,255,.03)', border: '1px solid hsl(220 15% 20%)' }}
+              >
+                <option value="featured">Destacados</option>
+                <option value="price-asc">Menor precio</option>
+                <option value="price-desc">Mayor precio</option>
+              </select>
             </div>
           </div>
 
           {error && grouped.length > 0 && (
-            <div className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-8 text-center mb-6">
-              <AlertCircle className="mx-auto h-8 w-8 text-amber-400 mb-4" />
-              <h3 className="font-display font-semibold text-lg text-amber-300 mb-2">{error}</h3>
+            <div className="mt-6 rounded-[16px] border border-amber-500/30 bg-amber-500/5 p-6 text-center">
+              <AlertCircle className="mx-auto h-7 w-7 text-amber-400 mb-3" strokeWidth={2} />
+              <h3 className="font-display font-semibold text-[15px] text-amber-300">{error}</h3>
             </div>
           )}
 
-          {grouped.length === 0 ? (
-            <div className="rounded-[24px] border border-white/10 bg-white/5 p-8 text-center">
-              <h3 className="font-display font-semibold text-lg text-slate-300 mb-2">No hay productos disponibles</h3>
-              <p className="text-sm text-white/45">Vuelve pronto para más contenido</p>
+          {visibleItems.length === 0 ? (
+            <div className="mt-8">
+              <CatalogEmptyState />
             </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
-              {category === 'all' ? (
-                // When showing all categories, group by category and add dividers
-                (() => {
-                  const groupedByCategory = new Map<string, typeof grouped>();
-                  const categoryOrder = categories.map(i => i.name);
-                  
-                  grouped.forEach(item => {
-                    const cat = item.representative.category;
-                    if (!groupedByCategory.has(cat)) {
-                      groupedByCategory.set(cat, []);
-                    }
-                    groupedByCategory.get(cat)!.push(item);
-                  });
-
-                  return categoryOrder.flatMap(categoryName => {
-                    const items = groupedByCategory.get(categoryName) || [];
-                    if (items.length === 0) return [];
-                    const cat = categories.find((c) => c.name === categoryName);
-                    return [
-                      <CategoryDivider key={`divider-${categoryName}`} label={cat?.name ?? categoryName} color={cat?.color ?? '#64748b'} />,
-                      ...items.map((item, i) => {
-                        const toHookProduct = (p: Product) => ({ 
-                          ...p, 
-                          image: p.image_url,
-                          price: getPrice(p.id, p.price)
-                        });
-                        return (
-                          <ProductCard
-                            key={`${item.representative.id}-${item.key}`}
-                            product={toHookProduct(item.representative) as any}
-                            variants={item.variants.map(toHookProduct) as any}
-                            index={i}
-                          />
-                        );
-                      }),
-                    ];
-                  });
-                })()
-              ) : (
-                // When showing a specific category, no dividers
-                grouped.map((item, i) => {
-                  const toHookProduct = (p: Product) => ({ 
-                    ...p, 
-                    image: p.image_url,
-                    price: getPrice(p.id, p.price)
-                  });
-                  return (
+          ) : useBands ? (
+            bands.map((band) => (
+              <div key={band.label}>
+                <CategoryDivider label={band.label} color={band.color} />
+                <div className={GRID_CLASS}>
+                  {band.items.map((item, i) => (
                     <ProductCard
                       key={`${item.representative.id}-${item.key}`}
                       product={toHookProduct(item.representative) as any}
                       variants={item.variants.map(toHookProduct) as any}
                       index={i}
                     />
-                  );
-                })
-              )}
+                  ))}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className={`${GRID_CLASS} mt-6`}>
+              {visibleItems.map((item, i) => (
+                <ProductCard
+                  key={`${item.representative.id}-${item.key}`}
+                  product={toHookProduct(item.representative) as any}
+                  variants={item.variants.map(toHookProduct) as any}
+                  index={i}
+                />
+              ))}
             </div>
           )}
         </div>

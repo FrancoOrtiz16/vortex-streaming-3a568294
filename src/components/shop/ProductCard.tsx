@@ -1,6 +1,6 @@
 import { useEffect, useState, type FC } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingCart, ChevronDown, ChevronLeft, AlertTriangle, CircleCheck } from 'lucide-react';
+import { ShoppingCart, ChevronDown, ChevronLeft, AlertTriangle, CircleCheck, Check } from 'lucide-react';
 import { Product } from '@/hooks/useProducts';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { useCart } from '@/hooks/useCart';
@@ -49,6 +49,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const hasVariants = !!variants && variants.length > 1;
 
   const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [justAdded, setJustAdded] = useState(false);
   const [planModalStep, setPlanModalStep] = useState<PlanModalStep>('types');
   const [activeAccountType, setActiveAccountType] = useState<string | null>(null);
   const [justAddedLabel, setJustAddedLabel] = useState('');
@@ -144,6 +145,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
       cart_key: `${variant.id}-${durationDays}`,
     });
     toast.success(`${variant.name} añadido al carrito`);
+    setJustAdded(true);
+    window.setTimeout(() => setJustAdded(false), 1400);
   };
 
   const closePlanModalAfterDelay = () => {
@@ -355,18 +358,35 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
             aria-label={allHaveAccountType ? 'Ver planes' : (isOutOfStock ? 'Producto agotado' : `Añadir ${selected.name} al carrito`)}
             aria-disabled={!allHaveAccountType && isOutOfStock}
             title={allHaveAccountType ? 'Ver planes disponibles' : (isOutOfStock ? 'Agotado' : 'Añadir al carrito')}
-            className="flex-shrink-0 inline-flex h-[22px] md:h-8 items-center gap-[6px] md:gap-2 rounded-[9px] px-3 text-[9px] md:text-[11px] font-semibold whitespace-nowrap"
+            className="flex-shrink-0 inline-flex h-[26px] md:h-9 items-center gap-[6px] md:gap-2 rounded-[11px] px-3 md:px-3.5 text-[9px] md:text-[11px] font-semibold whitespace-nowrap transition-colors duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(210_100%_55%)]"
             style={{
               background: (!allHaveAccountType && isOutOfStock)
                 ? 'rgba(100,116,139,0.15)'
-                : 'linear-gradient(135deg, hsl(210 100% 55%), hsl(210 100% 65%))',
-              border: (!allHaveAccountType && isOutOfStock) ? '1px solid rgba(148,163,184,0.25)' : '1px solid rgba(255,255,255,0.08)',
-              color: (!allHaveAccountType && isOutOfStock) ? '#cbd5e1' : '#ffffff',
-              backdropFilter: 'blur(6px)',
+                : justAdded
+                  ? 'rgba(34,197,94,0.18)'
+                  : 'rgba(255,255,255,0.1)',
+              border: (!allHaveAccountType && isOutOfStock)
+                ? '1px solid rgba(148,163,184,0.25)'
+                : justAdded
+                  ? '1px solid rgba(34,197,94,0.4)'
+                  : '1px solid rgba(255,255,255,0.22)',
+              color: (!allHaveAccountType && isOutOfStock) ? '#cbd5e1' : justAdded ? '#5ee29a' : '#ffffff',
             }}
           >
-            <ShoppingCart className="w-2.5 h-2.5 md:w-3.5 md:h-3.5" style={{ color: 'rgba(255,255,255,0.7)' }} />
-            <span>{allHaveAccountType ? 'Ver planes' : (isOutOfStock ? 'Agotado' : 'Añadir')}</span>
+            {justAdded && !allHaveAccountType && !isOutOfStock ? (
+              <Check className="w-2.5 h-2.5 md:w-3.5 md:h-3.5" strokeWidth={2} />
+            ) : (
+              <ShoppingCart className="w-2.5 h-2.5 md:w-3.5 md:h-3.5" strokeWidth={2} style={{ color: 'currentColor', opacity: 0.75 }} />
+            )}
+            <span>
+              {allHaveAccountType
+                ? 'Ver planes'
+                : isOutOfStock
+                  ? 'Agotado'
+                  : justAdded
+                    ? 'Añadido'
+                    : 'Añadir'}
+            </span>
           </button>
         </div>
 
