@@ -202,8 +202,18 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       return;
     }
 
-    const { data: urlData } = supabase.storage.from('receipts').getPublicUrl(path);
-    setReceiptUrl(urlData.publicUrl);
+    // El bucket `receipts` es privado: se usa una URL firmada temporal en lugar de una URL pública.
+    const { data: urlData, error: signError } = await supabase.storage
+      .from('receipts')
+      .createSignedUrl(path, 60 * 60 * 24 * 7);
+
+    if (signError || !urlData?.signedUrl) {
+      toast.error('Error generando el enlace del comprobante');
+      setUploading(false);
+      return;
+    }
+
+    setReceiptUrl(urlData.signedUrl);
     setUploading(false);
     toast.success('Comprobante cargado');
   };
