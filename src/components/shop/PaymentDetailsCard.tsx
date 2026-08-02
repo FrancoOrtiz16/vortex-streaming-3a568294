@@ -128,17 +128,17 @@ const PaymentDetailsCard = ({
   return (
     <div className="space-y-1 sm:space-y-2">
       {/* Header con nombre del método - Responsivo */}
-      <div className="rounded-[18px] border border-white/10 bg-white/5 p-2 sm:p-3 will-change-transform">
+      <div className="rounded-xl sm:rounded-2xl border border-slate-700/50 bg-slate-950/80 p-2 sm:p-3 will-change-transform">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <h3 className="font-display font-semibold text-xs sm:text-sm text-white truncate">
+            <h3 className="font-display font-semibold text-xs sm:text-sm text-foreground truncate">
               {methodName}
             </h3>
-            <p className="text-[0.625rem] sm:text-[0.75rem] text-white/45 uppercase tracking-[0.2em] sm:tracking-[0.25em] mt-0.5 truncate">
+            <p className="text-[0.625rem] sm:text-[0.75rem] text-muted-foreground uppercase tracking-[0.2em] sm:tracking-[0.25em] mt-0.5 truncate">
               {methodType}
             </p>
           </div>
-          <div className="w-7 sm:w-8 h-7 sm:h-8 rounded-[12px] bg-primary/10 flex items-center justify-center text-primary text-xs sm:text-sm font-bold flex-shrink-0">
+          <div className="w-7 sm:w-8 h-7 sm:h-8 rounded-lg sm:rounded-2xl bg-primary/10 flex items-center justify-center text-primary text-xs sm:text-sm font-bold flex-shrink-0">
             {methodName.charAt(0)}
           </div>
         </div>
@@ -149,14 +149,14 @@ const PaymentDetailsCard = ({
         {details.map((detail, idx) => (
           <div
             key={`${detail.label}-${detail.value}`}
-            className="group rounded-[16px] border border-white/10 bg-white/5 p-2 sm:p-3 transition-all duration-200 will-change-transform"
+            className="group rounded-lg sm:rounded-2xl border border-slate-700/50 bg-slate-900/70 p-2 sm:p-3 transition-all duration-200 will-change-transform"
           >
             <div className="flex items-start sm:items-center justify-between gap-2">
               <div className="flex-1 min-w-0">
-                <p className="text-[0.625rem] sm:text-[0.75rem] font-medium text-white/45 uppercase tracking-[0.18em] sm:tracking-[0.22em] mb-0.5 truncate">
+                <p className="text-[0.625rem] sm:text-[0.75rem] font-medium text-slate-400 uppercase tracking-[0.18em] sm:tracking-[0.22em] mb-0.5 truncate">
                   {detail.label}
                 </p>
-                <code className="block text-xs sm:text-sm font-mono text-white/80 break-all leading-tight word-break">
+                <code className="block text-xs sm:text-sm font-mono text-foreground break-all leading-tight word-break">
                   {detail.value}
                 </code>
               </div>
@@ -164,7 +164,7 @@ const PaymentDetailsCard = ({
               {/* Botón de copiar adaptado a móvil - Touch-friendly */}
               <button
                 onClick={() => handleCopy(detail.value, idx)}
-                className="flex-shrink-0 inline-flex items-center justify-center rounded-[12px] bg-white/10 border border-white/10 hover:bg-primary/15 hover:border-primary/30 transition-all duration-200 min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] p-1.5 focus:outline-none focus:ring-2 focus:ring-primary/40 active:scale-95 will-change-transform"
+                className="flex-shrink-0 inline-flex items-center justify-center rounded-lg sm:rounded-2xl bg-slate-800/80 border border-slate-700/70 hover:bg-primary/20 hover:border-primary/40 transition-all duration-200 min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] p-1.5 focus:outline-none focus:ring-2 focus:ring-primary/40 active:scale-95 will-change-transform"
                 title="Copiar valor"
                 aria-label={`Copiar ${detail.label}`}
               >
@@ -181,11 +181,11 @@ const PaymentDetailsCard = ({
 
       {/* Instrucciones adicionales (si existen) - Responsivo */}
       {instructions && (
-        <div className="rounded-[16px] border border-amber-500/20 bg-amber-500/10 p-2 sm:p-3 will-change-transform">
+        <div className="rounded-lg sm:rounded-xl border border-amber-500/20 bg-amber-500/5 p-2 sm:p-3 will-change-transform">
           <p className="text-[0.625rem] sm:text-[0.75rem] font-medium text-amber-200 uppercase tracking-[0.18em] sm:tracking-[0.22em] mb-0.5 truncate">
             📝 Instrucciones
           </p>
-          <p className="text-[0.75rem] sm:text-[0.875rem] text-white/80 leading-tight break-words">
+          <p className="text-[0.75rem] sm:text-[0.875rem] text-foreground/90 leading-tight break-words">
             {instructions}
           </p>
         </div>

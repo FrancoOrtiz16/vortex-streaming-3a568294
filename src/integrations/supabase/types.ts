@@ -496,24 +496,6 @@ export type Database = {
         }
         Relationships: []
       }
-      provider_cost_history_log: {
-        Row: {
-          changed_at: string
-          id: string
-          total_cost: number
-        }
-        Insert: {
-          changed_at?: string
-          id?: string
-          total_cost: number
-        }
-        Update: {
-          changed_at?: string
-          id?: string
-          total_cost?: number
-        }
-        Relationships: []
-      }
       provider_costs: {
         Row: {
           account_email: string | null
@@ -679,47 +661,8 @@ export type Database = {
           },
         ]
       }
-      service_reviews: {
-        Row: {
-          comment: string | null
-          created_at: string
-          id: string
-          is_approved: boolean
-          rating: number
-          service_id: string
-          user_id: string
-        }
-        Insert: {
-          comment?: string | null
-          created_at?: string
-          id?: string
-          is_approved?: boolean
-          rating: number
-          service_id: string
-          user_id: string
-        }
-        Update: {
-          comment?: string | null
-          created_at?: string
-          id?: string
-          is_approved?: boolean
-          rating?: number
-          service_id?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "service_reviews_service_id_fkey"
-            columns: ["service_id"]
-            isOneToOne: false
-            referencedRelation: "services"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       services: {
         Row: {
-          account_type: string | null
           badge: string | null
           category: string
           created_at: string
@@ -735,11 +678,9 @@ export type Database = {
           plan_type: string
           price: number
           sort_order: number
-          tier_name: string | null
           updated_at: string
         }
         Insert: {
-          account_type?: string | null
           badge?: string | null
           category?: string
           created_at?: string
@@ -755,11 +696,9 @@ export type Database = {
           plan_type?: string
           price?: number
           sort_order?: number
-          tier_name?: string | null
           updated_at?: string
         }
         Update: {
-          account_type?: string | null
           badge?: string | null
           category?: string
           created_at?: string
@@ -775,7 +714,6 @@ export type Database = {
           plan_type?: string
           price?: number
           sort_order?: number
-          tier_name?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -803,7 +741,6 @@ export type Database = {
           profile_name: string | null
           profile_pin: string | null
           receipt_url: string | null
-          reposicion_started_at: string | null
           service_id: string | null
           service_name: string
           status: string
@@ -825,7 +762,6 @@ export type Database = {
           profile_name?: string | null
           profile_pin?: string | null
           receipt_url?: string | null
-          reposicion_started_at?: string | null
           service_id?: string | null
           service_name: string
           status?: string
@@ -847,7 +783,6 @@ export type Database = {
           profile_name?: string | null
           profile_pin?: string | null
           receipt_url?: string | null
-          reposicion_started_at?: string | null
           service_id?: string | null
           service_name?: string
           status?: string
@@ -934,6 +869,7 @@ export type Database = {
       }
     }
     Functions: {
+      _debug_check_decrypt: { Args: { val: string }; Returns: boolean }
       _try_decrypt_legacy: {
         Args: { key: string; val: string }
         Returns: string
@@ -958,17 +894,6 @@ export type Database = {
           active_count: number
         }[]
       }
-      get_combo_items_credentials: {
-        Args: { _subscription_id: string }
-        Returns: {
-          credential_email: string
-          credential_password: string
-          id: string
-          profile_name: string
-          profile_pin: string
-          service_name: string
-        }[]
-      }
       get_default_tenant_owner: { Args: never; Returns: string }
       get_latest_credential_change: {
         Args: { _subscription_id: string }
@@ -990,43 +915,11 @@ export type Database = {
           subscription_id: string
         }[]
       }
-      get_public_reviews: {
-        Args: never
-        Returns: {
-          comment: string
-          created_at: string
-          display_name: string
-          id: string
-          rating: number
-          service_name: string
-        }[]
-      }
-      get_public_stock: {
-        Args: never
-        Returns: {
-          profiles_available: number
-          service_name: string
-        }[]
-      }
-      get_subscription_cost_batch: {
-        Args: { p_subscription_ids: string[] }
-        Returns: {
-          costo: number
-          subscription_id: string
-        }[]
-      }
       get_subscription_credentials: {
         Args: { _subscription_id: string }
         Returns: {
           credential_email: string
           credential_password: string
-        }[]
-      }
-      get_subscription_profit_batch: {
-        Args: { p_subscription_ids: string[] }
-        Returns: {
-          ganancia: number
-          subscription_id: string
         }[]
       }
       get_subscriptions_credentials_batch: {
@@ -1035,19 +928,6 @@ export type Database = {
           credential_email: string
           credential_password: string
           id: string
-        }[]
-      }
-      get_top_selling_services: {
-        Args: { days_window?: number; limit_count?: number }
-        Returns: {
-          badge: string
-          category: string
-          plan_type: string
-          price: number
-          service_id: string
-          service_name: string
-          total_usd: number
-          ventas_aprobadas: number
         }[]
       }
       has_role: {
@@ -1062,18 +942,6 @@ export type Database = {
         Args: { new_password: string; target_user_id: string }
         Returns: undefined
       }
-      resync_provider_password: {
-        Args: { p_account_id: string }
-        Returns: number
-      }
-      set_combo_item_credentials: {
-        Args: {
-          _credential_email: string
-          _credential_password: string
-          _item_id: string
-        }
-        Returns: undefined
-      }
       set_subscription_credentials: {
         Args: {
           _credential_email: string
@@ -1081,10 +949,6 @@ export type Database = {
           _subscription_id: string
         }
         Returns: undefined
-      }
-      submit_service_review: {
-        Args: { _comment: string; _rating: number; _service_id: string }
-        Returns: string
       }
     }
     Enums: {

@@ -1,17 +1,17 @@
-import logo from '@/assets/vortex-logo.png';
+import { Tv } from 'lucide-react';
 
 const Footer = () => (
-  <footer className="mt-4 border-t" style={{ borderColor: 'hsl(220 15% 20%)' }}>
-    <div className="vx-wrap flex flex-wrap items-center justify-between gap-4 py-6">
-      <span className="flex items-center gap-2.5">
-        <img src={logo} alt="Vortex Streaming" width={28} height={28} className="h-7 w-7 rounded-[8px] object-contain" />
-        <span className="font-display text-[15px] font-bold italic tracking-tight">
+  <footer className="border-t border-border py-8 mt-12">
+    <div className="container mx-auto px-4 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
+      <div className="flex items-center gap-2">
+        <div className="w-6 h-6 rounded-md gradient-neon flex items-center justify-center">
+          <Tv className="w-3 h-3 text-primary-foreground" />
+        </div>
+        <span className="font-display font-semibold text-sm">
           <span className="neon-text">Vortex</span> <span className="gold-text">Streaming</span>
         </span>
-      </span>
-      <span className="text-[12px]" style={{ color: 'var(--text-subtle)' }}>
-        © 2026 Vortex Streaming. Todos los derechos reservados.
-      </span>
+      </div>
+      <p>© 2026 Vortex Streaming. Todos los derechos reservados.</p>
     </div>
   </footer>
 );

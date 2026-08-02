@@ -18,37 +18,12 @@ const parseDurationDaysFromProductName = (productName: string): number => {
   return 30;
 };
 
-/**
- * Seguridad: el precio de revendedor NUNCA se toma del campo libre `orders.notes`
- * (cualquier usuario autenticado puede escribir ahí). Se valida contra el rol real
- * del usuario y la tabla `reseller_prices`.
- */
-const resolveResellerPrice = async (
-  userId: string,
-  serviceId: string | null,
-): Promise<number | null> => {
-  if (!userId || !serviceId) return null;
-
-  const { data: roleRow, error: roleError } = await supabase
-    .from('user_roles')
-    .select('role')
-    .eq('user_id', userId)
-    .eq('role', 'reseller')
-    .maybeSingle();
-
-  if (roleError || !roleRow) return null;
-
-  const { data: priceRow, error: priceError } = await supabase
-    .from('reseller_prices')
-    .select('custom_price')
-    .eq('reseller_id', userId)
-    .eq('service_id', serviceId)
-    .maybeSingle();
-
-  if (priceError || !priceRow) return null;
-
-  const parsed = Number((priceRow as { custom_price: number | null }).custom_price);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+const extractResellerPriceFromNotes = (notes?: string | null): number | null => {
+  if (!notes) return null;
+  const match = notes.match(/reseller_price:\s*([0-9]+(?:\.[0-9]+)?)/i);
+  if (!match) return null;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) ? parsed : null;
 };
 
 export function useOrderSync(onSyncComplete: () => void) {
@@ -110,6 +85,7 @@ export function useOrderSync(onSyncComplete: () => void) {
           if (subError) throw subError;
 
           const now = new Date();
+          const resellerPrice = extractResellerPriceFromNotes(order.notes);
 
           if (existingSubscriptions && existingSubscriptions.length > 0) {
             const [current] = existingSubscriptions;
@@ -158,7 +134,6 @@ export function useOrderSync(onSyncComplete: () => void) {
               next_renewal: updatedRenewal.toISOString(),
               duration_days: durationDays,
             };
-            const resellerPrice = await resolveResellerPrice(resolvedUserId, serviceId);
             if (resellerPrice !== null) {
               updateData.custom_price = resellerPrice;
             }
@@ -201,10 +176,7 @@ export function useOrderSync(onSyncComplete: () => void) {
                   currentExpiry: null,
                   durationDays,
                 }).toISOString(),
-                custom_price: await resolveResellerPrice(
-                  resolvedUserId,
-                  typedCatalogService?.id ?? null,
-                ),
+                custom_price: resellerPrice,
               }]);
 
             if (insertError) throw insertError;
