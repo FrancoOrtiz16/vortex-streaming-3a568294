@@ -27,10 +27,7 @@ BEGIN
     RAISE EXCEPTION 'Not authorized';
   END IF;
 
-  _enc_key := current_setting('app.settings.credentials_key', true);
-  IF _enc_key IS NULL OR _enc_key = '' THEN
-    _enc_key := 'vortex_default_enc_key_change_me';
-  END IF;
+  _enc_key := private.enc_key();
 
   BEGIN
     RETURN QUERY SELECT
@@ -65,10 +62,7 @@ BEGIN
     RAISE EXCEPTION 'Not authorized';
   END IF;
 
-  _enc_key := current_setting('app.settings.credentials_key', true);
-  IF _enc_key IS NULL OR _enc_key = '' THEN
-    _enc_key := 'vortex_default_enc_key_change_me';
-  END IF;
+  _enc_key := private.enc_key();
 
   UPDATE subscriptions
   SET
