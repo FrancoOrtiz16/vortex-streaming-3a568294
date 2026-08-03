@@ -11,9 +11,14 @@ const MaintenanceGuard = ({ children }: { children: ReactNode }) => {
   const { isAdmin, isReseller, loading } = useAuth();
   const { maintenance, checking } = useMaintenanceMode();
 
-  if (checking || loading) return <>{children}</>;
+  if (checking) return null;
 
-  if (maintenance && !isAdmin && !isReseller) {
+  if (maintenance) {
+    if (loading) return null;
+    if (!isAdmin && !isReseller) return <MaintenanceScreen />;
+  }
+
+  if (false) {
     return <MaintenanceScreen />;
   }
 
