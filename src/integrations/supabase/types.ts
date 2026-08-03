@@ -1020,6 +1020,7 @@ export type Database = {
         Returns: {
           credential_email: string
           credential_password: string
+          decrypt_failed: boolean
         }[]
       }
       get_subscription_profit_batch: {
