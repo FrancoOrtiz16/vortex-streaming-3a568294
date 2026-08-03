@@ -18,10 +18,6 @@ const MaintenanceGuard = ({ children }: { children: ReactNode }) => {
     if (!isAdmin && !isReseller) return <MaintenanceScreen />;
   }
 
-  if (false) {
-    return <MaintenanceScreen />;
-  }
-
   return <>{children}</>;
 };
 
