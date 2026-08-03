@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send, ScrollText, Users, User } from 'lucide-react';
+import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send, ScrollText, Users, User, Wrench } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -20,13 +20,15 @@ export function SettingsSection() {
   const [selectedUserId, setSelectedUserId] = useState('');
   const [usersList, setUsersList] = useState<Array<{ user_id: string; display_name: string; email: string }>>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [savingMaintenance, setSavingMaintenance] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
       const { data, error } = await supabase
         .from('app_settings' as any)
         .select('key,value')
-        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_min_items', 'discount_percentage', 'terms_and_conditions']);
+        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_min_items', 'discount_percentage', 'terms_and_conditions', 'maintenance_mode']);
 
       const rows = (data as any[] | null) || [];
       if (!error && rows.length) {
@@ -40,6 +42,8 @@ export function SettingsSection() {
         setDiscountMinItems(discountMinRow?.value ?? '2');
         setDiscountPercentage(discountPctRow?.value  ?? '10');
         setTerms(termsRow?.value ?? '');
+        const maintenanceRow = rows.find((row: any) => row.key === 'maintenance_mode');
+        setMaintenanceMode(String(maintenanceRow?.value ?? 'false').toLowerCase() === 'true');
       }
 
       setLoading(false);
@@ -121,6 +125,23 @@ export function SettingsSection() {
   };
 
   const handleSendPush = async () => {
+    return handleSendPushInternal();
+  };
+
+  const handleToggleMaintenance = async () => {
+    const next = !maintenanceMode;
+    setSavingMaintenance(true);
+    const error = await updateSetting('maintenance_mode', next ? 'true' : 'false');
+    if (error) {
+      toast.error('Error al cambiar el modo mantenimiento');
+    } else {
+      setMaintenanceMode(next);
+      toast.success(next ? 'Modo mantenimiento ACTIVADO' : 'Modo mantenimiento desactivado');
+    }
+    setSavingMaintenance(false);
+  };
+
+  const handleSendPushInternal = async () => {
     const trimmed = pushMessage.trim();
     if (!trimmed) {
       toast.error('Escribe un mensaje antes de enviar.');
@@ -163,6 +184,49 @@ export function SettingsSection() {
       <div className="flex items-center gap-3 mb-3">
         <Settings className="w-5 h-5 text-primary" />
         <h2 className="font-display font-bold text-xl">Ajustes</h2>
+      </div>
+
+      <div
+        className={`rounded-2xl border p-4 transition-colors ${
+          maintenanceMode
+            ? 'border-amber-500/60 bg-amber-500/10'
+            : 'border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)]'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div className="flex items-start gap-3">
+            <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${maintenanceMode ? 'bg-amber-500/20 text-amber-400' : 'bg-white/5 text-white/60'}`}>
+              <Wrench className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display font-semibold text-sm text-white flex items-center gap-2">
+                Modo mantenimiento
+                {maintenanceMode && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-black">ACTIVO</span>
+                )}
+              </h3>
+              <p className="text-xs text-white/50 leading-relaxed mt-1 max-w-md">
+                Bloquea la tienda y el área de clientes. Administradores y revendedores siguen con acceso normal.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={maintenanceMode}
+            aria-label="Activar o desactivar modo mantenimiento"
+            onClick={handleToggleMaintenance}
+            disabled={savingMaintenance}
+            className={`relative w-14 h-8 rounded-full transition-colors disabled:opacity-50 ${maintenanceMode ? 'bg-amber-500' : 'bg-white/15'}`}
+          >
+            <span
+              className={`absolute top-1 left-1 w-6 h-6 rounded-full bg-white transition-transform flex items-center justify-center ${maintenanceMode ? 'translate-x-6' : ''}`}
+            >
+              {savingMaintenance && <Loader2 className="w-3.5 h-3.5 animate-spin text-black/70" />}
+            </span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

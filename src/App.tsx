@@ -10,6 +10,7 @@ import UpdateNotificationBanner from '@/components/UpdateNotificationBanner';
 import SplashScreen from '@/components/SplashScreen';
 import Index from "./pages/Index";
 import BannedGuard from "./components/BannedGuard";
+import MaintenanceGuard from "./components/maintenance/MaintenanceGuard";
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { initDevToolsBlocker } from '@/utils/devtoolsBlocker';
 
@@ -77,6 +78,7 @@ function AppContent() {
           <div className="relative z-10">
             <BrowserRouter>
               <BannedGuard>
+                <MaintenanceGuard>
                 <Routes>
                   <Route path="/" element={<Index />} />
                   <Route path="/catalog" element={
@@ -120,6 +122,7 @@ function AppContent() {
                     </Suspense>
                   } />
                 </Routes>
+                </MaintenanceGuard>
               </BannedGuard>
             </BrowserRouter>
           </div>
