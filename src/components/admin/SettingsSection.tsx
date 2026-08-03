@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send, ScrollText, Users, User } from 'lucide-react';
+import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send, ScrollText, Users, User, Wrench } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -20,13 +20,15 @@ export function SettingsSection() {
   const [selectedUserId, setSelectedUserId] = useState('');
   const [usersList, setUsersList] = useState<Array<{ user_id: string; display_name: string; email: string }>>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [savingMaintenance, setSavingMaintenance] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
       const { data, error } = await supabase
         .from('app_settings' as any)
         .select('key,value')
-        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_min_items', 'discount_percentage', 'terms_and_conditions']);
+        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_min_items', 'discount_percentage', 'terms_and_conditions', 'maintenance_mode']);
 
       const rows = (data as any[] | null) || [];
       if (!error && rows.length) {
@@ -40,6 +42,8 @@ export function SettingsSection() {
         setDiscountMinItems(discountMinRow?.value ?? '2');
         setDiscountPercentage(discountPctRow?.value  ?? '10');
         setTerms(termsRow?.value ?? '');
+        const maintenanceRow = rows.find((row: any) => row.key === 'maintenance_mode');
+        setMaintenanceMode(String(maintenanceRow?.value ?? 'false').toLowerCase() === 'true');
       }
 
       setLoading(false);
@@ -121,6 +125,23 @@ export function SettingsSection() {
   };
 
   const handleSendPush = async () => {
+    return handleSendPushInternal();
+  };
+
+  const handleToggleMaintenance = async () => {
+    const next = !maintenanceMode;
+    setSavingMaintenance(true);
+    const error = await updateSetting('maintenance_mode', next ? 'true' : 'false');
+    if (error) {
+      toast.error('Error al cambiar el modo mantenimiento');
+    } else {
+      setMaintenanceMode(next);
+      toast.success(next ? 'Modo mantenimiento ACTIVADO' : 'Modo mantenimiento desactivado');
+    }
+    setSavingMaintenance(false);
+  };
+
+  const handleSendPushInternal = async () => {
     const trimmed = pushMessage.trim();
     if (!trimmed) {
       toast.error('Escribe un mensaje antes de enviar.');
