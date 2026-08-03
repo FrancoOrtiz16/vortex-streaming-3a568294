@@ -769,6 +769,24 @@ export function EditSubscriptionModal({
   const inputClass = "w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-primary transition";
   const labelClass = "text-xs text-slate-400 mb-1 block";
 
+  const credIssueNotice = credIssue ? (
+    <div className="col-span-2 rounded-xl border border-red-500/40 bg-red-500/10 p-4">
+      <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-red-300">
+        <AlertTriangle className="w-3.5 h-3.5" /> Credenciales no legibles
+      </p>
+      <p className="mt-2 text-xs leading-relaxed text-red-100/90">
+        {credIssue === 'rpc_error'
+          ? 'No se pudieron consultar las credenciales guardadas de esta suscripción (fallo de conexión o de permisos al leer los datos cifrados).'
+          : 'Las credenciales guardadas de esta suscripción no se pudieron descifrar por un problema técnico reciente con la llave de cifrado.'}
+        {' '}Por eso los campos de correo y contraseña de abajo aparecen vacíos.
+      </p>
+      <p className="mt-2 text-xs leading-relaxed text-red-100/90">
+        Si conocés el correo y la contraseña reales de esta cuenta (por WhatsApp con el cliente o por tus propios registros),
+        escribilos aquí abajo y guardá para restaurar el acceso normal de esta suscripción.
+      </p>
+    </div>
+  ) : null;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
@@ -791,6 +809,7 @@ export function EditSubscriptionModal({
           <div className="grid grid-cols-2 gap-4 max-[480px]:grid-cols-1">
             {isCombo ? (
               <>
+                {credIssueNotice}
                 {comboItems.map((item, idx) => (
                   <div key={item.id} className="col-span-2 rounded-xl p-4" style={{ background: 'linear-gradient(135deg, #332411, #3d2b12)', border: '1px solid #F59E0B' }}>
                     <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3 flex items-center gap-1.5" style={{ color: '#f0c37a' }}>
@@ -890,6 +909,7 @@ export function EditSubscriptionModal({
               </>
             ) : (
               <>
+                {credIssueNotice}
                 <div className="col-span-2 rounded-xl p-4" style={{ background: 'linear-gradient(135deg, #332411, #3d2b12)', border: '1px solid #F59E0B' }}>
                   <p className="text-[10.5px] uppercase tracking-wider font-semibold mb-3 flex items-center gap-1.5" style={{ color: '#f0c37a' }}>
                     <Lock className="w-3 h-3" /> Credenciales
