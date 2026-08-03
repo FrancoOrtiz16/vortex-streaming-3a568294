@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { X, Lock, CalendarClock } from 'lucide-react';
+import { X, Lock, CalendarClock, AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { formatUTCDate } from '@/lib/trafficLightUtils';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
@@ -53,9 +53,11 @@ export function EditSubscriptionModal({
   const [phone, setPhone] = useState<string | null>(null);
   const [clientDisplayName, setClientDisplayName] = useState<string | null>(null);
   const [reposicionStartedAt, setReposicionStartedAt] = useState<string | null>(null);
+  const [credIssue, setCredIssue] = useState<null | 'rpc_error' | 'decrypt_failed'>(null);
 
   useEffect(() => {
     if (subscription) {
+      setCredIssue(null);
       setForm({
         credential_email: '',
         credential_password: '',
@@ -70,10 +72,16 @@ export function EditSubscriptionModal({
         .then(({ data, error }) => {
           if (error) {
             console.error('[EditSubscriptionModal] Error al descifrar credenciales:', error);
+            setCredIssue('rpc_error');
             return;
           }
-          const row = Array.isArray(data) ? data[0] : data;
+          const row: any = Array.isArray(data) ? data[0] : data;
           if (row) {
+            if (row.decrypt_failed === true) {
+              setCredIssue('decrypt_failed');
+            } else {
+              setCredIssue(null);
+            }
             setForm((f) => ({
               ...f,
               credential_email: row.credential_email || '',
