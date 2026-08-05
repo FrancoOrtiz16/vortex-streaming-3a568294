@@ -267,7 +267,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     // STEP 1 — Fetch subscription
     const { data: currentSub, error: fetchError } = await supabase
       .from('subscriptions')
-      .select('id, service_id, last_renewal, next_renewal, custom_price, user_id, status')
+      .select('id, service_id, last_renewal, next_renewal, custom_price, user_id, status, created_at, renewal_requested_at')
       .eq('id', subscriptionId)
       .maybeSingle();
 
