@@ -8,7 +8,7 @@ import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import ProductCard from './ProductCard';
 import { AdminPreviewBar } from '../AdminPreviewBar';
-import { LayoutGrid, AlertCircle } from 'lucide-react';
+import { LayoutGrid, AlertCircle, Search, ChevronDown } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
 
@@ -85,8 +85,12 @@ const StandaloneCatalog: React.FC = () => {
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState<string | 'all'>('all');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [sortOption] = useState('Destacados');
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [profileCreatedAt, setProfileCreatedAt] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [, setTick] = useState(0);
   const [displayName, setDisplayName] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [isSavingOnboarding, setIsSavingOnboarding] = useState(false);
@@ -103,6 +107,23 @@ const StandaloneCatalog: React.FC = () => {
     // Volver al panel de administración
     window.history.back();
   };
+
+  const formatRelativeTime = (date: Date | null) => {
+    if (!date) return 'Actualizando...';
+    const diff = Date.now() - date.getTime();
+    const minutes = Math.floor(diff / 60000);
+    if (minutes < 1) return 'hace unos segundos';
+    if (minutes < 60) return `hace ${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `hace ${hours} h`;
+    const days = Math.floor(hours / 24);
+    return `hace ${days} d`;
+  };
+
+  useEffect(() => {
+    const interval = setInterval(() => setTick((tick) => tick + 1), 60000);
+    return () => clearInterval(interval);
+  }, []);
 
   const isLikelyEmailDerived = (value: string | null | undefined) => {
     if (!value) return false;
@@ -176,10 +197,12 @@ const StandaloneCatalog: React.FC = () => {
         if (!isMounted) return;
         setProducts(fresh);
         setCategories(loadedCategories);
+        setLastUpdated(new Date());
       } catch (err: any) {
         if (!isMounted) return;
         setError('No se pudo cargar el catálogo desde Supabase. Mostrando catálogo local de respaldo.');
         setProducts(fallbackProducts as unknown as Product[]);
+        setLastUpdated(new Date());
       } finally {
         if (!isMounted) return;
         setLoading(false);
@@ -192,6 +215,7 @@ const StandaloneCatalog: React.FC = () => {
     const channel = supabase
       .channel('standalone-catalog-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, (payload) => {
+        setLastUpdated(new Date());
         if (payload.eventType === 'INSERT') {
           const newProduct = mapServiceToProduct(payload.new);
           if (newProduct.is_available) {
@@ -345,7 +369,13 @@ const StandaloneCatalog: React.FC = () => {
     }
   };
 
-  const filtered = category === 'all' ? products : products.filter(p => p.category === category);
+  const filtered = (category === 'all' ? products : products.filter(p => p.category === category)).filter((p) => {
+    const needle = searchTerm.trim().toLowerCase();
+    if (!needle) return true;
+    return [p.name, p.description, p.badge, p.plan_type].some((field) =>
+      String(field ?? '').toLowerCase().includes(needle)
+    );
+  });
 
   const grouped = useMemo<GroupedItem[]>(() => {
     const map = new Map<string, Product[]>();
@@ -488,28 +518,64 @@ const StandaloneCatalog: React.FC = () => {
 
       <section id="catalogo" className="py-16 bg-transparent">
         <div className="mx-auto max-w-[1480px] px-4">
-          <div className="mb-10 rounded-3xl bg-[#111111] px-8 py-8">
-            <h2 className="font-display text-4xl font-bold text-white md:text-5xl">
-              Catálogo de <span className="text-blue-500">Streaming</span> y Gaming
-            </h2>
-            <p className="mt-3 text-sm uppercase tracking-[0.32em] text-slate-400">
-              Productos disponibles en tiempo real
-            </p>
+          <div className="mb-10 rounded-[32px] border border-white/10 bg-gradient-to-br from-slate-950 via-[#090a11] to-[#11131d] px-6 py-6 shadow-[0_35px_65px_-28px_rgba(0,0,0,0.45)] sm:px-8 sm:py-8">
+            <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
+              <div className="max-w-3xl">
+                <div className="flex flex-wrap items-center gap-3 text-sm text-slate-400 mb-3">
+                  <span className="uppercase tracking-[0.36em]">Catálogo en tiempo real</span>
+                  <span className="inline-flex h-2 w-2 rounded-full bg-blue-500" />
+                  <span>
+                    {lastUpdated
+                      ? `Actualizado ${formatRelativeTime(lastUpdated)} — ${lastUpdated.toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' })}`
+                      : 'Actualizando...'}
+                  </span>
+                </div>
+                <h2 className="font-display text-4xl font-bold text-white sm:text-5xl lg:text-6xl leading-tight whitespace-nowrap">
+                  Streaming, música <span className="whitespace-nowrap text-[#5db8ff] drop-shadow-[0_0_18px_rgba(93,184,255,0.45)]">Y Combos</span>
+                </h2>
+                <p className="mt-4 text-sm text-slate-300">
+                  {filtered.length} productos disponibles · stock verificado hoy
+                </p>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <label className="relative block">
+                  <span className="sr-only">Buscar servicio</span>
+                  <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Buscar servicio..."
+                    className="w-full rounded-full border border-white/10 bg-white/5 py-3 pl-11 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  className="inline-flex min-w-[10rem] items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+                >
+                  {sortOption}
+                  <ChevronDown className="h-4 w-4 text-slate-300" />
+                </button>
+              </div>
+            </div>
           </div>
 
           <div className="mb-8 flex flex-wrap items-center gap-3 pb-2">
             {filters.map(f => {
               const active = category === f.value;
+              const activeBackground = f.value === 'all' ? '#2563eb' : f.color;
               return (
                 <button
                   key={f.value}
+                  type="button"
                   onClick={() => setCategory(f.value)}
-                  className={`rounded-2xl px-4 py-3 text-sm font-semibold transition-all ${
+                  className={`rounded-2xl px-4 py-3 text-sm font-semibold transition-all whitespace-nowrap ${
                     active
                       ? 'text-white shadow-[0_0_20px_rgba(59,130,246,0.22)]'
                       : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
                   }`}
-                  style={active ? { backgroundColor: f.color } : undefined}
+                  style={active ? { backgroundColor: activeBackground, borderColor: activeBackground } : undefined}
                 >
                   {f.label}
                 </button>

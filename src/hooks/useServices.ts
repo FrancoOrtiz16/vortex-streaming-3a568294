@@ -18,7 +18,12 @@ export interface Service {
   tier_name: string | null;
 }
 
-export function useServices() {
+interface UseServicesOptions {
+  includeUnavailable?: boolean;
+}
+
+export function useServices(options: UseServicesOptions = {}) {
+  const { includeUnavailable = false } = options;
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -29,12 +34,17 @@ export function useServices() {
       }, 3000);
 
       try {
-        const { data, error } = await supabase
+        const query = supabase
           .from('services')
           .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name')
-          .eq('is_available', true)
           .order('sort_order');
-        
+
+        if (!includeUnavailable) {
+          query.eq('is_available', true);
+        }
+
+        const { data, error } = await query;
+
         if (error) {
           console.error('[useServices] Silent error catch:', error);
           setServices([]);

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { Star, Loader2, MessageSquarePlus, Quote, BadgeCheck } from 'lucide-react';
+import { Star, Loader2, MessageSquarePlus, Quote, Check } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -131,21 +131,21 @@ export function TestimonialsSection() {
   };
 
   return (
-    <section className="py-16 bg-transparent">
-      <div className="mx-auto max-w-[1480px] px-4">
-        <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <section className="relative overflow-hidden bg-transparent py-16">
+      <div className="mx-auto relative max-w-[1480px] px-4">
+        <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs uppercase tracking-[0.32em] text-blue-400 mb-2">Testimonios reales</p>
-            <h2 className="font-display text-3xl font-bold text-white sm:text-4xl">
-              Lo que dicen nuestros <span className="text-blue-500">clientes</span>
+            <p className="text-[11px] uppercase tracking-[0.34em] text-slate-400/70 mb-3">Testimonios reales</p>
+            <h2 className="font-body text-[44px] font-bold tracking-tight text-white sm:text-[60px] lg:text-[68px] leading-[0.95]">
+              Lo que dicen nuestros <span className="text-neon neon-text drop-shadow-[0_0_32px_rgba(59,130,246,0.35)]">clientes</span>
             </h2>
-            <p className="mt-2 text-sm text-slate-400">Opiniones verificadas de clientes con suscripción activa</p>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">Opiniones verificadas de clientes con suscripción activa</p>
           </div>
           {user && (
             <button
               type="button"
               onClick={() => setFormOpen((prev) => !prev)}
-              className="inline-flex items-center gap-2 self-start rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary/90 hover:shadow-primary/30 transition-all"
+              className="inline-flex items-center gap-2 self-start rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
             >
               <MessageSquarePlus className="w-4 h-4" />
               Dejar mi opinión
@@ -227,16 +227,15 @@ export function TestimonialsSection() {
 
         {loadingReviews ? (
           <div className="flex justify-center py-10">
-            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+            <Loader2 className="w-6 h-6 animate-spin text-slate-500" />
           </div>
         ) : reviews.length === 0 ? (
-          <div className="rounded-3xl border border-slate-700/30 bg-slate-800/10 p-8 text-center">
+          <div className="rounded-[30px] border border-slate-700/40 bg-slate-900/60 p-8 text-center">
             <p className="text-sm text-slate-400">Aún no hay opiniones publicadas. ¡Sé el primero!</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-3 items-stretch">
             {reviews.map((review, index) => {
-              const avatarStyle = getAvatarStyle(review.display_name);
               return (
                 <motion.div
                   key={review.id}
@@ -244,37 +243,36 @@ export function TestimonialsSection() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.3, delay: Math.min(index * 0.06, 0.24) }}
-                  className="group relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-b from-white/[0.05] to-white/[0.02] p-6 transition-all hover:border-white/20 hover:shadow-xl hover:shadow-black/20"
+                  className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[rgba(255,255,255,0.05)] bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.05),_transparent_20%),radial-gradient(circle_at_20%_20%,_rgba(59,130,246,0.08),_transparent_12%),radial-gradient(circle_at_80%_80%,_rgba(255,255,255,0.02),_transparent_18%)] p-5 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.8)] backdrop-blur-[24px] transition-all hover:border-blue-500/25 hover:bg-[rgba(255,255,255,0.08)]"
                 >
-                  <Quote className="absolute -top-2 right-4 w-16 h-16 text-white/[0.04] rotate-180" strokeWidth={1} />
-
-                  <div className="relative flex items-center gap-3 mb-4">
-                    <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${avatarStyle.bg} ring-2 ${avatarStyle.ring} text-sm font-bold ${avatarStyle.text}`}>
-                      {getInitials(review.display_name)}
+                  <div className="relative flex items-start justify-between gap-3 mb-4">
+                    <div className="flex items-center gap-3">
+                      <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/10 ring-1 ring-white/10 text-xs font-semibold text-white">
+                        <span className="relative z-10">{getInitials(review.display_name)}</span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-white truncate">{review.display_name}</p>
+                        {review.service_name && (
+                          <p className="text-[12px] text-slate-400/80 truncate">{review.service_name}</p>
+                        )}
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-white truncate">{review.display_name}</p>
-                      {review.service_name && (
-                        <p className="text-xs text-slate-400 truncate">{review.service_name}</p>
-                      )}
+                    <div className="flex items-center gap-0.5 text-amber-400/80">
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <Star
+                          key={i}
+                          className={`w-3 h-3 ${i < review.rating ? 'fill-amber-400/80 text-amber-400/80' : 'text-slate-600'}`}
+                        />
+                      ))}
                     </div>
-                  </div>
-
-                  <div className="relative flex items-center gap-1 mb-3">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Star
-                        key={i}
-                        className={`w-4 h-4 ${i < review.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-700'}`}
-                      />
-                    ))}
                   </div>
 
                   {review.comment && (
-                    <p className="relative text-sm text-slate-300 mb-4 leading-relaxed">{review.comment}</p>
+                    <p className="text-[13px] text-slate-400 mb-5 leading-6">{review.comment}</p>
                   )}
 
-                  <div className="relative flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
-                    <BadgeCheck className="w-3.5 h-3.5" />
+                  <div className="mt-auto inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#22C55E]">
+                    <Check className="w-3 h-3" />
                     Cliente verificado
                   </div>
                 </motion.div>
