@@ -803,6 +803,7 @@ export type Database = {
           profile_name: string | null
           profile_pin: string | null
           receipt_url: string | null
+          renewal_requested_at: string | null
           reposicion_started_at: string | null
           service_id: string | null
           service_name: string
@@ -825,6 +826,7 @@ export type Database = {
           profile_name?: string | null
           profile_pin?: string | null
           receipt_url?: string | null
+          renewal_requested_at?: string | null
           reposicion_started_at?: string | null
           service_id?: string | null
           service_name: string
@@ -847,6 +849,7 @@ export type Database = {
           profile_name?: string | null
           profile_pin?: string | null
           receipt_url?: string | null
+          renewal_requested_at?: string | null
           reposicion_started_at?: string | null
           service_id?: string | null
           service_name?: string
