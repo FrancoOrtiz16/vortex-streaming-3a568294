@@ -187,7 +187,12 @@ export async function renewExistingSubscription(subscriptionId: string) {
       .from('subscriptions')
       .update({ 
         status: 'pending_approval',
-      })
+        // Marca explícita: esta suscripción ya existía y el cliente pidió
+        // renovarla. approvePayment usa esta marca para extender la fecha
+        // desde el vencimiento actual (regla de renovación) en lugar de
+        // tratarla como compra nueva.
+        renewal_requested_at: new Date().toISOString(),
+      } as any)
       .eq('id', subscriptionId)
       .select('id, status, next_renewal, duration_days')
       .maybeSingle();
