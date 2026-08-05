@@ -345,8 +345,40 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     if (historyError) {
       console.warn('[approvePayment] STEP 4 warn — payment_history query error:', historyError);
     }
-    const isFirstApproval = !priorApprovedCount || priorApprovedCount === 0;
-    console.debug('[approvePayment] STEP 4 OK — isFirstApproval:', isFirstApproval, 'priorApprovedCount:', priorApprovedCount);
+    const hasPriorApprovedPayment = (priorApprovedCount ?? 0) > 0;
+
+    // Señal explícita: renewExistingSubscription marca renewal_requested_at
+    // cuando el cliente pide renovar una suscripción ya existente.
+    const renewalRequestedAt = (currentSub as any).renewal_requested_at as string | null | undefined;
+
+    // Señal de respaldo para filas legacy sin historial de pagos:
+    // una suscripción recién comprada y nunca renovada conserva
+    // next_renewal == (fecha de creación + días del plan). Si la fecha
+    // vigente NO coincide con ese primer ciclo, la suscripción ya fue
+    // extendida antes ⇒ es una renovación.
+    const createdAt = currentSub.created_at ? new Date(currentSub.created_at) : null;
+    let isUntouchedFirstCycle = false;
+    if (rawExpiry && createdAt) {
+      const expectedFirstCycleExpiry = calculateNextRenewal({
+        isFirstApproval: true,
+        currentExpiry: null,
+        durationDays,
+        approvalDate: createdAt,
+      });
+      isUntouchedFirstCycle =
+        expectedFirstCycleExpiry.getUTCFullYear() === rawExpiry.getUTCFullYear() &&
+        expectedFirstCycleExpiry.getUTCMonth() === rawExpiry.getUTCMonth() &&
+        expectedFirstCycleExpiry.getUTCDate() === rawExpiry.getUTCDate();
+    }
+
+    const isFirstApproval =
+      !renewalRequestedAt && !hasPriorApprovedPayment && isUntouchedFirstCycle;
+    console.debug(
+      '[approvePayment] STEP 4 OK — isFirstApproval:', isFirstApproval,
+      '| renewalRequestedAt:', renewalRequestedAt,
+      '| priorApprovedCount:', priorApprovedCount,
+      '| isUntouchedFirstCycle:', isUntouchedFirstCycle,
+    );
 
     // STEP 5 — Calculate next renewal date (SOLO para renovaciones)
     // En primera aprobación, la fecha ya fue calculada y guardada por
@@ -360,7 +392,12 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
         currentExpiry: rawExpiry,
         durationDays,
       });
-      console.debug('[approvePayment] STEP 5 OK (renovación) — nextRenewDate:', nextRenewDate.toISOString());
+      console.debug(
+        '[approvePayment] STEP 5 OK (renovación) — expiryPrevia:',
+        rawExpiry ? rawExpiry.toISOString() : null,
+        '| planDays:', durationDays,
+        '| nextRenewDate:', nextRenewDate.toISOString(),
+      );
 
       // STEP 6 — Sanity check (solo aplica cuando sí se calcula fecha)
       if ((nextRenewDate.getUTCFullYear() - today.getUTCFullYear()) > 5) {
@@ -376,6 +413,9 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       );
       updatePayload.last_renewal = lastRenewDate.toISOString();
       updatePayload.next_renewal = nextRenewDate.toISOString();
+      // Consumir la marca de renovación para que una aprobación posterior
+      // no vuelva a extender la fecha sin una nueva solicitud del cliente.
+      updatePayload.renewal_requested_at = null;
     } else {
       console.debug('[approvePayment] STEP 5 OK (primera aprobación) — se preservan last_renewal/next_renewal existentes, solo se activa status');
     }
