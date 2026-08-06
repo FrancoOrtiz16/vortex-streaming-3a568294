@@ -520,7 +520,7 @@ const StandaloneCatalog: React.FC = () => {
         <div className="mx-auto max-w-[1480px] px-4">
           <div className="mb-10 rounded-[32px] border border-white/10 bg-gradient-to-br from-slate-950 via-[#090a11] to-[#11131d] px-6 py-6 shadow-[0_35px_65px_-28px_rgba(0,0,0,0.45)] sm:px-8 sm:py-8">
             <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
-              <div className="max-w-3xl">
+              <div className="max-w-5xl">
                 <div className="flex flex-wrap items-center gap-3 text-sm text-slate-400 mb-3">
                   <span className="uppercase tracking-[0.36em]">Catálogo en tiempo real</span>
                   <span className="inline-flex h-2 w-2 rounded-full bg-blue-500" />
@@ -531,8 +531,7 @@ const StandaloneCatalog: React.FC = () => {
                   </span>
                 </div>
                 <h2 className="font-display text-3xl font-bold text-white sm:text-5xl lg:text-6xl leading-tight">
-                  Streaming, música 
-                  <span className="text-[#5db8ff] drop-shadow-[0_0_18px_rgba(93,184,255,0.45)]">Y Combos</span>
+                  Streaming, música <span className="text-[#5db8ff] drop-shadow-[0_0_18px_rgba(93,184,255,0.45)]">Y Combos</span>
                 </h2>
                 <p className="mt-4 text-sm text-slate-300">
                   {filtered.length} productos disponibles · stock verificado hoy
