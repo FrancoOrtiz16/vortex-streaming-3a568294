@@ -315,7 +315,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
     <motion.div
       {...cardAnimationProps}
       layout={false}
-      className="group relative rounded-2xl overflow-hidden flex flex-col min-w-0 w-full transition-shadow duration-300"
+      className="group relative rounded-2xl overflow-hidden flex flex-col min-w-0 w-full max-w-[320px] mx-auto md:max-w-none transition-shadow duration-300"
       style={{
         background: serviceStyles.background,
         border: `1px solid ${serviceStyles.border}`,

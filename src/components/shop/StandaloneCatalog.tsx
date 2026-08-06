@@ -61,7 +61,7 @@ const mapServiceToProduct = (item: any): Product => ({
 
 const CategoryDivider: React.FC<{ label: string; color: string }> = ({ label, color }) => {
   return (
-    <div className="col-span-2 md:col-span-5 py-4 flex items-center gap-3">
+    <div className="col-span-full py-4 flex items-center gap-3">
       <div className="flex items-center gap-2">
         <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
         <span className="text-xs font-semibold uppercase tracking-widest text-white/35">{label}</span>
