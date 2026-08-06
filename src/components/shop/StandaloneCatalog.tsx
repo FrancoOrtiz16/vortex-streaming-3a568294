@@ -530,8 +530,9 @@ const StandaloneCatalog: React.FC = () => {
                       : 'Actualizando...'}
                   </span>
                 </div>
-                <h2 className="font-display text-4xl font-bold text-white sm:text-5xl lg:text-6xl leading-tight whitespace-nowrap">
-                  Streaming, música <span className="whitespace-nowrap text-[#5db8ff] drop-shadow-[0_0_18px_rgba(93,184,255,0.45)]">Y Combos</span>
+                <h2 className="font-display text-3xl font-bold text-white sm:text-5xl lg:text-6xl leading-tight">
+                  Streaming, música 
+                  <span className="text-[#5db8ff] drop-shadow-[0_0_18px_rgba(93,184,255,0.45)]">Y Combos</span>
                 </h2>
                 <p className="mt-4 text-sm text-slate-300">
                   {filtered.length} productos disponibles · stock verificado hoy
@@ -552,7 +553,7 @@ const StandaloneCatalog: React.FC = () => {
 
                 <button
                   type="button"
-                  className="inline-flex min-w-[10rem] items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+                  className="inline-flex w-full sm:w-auto sm:min-w-[10rem] items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
                 >
                   {sortOption}
                   <ChevronDown className="h-4 w-4 text-slate-300" />
