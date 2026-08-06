@@ -117,7 +117,7 @@ const HeroSection = () => {
   }, [products]);
 
   return (
-    <section className="relative pt-24 pb-12 overflow-hidden">
+    <section className="relative pt-14 pb-8 sm:pt-24 sm:pb-12 overflow-hidden">
       {/* Dot grid background */}
       <div className="absolute inset-0 pointer-events-none dot-grid hidden md:block" />
 
@@ -129,7 +129,7 @@ const HeroSection = () => {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
           {/* Left content */}
           <div className="md:col-span-7 max-w-2xl">
-            <div className="inline-block mb-6">
+            <div className="inline-block mb-4 sm:mb-6">
               <span
                 className="eyebrow inline-flex items-center gap-3"
                 style={{
@@ -153,17 +153,17 @@ const HeroSection = () => {
               </span>
             </div>
 
-            <h1 className="font-display font-bold text-5xl md:text-6xl lg:text-7xl leading-tight mb-6" style={{ letterSpacing: '-0.02em' }}>
+            <h1 className="font-display font-bold text-4xl sm:text-5xl md:text-6xl lg:text-7xl leading-tight mb-4 sm:mb-6" style={{ letterSpacing: '-0.02em' }}>
               Tu centro de
               <br />
               <span className="neon-text">streaming</span> digital
             </h1>
 
-            <p className="text-muted-foreground max-w-md text-sm md:text-base mb-8" style={{ fontSize: 16, lineHeight: 1.6 }}>
+            <p className="text-muted-foreground max-w-md text-sm md:text-base mb-6 sm:mb-8" style={{ fontSize: 16, lineHeight: 1.6 }}>
               Perfiles, combos y recargas con precio en dólares y su equivalente en bolívares del día. Pagas por tu canal de siempre, subes el comprobante y nosotros la verificación.
             </p>
 
-            <div className="cta-row mb-8">
+            <div className="cta-row mb-6 sm:mb-8">
               <a
                 href="/catalog"
                 className="inline-flex items-center gap-3 px-6 py-3 rounded-xl gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-opacity"

@@ -62,7 +62,6 @@ const Header = () => {
             className="rate"
             title="Tasa del día"
             style={{
-              display: 'inline-flex',
               alignItems: 'center',
               gap: 12,
               padding: '8px 16px',
