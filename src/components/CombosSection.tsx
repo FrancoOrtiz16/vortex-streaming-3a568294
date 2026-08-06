@@ -81,7 +81,7 @@ const CombosSection = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-[1.45fr_0.9fr] gap-5">
+        <div className="grid grid-cols-1 xl:grid-cols-[1.45fr_0.9fr] gap-5 items-start">
           <div
             className="rounded-[16px] border p-6 shadow-[0_20px_50px_rgba(0,0,0,0.35)]"
             style={{
@@ -90,41 +90,34 @@ const CombosSection = () => {
               backgroundColor: '#04050f',
             }}
           >
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-              <div>
-                <div className="flex flex-wrap items-center gap-2 mb-4">
-                  <span className="text-[11px] uppercase tracking-[0.4em] text-[#8f97b3]">Combo mensual</span>
-                  <span className="inline-flex items-center rounded-full bg-[#1b2a56] px-3 py-1 text-[11px] font-semibold text-[#8dd8ff] uppercase tracking-[0.18em]">
-                    NUEVO
-                  </span>
-                </div>
-                <h3 className="text-3xl font-semibold text-white">Prime Video + Max</h3>
-                <p className="mt-3 text-sm text-[#b8c0df] max-w-xl">Dos plataformas en una sola compra, con entrega en 20–30 min.</p>
-              </div>
-              <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-[#6ba5fa] bg-[#0c1c3d] px-3 py-1 text-xs font-medium text-[#6ba5fa]">Prime Video</span>
-                  <span className="rounded-full border border-[#6ba5fa] bg-[#0c1c3d] px-3 py-1 text-xs font-medium text-[#6ba5fa]">Max</span>
-                </div>
-                <span className="rounded-full border border-[#5a4316] bg-[#251b0d] px-3 py-1 text-xs font-semibold text-[#f8c348] shadow-[0_0_10px_rgba(248,195,72,0.5)]">
-                  Ahorras ${savingsUSD.toFixed(2)} / {formatMoney(savingsVES, 'VES')}
-                </span>
-              </div>
-              <p className="text-sm text-[#b8c0df] max-w-xl">Dos plataformas en una sola compra, con entrega en 20–30 min.</p>
+            <div className="flex flex-wrap items-center gap-2 mb-4">
+              <span className="text-[11px] uppercase tracking-[0.4em] text-[#8f97b3]">Combo mensual</span>
+              <span className="inline-flex items-center rounded-full bg-[#1b2a56] px-3 py-1 text-[11px] font-semibold text-[#8dd8ff] uppercase tracking-[0.18em]">
+                NUEVO
+              </span>
             </div>
-          </div>
+
+            <h3 className="text-2xl sm:text-3xl font-semibold text-white">Prime Video + Max</h3>
+            <p className="mt-3 text-sm text-[#b8c0df] max-w-xl">Dos plataformas en una sola compra, con entrega en 20–30 min.</p>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-[#6ba5fa] bg-[#0c1c3d] px-3 py-1 text-xs font-medium text-[#6ba5fa]">Prime Video</span>
+              <span className="rounded-full border border-[#6ba5fa] bg-[#0c1c3d] px-3 py-1 text-xs font-medium text-[#6ba5fa]">Max</span>
+              <span className="rounded-full border border-[#5a4316] bg-[#251b0d] px-3 py-1 text-xs font-semibold text-[#f8c348] shadow-[0_0_10px_rgba(248,195,72,0.5)]">
+                Ahorras ${savingsUSD.toFixed(2)} / {formatMoney(savingsVES, 'VES')}
+              </span>
+            </div>
 
             <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <div className="text-[44px] font-semibold text-[#7dd3fc] leading-none drop-shadow-[0_0_18px_rgba(125,211,252,0.8)]">${comboPriceUSD.toFixed(2)}</div>
+                <div className="text-[36px] sm:text-[44px] font-semibold text-[#7dd3fc] leading-none drop-shadow-[0_0_18px_rgba(125,211,252,0.8)]">${comboPriceUSD.toFixed(2)}</div>
                 <div className="mt-2 text-sm text-[#ddac3c] drop-shadow-[0_0_12px_rgba(221,172,60,0.75)]">{formatMoney(comboPriceVES, 'VES')}</div>
               </div>
               <button
                 type="button"
                 onClick={handleAddCombo}
                 disabled={!comboProduct}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#6ba5fa] bg-[#06112b] px-6 py-3 text-sm font-semibold text-[#6ba5fa] shadow-[0_0_18px_rgba(106,165,250,0.35)] transition duration-200 hover:bg-[#0b1f48] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#6ba5fa] bg-[#06112b] px-6 py-3 text-sm font-semibold text-[#6ba5fa] shadow-[0_0_18px_rgba(106,165,250,0.35)] transition duration-200 hover:bg-[#0b1f48] hover:text-white disabled:cursor-not-allowed disabled:opacity-60 w-full sm:w-auto"
               >
                 Añadir
                 <ArrowRight className="w-4 h-4" />
