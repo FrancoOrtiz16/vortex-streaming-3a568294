@@ -897,7 +897,7 @@ a:hover{color:var(--color-neon-glow)}
 /* header */
 .hdr{position:sticky;top:0;z-index:60;border-bottom:1px solid var(--color-border);background:rgba(6,7,12,.82);backdrop-filter:blur(20px)}
 .hdr-in{display:flex;align-items:center;gap:28px;height:68px;max-width:1480px;margin:0 auto;padding:0 28px;flex-wrap:nowrap}
-@media(max-width:1180px){.hdr .nav{display:none}.rate{display:none}}
+@media(max-width:1180px){.hdr .nav{display:none}.hdr .rate{display:none}}
 @media(max-width:480px){
   .hdr-in{padding:0 14px;gap:10px;height:60px}
   .brand{flex-shrink:1}
