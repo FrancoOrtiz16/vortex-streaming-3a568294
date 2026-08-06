@@ -51,26 +51,26 @@ const UserMenu = () => {
         align="end"
         className="w-52 glass border-border backdrop-blur-xl rounded-xl p-1.5"
       >
-        <DropdownMenuItem asChild className="rounded-lg cursor-pointer">
+        <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
           <Link to="/dashboard" className="flex items-center gap-2">
             <LayoutDashboard className="w-4 h-4" />
             Mi Perfil / Historial
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild className="rounded-lg cursor-pointer">
+        <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
           <Link to="/cart" className="flex items-center gap-2">
             <ShoppingCart className="w-4 h-4" />
             Mi Carrito
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild className="rounded-lg cursor-pointer">
+        <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
           <Link to="/" className="flex items-center gap-2">
             <Store className="w-4 h-4" />
             Ver Tienda
           </Link>
         </DropdownMenuItem>
         {isReseller && (
-          <DropdownMenuItem asChild className="rounded-lg cursor-pointer">
+          <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
             <Link to="/reseller" className="flex items-center gap-2">
               <Store className="w-4 h-4" />
               Mi Panel
@@ -78,7 +78,7 @@ const UserMenu = () => {
           </DropdownMenuItem>
         )}
         {isAdmin && (
-          <DropdownMenuItem asChild className="rounded-lg cursor-pointer">
+          <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
             <Link to="/admin-access" className="flex items-center gap-2">
               <Shield className="w-4 h-4" />
               Panel Admin

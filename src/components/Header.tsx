@@ -96,7 +96,7 @@ const Header = () => {
             </div>
           </div>
 
-          <Link to="/cart" aria-label="Carrito de compras" className="relative p-2 rounded-lg hover:bg-secondary transition-colors">
+          <Link to="/cart" aria-label="Carrito de compras" className="relative p-2 rounded-lg hover:bg-secondary transition-colors text-foreground">
             <ShoppingCart className="w-5 h-5" />
             {count > 0 && (
               <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full gradient-neon text-[10px] font-bold flex items-center justify-center text-primary-foreground">
