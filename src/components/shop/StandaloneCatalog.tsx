@@ -445,7 +445,7 @@ const StandaloneCatalog: React.FC = () => {
                 <Skeleton key={i} className="h-10 w-24 rounded-2xl" />
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-5 md:gap-3">
               {Array.from({ length: 10 }).map((_, i) => (
                 <ProductCardSkeleton key={i} />
               ))}
@@ -596,7 +596,7 @@ const StandaloneCatalog: React.FC = () => {
               <p className="text-sm text-slate-400">Vuelve pronto para más contenido</p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-5 md:gap-3">
               {category === 'all' ? (
                 // When showing all categories, group by category and add dividers
                 (() => {
