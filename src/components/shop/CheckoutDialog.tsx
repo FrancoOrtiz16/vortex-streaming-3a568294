@@ -78,7 +78,12 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [phoneLoading, setPhoneLoading] = useState(false);
-  const { amount: totalConvertedAmount, formatted: totalConvertedFormatted, isVES } = useCurrencyConverter(total, selectedMethod);
+  const {
+    amount: totalConvertedAmount,
+    formatted: totalConvertedFormatted,
+    isVES,
+    exchangeRate: safeExchangeRate,
+  } = useCurrencyConverter(total, selectedMethod);
 
   useEffect(() => {
     if (!open) return;
