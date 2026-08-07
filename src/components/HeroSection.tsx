@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useProducts, Product } from '@/hooks/useProducts';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { useCurrency } from '@/context/CurrencyContext';
+import { getServiceStyles } from '@/lib/serviceStyles';
 
 const Stat = ({ value, label }: { value: string; label: string }) => (
   <div>
@@ -45,7 +46,7 @@ const RightProduct = ({
       {imageUrl ? (
         // product logo
         // eslint-disable-next-line jsx-a11y/img-redundant-alt
-        <img src={imageUrl} alt={title + ' logo'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        <img src={imageUrl} alt={title + ' logo'} style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 4 }} />
       ) : (
         <span style={{ fontWeight: 800 }}>{letter}</span>
       )}
@@ -93,15 +94,6 @@ const HeroSection = () => {
   const { products, loading } = useProducts();
   const { getPrice } = useResellerPrice();
   const { convertToVES, formatMoney } = useCurrency();
-
-  const getServiceStyles = (serviceName: string) => {
-    const key = String(serviceName || '').toLowerCase();
-    if (key.includes('netflix')) return { background: 'linear-gradient(135deg, #1a0000, #2d0000)', accent: '#e50914' };
-    if (key.includes('disney')) return { background: 'linear-gradient(135deg, #000b2e, #001a6e)', accent: '#0063e5' };
-    if (key.includes('max')) return { background: 'linear-gradient(135deg, #0a0018, #1a0045)', accent: '#5822b4' };
-    if (key.includes('prime') || key.includes('amazon')) return { background: 'linear-gradient(135deg, #001020, #002040)', accent: '#00a8e0' };
-    return { background: 'linear-gradient(135deg, #07070f, #0d0d1a)', accent: '#1a6fff' };
-  };
 
   const topProducts: Product[] = useMemo(() => {
     if (!products || products.length === 0) return [];
