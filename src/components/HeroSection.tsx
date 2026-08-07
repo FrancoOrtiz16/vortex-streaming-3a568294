@@ -1,5 +1,5 @@
 import { Zap } from 'lucide-react';
-import { useMemo } from 'react';
+import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useProducts, Product } from '@/hooks/useProducts';
 import useResellerPrice from '@/hooks/useResellerPrice';
@@ -21,35 +21,25 @@ const RightProduct = ({
   priceSmall,
   priceColor = '#9b5cff',
   letter = 'P',
-  imageUrl,
 }: {
   accentColor?: string;
   title: string;
-  subtitle: string;
+  subtitle: ReactNode;
   price: string;
   priceSmall?: string;
   priceColor?: string;
   letter?: string;
-  imageUrl?: string;
 }) => (
   <div className="frow transform transition-all duration-300 hover:-translate-y-1 hover:shadow-panel" style={{ borderColor: 'rgba(255,255,255,0.04)' }}>
     <div
-      className="w-9 h-9 rounded-md flex items-center justify-center overflow-hidden"
+      className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
       style={{
-        background: 'rgba(0,0,0,0.35)',
-        border: `1px solid ${accentColor}33`,
-        boxShadow: `0 6px 18px ${accentColor}22, 0 0 22px ${accentColor}33`,
-        color: '#fff',
-        fontWeight: 700,
+        background: `linear-gradient(160deg, ${accentColor}29, ${accentColor}0f)`,
+        border: `1.5px solid ${accentColor}55`,
+        boxShadow: `0 8px 20px ${accentColor}26`,
       }}
     >
-      {imageUrl ? (
-        // product logo
-        // eslint-disable-next-line jsx-a11y/img-redundant-alt
-        <img src={imageUrl} alt={title + ' logo'} style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 4 }} />
-      ) : (
-        <span style={{ fontWeight: 800 }}>{letter}</span>
-      )}
+      <span style={{ color: accentColor, fontWeight: 800, fontSize: '1.05rem' }}>{letter}</span>
     </div>
 
     <div className="text-sm">
@@ -62,8 +52,7 @@ const RightProduct = ({
         className="font-display font-bold text-lg"
         style={{
           color: priceColor,
-          textShadow: `0 6px 18px ${priceColor}22`,
-          WebkitTextStroke: '0.5px rgba(0,0,0,0.15)',
+          textShadow: `0 0 6px ${priceColor}, 0 0 18px ${priceColor}99, 0 0 32px ${priceColor}66`,
         }}
       >
         {price}
@@ -94,6 +83,19 @@ const HeroSection = () => {
   const { products, loading } = useProducts();
   const { getPrice } = useResellerPrice();
   const { convertToVES, formatMoney } = useCurrency();
+
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(id);
+  }, []);
+  const timeLabel = useMemo(() => {
+    const hours24 = now.getHours();
+    const minutes = now.getMinutes().toString().padStart(2, '0');
+    const period = hours24 >= 12 ? 'pm' : 'am';
+    const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+    return `${hours12}:${minutes} ${period}`;
+  }, [now]);
 
   const topProducts: Product[] = useMemo(() => {
     if (!products || products.length === 0) return [];
@@ -181,7 +183,7 @@ const HeroSection = () => {
                   <small className="eyebrow">DESTACADOS DE HOY</small>
                   <div className="text-sm mut">Lo que más se está vendiendo</div>
                 </div>
-                <div className="mut text-xs">9:00 am</div>
+                <div className="mut text-xs">{timeLabel}</div>
               </div>
 
               <div className="flex flex-col gap-3">
@@ -203,15 +205,26 @@ const HeroSection = () => {
                   // la letra inicial
                   const letter = (serviceName || p.name || ' ')[0]?.toUpperCase() || 'P';
 
+                  const planText = p.plan_type || p.description || '';
+
                   return (
                     <RightProduct
                       key={p.id}
                       accentColor={styles.accent}
                       priceColor={priceColor}
                       letter={letter}
-                      imageUrl={p.image}
                       title={p.name}
-                      subtitle={p.badge ? `${p.badge}` : (p.description || '')}
+                      subtitle={
+                        <>
+                          {planText}
+                          {planText && p.badge && ' · '}
+                          {p.badge && (
+                            <span style={{ color: '#f5a623', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+                              {p.badge}
+                            </span>
+                          )}
+                        </>
+                      }
                       price={`$${displayPrice.toFixed(2)}`}
                       priceSmall={formatMoney(ves, 'VES')}
                     />
@@ -220,7 +233,9 @@ const HeroSection = () => {
               </div>
 
               <div className="mt-4 text-sm text-right">
-                <a href="/catalog" className="mut hover:underline">Ver los 11 productos →</a>
+                <a href="/catalog" className="mut hover:underline">
+                  {loading ? 'Ver catálogo' : `Ver los ${products.length} productos`} →
+                </a>
               </div>
             </div>
           </div>
