@@ -27,16 +27,6 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const queryClient = new QueryClient();
 
 function AppContent() {
-  const particles = Array.from({ length: 70 }, (_, index) => ({
-    id: index,
-    top: `${Math.random() * 100}%`,
-    left: `${Math.random() * 100}%`,
-    size: `${Math.random() * 2 + 1}px`,
-    duration: `${Math.random() * 30 + 20}s`,
-    delay: `${Math.random() * 8}s`,
-    opacity: `${Math.random() * 0.3 + 0.2}`,
-  }));
-
   const { isAdmin, loading } = useAuth();
 
   useEffect(() => {
@@ -55,26 +45,7 @@ function AppContent() {
       <TooltipProvider>
         <Toaster />
         <Sonner />
-        <div className="relative min-h-screen overflow-hidden bg-[#030303] text-white">
-          <div className="absolute inset-0 app-background-layer" />
-          <div className="absolute inset-0 pointer-events-none">
-            {particles.map(particle => (
-              <span
-                key={particle.id}
-                className="particle"
-                style={{
-                  top: particle.top,
-                  left: particle.left,
-                  width: particle.size,
-                  height: particle.size,
-                  animationDuration: particle.duration,
-                  animationDelay: particle.delay,
-                  opacity: particle.opacity,
-                }}
-              />
-            ))}
-          </div>
-
+        <div className="app relative min-h-screen overflow-hidden text-white">
           <div className="relative z-10">
             <BrowserRouter>
               <BannedGuard>
