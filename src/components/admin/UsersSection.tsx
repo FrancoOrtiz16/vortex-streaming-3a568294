@@ -186,7 +186,7 @@ export function UsersSection() {
 
         if (!defaultsError && defaults && defaults.length > 0) {
           await supabase.from('reseller_prices').insert(
-            (defaults as Array<{ service_id: string; custom_price: number | null; discount_percent: number | null }>).map(
+            (defaults as unknown as Array<{ service_id: string; custom_price: number | null; discount_percent: number | null }>).map(
               (d) => ({
                 reseller_id: profile.user_id,
                 service_id: d.service_id,
