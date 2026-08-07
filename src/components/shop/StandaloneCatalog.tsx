@@ -516,8 +516,10 @@ const StandaloneCatalog: React.FC = () => {
         </div>
       )}
 
-      <section id="catalogo" className="py-16 bg-transparent">
-        <div className="mx-auto max-w-[1480px] px-4">
+      <section id="catalogo" className="relative overflow-hidden py-16 bg-transparent">
+        <div className="absolute -left-8 top-24 w-96 h-96 rounded-full bg-[rgba(10,120,255,0.08)] blur-[120px] pointer-events-none hidden md:block" />
+        <div className="absolute right-28 top-56 w-72 h-72 rounded-full bg-[rgba(88,34,180,0.06)] blur-[100px] pointer-events-none hidden md:block" />
+        <div className="mx-auto relative max-w-[1480px] px-4">
           <div className="mb-10 rounded-[32px] border border-white/10 bg-gradient-to-br from-slate-950 via-[#090a11] to-[#11131d] px-6 py-6 shadow-[0_35px_65px_-28px_rgba(0,0,0,0.45)] sm:px-8 sm:py-8">
             <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
               <div className="max-w-5xl">

@@ -132,6 +132,8 @@ export function TestimonialsSection() {
 
   return (
     <section className="relative overflow-hidden bg-transparent py-16">
+      <div className="absolute -left-8 top-24 w-96 h-96 rounded-full bg-[rgba(10,120,255,0.08)] blur-[120px] pointer-events-none hidden md:block" />
+      <div className="absolute right-28 top-8 w-72 h-72 rounded-full bg-[rgba(88,34,180,0.06)] blur-[100px] pointer-events-none hidden md:block" />
       <div className="mx-auto relative max-w-[1480px] px-4">
         <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>

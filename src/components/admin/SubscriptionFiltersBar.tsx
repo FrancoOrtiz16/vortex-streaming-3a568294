@@ -115,7 +115,7 @@ export function SubscriptionFiltersBar({
             <button
               type="button"
               onClick={() => onFilterChange('pending')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5 sm:gap-2 w-full text-center border ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 sm:gap-2 w-full text-center border ${
                 filter === 'pending'
                   ? 'bg-[#0f2a1a] border-[#22C55E] text-[#4ADE80] shadow-[0_0_20px_rgba(34,197,94,0.18)]'
                   : 'bg-[#0f2a1a] border-[#22C55E] text-[#4ADE80] hover:bg-[#12331d]'
