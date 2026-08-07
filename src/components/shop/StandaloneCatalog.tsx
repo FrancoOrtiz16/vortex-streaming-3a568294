@@ -86,7 +86,7 @@ const StandaloneCatalog: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState<string | 'all'>('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [sortOption] = useState('Destacados');
+  const [sortOption, setSortOption] = useState('Destacados');
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [profileCreatedAt, setProfileCreatedAt] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -369,13 +369,38 @@ const StandaloneCatalog: React.FC = () => {
     }
   };
 
-  const filtered = (category === 'all' ? products : products.filter(p => p.category === category)).filter((p) => {
+  const priceBase = (category === 'all' ? products : products.filter(p => p.category === category)).filter((p) => {
     const needle = searchTerm.trim().toLowerCase();
     if (!needle) return true;
     return [p.name, p.description, p.badge, p.plan_type].some((field) =>
       String(field ?? '').toLowerCase().includes(needle)
     );
   });
+
+  const filtered = useMemo(() => {
+    if (sortOption === 'Menor precio') {
+      const effectivePrices = priceBase.map((p) => getPrice(p.id, p.price));
+      if (effectivePrices.length === 0) return [];
+      const minPrice = Math.min(...effectivePrices);
+      return priceBase.filter((p) => getPrice(p.id, p.price) === minPrice);
+    }
+
+    if (sortOption === 'Mayor precio') {
+      const effectivePrices = priceBase.map((p) => getPrice(p.id, p.price));
+      if (effectivePrices.length === 0) return [];
+      const maxPrice = Math.max(...effectivePrices);
+      return priceBase.filter((p) => getPrice(p.id, p.price) === maxPrice);
+    }
+
+    const effectivePrices = priceBase.map((p) => getPrice(p.id, p.price));
+    if (effectivePrices.length === 0) return [];
+    const minPrice = Math.min(...effectivePrices);
+    const maxPrice = Math.max(...effectivePrices);
+    return priceBase.filter((p) => {
+      const effective = getPrice(p.id, p.price);
+      return effective === minPrice || effective === maxPrice;
+    });
+  }, [category, getPrice, priceBase, products, searchTerm, sortOption]);
 
   const grouped = useMemo<GroupedItem[]>(() => {
     const map = new Map<string, Product[]>();
@@ -550,13 +575,20 @@ const StandaloneCatalog: React.FC = () => {
                   />
                 </label>
 
-                <button
-                  type="button"
-                  className="inline-flex w-full sm:w-auto sm:min-w-[10rem] items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
-                >
-                  {sortOption}
-                  <ChevronDown className="h-4 w-4 text-slate-300" />
-                </button>
+                <label className="relative inline-flex w-full sm:w-auto sm:min-w-[10rem]">
+                  <span className="sr-only">Filtrar productos destacados</span>
+                  <select
+                    value={sortOption}
+                    onChange={(e) => setSortOption(e.target.value)}
+                    className="w-full rounded-full border border-white/10 bg-white/5 px-5 py-3 pr-10 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 appearance-none"
+                    aria-label="Filtro de catálogo por precio"
+                  >
+                    <option value="Destacados">Destacados</option>
+                    <option value="Menor precio">Menor precio</option>
+                    <option value="Mayor precio">Mayor precio</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
+                </label>
               </div>
             </div>
           </div>
