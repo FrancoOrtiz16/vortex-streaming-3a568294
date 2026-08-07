@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, ArrowLeft, CreditCard, Upload, ImageIcon, CheckCircle2 as CheckCircle, MessageCircle } from 'lucide-react';
+import { Loader2, CreditCard, ImageIcon, CheckCircle2 as CheckCircle, Check, Copy } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -18,7 +18,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useCart } from '@/hooks/useCart';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
-import { useCurrencyConverter, formatConvertedAmount, shouldUseVES } from '@/hooks/useCurrencyConverter';
+import { useCurrencyConverter, shouldUseVES } from '@/hooks/useCurrencyConverter';
 import { useCurrency } from '@/context/CurrencyContext';
 import { getWhatsAppUrl } from '@/lib/whatsapp';
 import { formatDurationLabel } from '@/lib/durationVariants';
@@ -65,23 +65,20 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user } = useAuth();
-  const { items, total, subtotal, discount, clear } = useCart();
+  const { items, total, clear } = useCart();
   const { isReseller, getPrice: getResellerPrice } = useResellerPrice();
-  const { currency, setCurrency, refreshRate } = useCurrency();
+  const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [selectedMethod, setSelectedMethod] = useState<PMType | null>(null);
+  const [pendingMethod, setPendingMethod] = useState<PMType | null>(null);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [phoneLoading, setPhoneLoading] = useState(false);
-  const { amount: totalConvertedAmount, formatted: totalConvertedFormatted, isVES, exchangeRate: safeExchangeRate } = useCurrencyConverter(total, selectedMethod);
-  // Subtotal/discount siguen al método: si es nacional (Pago Móvil / Transferencia) se muestran en Bs.,
-  // en cualquier otro caso permanecen en USD. Reversión instantánea al cambiar de método.
-  const subtotalDisplay = formatConvertedAmount(subtotal, selectedMethod, safeExchangeRate);
-  const discountDisplay = formatConvertedAmount(discount, selectedMethod, safeExchangeRate);
+  const { amount: totalConvertedAmount, formatted: totalConvertedFormatted, isVES } = useCurrencyConverter(total, selectedMethod);
 
   useEffect(() => {
     if (!open) return;
@@ -498,10 +495,37 @@ ${comprobante}`;
   const hasPhone = Boolean(profilePhone);
   const canSubmit = canSubmitCheckout({ selectedMethod, submitting, uploading });
   const confirmLabel = getCheckoutActionLabel({ phoneLoading, hasPhone, receiptUrl });
+  const servicesLabel = `${items.length} servicio${items.length !== 1 ? 's' : ''}`;
+  const totalVesAlways = formatMoney(convertToVES(total), 'VES');
+
+  const handleCopyAmount = () => {
+    navigator.clipboard.writeText(totalConvertedAmount.toFixed(2));
+    toast.success('¡Monto copiado!');
+  };
+
+  const handleChangeMethod = () => {
+    setPendingMethod(selectedMethod);
+    setSelectedMethod(null);
+    setReceiptFile(null);
+    setReceiptPreview(null);
+    setReceiptUrl(null);
+    setCurrency('USD');
+  };
+
+  const STEPS = [
+    { key: 'metodo', label: 'Método' },
+    { key: 'comprobante', label: 'Comprobante' },
+    { key: 'confirmacion', label: 'Confirmación' },
+  ];
+  const activeStepIndex = selectedMethod ? 1 : 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent suppressHydrationWarning className="glass border-border sm:rounded-2xl max-w-md">
+      <DialogContent
+        suppressHydrationWarning
+        className="glass border-border sm:rounded-2xl max-w-xl w-[calc(100%-2rem)] max-h-[85vh] overflow-y-auto"
+        style={{ background: '#0d0d1a', color: '#fff' }}
+      >
         {/* If user is not logged in, show locked view and hide payment details */}
         {!user ? (
           <div className="py-8 px-6 flex flex-col items-center gap-4 text-center">
@@ -530,23 +554,67 @@ ${comprobante}`;
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle className="font-display text-lg flex items-center gap-2">
-                <CreditCard className="w-5 h-5 text-primary" />
-                Confirmar Pago
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                {selectedMethod ? 'Datos de pago y comprobante' : 'Selecciona tu método de pago preferido'}
-              </DialogDescription>
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-primary/15 flex items-center justify-center shrink-0">
+                  <CreditCard className="w-5 h-5 text-primary" />
+                </div>
+                <div className="min-w-0">
+                  <DialogTitle className="font-display text-lg leading-tight">Confirmar pago</DialogTitle>
+                  <DialogDescription className="text-xs">
+                    {selectedMethod ? 'Paga por fuera y sube el comprobante' : 'Elige tu método de pago'}
+                  </DialogDescription>
+                </div>
+              </div>
             </DialogHeader>
 
+            <div className="flex items-center">
+              {STEPS.map((step, idx) => {
+                const status = idx < activeStepIndex ? 'done' : idx === activeStepIndex ? 'active' : 'upcoming';
+                return (
+                  <div key={step.key} className={`flex items-center ${idx < STEPS.length - 1 ? 'flex-1' : ''}`}>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <div
+                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                          status === 'done'
+                            ? 'bg-emerald-500 text-white'
+                            : status === 'active'
+                              ? 'bg-primary text-primary-foreground'
+                              : 'bg-secondary border border-border text-muted-foreground'
+                        }`}
+                      >
+                        {status === 'done' ? <Check className="w-3 h-3" /> : idx + 1}
+                      </div>
+                      <span
+                        className={`text-[10px] sm:text-xs font-medium whitespace-nowrap ${
+                          status === 'upcoming' ? 'text-muted-foreground' : 'text-foreground'
+                        }`}
+                      >
+                        {step.label}
+                      </span>
+                    </div>
+                    {idx < STEPS.length - 1 && (
+                      <div className={`h-px flex-1 mx-2 ${status === 'done' ? 'bg-emerald-500/50' : 'bg-border'}`} />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
             {!selectedMethod ? (
-              <PaymentMethods
-                selectedId={null}
-                onSelect={(m) => {
-                  setSelectedMethod(m);
-                  setCurrency(shouldUseVES(m) ? 'VES' : 'USD');
-                }}
-              />
+              <div className="space-y-4">
+                <PaymentMethods
+                  selectedId={pendingMethod?.id ?? null}
+                  onSelect={(m) => setPendingMethod(m)}
+                />
+
+                <div className="rounded-xl border border-border bg-secondary/30 p-4">
+                  <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mb-1">
+                    Total a pagar
+                  </p>
+                  <p className="font-display font-bold text-2xl gold-text">{formatMoney(total, 'USD')}</p>
+                  <p className="text-xs text-muted-foreground mt-1">{totalVesAlways} a la tasa de hoy</p>
+                </div>
+              </div>
             ) : (
               <AnimatePresence mode="wait">
                 <motion.div
@@ -556,34 +624,45 @@ ${comprobante}`;
                   exit={{ opacity: 0, x: -20 }}
                   className="space-y-4"
                 >
-                  <button
-                    onClick={() => { setSelectedMethod(null); setReceiptFile(null); setReceiptPreview(null); setReceiptUrl(null); setCurrency('USD'); }}
-                    className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                  >
-                    <ArrowLeft className="w-3 h-3" />
-                    Cambiar método
-                  </button>
-
                   {selected && (
                     <PaymentDetailsCard
                       methodName={selected.method_name}
                       methodType={selected.method_type}
                       accountInfo={selected.account_info}
                       instructions={selected.instructions}
+                      onChangeMethod={handleChangeMethod}
                     />
                   )}
 
+                  <div className="rounded-xl border border-border bg-secondary/30 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mb-1">
+                          Monto exacto a transferir
+                        </p>
+                        <p className="font-display font-bold text-2xl gold-text truncate">{totalConvertedFormatted}</p>
+                        {isVES && (
+                          <p className="text-xs text-muted-foreground mt-1">Equivalente a ${total.toFixed(2)}</p>
+                        )}
+                      </div>
+                      <button
+                        onClick={handleCopyAmount}
+                        className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/40 hover:bg-secondary/70 px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        Copiar monto
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Receipt upload */}
-                  <div className="rounded-xl border border-dashed border-border p-4">
-                    <p className="text-xs font-medium mb-2 flex items-center gap-1.5">
-                      <Upload className="w-3.5 h-3.5 text-primary" />
-                      Subir Comprobante de Pago
-                    </p>
+                  <div>
+                    <p className="text-xs font-medium mb-2">Comprobante</p>
                     {receiptPreview ? (
                       <div className="relative">
-                        <img src={receiptPreview} alt="Comprobante" className="w-full h-20 object-cover rounded-lg" />
+                        <img src={receiptPreview} alt="Comprobante" className="w-full h-28 object-cover rounded-xl" />
                         {uploading && (
-                          <div className="absolute inset-0 flex items-center justify-center bg-background/60 rounded-lg">
+                          <div className="absolute inset-0 flex items-center justify-center bg-background/60 rounded-xl">
                             <Loader2 className="w-5 h-5 animate-spin text-primary" />
                           </div>
                         )}
@@ -594,9 +673,14 @@ ${comprobante}`;
                         )}
                       </div>
                     ) : (
-                      <label className="flex flex-col items-center justify-center h-24 rounded-lg bg-secondary/40 hover:bg-secondary/60 cursor-pointer transition-colors">
-                        <ImageIcon className="w-6 h-6 text-muted-foreground mb-1" />
-                        <span className="text-[11px] text-muted-foreground">Toca para subir captura</span>
+                      <label className="flex flex-col items-center justify-center gap-2 h-28 rounded-xl border border-border bg-secondary/30 hover:bg-secondary/50 cursor-pointer transition-colors">
+                        <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+                          <ImageIcon className="w-4 h-4 text-primary" />
+                        </div>
+                        <div className="text-center">
+                          <p className="text-xs font-medium text-foreground">Toca para subir la captura</p>
+                          <p className="text-[10px] text-muted-foreground mt-0.5">JPG o PNG, hasta 5 MB</p>
+                        </div>
                         <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
                       </label>
                     )}
@@ -605,69 +689,48 @@ ${comprobante}`;
               </AnimatePresence>
             )}
 
-            {(() => {
-          const isVESLocal = selected && shouldUseVES(selected);
-              return (
-                <div className="pt-2 border-t border-border space-y-1">
-                  {isVESLocal ? (
-                    <>
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium">Subtotal:</span>
-                        <span className="text-sm">{subtotalDisplay}</span>
-                      </div>
-                      {discount > 0 && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm font-medium text-green-600">Descuento (10%):</span>
-                          <span className="text-sm text-green-600">-{discountDisplay}</span>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium">Monto a pagar:</span>
-                        <span className="font-display font-bold text-lg text-primary">{totalConvertedFormatted}</span>
-                      </div>
-                      <div className="text-xs text-muted-foreground text-right">
-                        <span>(Equivalente a ${total.toFixed(2)})</span>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium">Subtotal:</span>
-                        <span className="text-sm">{subtotalDisplay}</span>
-                      </div>
-                      {discount > 0 && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm font-medium text-green-600">Descuento (10%):</span>
-                          <span className="text-sm text-green-600">-{discountDisplay}</span>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium">Total:</span>
-                        <span className="font-display font-bold text-lg text-primary">${total.toFixed(2)}</span>
-                      </div>
-                    </>
-                  )}
-                </div>
-              );
-            })()}
+            <div className="pt-3 border-t border-border flex items-center justify-between text-sm">
+              <span className="text-muted-foreground">{servicesLabel}</span>
+              <span className="font-display font-bold">
+                {selectedMethod ? totalConvertedFormatted : formatMoney(total, 'USD')}
+              </span>
+            </div>
 
-            <button
-              onClick={handleConfirm}
-              disabled={!canSubmit}
-              className={`w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
-                canSubmit
-                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                  : 'bg-muted text-muted-foreground cursor-not-allowed'
-              }`}
-            >
-              {submitting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <MessageCircle className="w-4 h-4" />
-              )}
-              {confirmLabel}
-            </button>
-            {!hasPhone && !phoneLoading && (
+            {!selectedMethod ? (
+              <button
+                onClick={() => {
+                  if (!pendingMethod) return;
+                  setSelectedMethod(pendingMethod);
+                  setCurrency(shouldUseVES(pendingMethod) ? 'VES' : 'USD');
+                }}
+                disabled={!pendingMethod}
+                className={`w-full py-3 rounded-xl font-semibold text-sm transition-colors ${
+                  pendingMethod
+                    ? 'gradient-neon text-primary-foreground hover:opacity-90'
+                    : 'bg-muted text-muted-foreground cursor-not-allowed'
+                }`}
+              >
+                Continuar
+              </button>
+            ) : (
+              <button
+                onClick={handleConfirm}
+                disabled={!canSubmit}
+                className={`w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
+                  canSubmit
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                    : 'bg-muted text-muted-foreground cursor-not-allowed'
+                }`}
+              >
+                {submitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Check className="w-4 h-4" />
+                )}
+                {confirmLabel}
+              </button>
+            )}
+            {selectedMethod && !hasPhone && !phoneLoading && (
               <div className="mt-2 text-xs text-amber-300 text-center">El contacto del perfil no está disponible en este momento, pero puedes continuar con el pago igualmente.</div>
             )}
           </>

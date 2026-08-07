@@ -108,7 +108,7 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       {methods.map((m, i) => (
         <motion.button
           key={m.id}
@@ -116,34 +116,28 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.05 }}
           onClick={() => onSelect(m)}
-          className={`w-full rounded-2xl border-2 p-5 text-left transition-all duration-200 flex items-center gap-4 group ${
+          className={`rounded-xl border p-3 text-left transition-all duration-200 flex items-center gap-2.5 group ${
             selectedId === m.id
-              ? 'bg-gradient-to-r from-primary/20 to-primary/10 border-primary shadow-lg shadow-primary/20'
-              : 'bg-secondary/40 border-border/50 hover:border-primary/40 hover:bg-secondary/60'
+              ? 'bg-primary/10 border-primary'
+              : 'bg-secondary/30 border-border hover:border-primary/40 hover:bg-secondary/50'
           }`}
         >
-          <div className={`w-14 h-14 rounded-xl flex items-center justify-center font-bold text-lg transition-all duration-200 ${
-            selectedId === m.id
-              ? 'bg-gradient-to-br from-primary to-primary/80 text-primary-foreground shadow-lg'
-              : 'bg-secondary/80 text-muted-foreground group-hover:bg-primary/20 group-hover:text-primary'
-          }`}>
+          <div className="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-sm shrink-0 bg-primary/10 border border-primary/20 text-primary">
             {m.method_name.charAt(0)}
           </div>
-          <div className="flex-1">
-            <p className="font-display font-semibold text-base leading-tight">{m.method_name}</p>
-            <p className="text-xs text-muted-foreground uppercase tracking-widest mt-1">
+          <div className="flex-1 min-w-0">
+            <p className="font-display font-semibold text-sm leading-tight truncate">{m.method_name}</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-widest mt-0.5 truncate">
               {normalizeMethodType(m.method_type)}
             </p>
           </div>
-          {selectedId === m.id && (
-            <motion.div
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              className="w-6 h-6 rounded-full bg-primary flex items-center justify-center"
-            >
-              <div className="w-2 h-2 rounded-full bg-primary-foreground" />
-            </motion.div>
-          )}
+          <div
+            className={`w-[18px] h-[18px] rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+              selectedId === m.id ? 'border-primary' : 'border-border'
+            }`}
+          >
+            {selectedId === m.id && <div className="w-2 h-2 rounded-full bg-primary" />}
+          </div>
         </motion.button>
       ))}
     </div>
