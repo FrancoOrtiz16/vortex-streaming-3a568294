@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText } from 'lucide-react';
+import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -32,6 +32,7 @@ const sidebarSections = [
       { title: 'Inventario', url: '/admin-access/inventory', icon: Boxes },
       { title: 'Categorías', url: '/admin-access/categories', icon: Tag },
       { title: 'Costos de Proveedor', url: '/admin-access/provider-costs', icon: DollarSign },
+      { title: 'Precios de Revendedores', url: '/admin-access/reseller-pricing', icon: BadgePercent },
       { title: 'Pagos', url: '/admin-access/payments', icon: CreditCard },
     ],
   },

@@ -13,6 +13,7 @@
   import { ProductsSection } from '@/components/admin/ProductsSection';
   import { PaymentsSection } from '@/components/admin/PaymentsSection';
   import { ProviderCostsSection } from '@/components/admin/ProviderCostsSection';
+  import { ResellerPricingSection } from '@/components/admin/ResellerPricingSection';
   import AdminSubscriptionsNew from '@/components/admin/AdminSubscriptionsNew';
   import { InventorySection } from '@/components/admin/InventorySection';
   import { CategoriesSection } from '@/components/admin/CategoriesSection';
@@ -28,6 +29,7 @@
     '/admin-access/sales': { title: 'Ventas', subtitle: 'Monitorizar ingresos y pedidos', primaryAction: 'Actualizar datos' },
     '/admin-access/payments': { title: 'Pagos', subtitle: 'Configurar canales de pago', primaryAction: 'Nuevo método' },
     '/admin-access/provider-costs': { title: 'Costos de Proveedor', subtitle: 'Registra lo que pagas al proveedor por cada servicio', primaryAction: 'Nuevo costo' },
+    '/admin-access/reseller-pricing': { title: 'Precios de Revendedores', subtitle: 'Ajusta un precio y aplícalo a todos los resellers a la vez', primaryAction: 'Aplicar a todos' },
     '/admin-access/categories': { title: 'Categorías', subtitle: 'Gestión de categorías del catálogo', primaryAction: 'Nueva categoría' },
     '/admin-access/reviews': { title: 'Comentarios', subtitle: 'Aprobar y revisar reseñas de clientes', primaryAction: 'Gestionar reseñas' },
     '/admin-access/settings': { title: 'Ajustes', subtitle: 'Configurar tasas e información de contacto', primaryAction: 'Guardar cambios' },
@@ -108,6 +110,7 @@
                 <Route path="sales" element={<SalesSection />} />
                 <Route path="products" element={<ProductsSection />} />
                 <Route path="provider-costs" element={<ProviderCostsSection />} />
+                <Route path="reseller-pricing" element={<ResellerPricingSection />} />
                 <Route path="payments" element={<PaymentsSection />} />
                 <Route path="reviews" element={<ReviewsModerationSection />} />
                 <Route path="settings" element={<SettingsSection />} />

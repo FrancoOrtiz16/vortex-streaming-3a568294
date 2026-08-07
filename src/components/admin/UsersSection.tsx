@@ -8,7 +8,6 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import ResellerPricesManager from '@/components/admin/ResellerPricesManager';
 
 type Profile = Tables<'profiles'>;
 
@@ -28,8 +27,6 @@ export function UsersSection() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [resellerPricesOpen, setResellerPricesOpen] = useState(false);
-  const [selectedResellerForPrices, setSelectedResellerForPrices] = useState<{ user_id: string; display_name?: string | null; email?: string | null } | null>(null);
   const channelsRef = useRef<RealtimeChannel[]>([]);
   const scrollKey = 'usersSectionScrollY';
   const rowsPerPage = 15;
@@ -179,6 +176,30 @@ export function UsersSection() {
         next.add(profile.user_id);
         return next;
       });
+
+      // Aplica los precios globales de resellers (definidos en "Precios de Revendedores")
+      // para que el nuevo reseller quede con las mismas condiciones que el resto.
+      try {
+        const { data: defaults, error: defaultsError } = await supabase
+          .from('reseller_price_defaults' as any)
+          .select('service_id, custom_price, discount_percent');
+
+        if (!defaultsError && defaults && defaults.length > 0) {
+          await supabase.from('reseller_prices').insert(
+            (defaults as Array<{ service_id: string; custom_price: number | null; discount_percent: number | null }>).map(
+              (d) => ({
+                reseller_id: profile.user_id,
+                service_id: d.service_id,
+                custom_price: d.custom_price,
+                discount_percent: d.discount_percent,
+              }),
+            ),
+          );
+        }
+      } catch (defaultsCopyError: unknown) {
+        console.warn('[UsersSection] Failed to copy reseller price defaults:', defaultsCopyError);
+      }
+
       toast.success('Reseller agregado');
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Error desconocido');
@@ -704,16 +725,6 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                               </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              {hasResellerRole(p.user_id) && (
-                                <DropdownMenuItem
-                                  onSelect={() => {
-                                    setSelectedResellerForPrices({ user_id: p.user_id, display_name: p.display_name, email: p.email });
-                                    setResellerPricesOpen(true);
-                                  }}
-                                >
-                                  💲 Configurar precios
-                                </DropdownMenuItem>
-                              )}
                               <DropdownMenuItem
                                 onSelect={() => {
                                   setPwdModalUser(p);
@@ -754,11 +765,6 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
         </div>
       </div>
 
-      <ResellerPricesManager
-        resellerUser={selectedResellerForPrices}
-        open={resellerPricesOpen}
-        onOpenChange={setResellerPricesOpen}
-      />
       <Dialog open={pwdModalOpen} onOpenChange={(open) => {
         setPwdModalOpen(open);
         if (!open) {

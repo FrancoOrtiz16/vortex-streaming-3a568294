@@ -638,6 +638,41 @@ export type Database = {
           },
         ]
       }
+      reseller_price_defaults: {
+        Row: {
+          created_at: string
+          custom_price: number | null
+          discount_percent: number | null
+          id: string
+          service_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          custom_price?: number | null
+          discount_percent?: number | null
+          id?: string
+          service_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          custom_price?: number | null
+          discount_percent?: number | null
+          id?: string
+          service_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reseller_price_defaults_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: true
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       service_durations: {
         Row: {
           created_at: string
