@@ -86,7 +86,7 @@ const CartPage = () => {
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
-      <main className="flex-1 pt-24 pb-12">
+      <main className="flex-1 pt-8 md:pt-12 pb-12">
         <div className="container mx-auto px-4 max-w-5xl">
           <Link to="/" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-6 transition-colors">
             <ArrowLeft className="w-3.5 h-3.5" />
