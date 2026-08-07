@@ -4,12 +4,15 @@ import { useProducts } from '@/hooks/useProducts';
 import { useServices } from '@/hooks/useServices';
 import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
+import useResellerPrice from '@/hooks/useResellerPrice';
+import { toast } from 'sonner';
 
 const CombosSection = () => {
   const { products } = useProducts();
   const { services } = useServices({ includeUnavailable: true });
   const { addItem } = useCart();
   const { convertToVES, formatMoney } = useCurrency();
+  const { isReseller, getPrice } = useResellerPrice();
 
   const primeProduct = useMemo(
     () => products.find((product) => /prime.*video/i.test(product.name) && /1\s*mes/i.test(product.plan_type || '')),
@@ -32,7 +35,8 @@ const CombosSection = () => {
     [services],
   );
 
-  const comboPriceUSD = comboProduct?.price ?? 0;
+  const comboEffectivePrice = comboProduct ? getPrice(comboProduct.id, comboProduct.price) : 0;
+  const comboPriceUSD = comboEffectivePrice;
   const comboPriceVES = convertToVES(comboPriceUSD);
   const savingsUSD = useMemo(() => {
     if (!comboProduct || !primeProduct || !maxProduct) return 0;
@@ -43,16 +47,20 @@ const CombosSection = () => {
 
   const handleAddCombo = () => {
     if (!comboProduct) return;
+
     addItem({
       id: comboProduct.id,
       name: comboProduct.name,
       description: comboProduct.description,
-      price: comboProduct.price,
+      price: comboEffectivePrice,
       category: comboProduct.category,
       image: comboProduct.image_url || '/placeholder.svg',
       badge: comboProduct.badge || undefined,
-      cart_key: comboProduct.id,
+      duration_days: 30,
+      cart_key: `${comboProduct.id}-30`,
     });
+
+    toast.success(`${comboProduct.name} añadido al carrito`);
   };
 
   return (
@@ -115,6 +123,11 @@ const CombosSection = () => {
                 <div className="lg:text-right">
                   <div className="text-[30px] sm:text-[34px] font-semibold text-[#7dd3fc] leading-none drop-shadow-[0_0_18px_rgba(125,211,252,0.8)]">${comboPriceUSD.toFixed(2)}</div>
                   <div className="mt-1 text-sm text-[#ddac3c] drop-shadow-[0_0_12px_rgba(221,172,60,0.75)]">{formatMoney(comboPriceVES, 'VES')}</div>
+                  {isReseller && comboProduct && comboEffectivePrice !== comboProduct.price && (
+                    <div className="mt-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[#a78bfa]">
+                      PRECIO RESELLER
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"

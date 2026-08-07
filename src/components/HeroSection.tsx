@@ -151,13 +151,14 @@ const HeroSection = () => {
             </p>
 
             <div className="cta-row mb-6 sm:mb-8">
-              <a
-                href="/catalog"
+              <button
+                type="button"
+                onClick={() => handleNavScroll('catalogo')}
                 className="inline-flex items-center gap-3 px-6 py-3 rounded-xl gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-opacity"
               >
                 <Zap className="w-4 h-4" />
                 Ver catálogo
-              </a>
+              </button>
 
               <button
                 type="button"
@@ -233,9 +234,13 @@ const HeroSection = () => {
               </div>
 
               <div className="mt-4 text-sm text-right">
-                <a href="/catalog" className="mut hover:underline">
+                <button
+                  type="button"
+                  onClick={() => handleNavScroll('catalogo')}
+                  className="mut hover:underline transition-opacity"
+                >
                   {loading ? 'Ver catálogo' : `Ver los ${products.length} productos`} →
-                </a>
+                </button>
               </div>
             </div>
           </div>
