@@ -49,7 +49,7 @@ const CombosSection = () => {
       description: comboProduct.description,
       price: comboProduct.price,
       category: comboProduct.category,
-      image: comboProduct.image || '/placeholder.svg',
+      image: comboProduct.image_url || '/placeholder.svg',
       badge: comboProduct.badge || undefined,
       cart_key: comboProduct.id,
     });
