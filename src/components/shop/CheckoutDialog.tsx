@@ -636,6 +636,8 @@ ${comprobante}`;
   const handleChangeMethod = () => {
     setPendingMethod(selectedMethod);
     setSelectedMethod(null);
+    setBinancePayment(null);
+    binanceConfirmedRef.current = false;
     setReceiptFile(null);
     setReceiptPreview(null);
     setReceiptUrl(null);
