@@ -590,6 +590,41 @@ export type Database = {
           },
         ]
       }
+      reseller_price_defaults: {
+        Row: {
+          created_at: string
+          custom_price: number | null
+          discount_percent: number | null
+          id: string
+          service_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          custom_price?: number | null
+          discount_percent?: number | null
+          id?: string
+          service_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          custom_price?: number | null
+          discount_percent?: number | null
+          id?: string
+          service_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reseller_price_defaults_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: true
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reseller_prices: {
         Row: {
           created_at: string | null
@@ -633,41 +668,6 @@ export type Database = {
             foreignKeyName: "reseller_prices_service_id_fkey"
             columns: ["service_id"]
             isOneToOne: false
-            referencedRelation: "services"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      reseller_price_defaults: {
-        Row: {
-          created_at: string
-          custom_price: number | null
-          discount_percent: number | null
-          id: string
-          service_id: string
-          updated_at: string
-        }
-        Insert: {
-          created_at?: string
-          custom_price?: number | null
-          discount_percent?: number | null
-          id?: string
-          service_id: string
-          updated_at?: string
-        }
-        Update: {
-          created_at?: string
-          custom_price?: number | null
-          discount_percent?: number | null
-          id?: string
-          service_id?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "reseller_price_defaults_service_id_fkey"
-            columns: ["service_id"]
-            isOneToOne: true
             referencedRelation: "services"
             referencedColumns: ["id"]
           },
