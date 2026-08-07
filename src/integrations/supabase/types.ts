@@ -109,6 +109,66 @@ export type Database = {
         }
         Relationships: []
       }
+      binance_payments: {
+        Row: {
+          amount: number
+          checkout_url: string | null
+          created_at: string
+          currency: string
+          description: string | null
+          id: string
+          merchant_trade_no: string
+          notified_at: string | null
+          order_id: string | null
+          paid_at: string | null
+          prepay_id: string | null
+          qr_content: string | null
+          raw: Json | null
+          status: string
+          subscription_ids: string[]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          checkout_url?: string | null
+          created_at?: string
+          currency?: string
+          description?: string | null
+          id?: string
+          merchant_trade_no: string
+          notified_at?: string | null
+          order_id?: string | null
+          paid_at?: string | null
+          prepay_id?: string | null
+          qr_content?: string | null
+          raw?: Json | null
+          status?: string
+          subscription_ids?: string[]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          checkout_url?: string | null
+          created_at?: string
+          currency?: string
+          description?: string | null
+          id?: string
+          merchant_trade_no?: string
+          notified_at?: string | null
+          order_id?: string | null
+          paid_at?: string | null
+          prepay_id?: string | null
+          qr_content?: string | null
+          raw?: Json | null
+          status?: string
+          subscription_ids?: string[]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           color: string
