@@ -95,7 +95,7 @@ export async function queryBinanceOrder(merchantTradeNo: string): Promise<Binanc
 export function mapBinanceStatus(binanceStatus: string): 'pending' | 'paid' | 'expired' | 'failed' {
   switch ((binanceStatus || '').toUpperCase()) {
     case 'PAID':
-ރ      return 'paid';
+      return 'paid';
     case 'EXPIRED':
       return 'expired';
     case 'CANCELED':
