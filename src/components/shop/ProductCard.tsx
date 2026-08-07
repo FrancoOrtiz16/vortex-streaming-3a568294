@@ -1,9 +1,25 @@
 import { useEffect, useState, type ChangeEvent, type FC } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingCart, ChevronDown, ChevronLeft, AlertTriangle, CircleCheck } from 'lucide-react';
+import {
+  ShoppingCart,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  AlertTriangle,
+  CircleCheck,
+  Users,
+  ShieldCheck,
+  Monitor,
+  KeyRound,
+  Wifi,
+  Clock,
+  ArrowRight,
+} from 'lucide-react';
 import { Product } from '@/hooks/useProducts';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { useCart } from '@/hooks/useCart';
+import { useCurrency } from '@/context/CurrencyContext';
 import { useResponsive } from '@/hooks/useResponsive';
 import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
 import { toast } from 'sonner';
@@ -35,8 +51,66 @@ const formatPrice = (value: number) => {
 
 type PlanModalStep = 'types' | 'variants' | 'added';
 
+type FeatureBadge = { icon: typeof Users; label: string };
+
+const normalizeText = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+
+const getAccountTypeInfo = (type: string, fallbackDescription: string) => {
+  const key = normalizeText(type);
+  if (key.includes('completa')) {
+    return {
+      description: 'Recibes correo y contraseña. Administras los perfiles tú mismo.',
+      badges: [
+        { icon: Users, label: 'Hasta 5 perfiles' },
+        { icon: ShieldCheck, label: 'Acceso total' },
+      ] as FeatureBadge[],
+    };
+  }
+  if (key.includes('pantalla') || key.includes('perfil')) {
+    return {
+      description: 'Un perfil con PIN dentro de una cuenta compartida.',
+      badges: [
+        { icon: Monitor, label: '1 pantalla' },
+        { icon: KeyRound, label: 'Perfil con PIN' },
+      ] as FeatureBadge[],
+    };
+  }
+  return { description: fallbackDescription, badges: [] as FeatureBadge[] };
+};
+
+const TIER_INFO: Record<string, { description: string; screens: number; quality: string }> = {
+  basico: { description: 'Una pantalla a la vez, calidad HD.', screens: 1, quality: '720p' },
+  estandar: { description: 'Dos pantallas simultáneas en Full HD.', screens: 2, quality: '1080p' },
+  premium: { description: 'Cuatro pantallas a la vez, la máxima calidad.', screens: 4, quality: '4K + HDR' },
+};
+
+const getTierInfo = (tierName: string | null | undefined, fallbackDescription: string) => {
+  const key = normalizeText(tierName || '');
+  const known = TIER_INFO[key];
+  if (known) return known;
+  const screensMatch = key.match(/(\d+)/);
+  return {
+    description: fallbackDescription,
+    screens: screensMatch ? parseInt(screensMatch[1], 10) : 0,
+    quality: '',
+  };
+};
+
+const formatVariantSummary = (label: string, info: { screens: number; quality: string }) => {
+  const parts = [label];
+  if (info.screens) parts.push(`${info.screens} pantalla${info.screens > 1 ? 's' : ''}`);
+  if (info.quality) parts.push(info.quality);
+  return parts.join(' · ');
+};
+
 const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
-  const { addItem } = useCart();
+  const navigate = useNavigate();
+  const { addItem, items, subtotal } = useCart();
+  const { convertToVES, formatMoney } = useCurrency();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [selected, setSelected] = useState<Product>(product);
@@ -46,7 +120,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [planModalStep, setPlanModalStep] = useState<PlanModalStep>('types');
   const [activeAccountType, setActiveAccountType] = useState<string | null>(null);
-  const [justAddedLabel, setJustAddedLabel] = useState('');
+  const [justAdded, setJustAdded] = useState<{ accountType: string; variantLabel: string; price: number } | null>(null);
 
   const allHaveAccountType = hasVariants && variants!.every(v => !!v.account_type);
   const accountTypes = allHaveAccountType
@@ -61,6 +135,16 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const cheapestPrice = allHaveAccountType
     ? Math.min(...variants!.map(v => getPrice(v.id, v.price)))
     : null;
+
+  const bsPrice = (usd: number) => formatMoney(convertToVES(usd), 'VES');
+
+  const sortedByPriceForActiveType = [...variantsForActiveType].sort((a, b) => getPrice(a.id, a.price) - getPrice(b.id, b.price));
+  const cheapestVariantIdForActiveType = sortedByPriceForActiveType[0]?.id ?? null;
+  const recommendedVariantForActiveType = sortedByPriceForActiveType.length >= 3
+    ? sortedByPriceForActiveType[Math.floor(sortedByPriceForActiveType.length / 2)]
+    : sortedByPriceForActiveType.length === 2
+      ? sortedByPriceForActiveType[1]
+      : null;
 
   const displayPrice = getPrice(selected.id, selected.price);
   const priceText = formatPrice(displayPrice);
@@ -124,7 +208,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
     };
   }, [serviceName]);
 
-  const addVariantToCart = (variant: Product) => {
+  const addVariantToCart = (variant: Product, { silent = false }: { silent?: boolean } = {}) => {
     const durationDays = getDurationDaysFromLabel(variant.plan_type);
     addItem({
       id: variant.id,
@@ -137,15 +221,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
       duration_days: durationDays,
       cart_key: `${variant.id}-${durationDays}`,
     });
-    toast.success(`${variant.name} añadido al carrito`);
-  };
-
-  const closePlanModalAfterDelay = () => {
-    setTimeout(() => {
-      setPlanModalOpen(false);
-      setPlanModalStep('types');
-      setActiveAccountType(null);
-    }, 950);
+    if (!silent) {
+      toast.success(`${variant.name} añadido al carrito`);
+    }
   };
 
   const handlePickFromModal = (variant: Product) => {
@@ -161,14 +239,15 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
       return;
     }
 
-    addVariantToCart(variant);
-    setJustAddedLabel(
-      activeAccountType
-        ? `${activeAccountType} · ${useTierAxis ? variant.tier_name : variant.plan_type}`
-        : variant.name
-    );
+    addVariantToCart(variant, { silent: true });
+    const tierLabel = useTierAxis ? (variant.tier_name || '') : (variant.plan_type || '');
+    const tierInfo = getTierInfo(tierLabel, variant.description || '');
+    setJustAdded({
+      accountType: variant.account_type || variant.name,
+      variantLabel: tierLabel ? formatVariantSummary(tierLabel, tierInfo) : variant.name,
+      price: getPrice(variant.id, variant.price),
+    });
     setPlanModalStep('added');
-    closePlanModalAfterDelay();
   };
 
   const handleSelectAccountType = (type: string) => {
@@ -184,6 +263,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const handleOpenPlanModal = () => {
     setPlanModalStep('types');
     setActiveAccountType(null);
+    setJustAdded(null);
     setPlanModalOpen(true);
   };
 
@@ -339,109 +419,280 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
               if (!open) {
                 setPlanModalStep('types');
                 setActiveAccountType(null);
+                setJustAdded(null);
               }
             }}
           >
-            <DialogContent className="glass border-border sm:rounded-2xl max-w-sm" style={{ background: '#0d0d1a', color: '#fff' }}>
-              <DialogHeader>
-                <div className="flex items-center gap-2">
+            <DialogContent className="border-0 sm:rounded-2xl max-w-sm p-0 overflow-hidden gap-0" style={{ background: '#0d0d0f', color: '#fff' }}>
+              <div
+                className="h-[3px] w-full shrink-0"
+                style={{ background: `linear-gradient(90deg, transparent, ${serviceStyles.accent}, transparent)` }}
+              />
+
+              <div className="p-5">
+                <div className="flex items-center gap-3 min-w-0">
                   {planModalStep === 'variants' && (
                     <button
                       type="button"
                       onClick={() => { setPlanModalStep('types'); setActiveAccountType(null); }}
-                      className="text-slate-400 hover:text-white transition-colors"
+                      className="text-white/40 hover:text-white transition-colors shrink-0"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
                   )}
-                  <DialogTitle className="font-display">
-                    {planModalStep === 'variants'
-                      ? activeAccountType
-                      : planModalStep === 'added'
-                        ? 'Listo'
-                        : (product.group_name || product.name)}
-                  </DialogTitle>
+                  <div
+                    className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden border p-1.5"
+                    style={{ background: 'rgba(0,0,0,0.35)', borderColor: serviceStyles.border }}
+                  >
+                    <img src={product.image} alt="" className="w-full h-full object-contain" />
+                  </div>
+                  <div className="min-w-0">
+                    <DialogTitle className="font-display font-bold text-white text-base leading-tight truncate">
+                      {planModalStep === 'added' ? 'Añadido al carrito' : (product.group_name || product.name)}
+                    </DialogTitle>
+                    <DialogDescription className="text-xs text-white/50 truncate">
+                      {planModalStep === 'added'
+                        ? 'Puedes seguir comprando o pagar ya'
+                        : planModalStep === 'variants'
+                          ? `${activeAccountType} · elige el plan`
+                          : 'Elige el tipo de cuenta'}
+                    </DialogDescription>
+                  </div>
                 </div>
+
                 {planModalStep !== 'added' && (
-                  <DialogDescription className="text-sm text-[hsl(var(--foreground)/0.7)]">
-                    {planModalStep === 'variants'
-                      ? (useTierAxis ? 'Elegí el nivel del plan' : 'Elegí la duración')
-                      : 'Elegí el tipo de cuenta'}
-                  </DialogDescription>
-                )}
-              </DialogHeader>
-
-              <AnimatePresence mode="wait">
-                {planModalStep === 'types' && (
-                  <motion.div
-                    key="types"
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 8 }}
-                    transition={{ duration: 0.15 }}
-                    className="flex flex-col gap-2 mt-2"
-                  >
-                    {accountTypes.map((type) => {
-                      const cheapestForType = Math.min(
-                        ...variants!.filter(v => v.account_type === type).map(v => getPrice(v.id, v.price))
-                      );
-                      return (
-                        <button
-                          key={type}
-                          type="button"
-                          onClick={() => handleSelectAccountType(type)}
-                          className="w-full rounded-xl border border-primary/20 bg-primary/10 px-4 py-3 text-sm font-medium text-left text-white hover:bg-primary/20 transition-colors flex items-center justify-between"
-                        >
-                          <span>{type}</span>
-                          <span style={{ color: serviceStyles.accent }}>Desde {formatPrice(cheapestForType)}</span>
-                        </button>
-                      );
-                    })}
-                  </motion.div>
+                  <div className="flex items-center flex-wrap gap-1 mt-3 text-[10px] font-bold uppercase tracking-wider">
+                    {(() => {
+                      const currentIndex = planModalStep === 'types' ? 0 : 1;
+                      const breadcrumbSteps = [
+                        { key: 'types', label: activeAccountType ? activeAccountType.toUpperCase() : 'TIPO DE CUENTA' },
+                        { key: 'variants', label: 'PLAN' },
+                        { key: 'added', label: 'CONFIRMAR' },
+                      ];
+                      return breadcrumbSteps.map((step, i) => {
+                        const color = i < currentIndex
+                          ? '#fff'
+                          : i === currentIndex
+                            ? serviceStyles.accent
+                            : 'rgba(255,255,255,0.35)';
+                        return (
+                          <span key={step.key} className="flex items-center gap-1">
+                            <span style={{ color }}>{step.label}</span>
+                            {i < breadcrumbSteps.length - 1 && <span className="text-white/20 font-normal">›</span>}
+                          </span>
+                        );
+                      });
+                    })()}
+                  </div>
                 )}
 
-                {planModalStep === 'variants' && (
-                  <motion.div
-                    key="variants"
-                    initial={{ opacity: 0, x: 8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -8 }}
-                    transition={{ duration: 0.15 }}
-                    className="flex flex-col gap-2 mt-2"
-                  >
-                    {variantsForActiveType.map((v) => (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => handlePickFromModal(v)}
-                        className="w-full rounded-xl border border-primary/20 bg-primary/10 px-4 py-3 text-sm font-medium text-left text-white hover:bg-primary/20 transition-colors flex items-center justify-between"
-                      >
-                        <span>{useTierAxis ? v.tier_name : v.plan_type}</span>
-                        <span style={{ color: serviceStyles.accent }}>{formatPrice(getPrice(v.id, v.price))}</span>
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-
-                {planModalStep === 'added' && (
-                  <motion.div
-                    key="added"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="flex flex-col items-center justify-center py-8 gap-3"
-                  >
+                <AnimatePresence mode="wait">
+                  {planModalStep === 'types' && (
                     <motion.div
-                      initial={{ scale: 0.3, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={{ type: 'spring', stiffness: 260, damping: 12 }}
+                      key="types"
+                      initial={{ opacity: 0, x: -8 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 8 }}
+                      transition={{ duration: 0.15 }}
+                      className="flex flex-col gap-2.5 mt-4"
                     >
-                      <CircleCheck className="w-11 h-11 text-emerald-400" />
+                      {accountTypes.map((type) => {
+                        const variantsOfType = variants!.filter(v => v.account_type === type);
+                        const cheapestOfType = Math.min(...variantsOfType.map(v => getPrice(v.id, v.price)));
+                        const info = getAccountTypeInfo(type, variantsOfType[0]?.description || '');
+                        return (
+                          <button
+                            key={type}
+                            type="button"
+                            onClick={() => handleSelectAccountType(type)}
+                            className="relative w-full text-left rounded-xl border p-3.5 pr-8 transition-colors hover:border-white/20"
+                            style={{ borderColor: 'rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.03)' }}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="font-display font-bold text-white text-[15px]">{type}</div>
+                                <p className="text-xs text-white/50 mt-0.5 max-w-[170px]">{info.description}</p>
+                                {info.badges.length > 0 && (
+                                  <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
+                                    {info.badges.map((b) => (
+                                      <span key={b.label} className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-white/60">
+                                        <b.icon className="w-2.5 h-2.5" />
+                                        {b.label}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex flex-col items-end shrink-0">
+                                <span className="text-[9px] uppercase tracking-wide text-white/40">Desde</span>
+                                <span className="font-display font-bold text-lg leading-tight" style={{ color: serviceStyles.accent }}>
+                                  {formatPrice(cheapestOfType)}
+                                </span>
+                                <span className="text-[10px] text-white/35">{bsPrice(cheapestOfType)}</span>
+                              </div>
+                            </div>
+                            <ChevronRight className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/25" />
+                          </button>
+                        );
+                      })}
                     </motion.div>
-                    <p className="text-sm font-medium text-white">{justAddedLabel}</p>
-                    <p className="text-xs text-slate-400">Añadido al carrito</p>
-                  </motion.div>
+                  )}
+
+                  {planModalStep === 'variants' && (
+                    <motion.div
+                      key="variants"
+                      initial={{ opacity: 0, x: 8 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -8 }}
+                      transition={{ duration: 0.15 }}
+                      className="flex flex-col gap-2.5 mt-4"
+                    >
+                      {variantsForActiveType.map((v) => {
+                        const tierLabel = useTierAxis ? (v.tier_name || '') : (v.plan_type || v.name);
+                        const info = getTierInfo(tierLabel, v.description || '');
+                        const price = getPrice(v.id, v.price);
+                        const isCheapest = v.id === cheapestVariantIdForActiveType;
+                        const isRecommended = !isCheapest && v.id === recommendedVariantForActiveType?.id;
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() => handlePickFromModal(v)}
+                            className="relative w-full text-left rounded-xl border p-3.5 pr-9 transition-colors"
+                            style={{
+                              borderColor: isRecommended ? serviceStyles.accent : 'rgba(255,255,255,0.1)',
+                              background: isRecommended ? `${serviceStyles.accent}1a` : 'rgba(255,255,255,0.03)',
+                            }}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-display font-bold text-white text-[15px]">{tierLabel}</span>
+                                  {isCheapest && (
+                                    <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                      Más barato
+                                    </span>
+                                  )}
+                                  {isRecommended && (
+                                    <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                                      Más elegido
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-white/50 mt-1 max-w-[170px]">{info.description}</p>
+                                {(info.screens > 0 || info.quality) && (
+                                  <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
+                                    {info.screens > 0 && (
+                                      <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-white/60">
+                                        <Monitor className="w-2.5 h-2.5" />
+                                        {info.screens} pantalla{info.screens > 1 ? 's' : ''}
+                                      </span>
+                                    )}
+                                    {info.quality && (
+                                      <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-white/60">
+                                        <Wifi className="w-2.5 h-2.5" />
+                                        {info.quality}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex flex-col items-end shrink-0">
+                                <span className="font-display font-bold text-lg leading-tight" style={{ color: serviceStyles.accent }}>
+                                  {formatPrice(price)}
+                                </span>
+                                <span className="text-[10px] text-white/35">{bsPrice(price)}</span>
+                              </div>
+                            </div>
+                            <span
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center justify-center rounded-full w-5 h-5"
+                              style={isRecommended ? { background: serviceStyles.accent } : {}}
+                            >
+                              <ChevronRight className={`w-3.5 h-3.5 ${isRecommended ? 'text-white' : 'text-white/25'}`} />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </motion.div>
+                  )}
+
+                  {planModalStep === 'added' && justAdded && (
+                    <motion.div
+                      key="added"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="mt-4"
+                    >
+                      <div className="flex flex-col items-center text-center py-1">
+                        <motion.div
+                          initial={{ scale: 0.3, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ type: 'spring', stiffness: 260, damping: 12 }}
+                          className="w-14 h-14 rounded-full bg-emerald-500/15 flex items-center justify-center mb-3"
+                        >
+                          <CircleCheck className="w-8 h-8 text-emerald-400" />
+                        </motion.div>
+                        <p className="font-display font-bold text-lg text-white">Listo</p>
+                        <p className="text-xs text-white/50 mt-1 max-w-[260px]">
+                          Lo tendrás en tu panel 20-30 min después de verificar el pago.
+                        </p>
+                      </div>
+
+                      <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center gap-3">
+                        <div
+                          className="w-9 h-9 rounded-lg overflow-hidden border border-white/10 shrink-0 flex items-center justify-center p-1"
+                          style={{ background: 'rgba(0,0,0,0.35)' }}
+                        >
+                          <img src={product.image} alt="" className="w-full h-full object-contain" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-white truncate">
+                            {(product.group_name || product.name)} · {justAdded.accountType}
+                          </p>
+                          <p className="text-xs text-white/40 truncate">{justAdded.variantLabel}</p>
+                        </div>
+                        <span className="font-display font-bold text-sm text-white shrink-0">{formatPrice(justAdded.price)}</span>
+                      </div>
+
+                      <div
+                        className="mt-3 rounded-xl border px-3 py-2.5 flex items-center justify-between"
+                        style={{ borderColor: 'rgba(59,130,246,0.3)', background: 'rgba(59,130,246,0.08)' }}
+                      >
+                        <div className="flex items-center gap-2 text-sm text-white/80">
+                          <ShoppingCart className="w-4 h-4" />
+                          {items.length} servicio{items.length !== 1 ? 's' : ''} en el carrito
+                        </div>
+                        <span className="font-display font-bold text-white">{formatPrice(subtotal)}</span>
+                      </div>
+
+                      <div className="mt-4 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPlanModalOpen(false)}
+                          className="flex-1 rounded-lg border border-white/15 py-2.5 text-sm font-semibold text-white/80 hover:bg-white/5 transition-colors"
+                        >
+                          Seguir comprando
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setPlanModalOpen(false); navigate('/cart'); }}
+                          className="flex-1 rounded-lg py-2.5 text-sm font-semibold text-white flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 transition-colors"
+                        >
+                          Ir al carrito
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {planModalStep !== 'added' && (
+                  <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-center gap-1.5 text-[11px] text-white/40">
+                    <Clock className="w-3 h-3" />
+                    Pago verificado a mano · entrega 20-30 min
+                  </div>
                 )}
-              </AnimatePresence>
+              </div>
 
               <DialogClose />
             </DialogContent>
