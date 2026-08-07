@@ -1,17 +1,35 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { format, isValid, parseISO, addDays, differenceInCalendarDays } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import Header from '@/components/Header';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { toast } from 'sonner';
 import { NavLink } from '@/components/NavLink';
-import type { Database } from '@/integrations/supabase/types';
 import { addToCart } from '@/store/cartStore';
-import { getDaysUntilExpiry, parseUTCDate, getTodayUTC } from '@/lib/trafficLightUtils';
+import { ResellerKpiCards } from '@/components/reseller/ResellerKpiCards';
+import { ResellerAttentionPanel } from '@/components/reseller/ResellerAttentionPanel';
+import { ResellerFiltersBar, type ResellerSort } from '@/components/reseller/ResellerFiltersBar';
+import {
+  ResellerClientGroup,
+  type ResellerGroup,
+  type RowDraft,
+} from '@/components/reseller/ResellerClientGroup';
+import {
+  daysLeftFor,
+  formatDate,
+  formatDateLong,
+  getResellerCost,
+  getResellerProfit,
+  isActiveStatus,
+  isDueSoon,
+  isPendingStatus,
+  isValidWhatsAppFormat,
+  normalizeWhatsAppPhone,
+  parsePriceInput,
+  type ResellerFilter,
+  type ResellerSubscription,
+} from '@/components/reseller/resellerUtils';
 
 export const resellerDashboardRoute = '/reseller';
 
@@ -28,10 +46,7 @@ export function ResellerDashboardSidebarLink() {
         return;
       }
 
-      const { data, error } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', user.id);
+      const { data, error } = await supabase.from('user_roles').select('role').eq('user_id', user.id);
 
       if (!isMounted) return;
       if (error) {
@@ -65,8 +80,6 @@ export function ResellerDashboardSidebarLink() {
   );
 }
 
-type ResellerSubscription = Database['public']['Tables']['subscriptions']['Row'] & { client_phone?: string | null };
-
 type PendingCredentialChange = {
   id: string;
   subscription_id: string;
@@ -76,102 +89,36 @@ type PendingCredentialChange = {
   profile_name?: string | null;
   profile_pin?: string | null;
   next_renewal?: string | null;
-} & Record<string, any>;
+} & Record<string, unknown>;
 
-const formatRenewal = (renewal: string | null) => {
-  if (!renewal) {
-    return '-';
-  }
+const SUBSCRIPTION_COLUMNS =
+  'id, service_id, service_name, status, next_renewal, last_renewal, created_at, duration_days, profile_name, profile_pin, client_phone, custom_price, reseller_sale_price';
 
-  try {
-    const parsed = parseUTCDate(renewal);
-    return `${String(parsed.getUTCDate()).padStart(2, '0')}/${String(parsed.getUTCMonth() + 1).padStart(2, '0')}/${parsed.getUTCFullYear()}`;
-  } catch {
-    return '-';
-  }
-};
-
-const formatRenewalLong = (renewal: string | null) => {
-  if (!renewal) return '-';
-
-  try {
-    const parsed = parseUTCDate(renewal);
-    return `${parsed.getUTCDate()} de ${new Intl.DateTimeFormat('es-ES', { month: 'long', timeZone: 'UTC' }).format(parsed)} de ${parsed.getUTCFullYear()}`;
-  } catch {
-    return '-';
-  }
-};
-
-const getDaysBadge = (days: number | null) => {
-  if (days === null) return null;
-  const baseClasses = 'inline-flex rounded-full px-3 py-1 text-xs font-semibold';
-  if (days > 7) {
-    return <span className={`${baseClasses} bg-emerald-500/15 text-emerald-200 border border-emerald-500/20`}>{days} día{days === 1 ? '' : 's'}</span>;
-  }
-  if (days >= 1) {
-    return <span className={`${baseClasses} bg-[#FFC966] text-[#412402]`}>{days} día{days === 1 ? '' : 's'}</span>;
-  }
-  return <span className={`${baseClasses} bg-destructive/15 text-destructive border border-destructive/30`}>{days} día{days === 1 ? '' : 's'}</span>;
-};
-
-const isSoonRenewal = (renewal: string | null) => {
-  if (!renewal) return false;
-
-  try {
-    const parsed = parseUTCDate(renewal);
-    const today = getTodayUTC();
-    const lastDay = addDays(today, 7);
-    return parsed >= today && parsed <= lastDay;
-  } catch {
-    return false;
-  }
-};
-
-const statusBadge = (status: string) => {
-  const normalized = status?.toLowerCase();
-  switch (normalized) {
-    case 'active':
-      return 'bg-[#5DCAA5] text-[#04342C]';
-    case 'pending':
-      return 'bg-sky-600/10 border border-sky-600/30 text-sky-300';
-    case 'expired':
-      return 'bg-slate-700/30 text-slate-100 border border-slate-600';
-    case 'cancelled':
-      return 'bg-destructive/20 text-destructive border border-destructive/30';
-    default:
-      return 'bg-muted/20 text-muted-foreground border border-border';
-  }
-};
-
-const statusLabel = (status: string) => {
-  const normalized = status?.toLowerCase();
-  switch (normalized) {
-    case 'active':
-      return 'Activo';
-    case 'pending':
-      return 'Pendiente';
-    case 'expired':
-      return 'Expirado';
-    case 'cancelled':
-      return 'Cancelado';
-    default:
-      return status || 'Desconocido';
-  }
-};
+const emptyDraft: RowDraft = { salePrice: '', name: '', phone: '', pin: '' };
 
 const ResellerDashboard = () => {
   const { user, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
+
   const [subscriptions, setSubscriptions] = useState<ResellerSubscription[]>([]);
+  const [resellerPriceByService, setResellerPriceByService] = useState<Record<string, number>>({});
+  const [pendingChanges, setPendingChanges] = useState<Record<string, PendingCredentialChange>>({});
+  const [displayName, setDisplayName] = useState<string>('');
   const [isReseller, setIsReseller] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
-  const [openCredentialPanels, setOpenCredentialPanels] = useState<string[]>([]);
-  const [editFields, setEditFields] = useState<Record<string, { name: string; phone: string; pin: string; saving?: boolean }>>({});
-  const [pendingChanges, setPendingChanges] = useState<Record<string, PendingCredentialChange>>({});
-  const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'all' | 'soon' | 'pending' | 'expired' | 'cancelled'>('all');
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [filter, setFilter] = useState<ResellerFilter>('all');
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<ResellerSort>('expiry');
+  const [openGroups, setOpenGroups] = useState<string[]>([]);
+  const [openRowIds, setOpenRowIds] = useState<string[]>([]);
+
+  const [draftOverrides, setDraftOverrides] = useState<Record<string, RowDraft>>({});
+  const [savingIds, setSavingIds] = useState<string[]>([]);
+  const [renewingId, setRenewingId] = useState<string | null>(null);
+
+  // ---------------------------------------------------------------- carga
 
   const loadDashboardData = useCallback(async () => {
     if (!user?.id) return;
@@ -179,13 +126,12 @@ const ResellerDashboard = () => {
     setLoading(true);
     setLoadError(null);
 
-    const [rolesRes, subsRes] = await Promise.all([
+    const [rolesRes, profileRes, subsRes] = await Promise.all([
       supabase.from('user_roles').select('role').eq('user_id', user.id),
+      supabase.from('profiles').select('display_name').eq('user_id', user.id).maybeSingle(),
       supabase
         .from('subscriptions')
-        .select(
-          'id, profile_name, profile_pin, service_name, status, next_renewal, duration_days, user_id, client_phone',
-        )
+        .select(SUBSCRIPTION_COLUMNS)
         .eq('user_id', user.id)
         .order('next_renewal', { ascending: true }),
     ]);
@@ -202,6 +148,7 @@ const ResellerDashboard = () => {
     const roles = (rolesRes.data ?? []) as Array<{ role: string }>;
     const resellerRole = roles.some((row) => row.role === 'reseller');
     setIsReseller(resellerRole);
+    setDisplayName(profileRes.data?.display_name?.trim() || '');
 
     if (!resellerRole) {
       setSubscriptions([]);
@@ -210,44 +157,53 @@ const ResellerDashboard = () => {
       return;
     }
 
-    let subscriptionsData = ((subsRes.data as unknown) as ResellerSubscription[]) || [];
-
+    // Las credenciales no viajan en el select plano: se rellenan más abajo por RPC.
+    let subscriptionsData = (((subsRes.data as unknown) as ResellerSubscription[]) || []).map((sub) => ({
+      ...sub,
+      credential_email: null,
+      credential_password: null,
+      reseller_sale_price: sub.reseller_sale_price !== null && sub.reseller_sale_price !== undefined
+        ? Number(sub.reseller_sale_price)
+        : null,
+      custom_price: sub.custom_price !== null && sub.custom_price !== undefined ? Number(sub.custom_price) : null,
+    }));
     const subscriptionIds = subscriptionsData.map((subscription) => subscription.id).filter(Boolean);
 
+    // Credenciales descifradas por RPC (no viajan en el select plano).
     if (subscriptionIds.length > 0) {
-      const { data: credsData, error: credsError } = await supabase.rpc(
-        'get_subscriptions_credentials_batch',
-        { _subscription_ids: subscriptionIds },
-      );
+      const { data: credsData, error: credsError } = await supabase.rpc('get_subscriptions_credentials_batch', {
+        _subscription_ids: subscriptionIds,
+      });
 
       if (!credsError && credsData) {
-        const credsMap = (credsData as any[]).reduce((acc, row) => {
-          acc[row.id] = row;
-          return acc;
-        }, {} as Record<string, { credential_email: string | null; credential_password: string | null }>);
+        const credsMap = (credsData as Array<{ id: string; credential_email: string | null; credential_password: string | null }>).reduce(
+          (acc, row) => {
+            acc[row.id] = row;
+            return acc;
+          },
+          {} as Record<string, { credential_email: string | null; credential_password: string | null }>,
+        );
 
         subscriptionsData = subscriptionsData.map((sub) => ({
           ...sub,
-          credential_email: credsMap[sub.id]?.credential_email ?? sub.credential_email,
-          credential_password: credsMap[sub.id]?.credential_password ?? sub.credential_password,
+          credential_email: credsMap[sub.id]?.credential_email ?? sub.credential_email ?? null,
+          credential_password: credsMap[sub.id]?.credential_password ?? sub.credential_password ?? null,
         }));
       }
     }
 
     setSubscriptions(subscriptionsData);
 
+    // Cambios de credenciales aún no notificados al cliente.
     if (subscriptionIds.length > 0) {
-      const { data: changesData, error: changesError } = await supabase.rpc(
-        'get_pending_credential_changes',
-        { _subscription_ids: subscriptionIds },
-      );
+      const { data: changesData, error: changesError } = await supabase.rpc('get_pending_credential_changes', {
+        _subscription_ids: subscriptionIds,
+      });
 
       if (!changesError && changesData) {
         const pendingMap = (changesData as PendingCredentialChange[]).reduce(
           (acc, change) => {
-            if (!acc[change.subscription_id]) {
-              acc[change.subscription_id] = change;
-            }
+            if (!acc[change.subscription_id]) acc[change.subscription_id] = change;
             return acc;
           },
           {} as Record<string, PendingCredentialChange>,
@@ -263,49 +219,77 @@ const ResellerDashboard = () => {
     setLoading(false);
   }, [user?.id]);
 
-  useEffect(() => {
-    if (!user?.id || authLoading) {
-      return;
-    }
+  /**
+   * Precio de reseller vigente por servicio: se usa como costo cuando la
+   * suscripción no tiene custom_price congelado.
+   */
+  const loadResellerPrices = useCallback(async () => {
+    if (!user?.id) return;
 
-    void loadDashboardData();
-  }, [user?.id, authLoading, loadDashboardData]);
+    const [servicesRes, myPricesRes, defaultsRes] = await Promise.all([
+      supabase.from('services').select('id, price'),
+      supabase.from('reseller_prices').select('service_id, custom_price, discount_percent').eq('reseller_id', user.id),
+      supabase.from('reseller_price_defaults').select('service_id, custom_price, discount_percent'),
+    ]);
 
-  // Realtime updates: reflect changes made by admin or other actors
-  useEffect(() => {
-    const channel = supabase.channel('reseller-subscriptions-realtime');
+    type PriceRow = { service_id: string | null; custom_price: number | null; discount_percent: number | null };
 
-    const handleSubscriptionChange = (payload: any) => {
-      const { eventType, new: newRow, old: oldRow } = payload;
-      setSubscriptions((prev) => {
-        const next = [...prev];
-        if (eventType === 'INSERT' && newRow) {
-          // insert at front
-          return [newRow as ResellerSubscription, ...next];
+    const byService: Record<string, number> = {};
+    const basePrices: Record<string, number> = {};
+
+    ((servicesRes.data ?? []) as Array<{ id: string; price: number | null }>).forEach((service) => {
+      basePrices[service.id] = Number(service.price ?? 0);
+    });
+
+    const applyRows = (rows: PriceRow[]) => {
+      rows.forEach((row) => {
+        if (!row.service_id) return;
+        if (row.custom_price !== null && row.custom_price !== undefined) {
+          byService[row.service_id] = Number(row.custom_price);
+          return;
         }
-        if (eventType === 'UPDATE' && newRow) {
-          const idx = next.findIndex((r) => r.id === newRow.id);
-          if (idx >= 0) {
-            next[idx] = newRow as ResellerSubscription;
-            return next;
+        if (row.discount_percent !== null && row.discount_percent !== undefined) {
+          const base = basePrices[row.service_id];
+          if (base !== undefined) {
+            byService[row.service_id] = base * (1 - Number(row.discount_percent) / 100);
           }
-          return [newRow as ResellerSubscription, ...next];
         }
-        if (eventType === 'DELETE' && oldRow) {
-          return next.filter((r) => r.id !== oldRow.id);
-        }
-        return prev;
       });
     };
 
+    // Los defaults globales se aplican primero; el precio propio del reseller manda.
+    applyRows((defaultsRes.data ?? []) as PriceRow[]);
+    applyRows((myPricesRes.data ?? []) as PriceRow[]);
+
+    setResellerPriceByService(byService);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || authLoading) return;
+    void loadDashboardData();
+    void loadResellerPrices();
+  }, [user?.id, authLoading, loadDashboardData, loadResellerPrices]);
+
+  // Realtime: reflejar cambios hechos por el admin.
+  useEffect(() => {
+    if (!user?.id) return undefined;
+
+    const channel = supabase.channel('reseller-subscriptions-realtime');
+
     channel
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'subscriptions' }, handleSubscriptionChange)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'subscriptions', filter: `user_id=eq.${user.id}` },
+        () => {
+          void loadDashboardData();
+        },
+      )
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [user?.id, loadDashboardData]);
 
   useEffect(() => {
     const subscriptionIds = subscriptions.map((subscription) => subscription.id).filter(Boolean);
@@ -315,19 +299,22 @@ const ResellerDashboard = () => {
     const quotedIds = subscriptionIds.map((id) => `'${id.replace(/'/g, "''")}'`).join(',');
     const filter = `subscription_id=in.(${quotedIds})`;
 
-    const handleCredentialChangeInsert = (payload: any) => {
-      const change = payload.new as PendingCredentialChange;
+    const handleCredentialChangeInsert = (payload: { new: PendingCredentialChange }) => {
+      const change = payload.new;
       if (!change?.subscription_id) return;
 
       setPendingChanges((prev) => ({ ...prev, [change.subscription_id]: change }));
 
       const subscription = subscriptions.find((sub) => sub.id === change.subscription_id);
-      const serviceName = subscription?.service_name || 'tu servicio';
-      toast.success(`🔐 Se actualizaron las credenciales de ${serviceName}`);
+      toast.success(`🔐 Se actualizaron las credenciales de ${subscription?.service_name || 'tu servicio'}`);
     };
 
     channel
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'credential_changes', filter }, handleCredentialChangeInsert)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'credential_changes', filter },
+        handleCredentialChangeInsert,
+      )
       .subscribe();
 
     return () => {
@@ -335,74 +322,215 @@ const ResellerDashboard = () => {
     };
   }, [subscriptions]);
 
-  const activeCount = useMemo(() => subscriptions.filter((s) => s.status === 'active').length, [subscriptions]);
+  // ------------------------------------------------------------- cálculos
 
-  const soonCount = useMemo(
-    () => subscriptions.filter((s) => s.status === 'active' && isSoonRenewal(s.next_renewal)).length,
-    [subscriptions],
+  const costOf = useCallback(
+    (sub: ResellerSubscription) => getResellerCost(sub, resellerPriceByService),
+    [resellerPriceByService],
   );
 
-  const pendingCount = useMemo(() => subscriptions.filter((s) => s.status === 'pending').length, [subscriptions]);
-
-  const totalCount = useMemo(() => subscriptions.length, [subscriptions]);
-
-  const totalServices = useMemo(
-    () => new Set(subscriptions.map((subscription) => subscription.service_name || '')).size,
-    [subscriptions],
+  const profitOf = useCallback(
+    (sub: ResellerSubscription) => getResellerProfit(sub.reseller_sale_price, costOf(sub)),
+    [costOf],
   );
 
-  const filteredSubscriptions = useMemo(() => {
-    const matched = subscriptions.filter((s) => {
-      switch (activeTab) {
-        case 'soon':
-          return s.status === 'active' && isSoonRenewal(s.next_renewal);
-        case 'pending':
-          return s.status === 'pending';
-        case 'expired':
-          return s.status === 'expired';
-        case 'cancelled':
-          return s.status === 'cancelled';
-        default:
-          return true;
+  const counts = useMemo(() => {
+    let dueSoon = 0;
+    let pending = 0;
+    let expired = 0;
+    let cancelled = 0;
+
+    subscriptions.forEach((sub) => {
+      if (isDueSoon(sub)) dueSoon += 1;
+      if (isPendingStatus(sub.status)) pending += 1;
+      if (sub.status === 'expired') expired += 1;
+      if (sub.status === 'cancelled') cancelled += 1;
+    });
+
+    return { dueSoon, pending, expired, cancelled, total: subscriptions.length };
+  }, [subscriptions]);
+
+  const kpis = useMemo(() => {
+    let totalSold = 0;
+    let totalProfit = 0;
+    let pricedCount = 0;
+    let unpricedCount = 0;
+
+    subscriptions.forEach((sub) => {
+      if (sub.status === 'cancelled') return;
+
+      if (sub.reseller_sale_price !== null) {
+        totalSold += Number(sub.reseller_sale_price);
+        pricedCount += 1;
+        const profit = profitOf(sub);
+        if (profit !== null) totalProfit += profit;
+      } else if (isActiveStatus(sub.status) || isPendingStatus(sub.status)) {
+        unpricedCount += 1;
       }
     });
-    return matched;
-  }, [subscriptions, activeTab]);
 
-  const groupedByProfile = useMemo(() => {
-    const map: Record<string, ResellerSubscription[]> = {};
-    filteredSubscriptions.forEach((s) => {
-      const key = s.profile_name || 'Sin nombre';
-      if (!map[key]) map[key] = [];
-      map[key].push(s);
+    return { totalSold, totalProfit, pricedCount, unpricedCount };
+  }, [subscriptions, profitOf]);
+
+  const activeClientCount = useMemo(
+    () =>
+      new Set(
+        subscriptions
+          .filter((sub) => isActiveStatus(sub.status))
+          .map((sub) => (sub.profile_name || 'Sin nombre').trim().toLowerCase()),
+      ).size,
+    [subscriptions],
+  );
+
+  const attentionItems = useMemo(() => {
+    return subscriptions
+      .filter((sub) => isDueSoon(sub) || isPendingStatus(sub.status))
+      .sort((a, b) => {
+        const daysA = daysLeftFor(a) ?? Number.MAX_SAFE_INTEGER;
+        const daysB = daysLeftFor(b) ?? Number.MAX_SAFE_INTEGER;
+        return daysA - daysB;
+      })
+      .slice(0, 6);
+  }, [subscriptions]);
+
+  const filteredSubscriptions = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    return subscriptions.filter((sub) => {
+      switch (filter) {
+        case 'dueSoon':
+          if (!isDueSoon(sub)) return false;
+          break;
+        case 'pending':
+          if (!isPendingStatus(sub.status)) return false;
+          break;
+        case 'expired':
+          if (sub.status !== 'expired') return false;
+          break;
+        case 'cancelled':
+          if (sub.status !== 'cancelled') return false;
+          break;
+        default:
+          break;
+      }
+
+      if (!query) return true;
+      return (
+        (sub.profile_name || '').toLowerCase().includes(query) ||
+        (sub.service_name || '').toLowerCase().includes(query) ||
+        (sub.credential_email || '').toLowerCase().includes(query) ||
+        (sub.client_phone || '').toLowerCase().includes(query)
+      );
+    });
+  }, [subscriptions, filter, search]);
+
+  const groups = useMemo<ResellerGroup[]>(() => {
+    const map = new Map<string, ResellerSubscription[]>();
+
+    filteredSubscriptions.forEach((sub) => {
+      const key = (sub.profile_name || 'Sin nombre').trim() || 'Sin nombre';
+      const bucket = map.get(key);
+      if (bucket) bucket.push(sub);
+      else map.set(key, [sub]);
+    });
+
+    const built = Array.from(map.entries()).map(([key, subs]) => {
+      const sorted = [...subs].sort((a, b) => {
+        const daysA = daysLeftFor(a) ?? Number.MAX_SAFE_INTEGER;
+        const daysB = daysLeftFor(b) ?? Number.MAX_SAFE_INTEGER;
+        if (daysA !== daysB) return daysA - daysB;
+        return (a.service_name || '').localeCompare(b.service_name || '');
+      });
+
+      return {
+        key,
+        clientName: key,
+        clientPhone: sorted.find((sub) => sub.client_phone)?.client_phone ?? null,
+        subscriptions: sorted,
+        activeCount: sorted.filter((sub) => isActiveStatus(sub.status)).length,
+        anyDueSoon: sorted.some(isDueSoon),
+        totalProfit: sorted.reduce((sum, sub) => sum + (profitOf(sub) ?? 0), 0),
+      };
+    });
+
+    const soonestOf = (group: ResellerGroup) =>
+      group.subscriptions.reduce((min, sub) => {
+        const days = daysLeftFor(sub);
+        return days !== null && days < min ? days : min;
+      }, Number.MAX_SAFE_INTEGER);
+
+    const newestOf = (group: ResellerGroup) =>
+      group.subscriptions.reduce((max, sub) => {
+        const created = sub.created_at ? new Date(sub.created_at).getTime() : 0;
+        return created > max ? created : max;
+      }, 0);
+
+    switch (sort) {
+      case 'recent':
+        return built.sort((a, b) => newestOf(b) - newestOf(a));
+      case 'client':
+        return built.sort((a, b) => a.clientName.localeCompare(b.clientName));
+      case 'profit':
+        return built.sort((a, b) => b.totalProfit - a.totalProfit);
+      default:
+        return built.sort((a, b) => soonestOf(a) - soonestOf(b));
+    }
+  }, [filteredSubscriptions, sort, profitOf]);
+
+  // --------------------------------------------------------------- drafts
+
+  const baseDrafts = useMemo(() => {
+    const map: Record<string, RowDraft> = {};
+    subscriptions.forEach((sub) => {
+      map[sub.id] = {
+        salePrice: sub.reseller_sale_price !== null ? String(sub.reseller_sale_price) : '',
+        name: sub.profile_name ?? '',
+        phone: sub.client_phone ?? '',
+        pin: sub.profile_pin ?? '',
+      };
     });
     return map;
-  }, [filteredSubscriptions]);
+  }, [subscriptions]);
 
-  const getDaysRemaining = (renewal: string | null) => {
-    if (!renewal) return null;
-    return getDaysUntilExpiry(renewal);
-  };
+  const baseDraftsRef = useRef(baseDrafts);
+  baseDraftsRef.current = baseDrafts;
 
-  const getProfileInitials = (profileName?: string | null) => {
-    const name = (profileName || 'SN').trim();
-    const initials = name
-      .split(' ')
-      .filter(Boolean)
-      .map((word) => word[0].toUpperCase())
-      .join('');
-    return initials.slice(0, 2) || name.slice(0, 2).toUpperCase();
-  };
+  const drafts = useMemo(() => {
+    const map: Record<string, RowDraft> = {};
+    Object.entries(baseDrafts).forEach(([id, draft]) => {
+      map[id] = draftOverrides[id] ?? draft;
+    });
+    return map;
+  }, [baseDrafts, draftOverrides]);
 
-  const toggleGroup = (profileName: string) => {
-    setExpandedGroups((prev) => (prev.includes(profileName) ? prev.filter((name) => name !== profileName) : [...prev, profileName]));
-  };
+  const handleDraftChange = useCallback((id: string, field: keyof RowDraft, value: string) => {
+    setDraftOverrides((prev) => {
+      const base = prev[id] ?? baseDraftsRef.current[id] ?? emptyDraft;
+      return { ...prev, [id]: { ...base, [field]: value } };
+    });
+  }, []);
 
-  const toggleCredentialPanel = (id: string) => {
-    setOpenCredentialPanels((prev) => (prev.includes(id) ? prev.filter((panelId) => panelId !== id) : [...prev, id]));
-  };
+  /** Ganancia con el valor que el reseller está escribiendo, sin guardar aún. */
+  const draftProfitOf = useCallback(
+    (sub: ResellerSubscription) => {
+      const draft = drafts[sub.id];
+      const salePrice = draft ? parsePriceInput(draft.salePrice) : sub.reseller_sale_price;
+      return getResellerProfit(salePrice, costOf(sub));
+    },
+    [drafts, costOf],
+  );
 
-  const copyToClipboard = async (value: string, label: string) => {
+  // -------------------------------------------------------------- acciones
+
+  const toggleGroup = useCallback((key: string) => {
+    setOpenGroups((prev) => (prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]));
+  }, []);
+
+  const toggleRow = useCallback((id: string) => {
+    setOpenRowIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }, []);
+
+  const handleCopy = useCallback(async (value: string, label: string) => {
     if (!value) {
       toast.error(`No hay ${label.toLowerCase()} para copiar.`);
       return;
@@ -415,50 +543,158 @@ const ResellerDashboard = () => {
       console.error('[ResellerDashboard] Clipboard copy failed:', error);
       toast.error('No se pudo copiar al portapapeles.');
     }
-  };
+  }, []);
 
-  const getDaysText = (days: number | null) => {
-    if (days === null) return '';
-    if (days === 0) return 'vence hoy';
-    if (days === 1) return 'vence mañana';
-    if (days === 2 || days === 3) return `vence en ${days} días`;
-    return '';
-  };
+  const handleSave = useCallback(
+    async (sub: ResellerSubscription) => {
+      const draft = drafts[sub.id];
+      if (!draft) return;
 
-  const isValidWhatsAppFormat = (phone: string): boolean => {
-    return /^\+[1-9]\d{7,14}$/.test(phone.trim());
-  };
+      const trimmedPhone = draft.phone.trim();
+      if (trimmedPhone && !isValidWhatsAppFormat(trimmedPhone)) {
+        toast.error(
+          'El número de WhatsApp debe incluir el símbolo + y el código de país, sin espacios ni guiones. Ejemplo: +584241234567',
+        );
+        return;
+      }
 
-  const handleSendWhatsApp = async (subscription: ResellerSubscription) => {
-    const phone = subscription.client_phone?.trim();
-    if (!phone) {
-      toast.error('Añade el número del cliente primero');
-      return;
-    }
+      const rawSalePrice = draft.salePrice.trim();
+      const salePrice = parsePriceInput(rawSalePrice);
+      if (rawSalePrice !== '' && salePrice === null) {
+        toast.error('El precio de venta debe ser un número mayor o igual a 0.');
+        return;
+      }
 
-    const pendingChange = pendingChanges[subscription.id];
-    const daysRemaining = getDaysRemaining(subscription.next_renewal);
-    const serviceName = subscription.service_name?.toUpperCase() ?? 'SERVICIO';
-    const profileName = subscription.profile_name || 'Cliente';
-    const profilePin = subscription.profile_pin || '-';
-    const email = pendingChange?.credential_email ?? subscription.credential_email ?? '-';
-    const password = pendingChange?.credential_password ?? subscription.credential_password ?? '-';
+      setSavingIds((prev) => [...prev, sub.id]);
 
-    let message = '';
-    let isCredentialMessage = false;
+      const { error } = await supabase
+        .from('subscriptions')
+        .update({
+          profile_name: draft.name.trim() || null,
+          profile_pin: draft.pin.trim() || null,
+          client_phone: trimmedPhone || null,
+          reseller_sale_price: salePrice,
+        })
+        .eq('id', sub.id);
 
-    if (pendingChange) {
-      isCredentialMessage = true;
-      const oldEmailLine = pendingChange.old_email ? `📧 Correo Viejo: ${pendingChange.old_email}\n` : '';
-      const nextRenewalText = formatRenewalLong(pendingChange.next_renewal ?? subscription.next_renewal);
+      setSavingIds((prev) => prev.filter((id) => id !== sub.id));
 
-      message = `🔐 NUEVAS CREDENCIALES 🔐\n\nHola estimado(a), le informamos que las credenciales de su servicio ${serviceName} han sido actualizadas.\n${oldEmailLine}📧 Correo Nuevo: ${email}\n🔑 Nueva contraseña: ${password}\n⚠️ IMPORTANTE: Su nombre de perfil y su PIN siguen siendo los mismos.\n🆔 INFORMACIÓN DEL PERFIL\n👤 Perfil: ${profileName}\n🔢 PIN: ${profilePin}\n\n🗓️ Fecha de expiración: ${nextRenewalText}.\n\n🔄 Para seguir disfrutando de su servicio, renueve antes de la fecha de expiración contactando a su proveedor.\n✅ *¡Gracias por su comprensión!*`;
-    } else if (subscription.status === 'active' && daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3) {
-      const daysText = getDaysText(daysRemaining);
-      const renewalDate = formatRenewal(subscription.next_renewal);
-      message = `✨ ¡Hola ${profileName}! ✨
+      if (error) {
+        console.error('[ResellerDashboard] Inline update error:', error);
+        toast.error('No se pudo guardar los cambios.');
+        return;
+      }
 
-💖 Te recordamos con cariño que tu suscripción de *${subscription.service_name}* ${daysText}.
+      setDraftOverrides((prev) => {
+        const next = { ...prev };
+        delete next[sub.id];
+        return next;
+      });
+
+      toast.success('Cambios guardados');
+      await loadDashboardData();
+    },
+    [drafts, loadDashboardData],
+  );
+
+  const handleRenew = useCallback(
+    async (sub: ResellerSubscription) => {
+      if (!sub.service_name) return;
+      setRenewingId(sub.id);
+
+      try {
+        let found: {
+          id: string;
+          name: string;
+          price: number | null;
+          image_url: string | null;
+          description: string | null;
+          category: string | null;
+          badge: string | null;
+        } | null = null;
+
+        if (sub.service_id) {
+          const { data } = await supabase
+            .from('services')
+            .select('id, name, price, image_url, description, category, badge')
+            .eq('id', sub.service_id)
+            .maybeSingle();
+          found = data ?? null;
+        }
+
+        if (!found) {
+          const { data } = await supabase
+            .from('services')
+            .select('id, name, price, image_url, description, category, badge')
+            .ilike('name', `%${sub.service_name.trim()}%`)
+            .limit(1);
+          found = data?.[0] ?? null;
+        }
+
+        if (!found) {
+          toast.error(`No se encontró "${sub.service_name}" en el catálogo.`);
+          return;
+        }
+
+        addToCart({
+          id: found.id,
+          name: found.name,
+          description: found.description || `Renovación de servicio ${found.name}`,
+          price: Number(found.price || 0),
+          category: found.category || 'streaming',
+          image: found.image_url || '/logo192.png',
+          badge: found.badge || undefined,
+          renewal: true,
+          subscription_id: sub.id,
+          renewal_note: `Renovación de servicio: ${sub.service_name}`,
+          expires_at: sub.next_renewal ?? undefined,
+          cart_key: `renewal-${sub.id}`,
+        } as Parameters<typeof addToCart>[0]);
+
+        navigate('/cart');
+      } catch (error) {
+        console.error('[ResellerDashboard] Renew to cart error:', error);
+        toast.error('No se pudo agregar la renovación al carrito.');
+      } finally {
+        setRenewingId(null);
+      }
+    },
+    [navigate],
+  );
+
+  const handleSendWhatsApp = useCallback(
+    async (sub: ResellerSubscription) => {
+      const phone = sub.client_phone?.trim();
+      if (!phone) {
+        toast.error('Añade el número del cliente primero');
+        return;
+      }
+
+      const pendingChange = pendingChanges[sub.id];
+      const daysRemaining = daysLeftFor(sub);
+      const serviceName = sub.service_name?.toUpperCase() ?? 'SERVICIO';
+      const profileName = sub.profile_name || 'Cliente';
+      const profilePin = sub.profile_pin || '-';
+      const email = pendingChange?.credential_email ?? sub.credential_email ?? '-';
+      const password = pendingChange?.credential_password ?? sub.credential_password ?? '-';
+      const renewalDate = formatDate(sub.next_renewal);
+
+      let message = '';
+      let isCredentialMessage = false;
+
+      if (pendingChange) {
+        isCredentialMessage = true;
+        const oldEmailLine = pendingChange.old_email ? `📧 Correo Viejo: ${pendingChange.old_email}\n` : '';
+        const nextRenewalText = formatDateLong(pendingChange.next_renewal ?? sub.next_renewal);
+
+        message = `🔐 NUEVAS CREDENCIALES 🔐\n\nHola estimado(a), le informamos que las credenciales de su servicio ${serviceName} han sido actualizadas.\n${oldEmailLine}📧 Correo Nuevo: ${email}\n🔑 Nueva contraseña: ${password}\n⚠️ IMPORTANTE: Su nombre de perfil y su PIN siguen siendo los mismos.\n🆔 INFORMACIÓN DEL PERFIL\n👤 Perfil: ${profileName}\n🔢 PIN: ${profilePin}\n\n🗓️ Fecha de expiración: ${nextRenewalText}.\n\n🔄 Para seguir disfrutando de su servicio, renueve antes de la fecha de expiración contactando a su proveedor.\n✅ *¡Gracias por su comprensión!*`;
+      } else if (isActiveStatus(sub.status) && daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3) {
+        const daysText =
+          daysRemaining === 0 ? 'vence hoy' : daysRemaining === 1 ? 'vence mañana' : `vence en ${daysRemaining} días`;
+
+        message = `✨ ¡Hola ${profileName}! ✨
+
+💖 Te recordamos con cariño que tu suscripción de *${sub.service_name}* ${daysText}.
 
 📧 Correo: ${email}
 📆 Fecha de expiración: ${renewalDate}
@@ -469,466 +705,164 @@ const ResellerDashboard = () => {
 No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
 
 ¡Muchas gracias por tu preferencia y por ser parte de nuestra familia! 🎀🌈`;
-    } else if (subscription.status === 'active' && Number(subscription.duration_days) === 30) {
-      const renewalDate = formatRenewal(subscription.next_renewal);
-      message = `_❤️Muchas gracias por su confianza, a continuación les dejaré sus datos; con lo cual podrá ingresar a su PANTALLA   *${subscription.service_name}*_*❤️\n*Correo:* ${email}\n🥳 *Contraseña:* ${password}\n🌀  _Su pantalla que va a usar se encuentran identificada como:_   \n👤 Perfil: ${profileName}\n✅ _Pin:_ *${profilePin}*\n🕒_Su fecha de renovación será el dia: *${renewalDate}*\n-----------------------------------------\n _*TÉRMINOS Y CONDICIONES*_\n 🤝🏻  _*Ten en cuenta que estás adquiriendo 1 PANTALLA, Por ende solo la puedes utilizar en 1 DISPOSITIVO en caso de dectectar 2 dispositivos se suspende el servicio perdiendo la garantía*._ ✅  \n      ❤️ _Disfruta en familia_ ❤️\n*#No olvides Recomendarnos🙏🏻*`;
-    } else {
-      message = `Hola, te escribimos de Vortex Streaming.`;
-    }
-
-    const encodedMessage = encodeURIComponent(message);
-    window.location.href = `whatsapp://send?phone=${encodeURIComponent(phone)}&text=${encodedMessage}`;
-
-    if (isCredentialMessage && pendingChange?.id) {
-      const { error } = await (supabase as any)
-        .from('credential_changes')
-        .update({ notified_at: new Date().toISOString() })
-        .eq('id', pendingChange.id);
-
-      if (!error) {
-        setPendingChanges((prev) => {
-          const next = { ...prev };
-          delete next[subscription.id];
-          return next;
-        });
-      }
-    }
-  };
-
-  const handleInlineChange = (id: string, field: 'name' | 'pin' | 'phone', value: string) => {
-    setEditFields((prev) => ({
-      ...prev,
-      [id]: {
-        ...(prev[id] || { name: '', pin: '', phone: '' }),
-        [field]: value,
-      },
-    }));
-  };
-
-  const handleInlineSave = async (id: string) => {
-    const data = editFields[id];
-    if (!data) return;
-    setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: true } }));
-    const newProfileName = data.name;
-    const newProfilePin = data.pin;
-    const newClientPhone = data.phone;
-
-    if (newClientPhone && !isValidWhatsAppFormat(newClientPhone)) {
-      toast.error(
-        'El número de WhatsApp debe incluir el símbolo + y el código de país, sin espacios ni guiones. Ejemplo: +584241234567'
-      );
-      setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: false } }));
-      return;
-    }
-
-    const { error } = await supabase
-      .from('subscriptions')
-      .update({
-        profile_name: newProfileName,
-        profile_pin: newProfilePin,
-        client_phone: newClientPhone,
-      })
-      .eq('id', id);
-    if (error) {
-      console.error('[ResellerDashboard] Inline update error:', error);
-      setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: false } }));
-      toast.error('No se pudo guardar los cambios.');
-      return;
-    }
-
-    setEditFields((prev) => ({ ...prev, [id]: { ...prev[id], saving: false } }));
-    toast.success('Cambios guardados');
-
-    // Refrescar la lista de suscripciones para reflejar los cambios de forma segura
-    try {
-      await loadDashboardData();
-    } catch (err) {
-      console.error('[ResellerDashboard] Error reloading dashboard data after inline save:', err);
-    }
-  };
-
-  const setActiveFilter = (tab: 'all' | 'soon' | 'pending' | 'expired' | 'cancelled') => {
-    setActiveTab(tab);
-    setExpandedGroups([]);
-    setOpenCredentialPanels([]);
-  };
-
-  const renewToCart = async (subscription: ResellerSubscription) => {
-    if (!subscription?.service_name) return;
-    try {
-      const clean = subscription.service_name.trim();
-      const { data: services } = await supabase
-        .from('services')
-        .select('id, name, price, image_url, description, category, badge, plan_type')
-        .ilike('name', `%${clean}%`)
-        .limit(1);
-
-      const found = (services && services[0]) as any | undefined;
-      if (!found) {
-        console.error('[ResellerDashboard] Servicio no encontrado en catálogo:', subscription.service_name);
-        return;
+      } else if (isActiveStatus(sub.status) && Number(sub.duration_days) === 30) {
+        message = `_❤️Muchas gracias por su confianza, a continuación les dejaré sus datos; con lo cual podrá ingresar a su PANTALLA   *${sub.service_name}*_*❤️\n*Correo:* ${email}\n🥳 *Contraseña:* ${password}\n🌀  _Su pantalla que va a usar se encuentran identificada como:_   \n👤 Perfil: ${profileName}\n✅ _Pin:_ *${profilePin}*\n🕒_Su fecha de renovación será el dia: *${renewalDate}*\n-----------------------------------------\n _*TÉRMINOS Y CONDICIONES*_\n 🤝🏻  _*Ten en cuenta que estás adquiriendo 1 PANTALLA, Por ende solo la puedes utilizar en 1 DISPOSITIVO en caso de dectectar 2 dispositivos se suspende el servicio perdiendo la garantía*._ ✅  \n      ❤️ _Disfruta en familia_ ❤️\n*#No olvides Recomendarnos🙏🏻*`;
+      } else {
+        message = `Hola, te escribimos de Vortex Streaming.`;
       }
 
-      const product = {
-        id: found.id,
-        name: found.name,
-        description: found.description || `Renovación de servicio ${found.name}`,
-        price: Number(found.price || 0),
-        category: found.category || 'streaming',
-        image: found.image_url || '/logo192.png',
-        badge: found.badge || undefined,
-        renewal: true,
-        subscription_id: subscription.id,
-        renewal_note: `Renovación de servicio: ${subscription.service_name}`,
-        expires_at: subscription.next_renewal ?? undefined,
-        cart_key: `renewal-${subscription.id}`,
-      } as any;
+      const encodedMessage = encodeURIComponent(message);
+      window.location.href = `whatsapp://send?phone=${normalizeWhatsAppPhone(phone)}&text=${encodedMessage}`;
 
-      addToCart(product);
-      navigate('/cart');
-    } catch (err) {
-      console.error('[ResellerDashboard] Renew to cart error:', err);
-    }
-  };
+      if (isCredentialMessage && pendingChange?.id) {
+        const { error } = await supabase
+          .from('credential_changes')
+          .update({ notified_at: new Date().toISOString() })
+          .eq('id', pendingChange.id);
+
+        if (!error) {
+          setPendingChanges((prev) => {
+            const next = { ...prev };
+            delete next[sub.id];
+            return next;
+          });
+        }
+      }
+    },
+    [pendingChanges],
+  );
+
+  const credentialUpdatedIds = useMemo(() => Object.keys(pendingChanges), [pendingChanges]);
+
+  // ---------------------------------------------------------------- vistas
+
+  const shell = (children: React.ReactNode) => (
+    <div className="flex min-h-screen flex-col bg-background">
+      <Header />
+      <main className="flex flex-1 items-center justify-center px-4 py-20 pt-24 text-white">{children}</main>
+    </div>
+  );
+
   if (authLoading || loading) {
-    return (
-      <div className="min-h-screen flex flex-col">
-        <Header />
-        <div className="flex-1 flex items-center justify-center bg-background px-4 py-20 text-white">
-          <div className="rounded-3xl border border-border bg-[#09090f] px-8 py-10 text-center shadow-lg shadow-black/20">
-            <p className="text-lg font-semibold">Cargando panel de reseller...</p>
-          </div>
-        </div>
-      </div>
+    return shell(
+      <div className="flex items-center gap-3 rounded-3xl border border-white/[0.07] bg-[#0b0d14] px-8 py-10 text-center">
+        <Loader2 className="h-5 w-5 animate-spin text-[#3B82F6]" aria-hidden="true" />
+        <p className="text-sm font-semibold">Cargando tu panel...</p>
+      </div>,
     );
   }
 
   if (!user) {
-    return (
-      <div className="min-h-screen flex flex-col">
-        <Header />
-        <div className="flex-1 flex items-center justify-center bg-background px-4 py-20 text-white">
-          <div className="rounded-3xl border border-border bg-[#09090f] px-8 py-10 text-center shadow-lg shadow-black/20">
-            <p className="text-lg font-semibold">Debes iniciar sesión para acceder a este panel.</p>
-            <Link to="/auth" className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:bg-primary/90">
-              Iniciar sesión
-            </Link>
-          </div>
-        </div>
-      </div>
+    return shell(
+      <div className="rounded-3xl border border-white/[0.07] bg-[#0b0d14] px-8 py-10 text-center">
+        <p className="text-lg font-semibold">Debes iniciar sesión para acceder a este panel.</p>
+        <Link
+          to="/auth"
+          className="mt-4 inline-flex rounded-2xl bg-[linear-gradient(135deg,#3B82F6,#1a5fd6)] px-4 py-2 text-sm font-semibold text-white transition hover:brightness-110"
+        >
+          Iniciar sesión
+        </Link>
+      </div>,
     );
   }
 
   if (!isReseller) {
-    return (
-      <div className="min-h-screen flex flex-col">
-        <Header />
-        <div className="flex-1 flex items-center justify-center bg-background px-4 py-20 text-white">
-          <div className="rounded-3xl border border-border bg-[#09090f] px-8 py-10 text-center shadow-lg shadow-black/20">
-            <p className="text-lg font-semibold">No tienes permiso para acceder a este panel.</p>
-            <p className="mt-2 text-sm text-muted-foreground">Este espacio está reservado para usuarios con rol de reseller.</p>
-          </div>
-        </div>
-      </div>
+    return shell(
+      <div className="rounded-3xl border border-white/[0.07] bg-[#0b0d14] px-8 py-10 text-center">
+        <p className="text-lg font-semibold">No tienes permiso para acceder a este panel.</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Este espacio está reservado para usuarios con rol de reseller.
+        </p>
+      </div>,
     );
   }
 
+  const greetingName = displayName || user.email?.split('@')[0] || 'reseller';
+
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="flex min-h-screen flex-col bg-background">
       <Header />
-      <main className="flex-1 bg-background px-4 py-8 text-white sm:px-6 lg:px-8 pt-24">
-      <div className="mx-auto max-w-7xl space-y-8">
-        <section className="rounded-3xl bg-[#0f1116] p-6 sm:p-8 shadow-lg shadow-black/20 border-l-[3px] border-primary">
-          <div className="space-y-3 sm:flex sm:items-end sm:justify-between sm:gap-6 sm:space-y-0">
-            <div>
-              <p className="text-sm uppercase tracking-[0.35em] text-primary">RESELLER</p>
-              <h1 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">Mi Panel de Reseller</h1>
-              <p className="mt-2 max-w-full text-sm text-muted-foreground sm:text-base">Gestiona tus clientes y suscripciones</p>
-            </div>
-          </div>
-        </section>
+      <main className="flex-1 px-4 py-6 pt-24 text-white sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1180px] space-y-4 sm:space-y-5">
+          {/* Encabezado */}
+          <section className="rounded-3xl border border-white/[0.07] bg-[#0b0d14] p-5 sm:p-6">
+            <p className="text-[10px] uppercase tracking-[0.35em] text-[#60A5FA] sm:text-[11px]">Panel de reseller</p>
+            <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+              Hola, {greetingName}
+            </h1>
+            <p className="mt-1.5 text-xs text-slate-400 sm:text-sm">
+              {counts.total} {counts.total === 1 ? 'suscripción' : 'suscripciones'} · {activeClientCount}{' '}
+              {activeClientCount === 1 ? 'cliente activo' : 'clientes activos'}
+            </p>
+          </section>
 
-        <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-3xl bg-[#0f1116] p-6 shadow-sm">
-            <p className="text-sm uppercase tracking-[0.3em] text-muted-foreground">Suscripciones Activas</p>
-            <p className="mt-4 text-4xl font-semibold text-white">{activeCount}</p>
-          </div>
-          <div className="rounded-3xl bg-[#0f1116] p-6 shadow-sm">
-            <p className="text-sm uppercase tracking-[0.3em] text-[#FFC966]">Vence Pronto</p>
-            <p className="mt-4 text-4xl font-semibold text-[#FFC966]">{soonCount}</p>
-          </div>
-          <div className="rounded-3xl bg-[#0f1116] p-6 shadow-sm">
-            <p className="text-sm uppercase tracking-[0.3em] text-sky-400">Confirmaciones Pendientes</p>
-            <p className="mt-4 text-4xl font-semibold text-sky-400">{pendingCount}</p>
-          </div>
-          <div className="rounded-3xl bg-[#0f1116] p-6 shadow-sm">
-            <p className="text-sm uppercase tracking-[0.3em] text-muted-foreground">Total</p>
-            <p className="mt-4 text-4xl font-semibold text-white">{totalCount}</p>
-          </div>
-        </section>
-
-        <section className="rounded-3xl bg-[#0f1116] p-4 sm:p-6 shadow-lg">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-xl font-semibold text-white">Suscripciones</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Listado de suscripciones asignadas a tu cuenta de reseller.</p>
-            </div>
-            <div className="mt-3 sm:mt-0 flex flex-wrap gap-2 items-center">
-              <button
-                type="button"
-                onClick={() => setActiveFilter('all')}
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'all' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground border border-white/8'}`}>
-                TODAS ({totalCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveFilter('soon')}
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'soon' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground border border-white/8'}`}>
-                VENCE PRONTO ({soonCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveFilter('pending')}
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'pending' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground border border-white/8'}`}>
-                CONFIRMACIONES PENDIENTES ({pendingCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveFilter('expired')}
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'expired' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground border border-white/8'}`}>
-                EXPIRADOS ({subscriptions.filter((s) => s.status === 'expired').length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveFilter('cancelled')}
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${activeTab === 'cancelled' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground border border-white/8'}`}>
-                CANCELADOS ({subscriptions.filter((s) => s.status === 'cancelled').length})
-              </button>
-            </div>
-          </div>
-
-          {loadError ? (
-            <div className="rounded-3xl border border-destructive/40 bg-destructive/10 p-6 text-sm text-destructive">
+          {loadError && (
+            <div className="rounded-3xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
               {loadError}
             </div>
-          ) : Object.keys(groupedByProfile).length === 0 ? (
-            <div className="rounded-3xl border border-border bg-muted/20 p-8 text-center text-sm text-muted-foreground">
-              No hay suscripciones que coincidan con el filtro seleccionado.
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {Object.entries(groupedByProfile).map(([profileName, subs]) => {
-                const groupOpen = expandedGroups.includes(profileName);
-                const hasSoon = subs.some((sub) => sub.status === 'active' && isSoonRenewal(sub.next_renewal));
-
-                return (
-                  <div key={profileName} className="overflow-hidden rounded-3xl bg-[#0b1220] shadow-sm">
-                    <button
-                      type="button"
-                      onClick={() => toggleGroup(profileName)}
-                      className="w-full block px-4 py-4 text-left"
-                    >
-                      <div className="flex items-center justify-between gap-4">
-                        <div className="flex items-center gap-3">
-                          <div className={`flex h-12 w-12 items-center justify-center rounded-full bg-slate-800 text-lg font-semibold text-white ${hasSoon ? 'border-[1.5px] border-[#FFC966]' : ''}`}>
-                            {getProfileInitials(profileName)}
-                          </div>
-                          <div>
-                            <p className="text-sm font-semibold text-white">{profileName}</p>
-                            <p className="text-xs text-muted-foreground">{subs.length} suscripción{subs.length === 1 ? '' : 'es'}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          {hasSoon && (
-                            <span className="inline-flex rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300">VENCE PRONTO</span>
-                          )}
-                          <span className={`inline-flex items-center justify-center transition-transform ${groupOpen ? 'rotate-180' : 'rotate-0'}`}>
-                            <svg className="h-4 w-4 text-muted-foreground" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                              <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.08 1.04l-4.25 4.25a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clipRule="evenodd" />
-                            </svg>
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-
-                    {groupOpen && (
-                      <div className="border-t border-border bg-[#071224] px-4 py-4 space-y-4">
-                        {subs.map((subscription) => {
-                          const credentialOpen = openCredentialPanels.includes(subscription.id);
-                          const days = getDaysRemaining(subscription.next_renewal);
-                          const ef = editFields[subscription.id] || {
-                            name: subscription.profile_name ?? '',
-                            phone: subscription.client_phone ?? '',
-                            pin: subscription.profile_pin ?? '',
-                          };
-
-                          return (
-                            <div key={subscription.id} className="rounded-2xl border border-border bg-[#071024] p-4">
-                              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                                <div className="space-y-2">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <p className="text-sm font-semibold text-white">{subscription.service_name}</p>
-                                    {pendingChanges[subscription.id] && (
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-[#5DCAA5] px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#173404]">
-                                        <span aria-hidden="true">🔐</span>
-                                        Credenciales actualizadas
-                                      </span>
-                                    )}
-                                    {isSoonRenewal(subscription.next_renewal) && (
-                                      <span className="inline-flex rounded-full bg-[#FFC966] px-2 py-1 text-xs font-semibold text-[#412402]">VENCE PRONTO</span>
-                                    )}
-                                  </div>
-                                  <p className="text-xs text-muted-foreground">Vence: {formatRenewal(subscription.next_renewal)}</p>
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2">
-                                  {getDaysBadge(days)}
-                                  <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
-                                    {statusLabel(subscription.status)}
-                                  </span>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    className="border border-white/12 bg-transparent text-white hover:bg-white/5"
-                                    onClick={() => toggleCredentialPanel(subscription.id)}
-                                  >
-                                    {credentialOpen ? 'Ocultar' : 'Ver'}
-                                  </Button>
-                                </div>
-                              </div>
-
-                              {credentialOpen && (
-                                <div className="mt-4 rounded-3xl border border-border bg-[#0c1726] p-4">
-                                  <div className="grid gap-4 lg:grid-cols-2">
-                                    <div className="space-y-4">
-                                      <p className="text-[10px] font-semibold uppercase tracking-[0.35em] text-[#5FA0FF]">SOLO LECTURA</p>
-                                      <div className="space-y-3">
-                                        <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-                                          <div className="flex items-center justify-between gap-3">
-                                            <div className="min-w-0">
-                                              <p className="text-xs text-muted-foreground">Email de acceso</p>
-                                              <p className="text-sm text-white break-words">{subscription.credential_email || '-'}</p>
-                                            </div>
-                                            <button
-                                              type="button"
-                                              onClick={() => copyToClipboard(subscription.credential_email || '', 'Email de acceso')}
-                                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white transition hover:bg-white/10"
-                                              aria-label="Copiar email de acceso"
-                                            >
-                                              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                                <path d="M8 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-3" />
-                                                <path d="M16 3h5v5" />
-                                                <path d="M8 11h8V3H8v8z" />
-                                              </svg>
-                                            </button>
-                                          </div>
-                                        </div>
-                                        <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-                                          <div className="flex items-center justify-between gap-3">
-                                            <div className="min-w-0">
-                                              <p className="text-xs text-muted-foreground">Contraseña</p>
-                                              <p className="text-sm text-white break-words">{subscription.credential_password || '-'}</p>
-                                            </div>
-                                            <button
-                                              type="button"
-                                              onClick={() => copyToClipboard(subscription.credential_password || '', 'Contraseña')}
-                                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white transition hover:bg-white/10"
-                                              aria-label="Copiar contraseña"
-                                            >
-                                              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                                <path d="M8 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-3" />
-                                                <path d="M16 3h5v5" />
-                                                <path d="M8 11h8V3H8v8z" />
-                                              </svg>
-                                            </button>
-                                          </div>
-                                        </div>
-                                        <div>
-                                          <p className="text-xs text-muted-foreground">Próxima renovación</p>
-                                          <p className="text-sm text-white">{formatRenewal(subscription.next_renewal)}</p>
-                                        </div>
-                                        <div>
-                                          <p className="text-xs text-muted-foreground">Estado</p>
-                                          <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(subscription.status)}`}>
-                                            {statusLabel(subscription.status)}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    </div>
-
-                                    <div className="space-y-4">
-                                      <p className="text-[10px] font-semibold uppercase tracking-[0.35em] text-[#FFC966]">EDITABLE</p>
-                                      <div>
-                                        <label className="block text-xs text-muted-foreground">Nombre del cliente</label>
-                                        <Input
-                                          value={ef.name}
-                                          onChange={(e) => handleInlineChange(subscription.id, 'name', e.target.value)}
-                                          className="mt-2 border border-[#FFC966]/30 bg-[#0b172a] text-white placeholder:text-slate-400 focus-visible:ring-[#FFC966]/50"
-                                        />
-                                      </div>
-                                      <div>
-                                        <label className="block text-xs text-muted-foreground">WhatsApp del cliente</label>
-                                        <Input
-                                          value={ef.phone}
-                                          onChange={(e) => handleInlineChange(subscription.id, 'phone', e.target.value)}
-                                          placeholder="+584XXXXXXXXX"
-                                          className="mt-2 border border-[#FFC966]/30 bg-[#0b172a] text-white placeholder:text-slate-400 focus-visible:ring-[#FFC966]/50"
-                                        />
-                                      </div>
-                                      <div>
-                                        <label className="block text-xs text-muted-foreground">PIN del perfil</label>
-                                        <Input
-                                          value={ef.pin}
-                                          onChange={(e) => handleInlineChange(subscription.id, 'pin', e.target.value)}
-                                          className="mt-2 border border-[#FFC966]/30 bg-[#0b172a] text-white placeholder:text-slate-400 focus-visible:ring-[#FFC966]/50"
-                                        />
-                                      </div>
-                                    </div>
-                                  </div>
-
-                                  <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                                    <Button
-                                      size="sm"
-                                      className="inline-flex justify-center rounded-md bg-[#2F6FFF] px-3 py-2 text-sm font-semibold text-white hover:bg-[#2659e6]"
-                                      onClick={() => handleInlineSave(subscription.id)}
-                                      disabled={!!ef.saving}
-                                    >
-                                      {ef.saving ? 'Guardando...' : 'Guardar cambios'}
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      className="inline-flex justify-center rounded-md border border-white/15 bg-transparent px-3 py-2 text-sm font-semibold text-white hover:bg-white/5"
-                                      onClick={() => renewToCart(subscription)}
-                                    >
-                                      Renovar servicio
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      className="inline-flex items-center justify-center rounded-md bg-[#1FCB65] px-3 py-2 text-sm font-semibold text-[#04342C] hover:bg-[#18b455]"
-                                      onClick={() => handleSendWhatsApp(subscription)}
-                                    >
-                                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                        <path d="M16.5 3.5c-6.075 0-11 4.925-11 11 0 1.933.5 3.734 1.367 5.287L3 21l1.77-4.778A10.94 10.94 0 0012.5 22.5C18.575 22.5 23.5 17.575 23.5 11.5S18.575 3.5 12.5 3.5zm0 18a8.44 8.44 0 01-7.5-4.2l-.54-.9-1.625.43.43-1.58-.9-.54A8.44 8.44 0 014.5 11.5c0-4.694 3.806-8.5 8.5-8.5s8.5 3.806 8.5 8.5-3.806 8.5-8.5 8.5zm4.36-5.71c-.24-.12-1.42-.7-1.64-.78-.22-.08-.38-.12-.54.12s-.62.78-.76.94c-.14.16-.28.18-.52.06-.24-.12-1.01-.37-1.93-1.18-.71-.62-1.19-1.39-1.33-1.63-.14-.24-.015-.37.1-.49.1-.1.24-.26.36-.4.12-.14.16-.24.24-.4.08-.16.04-.3-.02-.42-.06-.12-.54-1.3-.74-1.78-.19-.46-.39-.4-.54-.4h-.46c-.16 0-.42.06-.64.3-.22.24-.84.82-.84 2 0 1.18.86 2.32.98 2.48.12.16 1.7 2.6 4.12 3.64.58.25 1.03.4 1.38.52.58.18 1.11.15 1.53.09.47-.07 1.42-.58 1.62-1.14.2-.56.2-1.04.14-1.14-.06-.1-.22-.16-.46-.28z" />
-                                      </svg>
-                                      Enviar WhatsApp
-                                    </Button>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
           )}
-        </section>
-      </div>
 
+          <ResellerKpiCards
+            totalSold={kpis.totalSold}
+            totalProfit={kpis.totalProfit}
+            pricedCount={kpis.pricedCount}
+            unpricedCount={kpis.unpricedCount}
+            dueSoonCount={counts.dueSoon}
+            pendingCount={counts.pending}
+          />
+
+          <ResellerAttentionPanel
+            items={attentionItems}
+            renewingId={renewingId}
+            onRenew={handleRenew}
+            onContact={handleSendWhatsApp}
+          />
+
+          <ResellerFiltersBar
+            filter={filter}
+            onFilterChange={setFilter}
+            search={search}
+            onSearchChange={setSearch}
+            sort={sort}
+            onSortChange={setSort}
+            totalCount={counts.total}
+            dueSoonCount={counts.dueSoon}
+            pendingCount={counts.pending}
+            expiredCount={counts.expired}
+            cancelledCount={counts.cancelled}
+          />
+
+          <div className="space-y-2.5">
+            {groups.map((group) => (
+              <ResellerClientGroup
+                key={group.key}
+                group={group}
+                isOpen={openGroups.includes(group.key)}
+                onToggleGroup={toggleGroup}
+                openRowIds={openRowIds}
+                onToggleRow={toggleRow}
+                drafts={drafts}
+                savingIds={savingIds}
+                renewingId={renewingId}
+                credentialUpdatedIds={credentialUpdatedIds}
+                costOf={costOf}
+                profitOf={profitOf}
+                draftProfitOf={draftProfitOf}
+                onDraftChange={handleDraftChange}
+                onSave={handleSave}
+                onRenew={handleRenew}
+                onSendWhatsApp={handleSendWhatsApp}
+                onCopy={handleCopy}
+              />
+            ))}
+
+            {groups.length === 0 && (
+              <div className="rounded-3xl border border-white/[0.07] bg-[#0b0d14] px-4 py-10 text-center text-sm text-muted-foreground">
+                No hay suscripciones que coincidan con el filtro seleccionado.
+              </div>
+            )}
+          </div>
+        </div>
       </main>
     </div>
   );
