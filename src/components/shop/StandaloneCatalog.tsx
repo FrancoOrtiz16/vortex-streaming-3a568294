@@ -86,7 +86,7 @@ const StandaloneCatalog: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState<string | 'all'>('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [sortOption, setSortOption] = useState('Destacados');
+  const [sortOption, setSortOption] = useState('');
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [profileCreatedAt, setProfileCreatedAt] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -378,6 +378,10 @@ const StandaloneCatalog: React.FC = () => {
   });
 
   const filtered = useMemo(() => {
+    if (!sortOption) {
+      return priceBase;
+    }
+
     if (sortOption === 'Menor precio') {
       const effectivePrices = priceBase.map((p) => getPrice(p.id, p.price));
       if (effectivePrices.length === 0) return [];
@@ -392,14 +396,18 @@ const StandaloneCatalog: React.FC = () => {
       return priceBase.filter((p) => getPrice(p.id, p.price) === maxPrice);
     }
 
-    const effectivePrices = priceBase.map((p) => getPrice(p.id, p.price));
-    if (effectivePrices.length === 0) return [];
-    const minPrice = Math.min(...effectivePrices);
-    const maxPrice = Math.max(...effectivePrices);
-    return priceBase.filter((p) => {
-      const effective = getPrice(p.id, p.price);
-      return effective === minPrice || effective === maxPrice;
-    });
+    if (sortOption === 'Destacados') {
+      const effectivePrices = priceBase.map((p) => getPrice(p.id, p.price));
+      if (effectivePrices.length === 0) return [];
+      const minPrice = Math.min(...effectivePrices);
+      const maxPrice = Math.max(...effectivePrices);
+      return priceBase.filter((p) => {
+        const effective = getPrice(p.id, p.price);
+        return effective === minPrice || effective === maxPrice;
+      });
+    }
+
+    return priceBase;
   }, [category, getPrice, priceBase, products, searchTerm, sortOption]);
 
   const grouped = useMemo<GroupedItem[]>(() => {
@@ -583,6 +591,7 @@ const StandaloneCatalog: React.FC = () => {
                     className="w-full rounded-full border border-white/10 bg-white/5 px-5 py-3 pr-10 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 appearance-none"
                     aria-label="Filtro de catálogo por precio"
                   >
+                    <option value="">Sin filtro</option>
                     <option value="Destacados">Destacados</option>
                     <option value="Menor precio">Menor precio</option>
                     <option value="Mayor precio">Mayor precio</option>
