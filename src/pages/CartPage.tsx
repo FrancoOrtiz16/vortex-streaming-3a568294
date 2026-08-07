@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Trash2, ArrowLeft, ShoppingBag } from 'lucide-react';
+import { Trash2, ArrowLeft, ShoppingBag, Minus, Plus, Info, Clock, KeyRound } from 'lucide-react';
 import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
 import Header from '@/components/Header';
@@ -10,11 +10,29 @@ import CheckoutDialog from '@/components/shop/CheckoutDialog';
 import { CheckoutErrorBoundary } from '@/components/shop/CheckoutErrorBoundary';
 import { toast } from 'sonner';
 import { formatDurationLabel } from '@/lib/durationVariants';
+import { getServiceStyles } from '@/lib/serviceStyles';
 import { supabase } from '@/integrations/supabase/client';
 
+const PLAN_ADJECTIVES: Record<number, string> = {
+  15: 'quincenal',
+  30: 'mensual',
+  90: 'trimestral',
+  180: 'semestral',
+  365: 'anual',
+};
+
+const getPlanBadge = (category: string, durationDays: number) => {
+  const isCombo = category?.toLowerCase() === 'combos';
+  if (isCombo) {
+    const adjective = PLAN_ADJECTIVES[durationDays] ?? formatDurationLabel(durationDays).toLowerCase();
+    return `Combo ${adjective}`;
+  }
+  return formatDurationLabel(durationDays).toLowerCase();
+};
+
 const CartPage = () => {
-  const { items, total, subtotal, discount, removeItem, clear } = useCart();
-  const { formatMoney } = useCurrency();
+  const { items, subtotal, removeItem, setQuantity, clear } = useCart();
+  const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [discountSettings, setDiscountSettings] = useState({
     minItems: 2,
@@ -62,19 +80,31 @@ const CartPage = () => {
   const localDiscount = itemCount >= discountSettings.minItems
     ? subtotal * (discountSettings.percentage / 100)
     : 0;
-  const localTotal = subtotal - localDiscount;
+  const commission = 0;
+  const localTotal = subtotal - localDiscount + commission;
+  const rateLabel = rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
       <main className="flex-1 pt-24 pb-12">
-        <div className="container mx-auto px-4 max-w-2xl">
+        <div className="container mx-auto px-4 max-w-5xl">
           <Link to="/" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-6 transition-colors">
             <ArrowLeft className="w-3.5 h-3.5" />
             Seguir comprando
           </Link>
 
-          <h1 className="font-display font-bold text-2xl mb-6">Tu Carrito</h1>
+          {items.length > 0 && (
+            <p className="text-[11px] font-semibold tracking-widest uppercase text-muted-foreground mb-2">
+              Paso 1 de 3
+            </p>
+          )}
+          <h1 className="font-display font-bold text-2xl mb-1">Tu carrito</h1>
+          {items.length > 0 && (
+            <p className="text-sm text-muted-foreground mb-6">
+              {items.length} servicio{items.length !== 1 ? 's' : ''} · {itemCount} unidad{itemCount !== 1 ? 'es' : ''}
+            </p>
+          )}
           {renewalItems.length > 0 && (
             <div className="mb-4 rounded-2xl border border-primary/30 bg-slate-950/70 p-4 text-sm text-primary">
               Renovando servicio: {renewalItems.map(item => item.product.unique_service_id || item.product.subscription_id).join(', ')}. Este pago actualizará la fecha de expiración existente.
@@ -87,95 +117,181 @@ const CartPage = () => {
               <p className="text-muted-foreground text-sm">Tu carrito está vacío.</p>
             </div>
           ) : (
-            <>
-              <div className="space-y-3 mb-6">
-                {items.map((item, i) => (
-                  <motion.div
-                    key={item.product.id}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: i * 0.05 }}
-                    className="glass rounded-xl p-4 flex flex-col gap-4 lg:flex-row lg:items-center"
-                  >
-                    <div className="flex items-center gap-4 flex-1">
-                      <img
-                        src={item.product.image || '/logo192.png'}
-                        alt={item.product.name}
-                        className="w-16 h-12 rounded-lg object-cover"
-                      />
-                      <div className="min-w-0">
-                        <h3 className="font-display font-semibold text-sm truncate">{item.product.name}</h3>
-                        {item.product.description && (
-                          <p className="text-[11px] text-muted-foreground truncate">{item.product.description}</p>
-                        )}
-                        <p className="text-xs text-muted-foreground">Cant: {item.quantity}</p>
-                        {!!item.product.duration_days && !item.product.renewal && (
-                          <p className="text-[11px] text-primary mt-1">
-                            Duración: {formatDurationLabel(item.product.duration_days ?? 30)}
-                          </p>
-                        )}
-                        {item.product.renewal && (
-                          <p className="text-[11px] text-primary mt-1">
-                            Renovando servicio: {item.product.unique_service_id || item.product.subscription_id}
-                          </p>
-                        )}
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
+              <div className="space-y-3">
+                {items.map((item, i) => {
+                  const serviceStyles = getServiceStyles(item.product.name);
+                  const lineTotal = item.product.price * item.quantity;
+                  const key = item.product.cart_key || item.product.id;
+                  return (
+                    <motion.div
+                      key={key}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: i * 0.05 }}
+                      className="glass rounded-xl p-4 flex flex-col gap-4 lg:flex-row lg:items-center"
+                    >
+                      <div className="flex items-center gap-4 flex-1 min-w-0">
+                        <div
+                          className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 overflow-hidden p-1.5"
+                          style={{ background: serviceStyles.accent }}
+                        >
+                          <img
+                            src={item.product.image || '/logo192.png'}
+                            alt={item.product.name}
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="font-display font-semibold text-sm truncate">{item.product.name}</h3>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            {item.product.renewal ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-primary/10 text-primary border border-primary/20">
+                                Renovación
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-secondary/60 text-muted-foreground border border-border">
+                                {getPlanBadge(item.product.category, item.product.duration_days ?? 30)}
+                              </span>
+                            )}
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-secondary/60 text-muted-foreground border border-border flex items-center gap-1">
+                              <Clock className="w-2.5 h-2.5" />
+                              20-30 min
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-secondary/60 text-muted-foreground border border-border">
+                              {formatMoney(item.product.price, 'USD')} c/u
+                            </span>
+                          </div>
+                          {item.product.renewal && (
+                            <p className="text-[11px] text-primary mt-1">
+                              Renovando servicio: {item.product.unique_service_id || item.product.subscription_id}
+                            </p>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-3 justify-between">
-                      <span className="font-display font-bold gold-text text-sm whitespace-nowrap">
-                        {formatMoney(item.product.price * item.quantity, 'USD')}
-                      </span>
-                      <button
-                        onClick={() => removeItem(item.product.cart_key || item.product.id)}
-                        className="p-2 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </motion.div>
-                ))}
+
+                      <div className="flex items-center gap-4 justify-between lg:justify-end">
+                        {!item.product.renewal && (
+                          <div className="flex items-center rounded-lg border border-border overflow-hidden">
+                            <button
+                              onClick={() => setQuantity(key, item.quantity - 1)}
+                              disabled={item.quantity <= 1}
+                              className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="w-8 text-center text-xs font-semibold">{item.quantity}</span>
+                            <button
+                              onClick={() => setQuantity(key, item.quantity + 1)}
+                              className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="text-right whitespace-nowrap">
+                          <div className="font-display font-bold gold-text text-sm">
+                            {formatMoney(lineTotal, 'USD')}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {formatMoney(convertToVES(lineTotal), 'VES')}
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={() => removeItem(key)}
+                          className="p-2 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+
+                <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 flex items-start gap-2.5 text-xs text-muted-foreground">
+                  <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                  <p>
+                    Los precios en bolívares se calculan a la tasa del día ({rateLabel} Bs.). Si la tasa cambia antes de que pagues, el monto se recalcula en el checkout.
+                  </p>
+                </div>
               </div>
 
-              <div className="glass rounded-xl p-4 space-y-2 mb-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted-foreground">Subtotal</span>
-                  <span className="font-display font-semibold text-sm">
-                    {formatMoney(subtotal, 'USD')}
-                  </span>
-                </div>
-                {localDiscount > 0 && (
-                  <div className="flex items-center justify-between text-green-400">
-                    <span className="text-sm">
-                      Descuento {discountSettings.percentage}% ({discountSettings.minItems}+ productos)
-                    </span>
+              <aside className="glass rounded-xl p-5 space-y-4 lg:sticky lg:top-24">
+                <h2 className="text-xs font-bold tracking-widest uppercase text-muted-foreground">
+                  Resumen del pedido
+                </h2>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Subtotal</span>
                     <span className="font-display font-semibold text-sm">
-                      {`-${formatMoney(localDiscount, 'USD')}`}
+                      {formatMoney(subtotal, 'USD')}
                     </span>
                   </div>
-                )}
-                <div className="border-t border-border pt-2 flex items-center justify-between">
-                  <span className="text-sm font-medium">Total</span>
-                  <span className="font-display font-bold text-xl gold-text">
-                    {formatMoney(localTotal, 'USD')}
-                  </span>
+                  {localDiscount > 0 && (
+                    <div className="flex items-center justify-between text-green-400">
+                      <span className="text-sm">
+                        Descuento por {discountSettings.minItems}+ servicios
+                      </span>
+                      <span className="font-display font-semibold text-sm">
+                        {`-${formatMoney(localDiscount, 'USD')}`}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Comisión</span>
+                    <span className="font-display font-semibold text-sm">
+                      {formatMoney(commission, 'USD')}
+                    </span>
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex gap-3">
-                <button
-                  onClick={() => { clear(); toast.info('Carrito vaciado'); }}
-                  className="px-4 py-2.5 rounded-xl border border-border text-sm font-medium hover:bg-secondary transition-colors"
-                >
-                  Vaciar
-                </button>
+                <div className="border-t border-border pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium">Total</span>
+                    <span className="font-display font-bold text-xl gold-text">
+                      {formatMoney(localTotal, 'USD')}
+                    </span>
+                  </div>
+                  <div className="text-right text-xs text-muted-foreground">
+                    {formatMoney(convertToVES(localTotal), 'VES')}
+                  </div>
+                </div>
+
                 <button
                   onClick={() => setCheckoutOpen(true)}
-                  className="flex-1 py-2.5 rounded-xl gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-opacity"
+                  className="w-full py-2.5 rounded-xl gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-opacity"
                 >
-                  Proceder al Pago
+                  Proceder al pago
                 </button>
-              </div>
-            </>
+
+                <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 flex items-start gap-2 text-[11px] text-muted-foreground">
+                  <Info className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+                  <p>Pagas por tu canal habitual y subes el comprobante. Verificamos a mano antes de entregar.</p>
+                </div>
+
+                <div className="space-y-1.5 text-xs text-muted-foreground">
+                  <div className="flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5" />
+                    Entrega entre 20 y 30 minutos
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <KeyRound className="w-3.5 h-3.5" />
+                    Credenciales en tu panel
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => { clear(); toast.info('Carrito vaciado'); }}
+                  className="w-full flex items-center justify-center gap-1.5 text-xs text-muted-foreground hover:text-destructive transition-colors pt-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Vaciar carrito
+                </button>
+              </aside>
+            </div>
           )}
         </div>
       </main>

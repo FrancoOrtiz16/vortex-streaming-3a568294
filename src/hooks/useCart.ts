@@ -10,6 +10,7 @@ import {
   getCartDiscount,
   addToCart,
   removeFromCart,
+  setCartItemQuantity,
   clearCart,
   CartProduct,
   initCartForUser,
@@ -36,6 +37,7 @@ export function useCart() {
     discount,
     addItem: (product: CartProduct) => addToCart(product),
     removeItem: (key: string) => removeFromCart(key),
+    setQuantity: (key: string, quantity: number) => setCartItemQuantity(key, quantity),
     clear: () => clearCart(),
   };
 }

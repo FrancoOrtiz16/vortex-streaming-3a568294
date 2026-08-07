@@ -113,6 +113,15 @@ export function removeFromCart(key: string) {
   notify();
 }
 
+export function setCartItemQuantity(key: string, quantity: number) {
+  if (quantity < 1) return;
+  cartItems = cartItems.map(i =>
+    (i.product.cart_key === key || i.product.id === key) ? { ...i, quantity } : i
+  );
+  persistCart();
+  notify();
+}
+
 export function clearCart() {
   cartItems = [];
   persistCart();
