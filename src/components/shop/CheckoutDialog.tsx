@@ -218,8 +218,9 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       return;
     }
 
-    // SECURITY: Require receipt before confirming
-    if (!receiptUrl) {
+    // SECURITY: Require receipt before confirming (excepto en Binance Pay,
+    // donde el cobro se verifica automáticamente contra Binance).
+    if (!receiptUrl && !isBinancePay) {
       toast.error('Debes subir el comprobante de pago antes de confirmar.');
       return;
     }
