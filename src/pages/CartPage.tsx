@@ -10,7 +10,6 @@ import CheckoutDialog from '@/components/shop/CheckoutDialog';
 import { CheckoutErrorBoundary } from '@/components/shop/CheckoutErrorBoundary';
 import { toast } from 'sonner';
 import { formatDurationLabel } from '@/lib/durationVariants';
-import { getServiceStyles } from '@/lib/serviceStyles';
 import { supabase } from '@/integrations/supabase/client';
 
 const PLAN_ADJECTIVES: Record<number, string> = {
@@ -120,7 +119,6 @@ const CartPage = () => {
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
               <div className="space-y-3">
                 {items.map((item, i) => {
-                  const serviceStyles = getServiceStyles(item.product.name);
                   const lineTotal = item.product.price * item.quantity;
                   const key = item.product.cart_key || item.product.id;
                   return (
@@ -132,10 +130,7 @@ const CartPage = () => {
                       className="glass rounded-xl p-4 flex flex-col gap-4 lg:flex-row lg:items-center"
                     >
                       <div className="flex items-center gap-4 flex-1 min-w-0">
-                        <div
-                          className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 overflow-hidden p-1.5"
-                          style={{ background: serviceStyles.accent }}
-                        >
+                        <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 overflow-hidden bg-secondary/60 border border-border p-1.5">
                           <img
                             src={item.product.image || '/logo192.png'}
                             alt={item.product.name}
