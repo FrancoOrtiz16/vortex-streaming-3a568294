@@ -118,13 +118,6 @@ const HeroSection = () => {
 
   return (
     <section className="relative pt-14 pb-8 sm:pt-24 sm:pb-12 overflow-hidden">
-      {/* Dot grid background */}
-      <div className="absolute inset-0 pointer-events-none dot-grid hidden md:block" />
-
-      {/* Ambient glows */}
-      <div className="absolute -left-8 top-12 w-96 h-96 rounded-full bg-[rgba(10,120,255,0.08)] blur-[120px] pointer-events-none hidden md:block" />
-      <div className="absolute right-28 top-24 w-72 h-72 rounded-full bg-[rgba(88,34,180,0.06)] blur-[100px] pointer-events-none hidden md:block" />
-
       <div className="container mx-auto px-4 relative z-10">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
           {/* Left content */}

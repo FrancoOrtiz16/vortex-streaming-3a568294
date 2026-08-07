@@ -26,15 +26,18 @@ const Index = () => {
   }, [location]);
   return (
     <EmergencyErrorBoundary level="page">
-      <div 
-        className="min-h-screen flex flex-col" 
+      <div
+        className="relative overflow-hidden min-h-screen flex flex-col"
         style={{ background: 'hsl(222, 47%, 3%)' }}
       >
+        <div className="absolute -left-8 top-12 w-96 h-[1200px] rounded-full bg-[rgba(10,120,255,0.08)] blur-[160px] pointer-events-none hidden md:block" />
+        <div className="absolute right-28 top-24 w-72 h-[900px] rounded-full bg-[rgba(88,34,180,0.06)] blur-[140px] pointer-events-none hidden md:block" />
+
         <Suspense fallback={null}>
           <Header />
         </Suspense>
-        
-        <main className="flex-1">
+
+        <main className="relative flex-1">
           <HeroSection />
           <Features />
           <CombosSection />
