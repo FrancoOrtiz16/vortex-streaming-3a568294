@@ -33,6 +33,8 @@ const emptyService: EditableService = {
   image_scale: 100,
   account_type: null,
   tier_name: null,
+  is_featured: false,
+  is_upcoming: false,
 };
 
 export function InventorySection() {
@@ -70,7 +72,7 @@ export function InventorySection() {
   const fetchServices = async () => {
     const { data } = await supabase
       .from('services')
-      .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name')
+      .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming')
       .order('sort_order');
     setServices((data as Service[]) || []);
     setLoading(false);
@@ -103,6 +105,8 @@ export function InventorySection() {
             duration_days: planTypeToDays(editing.plan_type),
             account_type: editing.account_type || null,
             tier_name: editing.tier_name || null,
+            is_featured: editing.is_featured ?? false,
+            is_upcoming: editing.is_upcoming ?? false,
           })
           .eq('id', editing.id);
         if (error) throw error;
@@ -122,6 +126,8 @@ export function InventorySection() {
           duration_days: planTypeToDays(editing.plan_type),
           account_type: editing.account_type || null,
           tier_name: editing.tier_name || null,
+          is_featured: editing.is_featured ?? false,
+          is_upcoming: editing.is_upcoming ?? false,
         });
         if (error) throw error;
       }
@@ -363,6 +369,25 @@ export function InventorySection() {
           <span className="text-muted-foreground">Disponible</span>
         </label>
       </div>
+
+      {isComboCategory && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setEditing(prev => prev ? { ...prev, is_featured: !prev.is_featured, is_upcoming: false } : null)}
+            className="inline-flex items-center justify-center rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition-colors"
+          >
+            {editing?.is_featured ? 'Quitar de destacados' : 'Colocar en destacados'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditing(prev => prev ? { ...prev, is_upcoming: !prev.is_upcoming, is_featured: false } : null)}
+            className="inline-flex items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors"
+          >
+            {editing?.is_upcoming ? 'Quitar como próximo' : 'Próximamente'}
+          </button>
+        </div>
+      )}
 
       {isComboCategory && (
         <ComboServiceManager

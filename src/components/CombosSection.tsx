@@ -22,15 +22,24 @@ const CombosSection = () => {
     () => products.find((product) => /\bmax\b/i.test(product.name) && /1\s*mes/i.test(product.plan_type || '')),
     [products],
   );
-  const comboProduct = useMemo(
+
+  const featuredCombo = useMemo(
     () => services.find(
-      (service) => service.is_available && /prime.*video.*max|max.*prime.*video|prime video \+ max/i.test(service.name),
+      (service) => service.is_available && service.is_featured && service.category === 'Combos',
     ),
     [services],
   );
+
+  const comboProduct = useMemo(
+    () => featuredCombo ?? services.find(
+      (service) => service.is_available && /prime.*video.*max|max.*prime.*video|prime video \+ max/i.test(service.name),
+    ),
+    [featuredCombo, services],
+  );
+
   const upcomingCombo = useMemo(
     () => services.find(
-      (service) => !service.is_available && service.category === 'Combos',
+      (service) => service.is_upcoming && service.category === 'Combos',
     ),
     [services],
   );
@@ -40,9 +49,9 @@ const CombosSection = () => {
   const comboPriceVES = convertToVES(comboPriceUSD);
   const savingsUSD = useMemo(() => {
     if (!comboProduct || !primeProduct || !maxProduct) return 0;
-    const totalPrice = primeProduct.price + maxProduct.price;
-    return Math.max(0, totalPrice - comboProduct.price);
-  }, [primeProduct, maxProduct, comboProduct]);
+    const totalPrice = getPrice(primeProduct.id, primeProduct.price) + getPrice(maxProduct.id, maxProduct.price);
+    return Math.max(0, totalPrice - comboEffectivePrice);
+  }, [comboEffectivePrice, comboProduct, getPrice, maxProduct, primeProduct]);
   const savingsVES = convertToVES(savingsUSD);
 
   const handleAddCombo = () => {
@@ -107,8 +116,8 @@ const CombosSection = () => {
                   </span>
                 </div>
 
-                <h3 className="text-2xl sm:text-3xl font-semibold text-white">Prime Video + Max</h3>
-                <p className="mt-2 text-sm text-[#b8c0df] max-w-md">Dos plataformas en una sola compra, con entrega en 20–30 min.</p>
+                <h3 className="text-2xl sm:text-3xl font-semibold text-white">{comboProduct?.name ?? 'Prime Video + Max'}</h3>
+                <p className="mt-2 text-sm text-[#b8c0df] max-w-md">{comboProduct?.description ?? 'Dos plataformas en una sola compra, con entrega en 20–30 min.'}</p>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <span className="rounded-full border border-[#6ba5fa] bg-[#0c1c3d] px-3 py-1 text-xs font-medium text-[#6ba5fa]">Prime Video</span>
