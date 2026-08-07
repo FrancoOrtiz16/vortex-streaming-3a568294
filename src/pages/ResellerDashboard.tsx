@@ -725,7 +725,7 @@ const ResellerDashboard = () => {
   const shell = (children: React.ReactNode) => (
     <div className="flex min-h-screen flex-col bg-background">
       <Header />
-      <main className="flex flex-1 items-center justify-center px-4 py-20 pt-24 text-white">{children}</main>
+      <main className="flex flex-1 items-center justify-center px-4 py-20 text-white">{children}</main>
     </div>
   );
 
@@ -768,7 +768,7 @@ const ResellerDashboard = () => {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <Header />
-      <main className="flex-1 px-4 py-6 pt-24 text-white sm:px-6 lg:px-8">
+      <main className="flex-1 px-4 py-6 text-white sm:px-6 lg:px-8">
         <div className="mx-auto max-w-[1180px] space-y-4 sm:space-y-5">
           {/* Encabezado */}
           <section className="rounded-3xl border border-white/[0.07] bg-[#0b0d14] p-5 sm:p-6">
