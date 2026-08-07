@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, CreditCard, ImageIcon, CheckCircle2 as CheckCircle, Check, Copy } from 'lucide-react';
+import { Loader2, CreditCard, ImageIcon, CheckCircle2 as CheckCircle, Check, Copy, ExternalLink } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -25,6 +25,16 @@ import { formatDurationLabel } from '@/lib/durationVariants';
 import useResellerPrice from '@/hooks/useResellerPrice';
 
 const CHECKOUT_SESSION_KEY = 'vortex_checkout_session_state_v1';
+
+/** Detecta el método "Binance Pay" (pasarela automática), distinto del Binance manual. */
+export const isBinancePayMethod = (method?: { method_type?: string; method_name?: string } | null) => {
+  if (!method) return false;
+  const raw = `${method.method_type ?? ''} ${method.method_name ?? ''}`
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+  return /binance[\s_-]*pay/.test(raw);
+};
 
 interface PersistedCheckoutState {
   selectedMethod: PMType | null;
@@ -78,6 +88,10 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [phoneLoading, setPhoneLoading] = useState(false);
+  const [binancePayment, setBinancePayment] = useState<{ id: string; checkoutUrl: string } | null>(null);
+  const [binanceChecking, setBinanceChecking] = useState(false);
+  const binanceConfirmedRef = React.useRef(false);
+  const isBinancePay = isBinancePayMethod(selectedMethod);
   const {
     amount: totalConvertedAmount,
     formatted: totalConvertedFormatted,
