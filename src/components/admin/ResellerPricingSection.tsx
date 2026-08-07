@@ -7,14 +7,12 @@ interface DefaultRow {
   id: string | null;
   custom_price: string;
   discount_percent: string;
-  saving: boolean;
 }
 
 const EMPTY_ROW: DefaultRow = {
   id: null,
   custom_price: '',
   discount_percent: '',
-  saving: false,
 };
 
 const parseNumber = (value: string) => {
@@ -31,6 +29,7 @@ export function ResellerPricingSection() {
   const [rows, setRows] = useState<Record<string, DefaultRow>>({});
   const [loadingDefaults, setLoadingDefaults] = useState(true);
   const [resellerCount, setResellerCount] = useState<number | null>(null);
+  const [savingAll, setSavingAll] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -54,7 +53,6 @@ export function ResellerPricingSection() {
             id: row.id,
             custom_price: row.custom_price !== null ? String(row.custom_price) : '',
             discount_percent: row.discount_percent !== null ? String(row.discount_percent) : '',
-            saving: false,
           };
         });
         setRows(nextRows);
@@ -101,28 +99,26 @@ export function ResellerPricingSection() {
     }));
   };
 
-  const handleSave = async (serviceId: string) => {
-    const row = rows[serviceId] ?? EMPTY_ROW;
-    const customPrice = parseNumber(row.custom_price);
-    const discountPercent = parseNumber(row.discount_percent);
+  const handleSaveAll = async () => {
+    if (services.length === 0) return;
 
-    setRows((prev) => ({
-      ...prev,
-      [serviceId]: { ...(prev[serviceId] ?? EMPTY_ROW), saving: true },
-    }));
-
+    setSavingAll(true);
     try {
-      const { data: savedDefault, error: defaultError } = await supabase
-        .from('reseller_price_defaults' as any)
-        .upsert(
-          { service_id: serviceId, custom_price: customPrice, discount_percent: discountPercent },
-          { onConflict: 'service_id' },
-        )
-        .select('id')
-        .single();
+      const defaultsPayload = services.map((service) => {
+        const row = rows[service.id] ?? EMPTY_ROW;
+        return {
+          service_id: service.id,
+          custom_price: parseNumber(row.custom_price),
+          discount_percent: parseNumber(row.discount_percent),
+        };
+      });
 
-      if (defaultError || !savedDefault) {
-        throw new Error(defaultError?.message || 'No se pudo guardar el precio');
+      const { error: defaultsError } = await supabase
+        .from('reseller_price_defaults' as any)
+        .upsert(defaultsPayload, { onConflict: 'service_id' });
+
+      if (defaultsError) {
+        throw new Error(defaultsError.message);
       }
 
       const { data: rolesData, error: rolesError } = await supabase
@@ -139,61 +135,78 @@ export function ResellerPricingSection() {
       if (resellerIds.length > 0) {
         const { data: existingRows, error: existingError } = await supabase
           .from('reseller_prices')
-          .select('reseller_id')
-          .eq('service_id', serviceId)
+          .select('reseller_id, service_id')
           .in('reseller_id', resellerIds);
 
         if (existingError) {
           throw new Error(existingError.message);
         }
 
-        const existingIds = new Set(((existingRows ?? []) as Array<{ reseller_id: string }>).map((r) => r.reseller_id));
-        const toUpdate = resellerIds.filter((id) => existingIds.has(id));
-        const toInsert = resellerIds.filter((id) => !existingIds.has(id));
+        const existingKeys = new Set(
+          ((existingRows ?? []) as Array<{ reseller_id: string; service_id: string }>).map(
+            (r) => `${r.reseller_id}::${r.service_id}`,
+          ),
+        );
 
-        if (toUpdate.length > 0) {
-          const { error } = await supabase
-            .from('reseller_prices')
-            .update({ custom_price: customPrice, discount_percent: discountPercent })
-            .eq('service_id', serviceId)
-            .in('reseller_id', toUpdate);
-          if (error) throw new Error(error.message);
+        const inserts: Array<{ reseller_id: string; service_id: string; custom_price: number | null; discount_percent: number | null }> = [];
+        const updatesByService: Array<{ service_id: string; custom_price: number | null; discount_percent: number | null; resellerIds: string[] }> = [];
+
+        for (const payload of defaultsPayload) {
+          const resellersToUpdate: string[] = [];
+          for (const resellerId of resellerIds) {
+            if (existingKeys.has(`${resellerId}::${payload.service_id}`)) {
+              resellersToUpdate.push(resellerId);
+            } else {
+              inserts.push({ reseller_id: resellerId, ...payload });
+            }
+          }
+          if (resellersToUpdate.length > 0) {
+            updatesByService.push({ ...payload, resellerIds: resellersToUpdate });
+          }
         }
 
-        if (toInsert.length > 0) {
-          const { error } = await supabase.from('reseller_prices').insert(
-            toInsert.map((resellerId) => ({
-              reseller_id: resellerId,
-              service_id: serviceId,
-              custom_price: customPrice,
-              discount_percent: discountPercent,
-            })),
-          );
+        const updateResults = await Promise.all(
+          updatesByService.map((update) =>
+            supabase
+              .from('reseller_prices')
+              .update({ custom_price: update.custom_price, discount_percent: update.discount_percent })
+              .eq('service_id', update.service_id)
+              .in('reseller_id', update.resellerIds),
+          ),
+        );
+        const failedUpdate = updateResults.find((r) => r.error);
+        if (failedUpdate?.error) {
+          throw new Error(failedUpdate.error.message);
+        }
+
+        if (inserts.length > 0) {
+          const { error } = await supabase.from('reseller_prices').insert(inserts);
           if (error) throw new Error(error.message);
         }
       }
 
-      setRows((prev) => ({
-        ...prev,
-        [serviceId]: {
-          id: (savedDefault as any).id,
-          custom_price: row.custom_price,
-          discount_percent: row.discount_percent,
-          saving: false,
-        },
-      }));
+      setRows((prev) => {
+        const next = { ...prev };
+        defaultsPayload.forEach((payload) => {
+          const existing = next[payload.service_id] ?? EMPTY_ROW;
+          next[payload.service_id] = {
+            id: existing.id,
+            custom_price: existing.custom_price,
+            discount_percent: existing.discount_percent,
+          };
+        });
+        return next;
+      });
 
       toast.success(
         resellerIds.length > 0
-          ? `Precio aplicado a ${resellerIds.length} reseller${resellerIds.length === 1 ? '' : 's'}`
-          : 'Precio guardado. Se aplicará a los resellers que agregues.',
+          ? `Precios aplicados a ${resellerIds.length} reseller${resellerIds.length === 1 ? '' : 's'}`
+          : 'Precios guardados. Se aplicarán a los resellers que agregues.',
       );
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : 'Error desconocido guardando precio');
-      setRows((prev) => ({
-        ...prev,
-        [serviceId]: { ...(prev[serviceId] ?? EMPTY_ROW), saving: false },
-      }));
+      toast.error(error instanceof Error ? error.message : 'Error desconocido guardando precios');
+    } finally {
+      setSavingAll(false);
     }
   };
 
@@ -207,6 +220,17 @@ export function ResellerPricingSection() {
           {resellerCount === null ? 'todos los resellers' : `los ${resellerCount} reseller${resellerCount === 1 ? '' : 's'} activos`}
         </span>
         . Ya no es necesario configurar precios uno por uno desde Usuarios.
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => void handleSaveAll()}
+          disabled={savingAll || loading || services.length === 0}
+          className="admin-btn rounded-xl bg-primary text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60 px-6"
+        >
+          {savingAll ? 'Aplicando...' : 'Aplicar a todos los resellers'}
+        </button>
       </div>
 
       {/* Mobile Card Layout */}
@@ -260,14 +284,6 @@ export function ResellerPricingSection() {
                 <label className="text-xs text-muted-foreground block mb-1">Precio efectivo</label>
                 <div className="text-sm font-semibold text-foreground">{formatCurrency(effectivePrice)}</div>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleSave(service.id)}
-                disabled={row.saving}
-                className="w-full admin-btn rounded-lg bg-primary text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60 text-sm py-2"
-              >
-                {row.saving ? 'Aplicando...' : 'Aplicar a todos los resellers'}
-              </button>
             </div>
           ))}
       </div>
@@ -282,20 +298,19 @@ export function ResellerPricingSection() {
               <th className="px-4 py-3">Precio para resellers</th>
               <th className="px-4 py-3">Descuento %</th>
               <th className="px-4 py-3">Precio efectivo</th>
-              <th className="px-4 py-3 text-right">Acción</th>
             </tr>
           </thead>
           <tbody>
             {loading && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
                   Cargando precios...
                 </td>
               </tr>
             )}
             {!loading && serviceRows.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
                   No hay servicios activos disponibles.
                 </td>
               </tr>
@@ -329,16 +344,6 @@ export function ResellerPricingSection() {
                     />
                   </td>
                   <td className="px-4 py-3 align-top text-foreground font-semibold">{formatCurrency(effectivePrice)}</td>
-                  <td className="px-4 py-3 align-top text-right">
-                    <button
-                      type="button"
-                      onClick={() => void handleSave(service.id)}
-                      disabled={row.saving}
-                      className="admin-btn w-full rounded-xl bg-primary text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {row.saving ? 'Aplicando...' : 'Aplicar a todos'}
-                    </button>
-                  </td>
                 </tr>
               ))}
           </tbody>
