@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import type { SalesSubscription } from '@/hooks/sales/useSalesData';
 
 export interface MonthlyMetricsResult {
   revenue: number;
@@ -8,7 +9,10 @@ export interface MonthlyMetricsResult {
   margin: number;
 }
 
-export function useMonthlyMetrics() {
+export function useMonthlyMetrics(
+  subscriptions: SalesSubscription[],
+  getProviderCost: (subscription: SalesSubscription & { service_id?: string | null }) => number,
+) {
   const [totalRevenue, setTotalRevenue] = useState<number>(0);
   const [totalProviderCost, setTotalProviderCost] = useState<number>(0);
   const [realProfit, setRealProfit] = useState<number>(0);
@@ -41,7 +45,7 @@ export function useMonthlyMetrics() {
 
     const { data: paymentsData, error: paymentsError } = await supabase
       .from('payment_history' as any)
-      .select('amount')
+      .select('amount, subscription_id')
       .eq('status', 'approved')
       .eq('is_renewal', false)
       .gte('created_at', startDate)
@@ -52,24 +56,17 @@ export function useMonthlyMetrics() {
     const payments = (paymentsData as any[]) || [];
     const revenue = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
-    const { data: costLogData, error: costLogError } = await (supabase
-      .from('provider_cost_history_log' as any)
-      .select('total_cost')
-      .lt('changed_at', endDate)
-      .order('changed_at', { ascending: false })
-      .limit(1) as any);
-
-    if (costLogError) throw costLogError;
-
-    const providerCost = (costLogData && costLogData[0])
-      ? Number((costLogData[0] as { total_cost?: number | string | null }).total_cost) || 0
-      : 0;
+    const subsById = new Map(subscriptions.map((s) => [s.id, s]));
+    const providerCost = payments.reduce((sum, p) => {
+      const sub = p.subscription_id ? subsById.get(p.subscription_id) : null;
+      return sum + (sub ? getProviderCost(sub as any) : 0);
+    }, 0);
 
     const profit = revenue - providerCost;
     const marginPct = revenue === 0 ? 0 : (profit / revenue) * 100;
 
     return { revenue, providerCost, profit, margin: marginPct };
-  }, []);
+  }, [subscriptions, getProviderCost]);
 
   const currentMonthKey = useMemo(() => {
     const d = new Date();

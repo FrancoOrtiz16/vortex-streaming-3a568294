@@ -43,7 +43,6 @@ function getServiceInitials(name: string) {
 
 export function SalesSection() {
   const salesData = useSalesData();
-  const monthlyMetrics = useMonthlyMetrics();
 
   const now = useMemo(() => new Date(), []);
   const thisMonth = useMemo(() => new Date(now.getFullYear(), now.getMonth(), 1), [now]);
@@ -64,6 +63,7 @@ export function SalesSection() {
     [salesData.providerCosts, salesData.providerAccounts, salesData.decryptedEmailById, activeSubscriptionCountByEmail]
   );
 
+  const monthlyMetrics = useMonthlyMetrics(salesData.subscriptions, getProviderCost);
   const weeklyTrend = useWeeklyTrend(salesData.subscriptions, getProviderCost);
 
   useEffect(() => {
