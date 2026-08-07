@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Loader2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import useResellerMessageTemplates from '@/hooks/useResellerMessageTemplates';
 import Header from '@/components/Header';
 import { NavLink } from '@/components/NavLink';
 import { addToCart } from '@/store/cartStore';
@@ -15,10 +16,14 @@ import {
   type ResellerGroup,
   type RowDraft,
 } from '@/components/reseller/ResellerClientGroup';
+import { ResellerMessageTemplatesDialog } from '@/components/reseller/ResellerMessageTemplatesDialog';
+import {
+  buildTemplateContext,
+  renderMessageTemplate,
+  type ResellerMessageTemplateType,
+} from '@/components/reseller/resellerMessageTemplates';
 import {
   daysLeftFor,
-  formatDate,
-  formatDateLong,
   getResellerCost,
   getResellerProfit,
   isActiveStatus,
@@ -99,6 +104,8 @@ const emptyDraft: RowDraft = { salePrice: '', name: '', phone: '', pin: '' };
 const ResellerDashboard = () => {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const { templates, saveTemplate, resetTemplate } = useResellerMessageTemplates(user?.id);
+  const [messagesDialogOpen, setMessagesDialogOpen] = useState(false);
 
   const [subscriptions, setSubscriptions] = useState<ResellerSubscription[]>([]);
   const [resellerPriceByService, setResellerPriceByService] = useState<Record<string, number>>({});
@@ -662,8 +669,8 @@ const ResellerDashboard = () => {
     [navigate],
   );
 
-  const handleSendWhatsApp = useCallback(
-    async (sub: ResellerSubscription) => {
+  const handleSendMessage = useCallback(
+    async (sub: ResellerSubscription, type: ResellerMessageTemplateType) => {
       const phone = sub.client_phone?.trim();
       if (!phone) {
         toast.error('Añade el número del cliente primero');
@@ -672,49 +679,17 @@ const ResellerDashboard = () => {
 
       const pendingChange = pendingChanges[sub.id];
       const daysRemaining = daysLeftFor(sub);
-      const serviceName = sub.service_name?.toUpperCase() ?? 'SERVICIO';
-      const profileName = sub.profile_name || 'Cliente';
-      const profilePin = sub.profile_pin || '-';
-      const email = pendingChange?.credential_email ?? sub.credential_email ?? '-';
-      const password = pendingChange?.credential_password ?? sub.credential_password ?? '-';
-      const renewalDate = formatDate(sub.next_renewal);
+      const context = buildTemplateContext(sub, daysRemaining, {
+        email: pendingChange?.credential_email ?? sub.credential_email,
+        password: pendingChange?.credential_password ?? sub.credential_password,
+        nextRenewal: pendingChange?.next_renewal ?? sub.next_renewal,
+      });
 
-      let message = '';
-      let isCredentialMessage = false;
-
-      if (pendingChange) {
-        isCredentialMessage = true;
-        const oldEmailLine = pendingChange.old_email ? `📧 Correo Viejo: ${pendingChange.old_email}\n` : '';
-        const nextRenewalText = formatDateLong(pendingChange.next_renewal ?? sub.next_renewal);
-
-        message = `🔐 NUEVAS CREDENCIALES 🔐\n\nHola estimado(a), le informamos que las credenciales de su servicio ${serviceName} han sido actualizadas.\n${oldEmailLine}📧 Correo Nuevo: ${email}\n🔑 Nueva contraseña: ${password}\n⚠️ IMPORTANTE: Su nombre de perfil y su PIN siguen siendo los mismos.\n🆔 INFORMACIÓN DEL PERFIL\n👤 Perfil: ${profileName}\n🔢 PIN: ${profilePin}\n\n🗓️ Fecha de expiración: ${nextRenewalText}.\n\n🔄 Para seguir disfrutando de su servicio, renueve antes de la fecha de expiración contactando a su proveedor.\n✅ *¡Gracias por su comprensión!*`;
-      } else if (isActiveStatus(sub.status) && daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3) {
-        const daysText =
-          daysRemaining === 0 ? 'vence hoy' : daysRemaining === 1 ? 'vence mañana' : `vence en ${daysRemaining} días`;
-
-        message = `✨ ¡Hola ${profileName}! ✨
-
-💖 Te recordamos con cariño que tu suscripción de *${sub.service_name}* ${daysText}.
-
-📧 Correo: ${email}
-📆 Fecha de expiración: ${renewalDate}
-👤 Perfil: ${profileName}
-
-¡Pero no te preocupes! La diversión no tiene por qué detenerse. 🥳🎉
-
-No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
-
-¡Muchas gracias por tu preferencia y por ser parte de nuestra familia! 🎀🌈`;
-      } else if (isActiveStatus(sub.status) && Number(sub.duration_days) === 30) {
-        message = `_❤️Muchas gracias por su confianza, a continuación les dejaré sus datos; con lo cual podrá ingresar a su PANTALLA   *${sub.service_name}*_*❤️\n*Correo:* ${email}\n🥳 *Contraseña:* ${password}\n🌀  _Su pantalla que va a usar se encuentran identificada como:_   \n👤 Perfil: ${profileName}\n✅ _Pin:_ *${profilePin}*\n🕒_Su fecha de renovación será el dia: *${renewalDate}*\n-----------------------------------------\n _*TÉRMINOS Y CONDICIONES*_\n 🤝🏻  _*Ten en cuenta que estás adquiriendo 1 PANTALLA, Por ende solo la puedes utilizar en 1 DISPOSITIVO en caso de dectectar 2 dispositivos se suspende el servicio perdiendo la garantía*._ ✅  \n      ❤️ _Disfruta en familia_ ❤️\n*#No olvides Recomendarnos🙏🏻*`;
-      } else {
-        message = `Hola, te escribimos de Vortex Streaming.`;
-      }
-
+      const message = renderMessageTemplate(templates[type], context);
       const encodedMessage = encodeURIComponent(message);
       window.location.href = `whatsapp://send?phone=${normalizeWhatsAppPhone(phone)}&text=${encodedMessage}`;
 
-      if (isCredentialMessage && pendingChange?.id) {
+      if (type === 'send_credentials' && pendingChange?.id) {
         const { error } = await supabase
           .from('credential_changes')
           .update({ notified_at: new Date().toISOString() })
@@ -729,8 +704,19 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
         }
       }
     },
-    [pendingChanges],
+    [pendingChanges, templates],
   );
+
+  const handleQuickContact = useCallback((sub: ResellerSubscription) => {
+    const phone = sub.client_phone?.trim();
+    if (!phone) {
+      toast.error('Añade el número del cliente primero');
+      return;
+    }
+
+    const encodedMessage = encodeURIComponent('Hola, te escribimos de Vortex Streaming.');
+    window.location.href = `whatsapp://send?phone=${normalizeWhatsAppPhone(phone)}&text=${encodedMessage}`;
+  }, []);
 
   const credentialUpdatedIds = useMemo(() => Object.keys(pendingChanges), [pendingChanges]);
 
@@ -786,14 +772,28 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
         <div className="mx-auto max-w-[1180px] space-y-4 sm:space-y-5">
           {/* Encabezado */}
           <section className="rounded-3xl border border-white/[0.07] bg-[#0b0d14] p-5 sm:p-6">
-            <p className="text-[10px] uppercase tracking-[0.35em] text-[#60A5FA] sm:text-[11px]">Panel de reseller</p>
-            <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              Hola, {greetingName}
-            </h1>
-            <p className="mt-1.5 text-xs text-slate-400 sm:text-sm">
-              {counts.total} {counts.total === 1 ? 'suscripción' : 'suscripciones'} · {activeClientCount}{' '}
-              {activeClientCount === 1 ? 'cliente activo' : 'clientes activos'}
-            </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.35em] text-[#60A5FA] sm:text-[11px]">
+                  Panel de reseller
+                </p>
+                <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                  Hola, {greetingName}
+                </h1>
+                <p className="mt-1.5 text-xs text-slate-400 sm:text-sm">
+                  {counts.total} {counts.total === 1 ? 'suscripción' : 'suscripciones'} · {activeClientCount}{' '}
+                  {activeClientCount === 1 ? 'cliente activo' : 'clientes activos'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMessagesDialogOpen(true)}
+                className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+              >
+                <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                Mensajes
+              </button>
+            </div>
           </section>
 
           {loadError && (
@@ -815,7 +815,7 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
             items={attentionItems}
             renewingId={renewingId}
             onRenew={handleRenew}
-            onContact={handleSendWhatsApp}
+            onContact={handleQuickContact}
           />
 
           <ResellerFiltersBar
@@ -851,7 +851,7 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
                 onDraftChange={handleDraftChange}
                 onSave={handleSave}
                 onRenew={handleRenew}
-                onSendWhatsApp={handleSendWhatsApp}
+                onSendMessage={handleSendMessage}
                 onCopy={handleCopy}
               />
             ))}
@@ -864,6 +864,14 @@ No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
           </div>
         </div>
       </main>
+
+      <ResellerMessageTemplatesDialog
+        open={messagesDialogOpen}
+        onOpenChange={setMessagesDialogOpen}
+        templates={templates}
+        saveTemplate={saveTemplate}
+        resetTemplate={resetTemplate}
+      />
     </div>
   );
 };

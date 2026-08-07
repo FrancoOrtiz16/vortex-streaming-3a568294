@@ -1,5 +1,12 @@
 import { ChevronDown, Copy, KeyRound, Loader2, MessageCircle, RefreshCw } from 'lucide-react';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { TEMPLATE_LABELS, type ResellerMessageTemplateType } from './resellerMessageTemplates';
+import {
   daysLabel,
   daysLeftFor,
   daysPillClasses,
@@ -48,7 +55,7 @@ interface ResellerClientGroupProps {
   onDraftChange: (id: string, field: keyof RowDraft, value: string) => void;
   onSave: (sub: ResellerSubscription) => void;
   onRenew: (sub: ResellerSubscription) => void;
-  onSendWhatsApp: (sub: ResellerSubscription) => void;
+  onSendMessage: (sub: ResellerSubscription, type: ResellerMessageTemplateType) => void;
   onCopy: (value: string, label: string) => void;
 }
 
@@ -74,7 +81,7 @@ export function ResellerClientGroup({
   onDraftChange,
   onSave,
   onRenew,
-  onSendWhatsApp,
+  onSendMessage,
   onCopy,
 }: ResellerClientGroupProps) {
   const avatarColor = getAvatarColor(group.key);
@@ -416,14 +423,38 @@ export function ResellerClientGroup({
                           {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
                           {saving ? 'Guardando...' : 'Guardar cambios'}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onSendWhatsApp(sub)}
-                          className="inline-flex items-center gap-2 rounded-2xl bg-[linear-gradient(135deg,#22C55E,#158a44)] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110"
-                        >
-                          <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          Enviar por WhatsApp
-                        </button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              className="inline-flex items-center gap-2 rounded-2xl bg-[linear-gradient(135deg,#22C55E,#158a44)] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                              Enviar mensaje
+                              <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent className="border-white/10 bg-[#0d1018] text-white">
+                            <DropdownMenuItem
+                              onClick={() => onSendMessage(sub, 'send_credentials')}
+                              className="cursor-pointer text-xs focus:bg-white/10 focus:text-white"
+                            >
+                              {TEMPLATE_LABELS.send_credentials}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => onSendMessage(sub, 'notify_renewal')}
+                              className="cursor-pointer text-xs focus:bg-white/10 focus:text-white"
+                            >
+                              {TEMPLATE_LABELS.notify_renewal}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => onSendMessage(sub, 'notify_renewal_approved')}
+                              className="cursor-pointer text-xs focus:bg-white/10 focus:text-white"
+                            >
+                              {TEMPLATE_LABELS.notify_renewal_approved}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                         <button
                           type="button"
                           onClick={() => onRenew(sub)}

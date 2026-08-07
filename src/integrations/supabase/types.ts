@@ -650,6 +650,33 @@ export type Database = {
           },
         ]
       }
+      reseller_message_templates: {
+        Row: {
+          created_at: string
+          id: string
+          message: string
+          reseller_id: string
+          template_type: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          message: string
+          reseller_id: string
+          template_type: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          message?: string
+          reseller_id?: string
+          template_type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       reseller_price_defaults: {
         Row: {
           created_at: string

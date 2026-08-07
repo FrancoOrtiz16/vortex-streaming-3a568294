@@ -1,0 +1,131 @@
+import { formatDate, formatDateLong, type ResellerSubscription } from './resellerUtils';
+
+export type ResellerMessageTemplateType = 'send_credentials' | 'notify_renewal' | 'notify_renewal_approved';
+
+export const TEMPLATE_TYPES: ResellerMessageTemplateType[] = [
+  'send_credentials',
+  'notify_renewal',
+  'notify_renewal_approved',
+];
+
+export const TEMPLATE_LABELS: Record<ResellerMessageTemplateType, string> = {
+  send_credentials: 'Enviar credenciales',
+  notify_renewal: 'Notificar renovación',
+  notify_renewal_approved: 'Renovación aprobada',
+};
+
+export const TEMPLATE_DESCRIPTIONS: Record<ResellerMessageTemplateType, string> = {
+  send_credentials: 'Se envía cuando le compartes al cliente el correo y la contraseña de su servicio.',
+  notify_renewal: 'Recordatorio para avisarle al cliente que su servicio está por vencer.',
+  notify_renewal_approved: 'Aviso de que su renovación ya fue aprobada, con la nueva fecha de vencimiento.',
+};
+
+/** Tokens disponibles para usar dentro de cualquiera de las 3 plantillas. */
+export const TEMPLATE_PLACEHOLDERS: { token: string; description: string }[] = [
+  { token: '{{cliente}}', description: 'Nombre del cliente/perfil' },
+  { token: '{{servicio}}', description: 'Nombre del servicio o combo' },
+  { token: '{{correo}}', description: 'Correo de acceso' },
+  { token: '{{contrasena}}', description: 'Contraseña de acceso' },
+  { token: '{{perfil}}', description: 'Nombre del perfil' },
+  { token: '{{pin}}', description: 'PIN del perfil' },
+  { token: '{{duracion}}', description: 'Duración del plan (ej. 1 Mes)' },
+  { token: '{{fecha_renovacion}}', description: 'Fecha de vencimiento (corta)' },
+  { token: '{{fecha_renovacion_larga}}', description: 'Fecha de vencimiento (larga)' },
+  { token: '{{vencimiento_texto}}', description: 'Ej. "vence hoy" / "vence en 3 días"' },
+];
+
+export const DEFAULT_TEMPLATES: Record<ResellerMessageTemplateType, string> = {
+  send_credentials: `_❤️Muchas gracias por su confianza, a continuación les dejaré sus datos; con lo cual podrá ingresar a su PANTALLA   *{{servicio}}*_*❤️
+*Correo:* {{correo}}
+🥳 *Contraseña:* {{contrasena}}
+🌀  _Su pantalla que va a usar se encuentran identificada como:_
+👤 Perfil: {{perfil}}
+✅ _Pin:_ *{{pin}}*
+🕒_Su fecha de renovación será el dia: *{{fecha_renovacion}}*
+-----------------------------------------
+ _*TÉRMINOS Y CONDICIONES*_
+ 🤝🏻  _*Ten en cuenta que estás adquiriendo 1 PANTALLA, Por ende solo la puedes utilizar en 1 DISPOSITIVO en caso de dectectar 2 dispositivos se suspende el servicio perdiendo la garantía*._ ✅
+      ❤️ _Disfruta en familia_ ❤️
+*#No olvides Recomendarnos🙏🏻*`,
+  notify_renewal: `✨ ¡Hola {{perfil}}! ✨
+
+💖 Te recordamos con cariño que tu suscripción de *{{servicio}}* {{vencimiento_texto}}.
+
+📧 Correo: {{correo}}
+📆 Fecha de expiración: {{fecha_renovacion}}
+👤 Perfil: {{perfil}}
+
+¡Pero no te preocupes! La diversión no tiene por qué detenerse. 🥳🎉
+
+No dejes a medias tus series favoritas, renueva y sigue disfrutando. 🎬🍿
+
+¡Muchas gracias por tu preferencia y por ser parte de nuestra familia! 🎀🌈`,
+  notify_renewal_approved: `♻️ ¡RENOVACIÓN EXITOSA! ♻️
+
+Hola {{cliente}}, tu renovación se ha procesado correctamente.
+
+📌 DETALLE DEL SERVICIO:
+🎥 Servicio: {{servicio}}
+📧 Correo: {{correo}}
+📅 Tiempo: {{duracion}}
+📆 Nueva Exp: {{fecha_renovacion}}
+
+✨ ¡Gracias por tu preferencia!`,
+};
+
+export const getDurationLabel = (days?: number | null): string => {
+  if (!days) return '—';
+  switch (days) {
+    case 15:
+      return '15 Días';
+    case 30:
+      return '1 Mes';
+    case 90:
+      return '3 Meses';
+    case 180:
+      return '6 Meses';
+    case 365:
+      return '1 Año';
+    default:
+      return `${days} Días`;
+  }
+};
+
+const daysRemainingText = (days: number | null): string => {
+  if (days === null) return 'está por vencer';
+  if (days < 0) return 'ya venció';
+  if (days === 0) return 'vence hoy';
+  if (days === 1) return 'vence mañana';
+  return `vence en ${days} días`;
+};
+
+/** Arma los valores de reemplazo para una suscripción, listos para usar en cualquiera de las 3 plantillas. */
+export const buildTemplateContext = (
+  sub: ResellerSubscription,
+  daysRemaining: number | null,
+  overrides?: { email?: string | null; password?: string | null; nextRenewal?: string | null },
+): Record<string, string> => {
+  const profileName = sub.profile_name || 'Cliente';
+  const email = overrides?.email ?? sub.credential_email ?? '-';
+  const password = overrides?.password ?? sub.credential_password ?? '-';
+  const nextRenewal = overrides?.nextRenewal ?? sub.next_renewal ?? null;
+
+  return {
+    cliente: profileName,
+    servicio: sub.service_name || 'servicio',
+    correo: email || '-',
+    contrasena: password || '-',
+    perfil: profileName,
+    pin: sub.profile_pin || '-',
+    duracion: getDurationLabel(sub.duration_days),
+    fecha_renovacion: formatDate(nextRenewal),
+    fecha_renovacion_larga: formatDateLong(nextRenewal),
+    vencimiento_texto: daysRemainingText(daysRemaining),
+  };
+};
+
+export const renderMessageTemplate = (template: string, context: Record<string, string>): string =>
+  template.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (match, key: string) => {
+    const value = context[key.toLowerCase()];
+    return value !== undefined ? value : match;
+  });
