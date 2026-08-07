@@ -51,12 +51,14 @@ const UserMenu = () => {
         align="end"
         className="w-52 glass border-border backdrop-blur-xl rounded-xl p-1.5"
       >
-        <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
-          <Link to="/dashboard" className="flex items-center gap-2">
-            <LayoutDashboard className="w-4 h-4" />
-            Mi Perfil / Historial
-          </Link>
-        </DropdownMenuItem>
+        {!isReseller && (
+          <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
+            <Link to="/dashboard" className="flex items-center gap-2">
+              <LayoutDashboard className="w-4 h-4" />
+              Mi Perfil / Historial
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
           <Link to="/cart" className="flex items-center gap-2">
             <ShoppingCart className="w-4 h-4" />
