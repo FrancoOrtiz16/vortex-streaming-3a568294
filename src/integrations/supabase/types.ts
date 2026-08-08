@@ -1124,6 +1124,19 @@ export type Database = {
           subscription_id: string
         }[]
       }
+      get_provider_stock: {
+        Args: never
+        Returns: {
+          credential_email: string
+          expiry_date: string
+          id: string
+          is_active: boolean
+          profiles_available: number
+          profiles_used: number
+          service_name: string
+          total_profiles: number
+        }[]
+      }
       get_public_reviews: {
         Args: never
         Returns: {
