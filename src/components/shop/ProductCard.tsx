@@ -157,9 +157,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
 
     const checkStock = async () => {
       try {
-        const { data, error } = await supabase
-          .from('provider_stock' as any)
-          .select('service_name, profiles_available');
+        const { data, error } = await supabase.rpc('get_public_stock');
 
         if (!isMounted) return;
 

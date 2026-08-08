@@ -71,6 +71,8 @@ export function useProducts() {
           image_scale: 100,
           account_type: null,
           tier_name: null,
+          is_featured: false,
+          is_upcoming: false,
         }));
 
         setProducts(fallback);

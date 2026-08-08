@@ -1150,6 +1150,8 @@ export type Database = {
           image_scale: number
           image_url: string
           is_available: boolean
+          is_featured: boolean
+          is_upcoming: boolean
           name: string
           owner_id: string
           plan_type: string
@@ -1170,6 +1172,8 @@ export type Database = {
           image_scale?: number
           image_url?: string
           is_available?: boolean
+          is_featured?: boolean
+          is_upcoming?: boolean
           name: string
           owner_id?: string
           plan_type?: string
@@ -1190,6 +1194,8 @@ export type Database = {
           image_scale?: number
           image_url?: string
           is_available?: boolean
+          is_featured?: boolean
+          is_upcoming?: boolean
           name?: string
           owner_id?: string
           plan_type?: string
@@ -1414,6 +1420,19 @@ export type Database = {
           notified_at: string
           old_email: string
           subscription_id: string
+        }[]
+      }
+      get_provider_stock: {
+        Args: never
+        Returns: {
+          credential_email: string
+          expiry_date: string
+          id: string
+          is_active: boolean
+          profiles_available: number
+          profiles_used: number
+          service_name: string
+          total_profiles: number
         }[]
       }
       get_public_reviews: {
