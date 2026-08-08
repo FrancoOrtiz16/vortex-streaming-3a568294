@@ -17,6 +17,7 @@ import { useWeeklyTrend } from '@/hooks/sales/useWeeklyTrend';
 import { RecentSubscriptionsTable } from './sales/RecentSubscriptionsTable';
 import type { SalesSubscription } from '@/hooks/sales/useSalesData';
 import { getProviderCost as getProviderCostUtil, buildActiveSubscriptionCountByEmail } from '@/lib/sales/salesCostUtils';
+import { getSubscriptionValue as getSubscriptionValueUtil } from '@/lib/sales/salesRevenueUtils';
 
 const SERVICE_AVATAR_PALETTE = [
   { bg: 'rgba(139,92,246,0.15)', text: '#E9D5FF' },
@@ -63,7 +64,24 @@ export function SalesSection() {
     [salesData.providerCosts, salesData.providerAccounts, salesData.decryptedEmailById, activeSubscriptionCountByEmail]
   );
 
-  const monthlyMetrics = useMonthlyMetrics(salesData.subscriptions, getProviderCost);
+  const providerCostTotal = useMemo(
+    () => salesData.providerCosts
+      .filter((c) => c.is_active)
+      .reduce((sum, c) => sum + (c.cost_per_account ?? 0), 0),
+    [salesData.providerCosts]
+  );
+
+  const getSubscriptionValue = useCallback(
+    (subscription: SalesSubscription & { service_id?: string | null }): number => getSubscriptionValueUtil(
+      subscription,
+      salesData.servicePricesById,
+      salesData.servicePrices,
+      salesData.resellerPriceMap,
+    ),
+    [salesData.servicePricesById, salesData.servicePrices, salesData.resellerPriceMap]
+  );
+
+  const monthlyMetrics = useMonthlyMetrics(salesData.subscriptions, getSubscriptionValue, providerCostTotal);
   const weeklyTrend = useWeeklyTrend(salesData.subscriptions, getProviderCost);
 
   useEffect(() => {

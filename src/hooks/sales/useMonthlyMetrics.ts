@@ -11,7 +11,8 @@ export interface MonthlyMetricsResult {
 
 export function useMonthlyMetrics(
   subscriptions: SalesSubscription[],
-  getProviderCost: (subscription: SalesSubscription & { service_id?: string | null }) => number,
+  getSubscriptionValue: (subscription: SalesSubscription & { service_id?: string | null }) => number,
+  providerCostTotal: number,
 ) {
   const [totalRevenue, setTotalRevenue] = useState<number>(0);
   const [totalProviderCost, setTotalProviderCost] = useState<number>(0);
@@ -54,19 +55,22 @@ export function useMonthlyMetrics(
     if (paymentsError) throw paymentsError;
 
     const payments = (paymentsData as any[]) || [];
-    const revenue = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const newSalesRevenue = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
-    const subsById = new Map(subscriptions.map((s) => [s.id, s]));
-    const providerCost = payments.reduce((sum, p) => {
-      const sub = p.subscription_id ? subsById.get(p.subscription_id) : null;
-      return sum + (sub ? getProviderCost(sub as any) : 0);
+    const newSaleSubscriptionIds = new Set(payments.map((p) => p.subscription_id).filter(Boolean));
+    const activeSubscriptionsValue = subscriptions.reduce((sum, sub) => {
+      if (sub.status !== 'active' && sub.status !== 'confirmed') return sum;
+      if (newSaleSubscriptionIds.has(sub.id)) return sum;
+      return sum + getSubscriptionValue(sub as any);
     }, 0);
 
+    const revenue = newSalesRevenue + activeSubscriptionsValue;
+    const providerCost = providerCostTotal;
     const profit = revenue - providerCost;
     const marginPct = revenue === 0 ? 0 : (profit / revenue) * 100;
 
     return { revenue, providerCost, profit, margin: marginPct };
-  }, [subscriptions, getProviderCost]);
+  }, [subscriptions, getSubscriptionValue, providerCostTotal]);
 
   const currentMonthKey = useMemo(() => {
     const d = new Date();
