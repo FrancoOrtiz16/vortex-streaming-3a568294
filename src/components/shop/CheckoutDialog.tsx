@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/subscriptionManager';
+import { createGamingTopupOrder } from '@/lib/gamingTopupManager';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import PaymentMethods, { PaymentMethod as PMType } from './PaymentMethods';
 import PaymentDetailsCard from './PaymentDetailsCard';
@@ -284,10 +285,12 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       // ⭐ RULE: Asociar receipt a cada suscripción creada en esta transacción
       const renewalItems = items.filter(i => i.product.renewal && i.product.subscription_id);
       const newOrderItems = items.filter(i => !i.product.renewal);
-      
+      const gamingItems = newOrderItems.filter(i => i.product.product_type === 'gaming_topup');
+      const newStreamingItems = newOrderItems.filter(i => i.product.product_type !== 'gaming_topup');
+
       const createdSubscriptionIds: string[] = [];
 
-      for (const item of newOrderItems) {
+      for (const item of newStreamingItems) {
         for (let i = 0; i < item.quantity; i++) {
           const { data: subData, error: insertError } = await createNewSubscriptionInstance({
             userId: user.id,
@@ -362,8 +365,32 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         }
       }
 
-      // Create payment_history entry for EACH subscription in this multi-purchase transaction
-      // This ensures audit trail is complete and each subscription can be linked to receipt
+      // Recargas gaming: cada unidad es un pedido independiente (sin credenciales
+      // ni vigencia), entregado manualmente por el admin al Player ID indicado.
+      const createdGamingOrderIds: string[] = [];
+
+      for (const item of gamingItems) {
+        for (let i = 0; i < item.quantity; i++) {
+          const { data: gamingOrderData, error: gamingInsertError } = await createGamingTopupOrder({
+            userId: user.id,
+            gamingProductId: item.product.gaming_product_id!,
+            productName: item.product.name,
+            playerId: item.product.player_id!,
+            serverId: item.product.server_id,
+            unitPrice: item.product.price,
+            receiptUrl,
+          });
+          if (gamingInsertError) {
+            throw new Error(`No se pudo crear el pedido de recarga: ${gamingInsertError.message}`);
+          }
+          if (gamingOrderData?.id) {
+            createdGamingOrderIds.push(gamingOrderData.id);
+          }
+        }
+      }
+
+      // Create payment_history entry for EACH suscripción/pedido en esta transacción
+      // This ensures audit trail is complete and each item can be linked to receipt
       try {
         const paymentHistoryNotes = JSON.stringify({
           payment_currency: isVES ? 'VES' : 'USD',
@@ -372,29 +399,45 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
           exchange_rate: isVES ? safeExchangeRate : null,
           transaction_type: 'multi_purchase',
           total_subscriptions: createdSubscriptionIds.length,
+          total_gaming_orders: createdGamingOrderIds.length,
         });
 
-        // Create a payment history entry for each subscription
-        // If no subscriptions were created (e.g., renewals only), create a single entry
-        const paymentHistoryEntries = createdSubscriptionIds.length > 0
-          ? createdSubscriptionIds.map(subId => ({
-              subscription_id: subId,
-              user_id: user.id,
-              amount: isVES ? parseFloat(totalConvertedAmount.toFixed(2)) : total,
-              receipt_url: receiptUrl,
-              method: selectedMethod?.method_name || null,
-              notes: paymentHistoryNotes,
-              status: 'pending_approval',
-            }))
-          : [{
-              subscription_id: null,
-              user_id: user.id,
-              amount: isVES ? parseFloat(totalConvertedAmount.toFixed(2)) : total,
-              receipt_url: receiptUrl,
-              method: selectedMethod?.method_name || null,
-              notes: paymentHistoryNotes,
-              status: 'pending_approval',
-            }];
+        const amount = isVES ? parseFloat(totalConvertedAmount.toFixed(2)) : total;
+
+        // Create a payment history entry for each subscription/gaming order.
+        // If none were created (e.g., renewals only), create a single entry.
+        const paymentHistoryEntries = [
+          ...createdSubscriptionIds.map(subId => ({
+            subscription_id: subId,
+            user_id: user.id,
+            amount,
+            receipt_url: receiptUrl,
+            method: selectedMethod?.method_name || null,
+            notes: paymentHistoryNotes,
+            status: 'pending_approval',
+          })),
+          ...createdGamingOrderIds.map(orderId => ({
+            gaming_order_id: orderId,
+            user_id: user.id,
+            amount,
+            receipt_url: receiptUrl,
+            method: selectedMethod?.method_name || null,
+            notes: paymentHistoryNotes,
+            status: 'pending_approval',
+          })),
+        ];
+
+        if (paymentHistoryEntries.length === 0) {
+          paymentHistoryEntries.push({
+            subscription_id: null,
+            user_id: user.id,
+            amount,
+            receipt_url: receiptUrl,
+            method: selectedMethod?.method_name || null,
+            notes: paymentHistoryNotes,
+            status: 'pending_approval',
+          });
+        }
 
         const { error: phErr } = await supabase.from('payment_history').insert(paymentHistoryEntries);
         if (phErr) console.warn('[Checkout] payment_history insert warning:', phErr.message);
@@ -458,7 +501,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       } catch {
         // non-fatal: keep fallback name
       }
-      const hasOnlyRenewals = newOrderItems.length === 0 && renewalItems.length > 0;
+      const hasOnlyRenewals = newStreamingItems.length === 0 && gamingItems.length === 0 && renewalItems.length > 0;
       
       let message = '';
       
@@ -498,20 +541,26 @@ Hola Vortex, mi renovación se ha procesado.
 ${renewalDetails}`;
       } else {
         // Format new purchase message without a receipt link
-        const serviceList = newOrderItems
+        const serviceList = newStreamingItems
           .map(item => `${item.product.name} x${item.quantity}`)
           .join(', ');
-        
-        const monto = isVES 
-          ? `Bs ${totalConvertedAmount.toFixed(2)}` 
+
+        const gamingList = gamingItems
+          .map(item => `${item.product.name} → ${item.product.player_id}${item.product.server_id ? ` (Servidor: ${item.product.server_id})` : ''} x${item.quantity}`)
+          .join('\n');
+
+        const monto = isVES
+          ? `Bs ${totalConvertedAmount.toFixed(2)}`
           : `$${total.toFixed(2)}`;
-        
+
         const comprobante = '\n📌 Comprobante: Cargado ✅';
-        
+
+        const gamingBlock = gamingItems.length > 0 ? `\n🎮 *Recargas gaming:*\n${gamingList}` : '';
+
         message = `🛒 *NUEVA COMPRA RECIBIDA*
 
 👤 *Cliente:* ${displayName}
-📺 *Servicio:* ${serviceList}
+📺 *Servicio:* ${serviceList || 'Ver detalle abajo'}${gamingBlock}
 💰 *Monto:* ${monto}
 ${comprobante}`;
       }

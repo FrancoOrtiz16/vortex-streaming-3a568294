@@ -164,7 +164,7 @@ export function InventorySection() {
     if (name.includes('max')) return { label: 'M', color: '#002be2' };
     if (name.includes('spotify')) return { label: 'S', color: '#1db954' };
     if (name.includes('hbo')) return { label: 'H', color: '#5822b4' };
-    if (service.category === 'gaming') {
+    if (service.category === 'gaming_subscription') {
       const initials = service.name
         .split(' ')
         .map((part) => part[0] ?? '')

@@ -8,7 +8,7 @@ import { Tv, Gamepad2, LayoutGrid, Loader2, AlertCircle } from 'lucide-react';
 const filters: { label: string; value: ProductCategory | 'all'; icon: ElementType }[] = [
   { label: 'Todo', value: 'all', icon: LayoutGrid },
   { label: 'Streaming', value: 'streaming', icon: Tv },
-  { label: 'Gaming', value: 'gaming', icon: Gamepad2 },
+  { label: 'Gaming', value: 'gaming_subscription', icon: Gamepad2 },
 ];
 
 interface GroupedItem {

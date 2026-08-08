@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent } from 'lucide-react';
+import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -34,6 +34,15 @@ const sidebarSections = [
       { title: 'Costos de Proveedor', url: '/admin-access/provider-costs', icon: DollarSign },
       { title: 'Precios de Revendedores', url: '/admin-access/reseller-pricing', icon: BadgePercent },
       { title: 'Pagos', url: '/admin-access/payments', icon: CreditCard },
+    ],
+  },
+  {
+    label: 'Recargas Gaming',
+    items: [
+      { title: 'Catálogo Gaming', url: '/admin-access/gaming-inventory', icon: Gamepad2 },
+      { title: 'Pedidos Gaming', url: '/admin-access/gaming-orders', icon: ClipboardList },
+      { title: 'Costos Proveedor Gaming', url: '/admin-access/gaming-provider-costs', icon: DollarSign },
+      { title: 'Precios Revendedores Gaming', url: '/admin-access/gaming-reseller-pricing', icon: BadgePercent },
     ],
   },
   {

@@ -22,7 +22,7 @@ const ServiceCard = ({ service, index }: ServiceCardProps) => {
       name: service.name,
       description: service.description,
       price: effectivePrice,
-      category: service.category as 'streaming' | 'gaming',
+      category: service.category as 'streaming' | 'gaming_subscription',
       image: service.image_url,
       badge: service.badge || undefined,
       duration_days: 30,

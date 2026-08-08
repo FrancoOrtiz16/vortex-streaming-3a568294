@@ -269,11 +269,11 @@ function ProductForm({
           <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Categoría</label>
           <select
             value={form.category}
-            onChange={e => setForm(prev => ({ ...prev, category: e.target.value as 'streaming' | 'gaming' }))}
+            onChange={e => setForm(prev => ({ ...prev, category: e.target.value as 'streaming' | 'gaming_subscription' }))}
             className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-neon focus:outline-none focus:ring-1 focus:ring-neon transition-colors"
           >
             <option value="streaming">Streaming</option>
-            <option value="gaming">Gaming</option>
+            <option value="gaming_subscription">Gaming</option>
           </select>
         </div>
         <div>

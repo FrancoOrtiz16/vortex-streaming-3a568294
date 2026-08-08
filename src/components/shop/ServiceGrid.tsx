@@ -7,7 +7,7 @@ import { Tv, Gamepad2, LayoutGrid, Loader2 } from 'lucide-react';
 const filters = [
   { label: 'Todo', value: 'all', icon: LayoutGrid },
   { label: 'Streaming', value: 'streaming', icon: Tv },
-  { label: 'Gaming', value: 'gaming', icon: Gamepad2 },
+  { label: 'Gaming', value: 'gaming_subscription', icon: Gamepad2 },
 ] as const;
 
 const ServiceGrid = () => {

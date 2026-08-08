@@ -17,6 +17,7 @@ import {
   type RowDraft,
 } from '@/components/reseller/ResellerClientGroup';
 import { ResellerMessageTemplatesDialog } from '@/components/reseller/ResellerMessageTemplatesDialog';
+import { ResellerGamingOrders } from '@/components/reseller/ResellerGamingOrders';
 import {
   buildTemplateContext,
   renderMessageTemplate,
@@ -862,6 +863,8 @@ const ResellerDashboard = () => {
               </div>
             )}
           </div>
+
+          <ResellerGamingOrders userId={user.id} />
         </div>
       </main>
 

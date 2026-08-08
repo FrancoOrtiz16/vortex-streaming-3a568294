@@ -19,6 +19,10 @@
   import { CategoriesSection } from '@/components/admin/CategoriesSection';
   import { SettingsSection } from '@/components/admin/SettingsSection';
   import { ReviewsModerationSection } from '@/components/admin/ReviewsModerationSection';
+  import { GamingInventorySection } from '@/components/admin/GamingInventorySection';
+  import { GamingOrdersSection } from '@/components/admin/GamingOrdersSection';
+  import { GamingProviderCostsSection } from '@/components/admin/GamingProviderCostsSection';
+  import { GamingResellerPricingSection } from '@/components/admin/GamingResellerPricingSection';
   import { ErrorBoundary } from '@/components/ErrorBoundary';
   import { InstallPWABanner } from '@/components/InstallPWABanner';
 
@@ -33,6 +37,10 @@
     '/admin-access/categories': { title: 'Categorías', subtitle: 'Gestión de categorías del catálogo', primaryAction: 'Nueva categoría' },
     '/admin-access/reviews': { title: 'Comentarios', subtitle: 'Aprobar y revisar reseñas de clientes', primaryAction: 'Gestionar reseñas' },
     '/admin-access/settings': { title: 'Ajustes', subtitle: 'Configurar tasas e información de contacto', primaryAction: 'Guardar cambios' },
+    '/admin-access/gaming-inventory': { title: 'Catálogo Gaming', subtitle: 'Gestiona juegos y denominaciones de recarga', primaryAction: 'Nueva denominación' },
+    '/admin-access/gaming-orders': { title: 'Pedidos Gaming', subtitle: 'Aprueba, recarga manualmente y marca como entregado', primaryAction: 'Actualizar' },
+    '/admin-access/gaming-provider-costs': { title: 'Costos Proveedor Gaming', subtitle: 'Costo unitario por denominación', primaryAction: 'Nuevo costo' },
+    '/admin-access/gaming-reseller-pricing': { title: 'Precios Revendedores Gaming', subtitle: 'Ajusta precios de recargas para todos los resellers', primaryAction: 'Aplicar a todos' },
   };
 
 
@@ -114,6 +122,10 @@
                 <Route path="payments" element={<PaymentsSection />} />
                 <Route path="reviews" element={<ReviewsModerationSection />} />
                 <Route path="settings" element={<SettingsSection />} />
+                <Route path="gaming-inventory" element={<GamingInventorySection />} />
+                <Route path="gaming-orders" element={<GamingOrdersSection />} />
+                <Route path="gaming-provider-costs" element={<GamingProviderCostsSection />} />
+                <Route path="gaming-reseller-pricing" element={<GamingResellerPricingSection />} />
               </Routes>
             </main>
           </div>

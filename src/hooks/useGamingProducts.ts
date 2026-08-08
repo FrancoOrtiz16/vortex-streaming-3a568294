@@ -1,0 +1,65 @@
+import { useEffect, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+
+export interface GamingProduct {
+  id: string;
+  game_name: string;
+  package_name: string;
+  denomination_amount: number | null;
+  price: number;
+  requires_server_id: boolean;
+  player_id_label: string;
+  image_url: string | null;
+  badge: string | null;
+  sort_order: number;
+  is_available: boolean;
+  is_featured: boolean;
+}
+
+export function useGamingProducts() {
+  const [products, setProducts] = useState<GamingProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchProducts = async () => {
+      if (!isMounted) return;
+      setLoading(true);
+      try {
+        const { data, error } = await supabase
+          .from('gaming_products')
+          .select('id, game_name, package_name, denomination_amount, price, requires_server_id, player_id_label, image_url, badge, sort_order, is_available, is_featured')
+          .eq('is_available', true)
+          .order('game_name', { ascending: true })
+          .order('sort_order', { ascending: true });
+
+        if (error) throw error;
+        if (!isMounted) return;
+        setProducts((data as GamingProduct[]) || []);
+      } catch (err) {
+        console.error('[useGamingProducts] Fetch error:', err);
+        if (!isMounted) return;
+        setProducts([]);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    fetchProducts();
+
+    const channel = supabase
+      .channel('gaming-products-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaming_products' }, () => {
+        fetchProducts();
+      })
+      .subscribe();
+
+    return () => {
+      isMounted = false;
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  return { products, loading };
+}

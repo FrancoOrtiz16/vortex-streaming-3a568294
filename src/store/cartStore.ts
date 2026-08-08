@@ -13,6 +13,11 @@ export interface CartProduct {
   expires_at?: string;
   duration_days?: number;
   cart_key?: string;
+  /** Recargas gaming: producto sin duración/vigencia, entregado a un Player ID externo. */
+  product_type?: 'streaming' | 'gaming_topup';
+  gaming_product_id?: string;
+  player_id?: string;
+  server_id?: string;
 }
 
 import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage } from '@/lib/cartPersistence';

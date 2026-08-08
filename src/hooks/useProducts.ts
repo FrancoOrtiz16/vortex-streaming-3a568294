@@ -93,7 +93,7 @@ export function useProducts() {
           name: item.name || 'Sin nombre',
           description: item.description || '',
           price: Number(item.price ?? 0),
-          category: (item.category === 'gaming' ? 'gaming' : 'streaming') as ProductCategory,
+          category: (item.category === 'gaming_subscription' ? 'gaming_subscription' : 'streaming') as ProductCategory,
           image: item.image_url || '/placeholder.svg',
           badge: item.badge ?? null,
           plan_type: item.plan_type ?? null,

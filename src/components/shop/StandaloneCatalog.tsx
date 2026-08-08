@@ -6,11 +6,16 @@ import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone } from '@/lib/profi
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
+import { useGamingProducts } from '@/hooks/useGamingProducts';
 import ProductCard from './ProductCard';
+import GamingTopupGrid from './GamingTopupGrid';
 import { AdminPreviewBar } from '../AdminPreviewBar';
-import { LayoutGrid, AlertCircle, Search, ChevronDown } from 'lucide-react';
+import { LayoutGrid, AlertCircle, Search, ChevronDown, Gamepad2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
+
+/** Pestaña virtual: las recargas gaming viven en gaming_products, no en `services`/`categories`. */
+const GAMING_TOPUPS_TAB = '__gaming_topups__';
 
 interface Category {
   id: string;
@@ -78,7 +83,8 @@ const StandaloneCatalog: React.FC = () => {
   const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
   const { refreshRate } = useCurrency();
   const { isReseller, getPrice } = useResellerPrice();
-  
+  const { products: gamingProducts } = useGamingProducts();
+
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -313,7 +319,7 @@ const StandaloneCatalog: React.FC = () => {
   useEffect(() => {
     if (!catParam) return;
     const validNames = categories.map((c) => c.name);
-    if (catParam === 'all' || validNames.includes(catParam)) {
+    if (catParam === 'all' || catParam === GAMING_TOPUPS_TAB || validNames.includes(catParam)) {
       setCategory(catParam);
     }
   }, [catParam, categories]);
@@ -448,7 +454,10 @@ const StandaloneCatalog: React.FC = () => {
       value: categoryItem.name,
       color: categoryItem.color || '#64748b',
     })),
+    { label: 'Recargas Gaming', value: GAMING_TOPUPS_TAB, color: '#22c55e' },
   ];
+
+  const isGamingTopupsTab = category === GAMING_TOPUPS_TAB;
 
   const ProductCardSkeleton = () => (
     <div className="rounded-2xl p-4 border border-border bg-secondary/50 overflow-hidden">
@@ -567,7 +576,7 @@ const StandaloneCatalog: React.FC = () => {
                   Streaming, música <span className="text-[#5db8ff] drop-shadow-[0_0_18px_rgba(93,184,255,0.45)]">Y Combos</span>
                 </h2>
                 <p className="mt-4 text-sm text-slate-300">
-                  {filtered.length} productos disponibles · stock verificado hoy
+                  {isGamingTopupsTab ? gamingProducts.length : filtered.length} productos disponibles · stock verificado hoy
                 </p>
               </div>
 
@@ -624,21 +633,25 @@ const StandaloneCatalog: React.FC = () => {
             })}
           </div>
 
-          {error && grouped.length > 0 && (
-            <div className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-8 text-center mb-6">
-              <AlertCircle className="mx-auto h-8 w-8 text-amber-400 mb-4" />
-              <h3 className="font-display font-semibold text-lg text-amber-300 mb-2">{error}</h3>
-            </div>
-          )}
-
-          {grouped.length === 0 ? (
-            <div className="rounded-3xl border border-slate-700/30 bg-slate-800/10 p-8 text-center">
-              <h3 className="font-display font-semibold text-lg text-slate-300 mb-2">No hay productos disponibles</h3>
-              <p className="text-sm text-slate-400">Vuelve pronto para más contenido</p>
-            </div>
+          {isGamingTopupsTab ? (
+            <GamingTopupGrid />
           ) : (
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
-              {category === 'all' ? (
+            <>
+              {error && grouped.length > 0 && (
+                <div className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-8 text-center mb-6">
+                  <AlertCircle className="mx-auto h-8 w-8 text-amber-400 mb-4" />
+                  <h3 className="font-display font-semibold text-lg text-amber-300 mb-2">{error}</h3>
+                </div>
+              )}
+
+              {grouped.length === 0 ? (
+                <div className="rounded-3xl border border-slate-700/30 bg-slate-800/10 p-8 text-center">
+                  <h3 className="font-display font-semibold text-lg text-slate-300 mb-2">No hay productos disponibles</h3>
+                  <p className="text-sm text-slate-400">Vuelve pronto para más contenido</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
+                  {category === 'all' ? (
                 // When showing all categories, group by category and add dividers
                 (() => {
                   const groupedByCategory = new Map<string, typeof grouped>();
@@ -692,9 +705,11 @@ const StandaloneCatalog: React.FC = () => {
                       index={i}
                     />
                   );
-                })
+                    })
+                  )}
+                </div>
               )}
-            </div>
+            </>
           )}
         </div>
       </section>

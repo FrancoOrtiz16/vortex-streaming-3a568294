@@ -333,6 +333,293 @@ export type Database = {
           },
         ]
       }
+      gaming_products: {
+        Row: {
+          badge: string | null
+          created_at: string
+          denomination_amount: number | null
+          game_name: string
+          id: string
+          image_url: string | null
+          is_available: boolean
+          is_featured: boolean
+          owner_id: string | null
+          package_name: string
+          player_id_label: string
+          price: number
+          requires_server_id: boolean
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          badge?: string | null
+          created_at?: string
+          denomination_amount?: number | null
+          game_name: string
+          id?: string
+          image_url?: string | null
+          is_available?: boolean
+          is_featured?: boolean
+          owner_id?: string | null
+          package_name: string
+          player_id_label?: string
+          price?: number
+          requires_server_id?: boolean
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          badge?: string | null
+          created_at?: string
+          denomination_amount?: number | null
+          game_name?: string
+          id?: string
+          image_url?: string | null
+          is_available?: boolean
+          is_featured?: boolean
+          owner_id?: string | null
+          package_name?: string
+          player_id_label?: string
+          price?: number
+          requires_server_id?: boolean
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gaming_products_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      gaming_provider_costs: {
+        Row: {
+          cost_per_unit: number
+          created_at: string
+          gaming_product_id: string
+          id: string
+          is_active: boolean
+          linked_order_id: string | null
+          notes: string | null
+          owner_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          cost_per_unit?: number
+          created_at?: string
+          gaming_product_id: string
+          id?: string
+          is_active?: boolean
+          linked_order_id?: string | null
+          notes?: string | null
+          owner_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          cost_per_unit?: number
+          created_at?: string
+          gaming_product_id?: string
+          id?: string
+          is_active?: boolean
+          linked_order_id?: string | null
+          notes?: string | null
+          owner_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gaming_provider_costs_gaming_product_id_fkey"
+            columns: ["gaming_product_id"]
+            isOneToOne: false
+            referencedRelation: "gaming_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gaming_provider_costs_linked_order_id_fkey"
+            columns: ["linked_order_id"]
+            isOneToOne: false
+            referencedRelation: "gaming_topup_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gaming_provider_costs_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      gaming_reseller_price_defaults: {
+        Row: {
+          created_at: string
+          custom_price: number | null
+          discount_percent: number | null
+          gaming_product_id: string
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          custom_price?: number | null
+          discount_percent?: number | null
+          gaming_product_id: string
+          id?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          custom_price?: number | null
+          discount_percent?: number | null
+          gaming_product_id?: string
+          id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gaming_reseller_price_defaults_gaming_product_id_fkey"
+            columns: ["gaming_product_id"]
+            isOneToOne: true
+            referencedRelation: "gaming_products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gaming_reseller_prices: {
+        Row: {
+          created_at: string
+          custom_price: number | null
+          discount_percent: number | null
+          gaming_product_id: string
+          id: string
+          owner_id: string | null
+          reseller_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          custom_price?: number | null
+          discount_percent?: number | null
+          gaming_product_id: string
+          id?: string
+          owner_id?: string | null
+          reseller_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          custom_price?: number | null
+          discount_percent?: number | null
+          gaming_product_id?: string
+          id?: string
+          owner_id?: string | null
+          reseller_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gaming_reseller_prices_gaming_product_id_fkey"
+            columns: ["gaming_product_id"]
+            isOneToOne: false
+            referencedRelation: "gaming_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gaming_reseller_prices_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      gaming_topup_orders: {
+        Row: {
+          admin_notes: string | null
+          client_phone: string | null
+          created_at: string
+          custom_price: number | null
+          delivered_at: string | null
+          delivered_by: string | null
+          gaming_product_id: string | null
+          id: string
+          order_code: string | null
+          owner_id: string | null
+          player_id: string
+          product_name: string
+          quantity: number
+          receipt_url: string | null
+          reseller_sale_price: number | null
+          server_id: string | null
+          status: string
+          unit_price: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          admin_notes?: string | null
+          client_phone?: string | null
+          created_at?: string
+          custom_price?: number | null
+          delivered_at?: string | null
+          delivered_by?: string | null
+          gaming_product_id?: string | null
+          id?: string
+          order_code?: string | null
+          owner_id?: string | null
+          player_id: string
+          product_name: string
+          quantity?: number
+          receipt_url?: string | null
+          reseller_sale_price?: number | null
+          server_id?: string | null
+          status?: string
+          unit_price?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          admin_notes?: string | null
+          client_phone?: string | null
+          created_at?: string
+          custom_price?: number | null
+          delivered_at?: string | null
+          delivered_by?: string | null
+          gaming_product_id?: string | null
+          id?: string
+          order_code?: string | null
+          owner_id?: string | null
+          player_id?: string
+          product_name?: string
+          quantity?: number
+          receipt_url?: string | null
+          reseller_sale_price?: number | null
+          server_id?: string | null
+          status?: string
+          unit_price?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gaming_topup_orders_gaming_product_id_fkey"
+            columns: ["gaming_product_id"]
+            isOneToOne: false
+            referencedRelation: "gaming_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gaming_topup_orders_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       orders: {
         Row: {
           created_at: string
@@ -387,6 +674,7 @@ export type Database = {
         Row: {
           amount: number
           created_at: string
+          gaming_order_id: string | null
           id: string
           is_renewal: boolean | null
           method: string | null
@@ -400,6 +688,7 @@ export type Database = {
         Insert: {
           amount?: number
           created_at?: string
+          gaming_order_id?: string | null
           id?: string
           is_renewal?: boolean | null
           method?: string | null
@@ -413,6 +702,7 @@ export type Database = {
         Update: {
           amount?: number
           created_at?: string
+          gaming_order_id?: string | null
           id?: string
           is_renewal?: boolean | null
           method?: string | null
@@ -423,7 +713,15 @@ export type Database = {
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "payment_history_gaming_order_id_fkey"
+            columns: ["gaming_order_id"]
+            isOneToOne: false
+            referencedRelation: "gaming_topup_orders"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       payment_methods: {
         Row: {
