@@ -852,6 +852,8 @@ export type Database = {
           image_scale: number
           image_url: string
           is_available: boolean
+          is_featured: boolean
+          is_upcoming: boolean
           name: string
           owner_id: string
           plan_type: string
@@ -872,6 +874,8 @@ export type Database = {
           image_scale?: number
           image_url?: string
           is_available?: boolean
+          is_featured?: boolean
+          is_upcoming?: boolean
           name: string
           owner_id?: string
           plan_type?: string
@@ -892,6 +896,8 @@ export type Database = {
           image_scale?: number
           image_url?: string
           is_available?: boolean
+          is_featured?: boolean
+          is_upcoming?: boolean
           name?: string
           owner_id?: string
           plan_type?: string
