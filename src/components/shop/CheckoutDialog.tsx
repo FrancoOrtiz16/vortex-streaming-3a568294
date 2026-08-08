@@ -375,8 +375,9 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             userId: user.id,
             gamingProductId: item.product.gaming_product_id!,
             productName: item.product.name,
-            playerId: item.product.player_id!,
+            playerId: item.product.player_id,
             serverId: item.product.server_id,
+            email: item.product.email,
             unitPrice: item.product.price,
             receiptUrl,
           });
@@ -546,7 +547,14 @@ ${renewalDetails}`;
           .join(', ');
 
         const gamingList = gamingItems
-          .map(item => `${item.product.name} → ${item.product.player_id}${item.product.server_id ? ` (Servidor: ${item.product.server_id})` : ''} x${item.quantity}`)
+          .map(item => {
+            const identifiers = [
+              item.product.player_id ? `ID: ${item.product.player_id}` : null,
+              item.product.server_id ? `Servidor: ${item.product.server_id}` : null,
+              item.product.email ? `Correo: ${item.product.email}` : null,
+            ].filter(Boolean).join(' · ');
+            return `${item.product.name} → ${identifiers} x${item.quantity}`;
+          })
           .join('\n');
 
         const monto = isVES

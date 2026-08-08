@@ -11,8 +11,11 @@ const emptyProduct: Omit<GamingProduct, 'id' | 'created_at' | 'updated_at' | 'ow
   package_name: '',
   denomination_amount: null,
   price: 0,
-  requires_server_id: false,
+  requires_player_id: true,
   player_id_label: 'Player ID',
+  requires_server_id: false,
+  server_id_label: 'ID de Servidor',
+  requires_email: false,
   image_url: null,
   badge: null,
   sort_order: 0,
@@ -81,8 +84,11 @@ export function GamingInventorySection() {
         package_name: editing.package_name.trim(),
         denomination_amount: editing.denomination_amount,
         price: editing.price ?? 0,
-        requires_server_id: editing.requires_server_id ?? false,
+        requires_player_id: editing.requires_player_id ?? true,
         player_id_label: editing.player_id_label?.trim() || 'Player ID',
+        requires_server_id: editing.requires_server_id ?? false,
+        server_id_label: editing.server_id_label?.trim() || 'ID de Servidor',
+        requires_email: editing.requires_email ?? false,
         image_url: editing.image_url,
         badge: editing.badge,
         sort_order: editing.sort_order ?? 0,
@@ -213,8 +219,19 @@ export function GamingInventorySection() {
               <input
                 value={editing.player_id_label}
                 onChange={(e) => setEditing((prev) => prev ? { ...prev, player_id_label: e.target.value } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                disabled={!editing.requires_player_id}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors disabled:opacity-40"
                 placeholder="Ej. Player ID (UID)"
+              />
+            </label>
+            <label className="space-y-2 text-sm">
+              <span className="text-xs font-medium text-muted-foreground">Etiqueta del ID de servidor/zona</span>
+              <input
+                value={editing.server_id_label}
+                onChange={(e) => setEditing((prev) => prev ? { ...prev, server_id_label: e.target.value } : null)}
+                disabled={!editing.requires_server_id}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors disabled:opacity-40"
+                placeholder="Ej. Zone ID"
               />
             </label>
             <label className="space-y-2 text-sm">
@@ -238,11 +255,29 @@ export function GamingInventorySection() {
             <label className="flex items-center gap-2 text-sm pt-6">
               <input
                 type="checkbox"
+                checked={editing.requires_player_id ?? true}
+                onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_player_id: e.target.checked } : null)}
+                className="rounded border-border"
+              />
+              <span className="text-xs font-medium text-muted-foreground">Requiere Player ID / UID</span>
+            </label>
+            <label className="flex items-center gap-2 text-sm pt-6">
+              <input
+                type="checkbox"
                 checked={editing.requires_server_id ?? false}
                 onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_server_id: e.target.checked } : null)}
                 className="rounded border-border"
               />
-              <span className="text-xs font-medium text-muted-foreground">Requiere ID de servidor</span>
+              <span className="text-xs font-medium text-muted-foreground">Requiere ID de servidor/zona</span>
+            </label>
+            <label className="flex items-center gap-2 text-sm pt-6">
+              <input
+                type="checkbox"
+                checked={editing.requires_email ?? false}
+                onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_email: e.target.checked } : null)}
+                className="rounded border-border"
+              />
+              <span className="text-xs font-medium text-muted-foreground">Requiere correo electrónico</span>
             </label>
             <label className="flex items-center gap-2 text-sm pt-6">
               <input
@@ -301,7 +336,13 @@ export function GamingInventorySection() {
                   <div key={item.id} className="grid grid-cols-12 gap-4 px-4 py-3 items-center text-sm text-white">
                     <div className="col-span-4 md:col-span-5">
                       <div className="font-semibold">{item.package_name}</div>
-                      <div className="text-xs text-slate-400">{item.player_id_label}{item.requires_server_id ? ' + servidor' : ''}</div>
+                      <div className="text-xs text-slate-400">
+                        {[
+                          item.requires_player_id ? item.player_id_label : null,
+                          item.requires_server_id ? item.server_id_label : null,
+                          item.requires_email ? 'Correo' : null,
+                        ].filter(Boolean).join(' + ') || 'Sin datos requeridos'}
+                      </div>
                     </div>
                     <div className="col-span-3 md:col-span-2 text-sm text-slate-300">${Number(item.price).toFixed(2)}</div>
                     <div className="col-span-2 hidden md:block">

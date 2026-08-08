@@ -182,7 +182,9 @@ export function ResellerGamingOrders({ userId }: Props) {
                     {STATUS_LABELS[order.status] ?? order.status}
                   </span>
                 </div>
-                <p className="text-xs text-slate-400 mt-0.5 font-mono">{order.player_id}{order.server_id ? ` · Servidor ${order.server_id}` : ''}</p>
+                <p className="text-xs text-slate-400 mt-0.5 font-mono">
+                  {[order.player_id, order.server_id, order.email].filter(Boolean).join(' · ')}
+                </p>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">

@@ -39,6 +39,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
   const [selected, setSelected] = useState<GamingProduct | null>(null);
   const [playerId, setPlayerId] = useState('');
   const [serverId, setServerId] = useState('');
+  const [email, setEmail] = useState('');
   const [justAdded, setJustAdded] = useState<{ packageName: string; price: number } | null>(null);
 
   useEffect(() => {
@@ -47,6 +48,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
       setSelected(null);
       setPlayerId('');
       setServerId('');
+      setEmail('');
       setJustAdded(null);
     }
   }, [group]);
@@ -65,15 +67,24 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
     setStep('details');
   };
 
+  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
   const handleConfirm = () => {
     if (!selected) return;
     const trimmedPlayerId = playerId.trim();
-    if (!trimmedPlayerId) {
+    const trimmedServerId = serverId.trim();
+    const trimmedEmail = email.trim();
+
+    if (selected.requires_player_id && !trimmedPlayerId) {
       toast.error(`Ingresa tu ${selected.player_id_label}`);
       return;
     }
-    if (selected.requires_server_id && !serverId.trim()) {
-      toast.error('Ingresa el ID de servidor');
+    if (selected.requires_server_id && !trimmedServerId) {
+      toast.error(`Ingresa tu ${selected.server_id_label}`);
+      return;
+    }
+    if (selected.requires_email && !EMAIL_REGEX.test(trimmedEmail)) {
+      toast.error('Ingresa un correo electrónico válido');
       return;
     }
 
@@ -89,9 +100,10 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
       badge: selected.badge || undefined,
       product_type: 'gaming_topup',
       gaming_product_id: selected.id,
-      player_id: trimmedPlayerId,
-      server_id: selected.requires_server_id ? serverId.trim() : undefined,
-      cart_key: `${selected.id}:${trimmedPlayerId}:${serverId.trim()}`,
+      player_id: selected.requires_player_id ? trimmedPlayerId : undefined,
+      server_id: selected.requires_server_id ? trimmedServerId : undefined,
+      email: selected.requires_email ? trimmedEmail : undefined,
+      cart_key: `${selected.id}:${trimmedPlayerId}:${trimmedServerId}:${trimmedEmail}`,
     });
 
     setJustAdded({ packageName: selected.package_name, price });
@@ -214,35 +226,54 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                 transition={{ duration: 0.15 }}
                 className="flex flex-col gap-3 mt-4"
               >
-                <div>
-                  <Label htmlFor="gaming-player-id" className="text-xs text-muted-foreground mb-1.5 block">
-                    {selected.player_id_label}
-                  </Label>
-                  <Input
-                    id="gaming-player-id"
-                    value={playerId}
-                    onChange={(e) => setPlayerId(e.target.value)}
-                    placeholder={`Tu ${selected.player_id_label}`}
-                    autoFocus
-                  />
-                </div>
+                {selected.requires_player_id && (
+                  <div>
+                    <Label htmlFor="gaming-player-id" className="text-xs text-muted-foreground mb-1.5 block">
+                      {selected.player_id_label}
+                    </Label>
+                    <Input
+                      id="gaming-player-id"
+                      value={playerId}
+                      onChange={(e) => setPlayerId(e.target.value)}
+                      placeholder={`Tu ${selected.player_id_label}`}
+                      autoFocus
+                    />
+                  </div>
+                )}
 
                 {selected.requires_server_id && (
                   <div>
                     <Label htmlFor="gaming-server-id" className="text-xs text-muted-foreground mb-1.5 block">
-                      ID de servidor
+                      {selected.server_id_label}
                     </Label>
                     <Input
                       id="gaming-server-id"
                       value={serverId}
                       onChange={(e) => setServerId(e.target.value)}
                       placeholder="Ej. 2001"
+                      autoFocus={!selected.requires_player_id}
+                    />
+                  </div>
+                )}
+
+                {selected.requires_email && (
+                  <div>
+                    <Label htmlFor="gaming-email" className="text-xs text-muted-foreground mb-1.5 block">
+                      Correo electrónico
+                    </Label>
+                    <Input
+                      id="gaming-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="tucorreo@ejemplo.com"
+                      autoFocus={!selected.requires_player_id && !selected.requires_server_id}
                     />
                   </div>
                 )}
 
                 <p className="text-[11px] text-amber-300/80">
-                  Verifica bien tu {selected.player_id_label.toLowerCase()}: la recarga se entrega directo a esa cuenta y no se puede revertir.
+                  Verifica bien tus datos: la recarga se entrega directo a esa cuenta y no se puede revertir.
                 </p>
 
                 <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between">

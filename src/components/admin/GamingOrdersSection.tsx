@@ -106,9 +106,9 @@ export function GamingOrdersSection() {
     setActingId(null);
   };
 
-  const copyPlayerId = (value: string) => {
+  const copyPlayerId = (value: string, label = 'Dato') => {
     navigator.clipboard.writeText(value);
-    toast.success('Player ID copiado');
+    toast.success(`${label} copiado`);
   };
 
   return (
@@ -162,16 +162,32 @@ export function GamingOrdersSection() {
                   </div>
                   <div className="mt-2 flex items-center gap-2 flex-wrap text-sm">
                     <span className="text-slate-400">{order.quantity > 1 ? `x${order.quantity} · ` : ''}</span>
-                    <span className="font-mono text-white bg-black/30 px-2 py-1 rounded-lg">{order.player_id}</span>
-                    <button
-                      type="button"
-                      onClick={() => copyPlayerId(order.player_id)}
-                      className="p-1.5 rounded-lg border border-border hover:border-primary hover:text-primary transition-colors"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
+                    {order.player_id && (
+                      <>
+                        <span className="font-mono text-white bg-black/30 px-2 py-1 rounded-lg">{order.player_id}</span>
+                        <button
+                          type="button"
+                          onClick={() => copyPlayerId(order.player_id!, 'Player ID')}
+                          className="p-1.5 rounded-lg border border-border hover:border-primary hover:text-primary transition-colors"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
                     {order.server_id && (
                       <span className="text-slate-400">Servidor: <span className="text-white font-mono">{order.server_id}</span></span>
+                    )}
+                    {order.email && (
+                      <span className="text-slate-400 flex items-center gap-1.5">
+                        Correo: <span className="text-white font-mono">{order.email}</span>
+                        <button
+                          type="button"
+                          onClick={() => copyPlayerId(order.email!, 'Correo')}
+                          className="p-1.5 rounded-lg border border-border hover:border-primary hover:text-primary transition-colors"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      </span>
                     )}
                   </div>
                   {order.receipt_url && (

@@ -26,8 +26,9 @@ export interface NewGamingTopupOrderInput {
   userId: string;
   gamingProductId: string;
   productName: string;
-  playerId: string;
+  playerId?: string | null;
   serverId?: string | null;
+  email?: string | null;
   quantity?: number;
   unitPrice: number;
   customPrice?: number | null;
@@ -38,15 +39,19 @@ export async function createGamingTopupOrder({
   userId,
   gamingProductId,
   productName,
-  playerId,
+  playerId = null,
   serverId = null,
+  email = null,
   quantity = 1,
   unitPrice,
   customPrice = null,
   receiptUrl = null,
 }: NewGamingTopupOrderInput) {
-  if (!userId || !gamingProductId || !productName || !playerId?.trim()) {
-    return { data: null, error: { message: 'userId, gamingProductId, productName y playerId son requeridos' } };
+  if (!userId || !gamingProductId || !productName) {
+    return { data: null, error: { message: 'userId, gamingProductId y productName son requeridos' } };
+  }
+  if (!playerId?.trim() && !email?.trim()) {
+    return { data: null, error: { message: 'Se requiere al menos un identificador (Player ID o correo electrónico)' } };
   }
 
   let currentUserId: string | null = null;
@@ -79,8 +84,9 @@ export async function createGamingTopupOrder({
       user_id: currentUserId as string,
       gaming_product_id: gamingProductId,
       product_name: productName,
-      player_id: playerId.trim(),
+      player_id: playerId?.trim() || null,
       server_id: serverId?.trim() || null,
+      email: email?.trim() || null,
       quantity,
       unit_price: unitPrice,
       custom_price: customPrice,
@@ -88,7 +94,7 @@ export async function createGamingTopupOrder({
       receipt_url: receiptUrl,
       order_code: createVortexCode(productName),
     }])
-    .select('id, user_id, product_name, player_id, server_id, quantity, status, order_code')
+    .select('id, user_id, product_name, player_id, server_id, email, quantity, status, order_code')
     .maybeSingle();
 
   if (error) {

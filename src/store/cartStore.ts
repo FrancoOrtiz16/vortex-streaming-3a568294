@@ -18,6 +18,7 @@ export interface CartProduct {
   gaming_product_id?: string;
   player_id?: string;
   server_id?: string;
+  email?: string;
 }
 
 import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage } from '@/lib/cartPersistence';

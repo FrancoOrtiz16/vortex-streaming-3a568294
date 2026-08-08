@@ -347,7 +347,10 @@ export type Database = {
           package_name: string
           player_id_label: string
           price: number
+          requires_email: boolean
+          requires_player_id: boolean
           requires_server_id: boolean
+          server_id_label: string
           sort_order: number
           updated_at: string
         }
@@ -364,7 +367,10 @@ export type Database = {
           package_name: string
           player_id_label?: string
           price?: number
+          requires_email?: boolean
+          requires_player_id?: boolean
           requires_server_id?: boolean
+          server_id_label?: string
           sort_order?: number
           updated_at?: string
         }
@@ -381,7 +387,10 @@ export type Database = {
           package_name?: string
           player_id_label?: string
           price?: number
+          requires_email?: boolean
+          requires_player_id?: boolean
           requires_server_id?: boolean
+          server_id_label?: string
           sort_order?: number
           updated_at?: string
         }
@@ -544,11 +553,12 @@ export type Database = {
           custom_price: number | null
           delivered_at: string | null
           delivered_by: string | null
+          email: string | null
           gaming_product_id: string | null
           id: string
           order_code: string | null
           owner_id: string | null
-          player_id: string
+          player_id: string | null
           product_name: string
           quantity: number
           receipt_url: string | null
@@ -566,11 +576,12 @@ export type Database = {
           custom_price?: number | null
           delivered_at?: string | null
           delivered_by?: string | null
+          email?: string | null
           gaming_product_id?: string | null
           id?: string
           order_code?: string | null
           owner_id?: string | null
-          player_id: string
+          player_id?: string | null
           product_name: string
           quantity?: number
           receipt_url?: string | null
@@ -588,11 +599,12 @@ export type Database = {
           custom_price?: number | null
           delivered_at?: string | null
           delivered_by?: string | null
+          email?: string | null
           gaming_product_id?: string | null
           id?: string
           order_code?: string | null
           owner_id?: string | null
-          player_id?: string
+          player_id?: string | null
           product_name?: string
           quantity?: number
           receipt_url?: string | null
