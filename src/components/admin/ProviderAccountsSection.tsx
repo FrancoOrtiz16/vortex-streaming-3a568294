@@ -65,9 +65,7 @@ export function ProviderAccountsSection() {
   };
 
   const fetchStock = async () => {
-    const { data, error } = await supabase
-      .from('provider_stock')
-      .select('*');
+    const { data, error } = await supabase.rpc('get_provider_stock');
     if (error) {
       console.error('Error fetching provider_stock:', error);
       setStock({});
