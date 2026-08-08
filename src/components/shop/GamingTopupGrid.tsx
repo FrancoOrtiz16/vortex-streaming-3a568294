@@ -1,18 +1,25 @@
 import { useMemo, useState } from 'react';
-import { Gamepad2, Loader2, Plus } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Gamepad2, Loader2, ShoppingCart } from 'lucide-react';
 import { useGamingProducts, type GamingProduct } from '@/hooks/useGamingProducts';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
+import { getServiceStyles } from '@/lib/serviceStyles';
 import GamingTopupDialog from './GamingTopupDialog';
 
 const formatPrice = (value: number) =>
   `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+export interface GamingGroup {
+  gameName: string;
+  items: GamingProduct[];
+}
+
 const GamingTopupGrid = () => {
   const { products, loading } = useGamingProducts();
   const { getPrice } = useResellerGamingPrice();
-  const [selected, setSelected] = useState<GamingProduct | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<GamingGroup | null>(null);
 
-  const groups = useMemo(() => {
+  const groups = useMemo<GamingGroup[]>(() => {
     const map = new Map<string, GamingProduct[]>();
     products.forEach((p) => {
       const list = map.get(p.game_name) || [];
@@ -21,7 +28,7 @@ const GamingTopupGrid = () => {
     });
     return Array.from(map.entries()).map(([gameName, items]) => ({
       gameName,
-      items: items.sort((a, b) => a.sort_order - b.sort_order),
+      items: [...items].sort((a, b) => a.sort_order - b.sort_order),
     }));
   }, [products]);
 
@@ -44,49 +51,75 @@ const GamingTopupGrid = () => {
 
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-        {groups.map((group) => (
-          <div key={group.gameName} className="glass rounded-2xl p-4 flex flex-col">
-            <div className="flex items-center gap-2.5 mb-3">
-              <div className="w-9 h-9 rounded-lg bg-primary/15 flex items-center justify-center shrink-0">
-                <Gamepad2 className="w-4.5 h-4.5 text-primary" />
-              </div>
-              <h3 className="font-display font-bold text-base text-foreground">{group.gameName}</h3>
-            </div>
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
+        {groups.map((group, index) => {
+          const serviceStyles = getServiceStyles(group.gameName);
+          const logo = group.items.find((i) => i.image_url)?.image_url;
+          const prices = group.items.map((i) => getPrice(i.id, i.price));
+          const cheapest = Math.min(...prices);
 
-            <div className="space-y-1.5">
-              {group.items.map((item) => {
-                const price = getPrice(item.id, item.price);
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => setSelected(item)}
-                    className="w-full flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary/30 hover:bg-secondary/50 px-3 py-2 transition-colors text-left"
-                  >
-                    <span className="text-sm text-foreground">
-                      {item.package_name}
-                      {item.badge && (
-                        <span className="ml-2 px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide gradient-neon text-primary-foreground">
-                          {item.badge}
-                        </span>
-                      )}
-                    </span>
-                    <span className="flex items-center gap-1.5 shrink-0 font-display font-semibold text-sm text-foreground">
-                      {formatPrice(price)}
-                      <Plus className="w-3.5 h-3.5 text-primary" />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+          return (
+            <motion.div
+              key={group.gameName}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, delay: Math.min(index * 0.05, 0.3) }}
+              className="group relative rounded-2xl overflow-hidden flex flex-col min-w-0 w-full max-w-[320px] mx-auto md:max-w-none"
+              style={{ background: serviceStyles.background, border: `1px solid ${serviceStyles.border}` }}
+            >
+              <span className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[0.625rem] sm:text-[10px] font-bold uppercase tracking-wider gradient-neon text-primary-foreground">
+                Nuevo
+              </span>
+
+              <div className="relative flex items-center justify-center h-24 sm:h-32 md:h-40 p-3 sm:p-4 md:p-6 overflow-hidden">
+                {logo ? (
+                  <img
+                    src={logo}
+                    alt={group.gameName}
+                    className="w-full h-auto object-contain"
+                    style={{ maxHeight: 'clamp(5rem, 12vw, 9rem)', maxWidth: '100%' }}
+                    loading="lazy"
+                  />
+                ) : (
+                  <Gamepad2 className="w-12 h-12" style={{ color: serviceStyles.accent }} />
+                )}
+              </div>
+
+              <div className="px-3 sm:px-4 md:px-5 pb-3 sm:pb-4 md:pb-5 flex flex-col flex-1 text-center">
+                <h3 className="font-display font-bold text-sm sm:text-base md:text-lg text-foreground mb-0.5 line-clamp-2">
+                  {group.gameName}
+                </h3>
+                <p className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-4">
+                  Elegí tu recarga
+                </p>
+
+                <div className="mb-2 sm:mb-4 flex-1 flex flex-col items-center justify-end gap-0.5">
+                  <span className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.5)]">
+                    Desde
+                  </span>
+                  <span className="font-display font-bold text-xl sm:text-2xl" style={{ color: serviceStyles.accent }}>
+                    {formatPrice(cheapest)}
+                  </span>
+                </div>
+
+                <button
+                  onClick={() => setSelectedGroup(group)}
+                  className="w-full flex h-8 sm:h-9 md:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-[rgba(255,255,255,0.25)] bg-[rgba(255,255,255,0.12)] text-[0.625rem] sm:text-xs font-semibold text-white transition-all duration-300 hover:bg-[rgba(255,255,255,0.2)] hover:border-[rgba(255,255,255,0.4)] hover:opacity-90 active:scale-95"
+                  style={{ backdropFilter: 'blur(4px)' }}
+                >
+                  <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[rgba(255,255,255,0.7)]" />
+                  <span className="hidden sm:inline">Ver recargas disponibles</span>
+                  <span className="sm:hidden">Ver recargas</span>
+                </button>
+              </div>
+            </motion.div>
+          );
+        })}
       </div>
 
       <GamingTopupDialog
-        product={selected}
-        price={selected ? getPrice(selected.id, selected.price) : 0}
-        onOpenChange={(open) => { if (!open) setSelected(null); }}
+        group={selectedGroup}
+        onOpenChange={(open) => { if (!open) setSelectedGroup(null); }}
       />
     </>
   );

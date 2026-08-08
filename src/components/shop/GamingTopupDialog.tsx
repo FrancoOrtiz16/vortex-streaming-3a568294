@@ -1,135 +1,339 @@
-import { useState } from 'react';
-import { Gamepad2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronLeft, ChevronRight, CircleCheck, Gamepad2, ShoppingCart, ArrowRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogClose,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCart } from '@/hooks/useCart';
+import { useCurrency } from '@/context/CurrencyContext';
+import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
+import { getServiceStyles } from '@/lib/serviceStyles';
 import { toast } from 'sonner';
 import type { GamingProduct } from '@/hooks/useGamingProducts';
+import type { GamingGroup } from './GamingTopupGrid';
 
 const formatPrice = (value: number) =>
   `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+type ModalStep = 'packages' | 'details' | 'added';
+
 interface GamingTopupDialogProps {
-  product: GamingProduct | null;
-  price: number;
+  group: GamingGroup | null;
   onOpenChange: (open: boolean) => void;
 }
 
-const GamingTopupDialog = ({ product, price, onOpenChange }: GamingTopupDialogProps) => {
-  const { addItem } = useCart();
+const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
+  const navigate = useNavigate();
+  const { addItem, items, subtotal } = useCart();
+  const { convertToVES, formatMoney } = useCurrency();
+  const { getPrice } = useResellerGamingPrice();
+
+  const [step, setStep] = useState<ModalStep>('packages');
+  const [selected, setSelected] = useState<GamingProduct | null>(null);
   const [playerId, setPlayerId] = useState('');
   const [serverId, setServerId] = useState('');
+  const [justAdded, setJustAdded] = useState<{ packageName: string; price: number } | null>(null);
 
-  if (!product) return null;
-
-  const handleClose = (open: boolean) => {
-    if (!open) {
+  useEffect(() => {
+    if (group) {
+      setStep('packages');
+      setSelected(null);
       setPlayerId('');
       setServerId('');
+      setJustAdded(null);
     }
+  }, [group]);
+
+  if (!group) return null;
+
+  const serviceStyles = getServiceStyles(group.gameName);
+  const bsPrice = (usd: number) => formatMoney(convertToVES(usd), 'VES');
+
+  const handleClose = (open: boolean) => {
     onOpenChange(open);
   };
 
+  const handleSelectPackage = (item: GamingProduct) => {
+    setSelected(item);
+    setStep('details');
+  };
+
   const handleConfirm = () => {
+    if (!selected) return;
     const trimmedPlayerId = playerId.trim();
     if (!trimmedPlayerId) {
-      toast.error(`Ingresa tu ${product.player_id_label}`);
+      toast.error(`Ingresa tu ${selected.player_id_label}`);
       return;
     }
-    if (product.requires_server_id && !serverId.trim()) {
+    if (selected.requires_server_id && !serverId.trim()) {
       toast.error('Ingresa el ID de servidor');
       return;
     }
 
+    const price = getPrice(selected.id, selected.price);
+
     addItem({
-      id: product.id,
-      name: `${product.game_name} - ${product.package_name}`,
-      description: product.package_name,
+      id: selected.id,
+      name: `${group.gameName} - ${selected.package_name}`,
+      description: selected.package_name,
       price,
       category: 'gaming_topup',
-      image: product.image_url || '/placeholder.svg',
-      badge: product.badge || undefined,
+      image: selected.image_url || '/placeholder.svg',
+      badge: selected.badge || undefined,
       product_type: 'gaming_topup',
-      gaming_product_id: product.id,
+      gaming_product_id: selected.id,
       player_id: trimmedPlayerId,
-      server_id: product.requires_server_id ? serverId.trim() : undefined,
-      cart_key: `${product.id}:${trimmedPlayerId}:${serverId.trim()}`,
+      server_id: selected.requires_server_id ? serverId.trim() : undefined,
+      cart_key: `${selected.id}:${trimmedPlayerId}:${serverId.trim()}`,
     });
 
-    toast.success(`${product.game_name} · ${product.package_name} añadido al carrito`);
-    handleClose(false);
+    setJustAdded({ packageName: selected.package_name, price });
+    setStep('added');
   };
 
+  const STEPS: { key: ModalStep; label: string }[] = [
+    { key: 'packages', label: 'RECARGA' },
+    { key: 'details', label: 'DATOS' },
+    { key: 'added', label: 'CONFIRMAR' },
+  ];
+  const currentIndex = STEPS.findIndex((s) => s.key === step);
+
   return (
-    <Dialog open={!!product} onOpenChange={handleClose}>
-      <DialogContent className="glass border-border sm:rounded-2xl max-w-sm" style={{ background: '#0d0d1a', color: '#fff' }}>
-        <DialogHeader>
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-primary/15 flex items-center justify-center shrink-0">
-              <Gamepad2 className="w-5 h-5 text-primary" />
+    <Dialog open={!!group} onOpenChange={handleClose}>
+      <DialogContent className="border-0 sm:rounded-2xl max-w-sm p-0 overflow-hidden gap-0" style={{ background: '#0d0d0f', color: '#fff' }}>
+        <div
+          className="h-[3px] w-full shrink-0"
+          style={{ background: `linear-gradient(90deg, transparent, ${serviceStyles.accent}, transparent)` }}
+        />
+
+        <div className="p-5">
+          <div className="flex items-center gap-3 min-w-0">
+            {step === 'details' && (
+              <button
+                type="button"
+                onClick={() => { setStep('packages'); setSelected(null); }}
+                className="text-white/40 hover:text-white transition-colors shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            )}
+            <div
+              className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden border p-1.5"
+              style={{ background: 'rgba(0,0,0,0.35)', borderColor: serviceStyles.border }}
+            >
+              {group.items.find((i) => i.image_url)?.image_url ? (
+                <img src={group.items.find((i) => i.image_url)!.image_url!} alt="" className="w-full h-full object-contain" />
+              ) : (
+                <Gamepad2 className="w-5 h-5" style={{ color: serviceStyles.accent }} />
+              )}
             </div>
             <div className="min-w-0">
-              <DialogTitle className="font-display text-base leading-tight">
-                {product.game_name} · {product.package_name}
+              <DialogTitle className="font-display font-bold text-white text-base leading-tight truncate">
+                {step === 'added' ? 'Añadido al carrito' : group.gameName}
               </DialogTitle>
-              <DialogDescription className="text-xs">
-                Ingresa los datos de tu cuenta para la recarga
+              <DialogDescription className="text-xs text-white/50 truncate">
+                {step === 'added'
+                  ? 'Puedes seguir comprando o pagar ya'
+                  : step === 'details'
+                    ? `${selected?.package_name} · ingresa tus datos`
+                    : 'Elige tu recarga'}
               </DialogDescription>
             </div>
           </div>
-        </DialogHeader>
 
-        <div className="space-y-3 mt-2">
-          <div>
-            <Label htmlFor="gaming-player-id" className="text-xs text-muted-foreground mb-1.5 block">
-              {product.player_id_label}
-            </Label>
-            <Input
-              id="gaming-player-id"
-              value={playerId}
-              onChange={(e) => setPlayerId(e.target.value)}
-              placeholder={`Tu ${product.player_id_label}`}
-              autoFocus
-            />
-          </div>
-
-          {product.requires_server_id && (
-            <div>
-              <Label htmlFor="gaming-server-id" className="text-xs text-muted-foreground mb-1.5 block">
-                ID de servidor
-              </Label>
-              <Input
-                id="gaming-server-id"
-                value={serverId}
-                onChange={(e) => setServerId(e.target.value)}
-                placeholder="Ej. 2001"
-              />
+          {step !== 'added' && (
+            <div className="flex items-center flex-wrap gap-1 mt-3 text-[10px] font-bold uppercase tracking-wider">
+              {STEPS.map((s, i) => {
+                const color = i < currentIndex ? '#fff' : i === currentIndex ? serviceStyles.accent : 'rgba(255,255,255,0.35)';
+                return (
+                  <span key={s.key} className="flex items-center gap-1">
+                    <span style={{ color }}>{s.label}</span>
+                    {i < STEPS.length - 1 && <span className="text-white/20 font-normal">›</span>}
+                  </span>
+                );
+              })}
             </div>
           )}
 
-          <p className="text-[11px] text-amber-300/80">
-            Verifica bien tu {product.player_id_label.toLowerCase()}: la recarga se entrega directo a esa cuenta y no se puede revertir.
-          </p>
+          <AnimatePresence mode="wait">
+            {step === 'packages' && (
+              <motion.div
+                key="packages"
+                initial={{ opacity: 0, x: -8 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 8 }}
+                transition={{ duration: 0.15 }}
+                className="flex flex-col gap-2.5 mt-4"
+              >
+                {group.items.map((item) => {
+                  const price = getPrice(item.id, item.price);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectPackage(item)}
+                      className="relative w-full text-left rounded-xl border p-3.5 pr-8 transition-colors hover:border-white/20"
+                      style={{ borderColor: 'rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.03)' }}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex items-center gap-2">
+                          <span className="font-display font-bold text-white text-[15px]">{item.package_name}</span>
+                          {item.badge && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-col items-end shrink-0">
+                          <span className="font-display font-bold text-lg leading-tight" style={{ color: serviceStyles.accent }}>
+                            {formatPrice(price)}
+                          </span>
+                          <span className="text-[10px] text-white/35">{bsPrice(price)}</span>
+                        </div>
+                      </div>
+                      <ChevronRight className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/25" />
+                    </button>
+                  );
+                })}
+              </motion.div>
+            )}
+
+            {step === 'details' && selected && (
+              <motion.div
+                key="details"
+                initial={{ opacity: 0, x: 8 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -8 }}
+                transition={{ duration: 0.15 }}
+                className="flex flex-col gap-3 mt-4"
+              >
+                <div>
+                  <Label htmlFor="gaming-player-id" className="text-xs text-muted-foreground mb-1.5 block">
+                    {selected.player_id_label}
+                  </Label>
+                  <Input
+                    id="gaming-player-id"
+                    value={playerId}
+                    onChange={(e) => setPlayerId(e.target.value)}
+                    placeholder={`Tu ${selected.player_id_label}`}
+                    autoFocus
+                  />
+                </div>
+
+                {selected.requires_server_id && (
+                  <div>
+                    <Label htmlFor="gaming-server-id" className="text-xs text-muted-foreground mb-1.5 block">
+                      ID de servidor
+                    </Label>
+                    <Input
+                      id="gaming-server-id"
+                      value={serverId}
+                      onChange={(e) => setServerId(e.target.value)}
+                      placeholder="Ej. 2001"
+                    />
+                  </div>
+                )}
+
+                <p className="text-[11px] text-amber-300/80">
+                  Verifica bien tu {selected.player_id_label.toLowerCase()}: la recarga se entrega directo a esa cuenta y no se puede revertir.
+                </p>
+
+                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between">
+                  <span className="text-xs text-white/60">{selected.package_name}</span>
+                  <span className="font-display font-bold text-sm text-white">{formatPrice(getPrice(selected.id, selected.price))}</span>
+                </div>
+
+                <button
+                  onClick={handleConfirm}
+                  className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity hover:opacity-90"
+                  style={{ background: serviceStyles.accent }}
+                >
+                  Añadir al carrito
+                </button>
+              </motion.div>
+            )}
+
+            {step === 'added' && justAdded && (
+              <motion.div key="added" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4">
+                <div className="flex flex-col items-center text-center py-1">
+                  <motion.div
+                    initial={{ scale: 0.3, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ type: 'spring', stiffness: 260, damping: 12 }}
+                    className="w-14 h-14 rounded-full bg-emerald-500/15 flex items-center justify-center mb-3"
+                  >
+                    <CircleCheck className="w-8 h-8 text-emerald-400" />
+                  </motion.div>
+                  <p className="font-display font-bold text-lg text-white">Listo</p>
+                  <p className="text-xs text-white/50 mt-1 max-w-[260px]">
+                    Tu recarga se procesa 20-30 min después de verificar el pago.
+                  </p>
+                </div>
+
+                <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center gap-3">
+                  <div
+                    className="w-9 h-9 rounded-lg overflow-hidden border border-white/10 shrink-0 flex items-center justify-center p-1"
+                    style={{ background: 'rgba(0,0,0,0.35)' }}
+                  >
+                    {group.items.find((i) => i.image_url)?.image_url ? (
+                      <img src={group.items.find((i) => i.image_url)!.image_url!} alt="" className="w-full h-full object-contain" />
+                    ) : (
+                      <Gamepad2 className="w-4 h-4" style={{ color: serviceStyles.accent }} />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-white truncate">{group.gameName} · {justAdded.packageName}</p>
+                  </div>
+                  <span className="font-display font-bold text-sm text-white shrink-0">{formatPrice(justAdded.price)}</span>
+                </div>
+
+                <div
+                  className="mt-3 rounded-xl border px-3 py-2.5 flex items-center justify-between"
+                  style={{ borderColor: 'rgba(59,130,246,0.3)', background: 'rgba(59,130,246,0.08)' }}
+                >
+                  <div className="flex items-center gap-2 text-sm text-white/80">
+                    <ShoppingCart className="w-4 h-4" />
+                    {items.length} servicio{items.length !== 1 ? 's' : ''} en el carrito
+                  </div>
+                  <span className="font-display font-bold text-white">{formatPrice(subtotal)}</span>
+                </div>
+
+                <div className="mt-4 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleClose(false)}
+                    className="flex-1 rounded-lg border border-white/15 py-2.5 text-sm font-semibold text-white/80 hover:bg-white/5 transition-colors"
+                  >
+                    Seguir comprando
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { handleClose(false); navigate('/cart'); }}
+                    className="flex-1 rounded-lg py-2.5 text-sm font-semibold text-white flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 transition-colors"
+                  >
+                    Ir al carrito
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {step !== 'added' && (
+            <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-center gap-1.5 text-[11px] text-white/40">
+              Entrega manual verificada · 20-30 min
+            </div>
+          )}
         </div>
 
-        <div className="pt-3 border-t border-border flex items-center justify-between text-sm mt-2">
-          <span className="text-muted-foreground">Precio</span>
-          <span className="font-display font-bold text-lg gold-text">{formatPrice(price)}</span>
-        </div>
-
-        <button
-          onClick={handleConfirm}
-          className="w-full py-3 rounded-xl font-semibold text-sm gradient-neon text-primary-foreground hover:opacity-90 transition-colors mt-1"
-        >
-          Añadir al carrito
-        </button>
+        <DialogClose />
       </DialogContent>
     </Dialog>
   );

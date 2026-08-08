@@ -197,6 +197,18 @@ export function GamingInventorySection() {
               />
             </label>
             <label className="space-y-2 text-sm">
+              <span className="text-xs font-medium text-muted-foreground">URL del logo del juego</span>
+              <input
+                value={editing.image_url ?? ''}
+                onChange={(e) => setEditing((prev) => prev ? { ...prev, image_url: e.target.value || null } : null)}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                placeholder="https://..."
+              />
+              <span className="text-[11px] text-muted-foreground block">
+                Usa el mismo logo en todas las denominaciones de {editing.game_name || 'este juego'} para que se vea igual en la tienda.
+              </span>
+            </label>
+            <label className="space-y-2 text-sm">
               <span className="text-xs font-medium text-muted-foreground">Etiqueta del ID a pedir</span>
               <input
                 value={editing.player_id_label}
@@ -273,7 +285,15 @@ export function GamingInventorySection() {
           grouped.map(([gameName, items]) => (
             <div key={gameName} className="rounded-3xl border border-border bg-secondary/60 overflow-hidden">
               <div className="flex items-center gap-2 px-4 py-3 bg-[#0c0c12]">
-                <Gamepad2 className="w-4 h-4 text-primary" />
+                {items.find((i) => i.image_url)?.image_url ? (
+                  <img
+                    src={items.find((i) => i.image_url)!.image_url!}
+                    alt={gameName}
+                    className="w-6 h-6 rounded object-contain bg-black/30"
+                  />
+                ) : (
+                  <Gamepad2 className="w-4 h-4 text-primary" />
+                )}
                 <span className="font-display font-semibold text-sm text-white">{gameName}</span>
               </div>
               <div className="divide-y divide-border">
