@@ -23,6 +23,7 @@ interface SidebarNavItem {
   title: string;
   url: string;
   icon: LucideIcon;
+  color: string;
   badgeKey?: PendingCountKey;
 }
 
@@ -30,36 +31,45 @@ const sidebarSections: Array<{ label: string; items: SidebarNavItem[] }> = [
   {
     label: 'General',
     items: [
-      { title: 'Ventas', url: '/admin-access/sales', icon: BarChart3 },
-      { title: 'Suscripciones', url: '/admin-access/subscriptions', icon: CalendarClock, badgeKey: 'subscriptionsDueSoon' },
-      { title: 'Usuarios', url: '/admin-access/users', icon: Users },
-      { title: 'Comentarios', url: '/admin-access/reviews', icon: MessageSquareText, badgeKey: 'pendingReviews' },
+      { title: 'Ventas', url: '/admin-access/sales', icon: BarChart3, color: '#3B82F6' },
+      { title: 'Suscripciones', url: '/admin-access/subscriptions', icon: CalendarClock, color: '#8B5CF6', badgeKey: 'subscriptionsDueSoon' },
+      { title: 'Usuarios', url: '/admin-access/users', icon: Users, color: '#06B6D4' },
+      { title: 'Comentarios', url: '/admin-access/reviews', icon: MessageSquareText, color: '#6366F1', badgeKey: 'pendingReviews' },
     ],
   },
   {
     label: 'Catálogo',
     items: [
-      { title: 'Inventario', url: '/admin-access/inventory', icon: Boxes },
-      { title: 'Categorías', url: '/admin-access/categories', icon: Tag },
-      { title: 'Costos de Proveedor', url: '/admin-access/provider-costs', icon: DollarSign, badgeKey: 'inactiveProviderCosts' },
-      { title: 'Precios de Revendedores', url: '/admin-access/reseller-pricing', icon: BadgePercent },
-      { title: 'Pagos', url: '/admin-access/payments', icon: CreditCard, badgeKey: 'paymentsToApprove' },
+      { title: 'Inventario', url: '/admin-access/inventory', icon: Boxes, color: '#8B5CF6' },
+      { title: 'Categorías', url: '/admin-access/categories', icon: Tag, color: '#22C55E' },
+      { title: 'Costos de Proveedor', url: '/admin-access/provider-costs', icon: DollarSign, color: '#F59E0B', badgeKey: 'inactiveProviderCosts' },
+      { title: 'Precios de Revendedores', url: '/admin-access/reseller-pricing', icon: BadgePercent, color: '#EC4899' },
+      { title: 'Pagos', url: '/admin-access/payments', icon: CreditCard, color: '#3B82F6', badgeKey: 'paymentsToApprove' },
     ],
   },
   {
     label: 'Gaming',
     items: [
-      { title: 'Catálogo Gaming', url: '/admin-access/gaming-inventory', icon: Gamepad2 },
-      { title: 'Pedidos Gaming', url: '/admin-access/gaming-orders', icon: ClipboardList, badgeKey: 'gamingOrdersPending' },
-      { title: 'Costos Gaming', url: '/admin-access/gaming-provider-costs', icon: DollarSign },
-      { title: 'Precios Gaming', url: '/admin-access/gaming-reseller-pricing', icon: BadgePercent },
+      { title: 'Catálogo Gaming', url: '/admin-access/gaming-inventory', icon: Gamepad2, color: '#8B5CF6' },
+      { title: 'Pedidos Gaming', url: '/admin-access/gaming-orders', icon: ClipboardList, color: '#F59E0B', badgeKey: 'gamingOrdersPending' },
+      { title: 'Costos Gaming', url: '/admin-access/gaming-provider-costs', icon: DollarSign, color: '#22C55E' },
+      { title: 'Precios Gaming', url: '/admin-access/gaming-reseller-pricing', icon: BadgePercent, color: '#EC4899' },
     ],
   },
   {
     label: 'Sistema',
-    items: [{ title: 'Ajustes', url: '/admin-access/settings', icon: Settings }],
+    items: [{ title: 'Ajustes', url: '/admin-access/settings', icon: Settings, color: 'rgba(255,255,255,0.5)' }],
   },
 ];
+
+function hexToRgba(color: string, alpha: number) {
+  if (color.startsWith('rgba') || color.startsWith('rgb')) return color;
+  const hex = color.replace('#', '');
+  const r = parseInt(hex.substring(0, 2), 16);
+  const g = parseInt(hex.substring(2, 4), 16);
+  const b = parseInt(hex.substring(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
 interface AdminSidebarProps {
   onSignOut: () => void;
@@ -126,10 +136,15 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
                             }
                           }}
                         >
-                          <item.icon className="w-4 h-4 shrink-0" />
+                          <item.icon className="w-4 h-4 shrink-0" style={{ color: item.color }} />
                           {!collapsed && <span className="flex-1 min-w-0 truncate">{item.title}</span>}
                           {!collapsed && badgeCount > 0 && (
-                            <span className="nav-item-badge">{badgeCount}</span>
+                            <span
+                              className="nav-item-badge"
+                              style={{ background: hexToRgba(item.color, 0.18), color: item.color }}
+                            >
+                              {badgeCount}
+                            </span>
                           )}
                         </NavLink>
                       </SidebarMenuButton>

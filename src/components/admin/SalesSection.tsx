@@ -239,24 +239,24 @@ export function SalesSection() {
 
       <div className="space-y-4">
         <div className="grid grid-cols-3 gap-2 sm:gap-0 sm:grid-cols-[1fr_20px_1fr_20px_1fr]">
-          <div className="rounded-2xl border p-2.5 sm:p-4 flex flex-col justify-center min-w-0" style={{ background: 'linear-gradient(135deg, #0f1f3a, #14284a)', borderColor: '#3B82F6' }}>
-            <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.1em] sm:tracking-[0.2em] text-blue-200/80 leading-tight">Ingresos brutos</p>
+          <div className="rounded-2xl bg-[#101216] border border-white/[0.04] p-2.5 sm:p-4 flex flex-col justify-center min-w-0">
+            <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.1em] sm:tracking-[0.2em] text-muted-foreground/60 leading-tight">Ingresos brutos</p>
             <p className="mt-2 sm:mt-3 text-lg sm:text-[28px] font-medium text-[#60A5FA] truncate">${monthlyMetrics.periodMetrics.revenue.toFixed(2)}</p>
-            <p className="text-[10px] sm:text-[11px] text-blue-200/50 mt-1 truncate">
+            <p className="text-[10px] sm:text-[11px] text-muted-foreground/50 mt-1 truncate">
               {revenueInBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs.
             </p>
           </div>
-          <div className="hidden sm:flex items-center justify-center text-white/70 text-2xl">−</div>
-          <div className="rounded-2xl border p-2.5 sm:p-4 flex flex-col justify-center min-w-0" style={{ background: 'linear-gradient(135deg, #331013, #401518)', borderColor: '#EF4444' }}>
-            <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.1em] sm:tracking-[0.2em] text-red-200/80 leading-tight">Costos proveedor</p>
+          <div className="hidden sm:flex items-center justify-center text-white/40 text-2xl">−</div>
+          <div className="rounded-2xl bg-[#101216] border border-white/[0.04] p-2.5 sm:p-4 flex flex-col justify-center min-w-0">
+            <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.1em] sm:tracking-[0.2em] text-muted-foreground/60 leading-tight">Costos proveedor</p>
             <p className="mt-2 sm:mt-3 text-lg sm:text-[28px] font-medium text-[#F87171] truncate">${monthlyMetrics.periodMetrics.providerCost.toFixed(2)}</p>
-            <p className="text-[10px] sm:text-[11px] text-red-200/50 mt-1 truncate">{activeProviderCostsCount} servicios activos</p>
+            <p className="text-[10px] sm:text-[11px] text-muted-foreground/50 mt-1 truncate">{activeProviderCostsCount} servicios activos</p>
           </div>
-          <div className="hidden sm:flex items-center justify-center text-white/70 text-2xl">=</div>
-          <div className="rounded-2xl border p-2.5 sm:p-4 flex flex-col justify-center min-w-0" style={{ background: 'linear-gradient(135deg, #0f2a1a, #133620)', borderColor: '#22C55E' }}>
-            <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.1em] sm:tracking-[0.2em] text-green-200/80 leading-tight">Ganancia real</p>
+          <div className="hidden sm:flex items-center justify-center text-white/40 text-2xl">=</div>
+          <div className="rounded-2xl bg-[#101216] border border-white/[0.04] p-2.5 sm:p-4 flex flex-col justify-center min-w-0">
+            <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.1em] sm:tracking-[0.2em] text-muted-foreground/60 leading-tight">Ganancia real</p>
             <p className="mt-2 sm:mt-3 text-lg sm:text-[28px] font-medium text-[#4ADE80] truncate">${monthlyMetrics.periodMetrics.profit.toFixed(2)}</p>
-            <p className="text-[10px] sm:text-[11px] text-emerald-300/70 mt-1 truncate">Margen {monthlyMetrics.periodMetrics.margin.toFixed(0)}%</p>
+            <p className="text-[10px] sm:text-[11px] text-emerald-400/80 mt-1 truncate">Margen {monthlyMetrics.periodMetrics.margin.toFixed(0)}%</p>
           </div>
         </div>
 

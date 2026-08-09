@@ -1,4 +1,4 @@
-  import { useEffect } from 'react';
+  import { useEffect, type CSSProperties } from 'react';
   import { motion } from 'framer-motion';
   import { Shield, Lock, AlertTriangle, Search } from 'lucide-react';
   import { useNavigate, useLocation, Routes, Route, Navigate } from 'react-router-dom';
@@ -89,7 +89,7 @@
     };
 
     return (
-      <SidebarProvider>
+      <SidebarProvider style={{ '--sidebar-width': '240px' } as CSSProperties}>
         <div className="admin-root w-full">
           <NetworkBackground />
           <AdminSidebar onSignOut={signOut} />
