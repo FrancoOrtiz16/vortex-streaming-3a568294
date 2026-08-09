@@ -3,8 +3,6 @@ import { useEffect, useRef } from 'react';
 interface Particle {
   x: number;
   y: number;
-  vx: number;
-  vy: number;
   radius: number;
 }
 
@@ -18,8 +16,6 @@ function createParticle(width: number, height: number): Particle {
   return {
     x: Math.random() * width,
     y: Math.random() * height,
-    vx: (Math.random() - 0.5) * 0.35,
-    vy: (Math.random() - 0.5) * 0.35,
     radius: Math.random() * 1.3 + 0.6,
   };
 }
@@ -40,8 +36,6 @@ export function NetworkBackground() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let animationFrameId: number | null = null;
     let particles: Particle[] = [];
     let width = 0;
     let height = 0;
@@ -93,39 +87,10 @@ export function NetworkBackground() {
       });
     };
 
-    const updateParticles = () => {
-      particles.forEach((particle) => {
-        particle.x += particle.vx;
-        particle.y += particle.vy;
-
-        if (particle.x <= particle.radius) {
-          particle.x = particle.radius;
-          particle.vx *= -1;
-        } else if (particle.x >= width - particle.radius) {
-          particle.x = width - particle.radius;
-          particle.vx *= -1;
-        }
-
-        if (particle.y <= particle.radius) {
-          particle.y = particle.radius;
-          particle.vy *= -1;
-        } else if (particle.y >= height - particle.radius) {
-          particle.y = height - particle.radius;
-          particle.vy *= -1;
-        }
-      });
-    };
-
     const renderFrame = () => {
       clearCanvas();
       drawLinks();
       drawParticles();
-    };
-
-    const animate = () => {
-      updateParticles();
-      renderFrame();
-      animationFrameId = window.requestAnimationFrame(animate);
     };
 
     const handleResize = () => {
@@ -133,24 +98,17 @@ export function NetworkBackground() {
       if (particles.length === 0) {
         resetParticles();
       }
+      renderFrame();
     };
 
     setCanvasSize();
     resetParticles();
-
-    if (mediaQuery.matches) {
-      renderFrame();
-    } else {
-      animate();
-    }
+    renderFrame();
 
     window.addEventListener('resize', handleResize);
 
     return () => {
       window.removeEventListener('resize', handleResize);
-      if (animationFrameId !== null) {
-        window.cancelAnimationFrame(animationFrameId);
-      }
     };
   }, []);
 
