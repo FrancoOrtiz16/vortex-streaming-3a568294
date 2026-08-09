@@ -119,13 +119,13 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
 
   return (
     <Dialog open={!!group} onOpenChange={handleClose}>
-      <DialogContent className="border-0 sm:rounded-2xl max-w-sm p-0 overflow-hidden gap-0" style={{ background: '#0d0d0f', color: '#fff' }}>
+      <DialogContent className="border-0 sm:rounded-2xl max-w-sm p-0 overflow-hidden gap-0 flex flex-col max-h-[85vh]" style={{ background: '#0d0d0f', color: '#fff' }}>
         <div
           className="h-[3px] w-full shrink-0"
           style={{ background: `linear-gradient(90deg, transparent, ${serviceStyles.accent}, transparent)` }}
         />
 
-        <div className="p-5">
+        <div className="px-5 pt-5 pb-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             {step === 'details' && (
               <button
@@ -173,7 +173,9 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
               })}
             </div>
           )}
+        </div>
 
+        <div className="px-5 pb-5 overflow-y-auto flex-1 min-h-0">
           <AnimatePresence mode="wait">
             {step === 'packages' && (
               <motion.div
@@ -182,7 +184,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 8 }}
                 transition={{ duration: 0.15 }}
-                className="flex flex-col gap-2.5 mt-4"
+                className="flex flex-col gap-2"
               >
                 {group.items.map((item) => {
                   const price = getPrice(item.id, item.price);
@@ -191,26 +193,26 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                       key={item.id}
                       type="button"
                       onClick={() => handleSelectPackage(item)}
-                      className="relative w-full text-left rounded-xl border p-3.5 pr-8 transition-colors hover:border-white/20"
+                      className="relative w-full text-left rounded-lg border p-2.5 pr-7 transition-colors hover:border-white/20"
                       style={{ borderColor: 'rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.03)' }}
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0 flex items-center gap-2">
-                          <span className="font-display font-bold text-white text-[15px]">{item.package_name}</span>
+                          <span className="font-display font-bold text-white text-sm truncate">{item.package_name}</span>
                           {item.badge && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                            <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">
                               {item.badge}
                             </span>
                           )}
                         </div>
                         <div className="flex flex-col items-end shrink-0">
-                          <span className="font-display font-bold text-lg leading-tight" style={{ color: serviceStyles.accent }}>
+                          <span className="font-display font-bold text-sm leading-tight" style={{ color: serviceStyles.accent }}>
                             {formatPrice(price)}
                           </span>
-                          <span className="text-[10px] text-white/35">{bsPrice(price)}</span>
+                          <span className="text-[9px] text-white/35">{bsPrice(price)}</span>
                         </div>
                       </div>
-                      <ChevronRight className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/25" />
+                      <ChevronRight className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-white/25" />
                     </button>
                   );
                 })}
