@@ -429,6 +429,11 @@ export function ProviderAccountsSection() {
                     const profilesAvailable = stockData?.profiles_available ?? (totalProfiles - profilesUsed);
                     const isExhausted = profilesAvailable <= 0;
                     const progressPercent = totalProfiles > 0 ? (profilesUsed / totalProfiles) * 100 : 0;
+                    const barColor = progressPercent >= 90
+                      ? 'var(--admin-red)'
+                      : progressPercent >= 60
+                      ? 'var(--admin-amber)'
+                      : 'var(--admin-green)';
                     const expiryDisplay = acc.expiry_date
                       ? (() => {
                           const d = new Date(acc.expiry_date);
@@ -438,34 +443,34 @@ export function ProviderAccountsSection() {
                     
                     return (
                       <tr key={acc.id} className="">
-                        <td className="font-medium text-foreground">{acc.service_name}</td>
-                        <td>
+                        <td className="font-medium text-foreground" data-l="Servicio">{acc.service_name}</td>
+                        <td data-l="Correo">
                           <div className="flex items-center gap-2">
                             <div>{acc.credential_email}</div>
                             <div className="text-xs text-muted-foreground">{linked} perfiles vinculados</div>
                           </div>
                         </td>
-                        <td>
+                        <td data-l="Stock">
                           <div className="flex items-center gap-2">
                             <div className="flex-1">
                               <div className="relative h-1.5 bg-secondary rounded-full overflow-hidden mb-1">
                                 <div
-                                  className={`h-full transition-all ${isExhausted ? 'bg-red-500' : 'bg-green-500'}`}
-                                  style={{ width: `${Math.min(progressPercent, 100)}%` }}
+                                  className="h-full transition-all"
+                                  style={{ width: `${Math.min(progressPercent, 100)}%`, backgroundColor: barColor }}
                                 />
                               </div>
-                              <div className="text-xs text-muted-foreground">
+                              <div className="text-xs text-muted-foreground tnum">
                                 {profilesUsed}/{totalProfiles} perfiles
                               </div>
                             </div>
                             {isExhausted && (
-                              <span className="inline-flex px-2 py-1 rounded-full text-xs font-medium bg-red-500/10 text-red-500 whitespace-nowrap">
+                              <span className="status-chip danger whitespace-nowrap">
                                 Agotado
                               </span>
                             )}
                           </div>
                         </td>
-                        <td>
+                        <td data-l="Contraseña">
                           <div className="flex items-center gap-2">
                             <div>{showPasswordId === acc.id ? acc.credential_password : '••••••••'}</div>
                             <button type="button" onClick={() => handleCopy(acc.credential_password)} className="icon-btn" title="Copiar contraseña">
@@ -476,15 +481,15 @@ export function ProviderAccountsSection() {
                             </button>
                           </div>
                         </td>
-                        <td>{acc.provider_id || '—'}</td>
-                        <td>{expiryDisplay}</td>
-                        <td>
-                          <span className={`inline-flex px-2 py-1 rounded-full text-xs font-medium ${sem.color === 'green' ? 'bg-green-100 text-green-700' : sem.color === 'amber' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
+                        <td data-l="ID Proveedor">{acc.provider_id || '—'}</td>
+                        <td data-l="Vencimiento">{expiryDisplay}</td>
+                        <td data-l="Semáforo">
+                          <span className={`status-chip ${sem.color === 'green' ? 'success' : sem.color === 'amber' ? 'warning' : sem.color === 'red' ? 'danger' : 'neutral'}`}>
                             {sem.label}
                           </span>
                         </td>
-                        <td>
-                          <div className="flex items-center gap-2 justify-end">
+                        <td data-l="">
+                          <div className="acts flex items-center gap-2 justify-end">
                             <button
                               type="button"
                               onClick={() => handleResyncPassword(acc)}

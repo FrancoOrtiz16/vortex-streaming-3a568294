@@ -24,7 +24,7 @@ const ProfitBadge: React.FC<Props> = ({ profit, loading }) => {
 
   const isPositive = profit > 0
   const isZero = profit === 0
-  const color = isPositive ? '#16a34a' : isZero ? '#6b7280' : '#ef4444'
+  const color = isPositive ? 'var(--admin-green)' : isZero ? 'rgba(255,255,255,0.4)' : 'var(--admin-red)'
   const text = isPositive ? `+$${formatAmount(profit)}` : isZero ? `$0.00` : `-$${formatAmount(profit)}`
 
   return (

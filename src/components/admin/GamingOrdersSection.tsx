@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, X, PackageCheck, Copy, Loader2 } from 'lucide-react';
+import { Check, X, PackageCheck, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import { approveGamingOrder, rejectGamingOrder, markGamingOrderDelivered } from '@/services/gamingOrderService';
+import { FilterChip } from './FilterChip';
+import { CredentialField } from './CredentialField';
 
 type GamingTopupOrder = Tables<'gaming_topup_orders'>;
 
@@ -106,11 +108,6 @@ export function GamingOrdersSection() {
     setActingId(null);
   };
 
-  const copyPlayerId = (value: string, label = 'Dato') => {
-    navigator.clipboard.writeText(value);
-    toast.success(`${label} copiado`);
-  };
-
   return (
     <div>
       <div className="mb-6">
@@ -125,16 +122,9 @@ export function GamingOrdersSection() {
           const count = orders.filter((o) => o.status === tab.value).length;
           const active = statusFilter === tab.value;
           return (
-            <button
-              key={tab.value}
-              type="button"
-              onClick={() => setStatusFilter(tab.value)}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                active ? 'gradient-neon text-primary-foreground' : 'bg-secondary text-muted-foreground hover:text-foreground'
-              }`}
-            >
+            <FilterChip key={tab.value} active={active} onClick={() => setStatusFilter(tab.value)}>
               {tab.label} ({count})
-            </button>
+            </FilterChip>
           );
         })}
       </div>
@@ -160,35 +150,13 @@ export function GamingOrdersSection() {
                     </span>
                     {order.order_code && <span className="text-xs text-slate-400">{order.order_code}</span>}
                   </div>
-                  <div className="mt-2 flex items-center gap-2 flex-wrap text-sm">
-                    <span className="text-slate-400">{order.quantity > 1 ? `x${order.quantity} · ` : ''}</span>
-                    {order.player_id && (
-                      <>
-                        <span className="font-mono text-white bg-black/30 px-2 py-1 rounded-lg">{order.player_id}</span>
-                        <button
-                          type="button"
-                          onClick={() => copyPlayerId(order.player_id!, 'Player ID')}
-                          className="p-1.5 rounded-lg border border-border hover:border-primary hover:text-primary transition-colors"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-                      </>
+                  <div className="mt-2 flex flex-col gap-1.5 text-sm">
+                    {order.quantity > 1 && (
+                      <span className="text-slate-400">x{order.quantity}</span>
                     )}
-                    {order.server_id && (
-                      <span className="text-slate-400">Servidor: <span className="text-white font-mono">{order.server_id}</span></span>
-                    )}
-                    {order.email && (
-                      <span className="text-slate-400 flex items-center gap-1.5">
-                        Correo: <span className="text-white font-mono">{order.email}</span>
-                        <button
-                          type="button"
-                          onClick={() => copyPlayerId(order.email!, 'Correo')}
-                          className="p-1.5 rounded-lg border border-border hover:border-primary hover:text-primary transition-colors"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-                      </span>
-                    )}
+                    {order.player_id && <CredentialField label="ID del jugador" value={order.player_id} />}
+                    {order.server_id && <CredentialField label="ID del servidor" value={order.server_id} />}
+                    {order.email && <CredentialField label="Correo" value={order.email} />}
                   </div>
                   {order.receipt_url && (
                     <a

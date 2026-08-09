@@ -1,4 +1,5 @@
 import { Search } from 'lucide-react';
+import { FilterChip } from './FilterChip';
 
 type FilterValue = 'all' | 'pending' | 'dueSoon' | 'expired' | 'cancelled' | 'waitingReplacement';
 
@@ -90,72 +91,24 @@ export function SubscriptionFiltersBar({
             </div>
           )}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
-            <button
-              type="button"
-              onClick={() => onFilterChange('all')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center border ${
-                filter === 'all'
-                  ? 'bg-[linear-gradient(135deg,#3B82F6,#1a5fd6)] text-white shadow-[0_0_20px_rgba(59,130,246,0.35)] border-transparent'
-                  : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-              }`}
-            >
+            <FilterChip active={filter === 'all'} onClick={() => onFilterChange('all')}>
               Todas ({totalCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => onFilterChange('dueSoon')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center border ${
-                filter === 'dueSoon'
-                  ? 'bg-[#332411] border-[#F59E0B] text-[#FBBF24] shadow-[0_0_20px_rgba(245,158,11,0.18)]'
-                  : 'bg-[#332411] border-[#F59E0B] text-[#FBBF24] hover:bg-[#3b2914]'
-              }`}
-            >
+            </FilterChip>
+            <FilterChip active={filter === 'dueSoon'} onClick={() => onFilterChange('dueSoon')}>
               Vence pronto ({dueSoonCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => onFilterChange('pending')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 sm:gap-2 w-full text-center border ${
-                filter === 'pending'
-                  ? 'bg-[#0f2a1a] border-[#22C55E] text-[#4ADE80] shadow-[0_0_20px_rgba(34,197,94,0.18)]'
-                  : 'bg-[#0f2a1a] border-[#22C55E] text-[#4ADE80] hover:bg-[#12331d]'
-              }`}
-            >
-              Confirmaciones Pendientes ({pendingCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => onFilterChange('expired')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center border ${
-                filter === 'expired'
-                  ? 'bg-[#331013] border-[#EF4444] text-[#F87171] shadow-[0_0_20px_rgba(239,68,68,0.18)]'
-                  : 'bg-[#331013] border-[#EF4444] text-[#F87171] hover:bg-[#43151c]'
-              }`}
-            >
+            </FilterChip>
+            <FilterChip active={filter === 'pending'} onClick={() => onFilterChange('pending')}>
+              Confirmaciones pendientes ({pendingCount})
+            </FilterChip>
+            <FilterChip active={filter === 'expired'} onClick={() => onFilterChange('expired')}>
               Expirados ({expiredCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => onFilterChange('cancelled')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center border ${
-                filter === 'cancelled'
-                  ? 'bg-[#2a0d10] border-[#b91c1c] text-[#e59090] shadow-[0_0_20px_rgba(185,28,28,0.18)]'
-                  : 'bg-[#2a0d10] border-[#b91c1c] text-[#e59090] hover:bg-[#371116]'
-              }`}
-            >
+            </FilterChip>
+            <FilterChip active={filter === 'cancelled'} onClick={() => onFilterChange('cancelled')}>
               Cancelados ({cancelledCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => onFilterChange('waitingReplacement')}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all w-full text-center border ${
-                filter === 'waitingReplacement'
-                  ? 'bg-[#332411] border-[#F59E0B] text-[#FBBF24] shadow-[0_0_20px_rgba(245,158,11,0.18)]'
-                  : 'bg-[#332411] border-[#F59E0B] text-[#FBBF24] hover:bg-[#3b2914]'
-              }`}
-            >
-              Esperando Reposición ({waitingReplacementCount})
-            </button>
+            </FilterChip>
+            <FilterChip active={filter === 'waitingReplacement'} onClick={() => onFilterChange('waitingReplacement')}>
+              Esperando reposición ({waitingReplacementCount})
+            </FilterChip>
           </div>
         </div>
       </div>

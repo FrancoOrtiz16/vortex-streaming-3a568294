@@ -8,6 +8,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { MetricTile } from './MetricTile';
 
 type Profile = Tables<'profiles'>;
 
@@ -259,6 +260,36 @@ export function UsersSection() {
     };
   }, [profiles.length]);
 
+  const [resellerActiveCount, setResellerActiveCount] = useState(0);
+  const [activeServiceUserCount, setActiveServiceUserCount] = useState(0);
+
+  useEffect(() => {
+    const fetchGlobalCounts = async () => {
+      try {
+        const { count } = await supabase
+          .from('user_roles')
+          .select('user_id', { count: 'exact', head: true })
+          .eq('role', 'reseller' as any);
+        setResellerActiveCount(count ?? 0);
+      } catch (e) {
+        console.warn('[UsersSection] reseller count fetch failed:', e);
+      }
+
+      try {
+        const { data } = await supabase.from('subscriptions').select('user_id').eq('status', 'active');
+        setActiveServiceUserCount(new Set((data ?? []).map((row) => row.user_id)).size);
+      } catch (e) {
+        console.warn('[UsersSection] active service count fetch failed:', e);
+      }
+    };
+    void fetchGlobalCounts();
+  }, [profiles.length]);
+
+  const usersWithoutWhatsapp = useMemo(
+    () => profiles.filter((p) => !p.phone || !p.phone.trim()).length,
+    [profiles],
+  );
+
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
   const [copiedEmailId, setCopiedEmailId] = useState<string | null>(null);
   const [pwdModalOpen, setPwdModalOpen] = useState(false);
@@ -463,6 +494,18 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
         <h2 className="font-display font-bold text-xl">User Control Center</h2>
       </div>
 
+      <div className="kpis">
+        <MetricTile label="Usuarios registrados" value={profiles.length} />
+        <MetricTile label="Revendedores activos" value={resellerActiveCount} color="var(--admin-purple)" />
+        <MetricTile
+          label="Con servicio activo"
+          value={activeServiceUserCount}
+          color="var(--admin-green)"
+          hint={profiles.length > 0 ? `${Math.round((activeServiceUserCount / profiles.length) * 100)}% de la base` : undefined}
+        />
+        <MetricTile label="Sin WhatsApp" value={usersWithoutWhatsapp} color="var(--admin-amber)" critical={usersWithoutWhatsapp > 0} hint="No se les puede entregar" />
+      </div>
+
       <div className="glass rounded-xl overflow-hidden">
         <div className="admin-table-card">
           <div className="card-header">
@@ -543,7 +586,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                                   RESELLER
                                 </span>
                               ) : (
-                                <span className="text-muted-foreground">—</span>
+                                <span className="text-muted-foreground">Cliente</span>
                               )}
                             </div>
                           </div>
@@ -633,7 +676,6 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
               <thead>
                 <tr>
                   <th className="text-left">Usuario</th>
-                  <th className="text-left">Email</th>
                   <th className="text-left">Rol</th>
                   <th className="hidden md:table-cell text-left">Registro</th>
                   <th className="text-center">Servicio</th>
@@ -652,7 +694,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                       animate={{ opacity: 1 }}
                       transition={{ delay: i * 0.03 }}
                     >
-                      <td className="font-medium">
+                      <td data-l="Usuario" className="tname">
                         <div className="flex items-center gap-2.5">
                           <div
                             className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-semibold shrink-0"
@@ -660,30 +702,30 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                           >
                             {getInitials(p.display_name || p.email || '')}
                           </div>
-                          <span>{p.display_name || '—'}</span>
-                        </div>
-                      </td>
-                      <td className="text-muted-foreground">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="max-w-[120px] truncate">{p.email || '—'}</span>
-                          {p.email && (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyEmail(p.id, p.email)}
-                              className="ml-2 inline-flex items-center justify-center rounded-md p-1.5 bg-transparent hover:bg-white/5 transition"
-                              title="Copiar correo"
-                              aria-label={`Copiar correo ${p.email}`}
-                            >
-                              {copiedEmailId === p.id ? (
-                                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                              ) : (
-                                <Copy className="w-4 h-4 text-muted-foreground" />
+                          <div className="min-w-0">
+                            <div className="truncate">{p.display_name || '—'}</div>
+                            <div className="flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
+                              <span className="truncate max-w-[140px]">{p.email || '—'}</span>
+                              {p.email && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyEmail(p.id, p.email)}
+                                  className="inline-flex items-center justify-center hover:text-white transition"
+                                  title="Copiar correo"
+                                  aria-label={`Copiar correo ${p.email}`}
+                                >
+                                  {copiedEmailId === p.id ? (
+                                    <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                                  ) : (
+                                    <Copy className="w-3 h-3" />
+                                  )}
+                                </button>
                               )}
-                            </button>
-                          )}
+                            </div>
+                          </div>
                         </div>
                       </td>
-                      <td className="text-left">
+                      <td data-l="Rol" className="text-left">
                         {hasAdminRole(p.user_id) ? (
                           <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-200">
                             ADMIN
@@ -693,27 +735,27 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                             RESELLER
                           </span>
                         ) : (
-                          <span className="text-muted-foreground">—</span>
+                          <span className="text-muted-foreground">Cliente</span>
                         )}
                       </td>
-                      <td className="hidden md:table-cell text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</td>
-                      <td className="text-center">
+                      <td data-l="Registro" className="hidden md:table-cell text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</td>
+                      <td data-l="Servicio" className="text-center">
                         <span className={svcStatus.className}>{svcStatus.label}</span>
                       </td>
-                      <td className="text-center">
+                      <td data-l="Estado" className="text-center">
                         <span className={`status-chip ${p.is_active ? 'success' : 'danger'}`}>
                           {p.is_active ? 'Activo' : 'Baneado'}
                         </span>
                       </td>
-                      <td className="hidden md:table-cell text-center">
+                      <td data-l="WhatsApp" className="hidden md:table-cell text-center">
                         {p.phone ? (
                           <CheckCircle className="w-5 h-5" style={{ color: '#4ade80' }} />
                         ) : (
                           <XCircle className="w-5 h-5" style={{ color: 'rgba(255,255,255,0.25)' }} />
                         )}
                       </td>
-                      <td className="text-center">
-                        <div className="inline-flex items-center justify-center gap-2">
+                      <td data-l="" className="text-center">
+                        <div className="acts inline-flex items-center justify-center gap-2">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <button
@@ -756,7 +798,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                 })}
                 {currentProfiles.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">No hay usuarios registrados</td>
+                    <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">No hay usuarios registrados</td>
                   </tr>
                 )}
               </tbody>

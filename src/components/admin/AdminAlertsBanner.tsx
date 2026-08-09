@@ -41,7 +41,7 @@ export function AdminAlertsBanner({ counts }: AdminAlertsBannerProps) {
   };
 
   return (
-    <div className="flex items-center gap-2.5 px-3 py-2 sm:px-4 sm:py-2.5 bg-[#2a1c05] border-b border-[rgba(245,158,11,0.35)] text-xs sm:text-sm text-amber-100">
+    <div className="rq-bar">
       <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
       <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-1.5 gap-y-1">
         {items.map((item, i) => (

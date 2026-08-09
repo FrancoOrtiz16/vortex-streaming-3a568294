@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Pencil, Trash2, Save, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
+import { MetricTile } from './MetricTile';
 
 type GamingProviderCost = Tables<'gaming_provider_costs'>;
 type GamingProduct = Tables<'gaming_products'>;
@@ -20,6 +21,7 @@ export function GamingProviderCostsSection() {
   const [editing, setEditing] = useState<GamingProviderCost | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const originalCostRef = useRef<Record<string, number>>({});
 
   const fetchData = async () => {
     const [{ data: costsData, error: costsError }, { data: productsData, error: productsError }] = await Promise.all([
@@ -60,9 +62,10 @@ export function GamingProviderCostsSection() {
 
   const handleCancel = () => setEditing(null);
 
-  const handleSave = async () => {
-    if (!editing) return;
-    if (!editing.gaming_product_id) {
+  const handleSave = async (record?: GamingProviderCost) => {
+    const target = record ?? editing;
+    if (!target) return;
+    if (!target.gaming_product_id) {
       toast.error('Selecciona un producto');
       return;
     }
@@ -70,14 +73,14 @@ export function GamingProviderCostsSection() {
     setSaving(true);
     try {
       const payload = {
-        gaming_product_id: editing.gaming_product_id,
-        cost_per_unit: editing.cost_per_unit ?? 0,
-        is_active: editing.is_active ?? true,
-        notes: editing.notes,
+        gaming_product_id: target.gaming_product_id,
+        cost_per_unit: target.cost_per_unit ?? 0,
+        is_active: target.is_active ?? true,
+        notes: target.notes,
       };
 
-      if (editing.id) {
-        const { error } = await supabase.from('gaming_provider_costs').update(payload).eq('id', editing.id);
+      if (target.id) {
+        const { error } = await supabase.from('gaming_provider_costs').update(payload).eq('id', target.id);
         if (error) throw error;
         toast.success('Costo actualizado');
       } else {
@@ -87,7 +90,7 @@ export function GamingProviderCostsSection() {
       }
 
       await fetchData();
-      setEditing(null);
+      if (!record) setEditing(null);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Error al guardar costo';
       toast.error(message);
@@ -107,6 +110,24 @@ export function GamingProviderCostsSection() {
     }
     toast.success('Costo eliminado');
     await fetchData();
+  };
+
+  const handleInlineCostChange = (costId: string, value: string) => {
+    const parsed = parseFloat(value);
+    setCosts((prev) =>
+      prev.map((c) => (c.id === costId ? { ...c, cost_per_unit: Number.isNaN(parsed) ? 0 : parsed } : c)),
+    );
+  };
+
+  const handleInlineCostFocus = (cost: GamingProviderCost) => {
+    originalCostRef.current[cost.id] = Number(cost.cost_per_unit);
+  };
+
+  const handleInlineCostBlur = async (cost: GamingProviderCost) => {
+    const original = originalCostRef.current[cost.id];
+    delete originalCostRef.current[cost.id];
+    if (original === undefined || original === Number(cost.cost_per_unit)) return;
+    await handleSave(cost);
   };
 
   const totalMonthlyCost = costs.filter((c) => c.is_active).reduce((sum, c) => sum + Number(c.cost_per_unit), 0);
@@ -131,9 +152,8 @@ export function GamingProviderCostsSection() {
         </button>
       </div>
 
-      <div className="glass rounded-2xl p-4 mb-6">
-        <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">Costo unitario total activo</p>
-        <p className="font-display font-bold text-2xl text-white">${totalMonthlyCost.toFixed(2)}</p>
+      <div className="kpis">
+        <MetricTile label="Costo unitario activo" value={`$${totalMonthlyCost.toFixed(2)}`} color="var(--admin-red)" />
       </div>
 
       {editing && (
@@ -191,7 +211,7 @@ export function GamingProviderCostsSection() {
           <div className="mt-4 flex flex-wrap gap-3">
             <button
               type="button"
-              onClick={handleSave}
+              onClick={() => handleSave()}
               disabled={saving}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
@@ -209,59 +229,91 @@ export function GamingProviderCostsSection() {
         </div>
       )}
 
-      <div className="rounded-3xl border border-border bg-secondary/60 overflow-hidden">
-        <div className="grid grid-cols-12 gap-4 px-4 py-4 text-xs uppercase tracking-[0.24em] text-slate-400 bg-[#0c0c12]">
-          <span className="col-span-5">Producto</span>
-          <span className="col-span-2">Costo</span>
-          <span className="col-span-2">Ganancia/unidad</span>
-          <span className="col-span-1">Activo</span>
-          <span className="col-span-2 text-right">Acciones</span>
-        </div>
-        <div className="divide-y divide-border">
-          {loading ? (
-            <div className="p-6 text-sm text-muted-foreground">Cargando...</div>
-          ) : costs.length === 0 ? (
-            <div className="p-6 text-sm text-muted-foreground">No hay costos configurados aún.</div>
-          ) : (
-            costs.map((cost) => {
-              const product = productById.get(cost.gaming_product_id);
-              const profit = product ? Number(product.price) - Number(cost.cost_per_unit) : null;
-              return (
-                <div key={cost.id} className="grid grid-cols-12 gap-4 px-4 py-4 items-center text-sm text-white">
-                  <div className="col-span-5">
-                    <div className="font-semibold">{product ? `${product.game_name} - ${product.package_name}` : 'Producto eliminado'}</div>
-                    {cost.notes && <div className="text-xs text-slate-400">{cost.notes}</div>}
-                  </div>
-                  <div className="col-span-2">${Number(cost.cost_per_unit).toFixed(2)}</div>
-                  <div className={`col-span-2 ${profit !== null && profit < 0 ? 'text-red-400' : 'text-emerald-400'}`}>
-                    {profit !== null ? `$${profit.toFixed(2)}` : '—'}
-                  </div>
-                  <div className="col-span-1">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${cost.is_active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-500/20 text-slate-400'}`}>
-                      {cost.is_active ? 'Sí' : 'No'}
-                    </span>
-                  </div>
-                  <div className="col-span-2 flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setEditing(cost)}
-                      className="inline-flex items-center justify-center rounded-xl border border-border px-3 py-2 text-xs font-semibold hover:border-primary hover:text-primary transition-colors"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(cost)}
-                      className="inline-flex items-center justify-center rounded-xl border border-border px-3 py-2 text-xs font-semibold text-destructive hover:border-destructive hover:bg-destructive/5 transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+      <div className="admin-table-card">
+        <table>
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Costo</th>
+              <th>Ganancia/unidad</th>
+              <th>Activo</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr>
+                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
+                  Cargando...
+                </td>
+              </tr>
+            ) : costs.length === 0 ? (
+              <tr>
+                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
+                  No hay costos configurados aún.
+                </td>
+              </tr>
+            ) : (
+              costs.map((cost) => {
+                const product = productById.get(cost.gaming_product_id);
+                const profit = product ? Number(product.price) - Number(cost.cost_per_unit) : null;
+                const profitColor =
+                  profit === null || profit === 0
+                    ? 'rgba(255,255,255,0.6)'
+                    : profit > 0
+                    ? 'var(--admin-green)'
+                    : 'var(--admin-red)';
+                return (
+                  <tr key={cost.id}>
+                    <td data-l="Producto" className="tname">
+                      {product ? `${product.game_name} - ${product.package_name}` : 'Producto eliminado'}
+                      {cost.notes && <div className="text-xs text-slate-400 font-normal">{cost.notes}</div>}
+                    </td>
+                    <td data-l="Costo">
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={cost.cost_per_unit}
+                        onFocus={() => handleInlineCostFocus(cost)}
+                        onChange={(e) => handleInlineCostChange(cost.id, e.target.value)}
+                        onBlur={() => handleInlineCostBlur(cost)}
+                        className="inl tnum"
+                      />
+                    </td>
+                    <td data-l="Ganancia/unidad" className="tnum" style={{ color: profitColor }}>
+                      {profit !== null ? `$${profit.toFixed(2)}` : '—'}
+                    </td>
+                    <td data-l="Activo">
+                      <span className={`status-chip ${cost.is_active ? 'success' : 'neutral'}`}>
+                        {cost.is_active ? 'Sí' : 'No'}
+                      </span>
+                    </td>
+                    <td data-l="">
+                      <div className="acts">
+                        <button
+                          type="button"
+                          onClick={() => setEditing(cost)}
+                          className="icon-btn"
+                          title="Editar costo"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(cost)}
+                          className="icon-btn danger"
+                          title="Eliminar costo"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );

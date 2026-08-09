@@ -12,6 +12,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { ProviderAccountsSection } from './ProviderAccountsSection';
+import { MetricTile } from './MetricTile';
 
 interface ProviderCost {
   id: string;
@@ -450,19 +451,10 @@ export function ProviderCostsSection() {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-6">
-        <div className="admin-card">
-          <div className="kpi-label">Servicios registrados</div>
-          <div className="kpi-value">{kpiStats.count}</div>
-        </div>
-        <div className="admin-card">
-          <div className="kpi-label">Costo total mensual</div>
-          <div className="kpi-value">{formatMoney(kpiStats.total)}</div>
-        </div>
-        <div className="admin-card">
-          <div className="kpi-label">Costo promedio por perfil</div>
-          <div className="kpi-value">{formatMoney(kpiStats.avg)}</div>
-        </div>
+      <div className="kpis">
+        <MetricTile label="Servicios registrados" value={kpiStats.count} />
+        <MetricTile label="Costo total mensual" value={formatMoney(kpiStats.total)} color="var(--admin-red)" />
+        <MetricTile label="Costo promedio por perfil" value={formatMoney(kpiStats.avg)} color="var(--admin-red)" />
       </div>
 
       {formOpen && (
@@ -731,7 +723,7 @@ export function ProviderCostsSection() {
                 ) : (
                   filteredCosts.map((cost) => (
                     <tr key={cost.id} className={!cost.is_active ? 'opacity-45 grayscale-[0.6]' : ''}>
-                      <td className="font-medium text-foreground">
+                      <td className="font-medium text-foreground" data-l="Servicio">
                         {cost.service_name}
                         {cost.tipo === 'profile' && (
                           <div className="text-[11px] text-muted-foreground mt-1">
@@ -739,7 +731,7 @@ export function ProviderCostsSection() {
                           </div>
                         )}
                       </td>
-                      <td>
+                      <td data-l="Tipo">
                         {!cost.is_active ? (
                           <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium" style={{ backgroundColor: 'rgba(255,255,255,0.08)', color: '#9a9a96' }}>
                             Inactivo
@@ -756,8 +748,8 @@ export function ProviderCostsSection() {
                           </span>
                         )}
                       </td>
-                      <td className="text-emerald-400 font-semibold">{formatMoney(cost.cost_per_account)}</td>
-                      <td className="hidden md:table-cell text-center">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
+                      <td className="text-emerald-400 font-semibold tnum" data-l="Costo/Cuenta">{formatMoney(cost.cost_per_account)}</td>
+                      <td className="hidden md:table-cell text-center" data-l="Perfiles">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
                       {/* Dynamic calculations only for Cuenta rows */}
                       {cost.tipo === 'profile' ? (
                         (() => {
@@ -766,9 +758,9 @@ export function ProviderCostsSection() {
                             : false;
                           return (
                             <>
-                              <td className="hidden md:table-cell text-center">{isActive ? 1 : 0}</td>
-                              <td className="hidden md:table-cell text-center">{isActive ? 0 : 1}</td>
-                              <td className="hidden md:table-cell">—</td>
+                              <td className="hidden md:table-cell text-center" data-l="Perfiles activos">{isActive ? 1 : 0}</td>
+                              <td className="hidden md:table-cell text-center" data-l="Perfiles libres">{isActive ? 0 : 1}</td>
+                              <td className="hidden md:table-cell" data-l="Costo real/perfil">—</td>
                             </>
                           );
                         })()
@@ -782,22 +774,22 @@ export function ProviderCostsSection() {
                           const realCost = active > 0 ? cost.cost_per_account / active : null;
                           return (
                             <>
-                              <td className="hidden md:table-cell text-center">{active}</td>
-                              <td className="hidden md:table-cell text-center">{freeProfiles}</td>
-                              <td className="hidden md:table-cell text-sky-400 font-semibold">{realCost === null ? '—' : formatMoney(realCost)}</td>
+                              <td className="hidden md:table-cell text-center" data-l="Perfiles activos">{active}</td>
+                              <td className="hidden md:table-cell text-center" data-l="Perfiles libres">{freeProfiles}</td>
+                              <td className="hidden md:table-cell text-sky-400 font-semibold tnum" data-l="Costo real/perfil">{realCost === null ? '—' : formatMoney(realCost)}</td>
                             </>
                           );
                         })()
                       )}
-                      <td className="hidden md:table-cell text-sky-400 font-semibold">{formatMoney(cost.cost_per_profile)}</td>
+                      <td className="hidden md:table-cell text-sky-400 font-semibold tnum" data-l="Costo/Perfil">{formatMoney(cost.cost_per_profile)}</td>
                       {/* Ganancia por perfil */}
                       {cost.tipo === 'profile' ? (
                         (() => {
                           const salePrice = cost.sale_price_per_profile ?? 0;
                           const profit = salePrice - (cost.cost_per_profile || 0);
                           return (
-                            <td className="hidden md:table-cell">
-                              <div className={`font-semibold ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
+                            <td className="hidden md:table-cell" data-l="Ganancia/perfil">
+                              <div className={`font-semibold tnum ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
                             </td>
                           );
                         })()
@@ -813,16 +805,16 @@ export function ProviderCostsSection() {
                           const perProfileCost = (cost.cost_per_account || 0) / activeForDiv;
                           const profit = salePrice - perProfileCost;
                           return (
-                            <td className="hidden md:table-cell">
-                              <div className={`font-semibold ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
+                            <td className="hidden md:table-cell" data-l="Ganancia/perfil">
+                              <div className={`font-semibold tnum ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
                               <div className="text-[11px] text-muted-foreground mt-1">{active} activos / {freeProfiles} libres</div>
                             </td>
                           );
                         })()
                       )}
-                      <td className="hidden md:table-cell max-w-[220px] truncate text-muted-foreground">{cost.notes || '—'}</td>
-                      <td>
-                        <div className="flex items-center gap-2 justify-end">
+                      <td className="hidden md:table-cell max-w-[220px] truncate text-muted-foreground" data-l="Notas">{cost.notes || '—'}</td>
+                      <td data-l="">
+                        <div className="acts flex items-center gap-2 justify-end">
                           <button
                             type="button"
                             onClick={() => handleEdit(cost)}

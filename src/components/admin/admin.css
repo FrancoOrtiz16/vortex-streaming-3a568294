@@ -1,21 +1,45 @@
 :root {
-  --admin-bg: #07070f;
-  --admin-surface: #0f0f0e;
-  --admin-surface2: #0b0b0a;
-  --admin-border: rgba(255,255,255,0.06);
-  --admin-border2: rgba(255,255,255,0.1);
+  /* Surfaces — one neutral family, three steps of depth + inset. Depth comes
+     from the surface step, never from a shadow (the only shadow in the admin
+     panel is the drawer's, because it overlaps content). */
+  --admin-bg: #050508;      /* page canvas */
+  --admin-chrome: #08080d;  /* sidebar + topbar */
+  --admin-surface: #0d0d12; /* cards + tables */
+  --admin-surface2: #0a0a0f;/* table headers, drawer section bodies (inset) */
+  --admin-border: rgba(255,255,255,0.07);
+  --admin-border2: rgba(255,255,255,0.12);
   --admin-text: #ffffff;
   --admin-text-muted: rgba(255,255,255,0.45);
   --admin-text-hint: rgba(255,255,255,0.25);
-  --admin-blue: #1a6fff;
-  --admin-green: #22c55e;
-  --admin-amber: #f59e0b;
-  --admin-red: #ef4444;
+
+  /* Accents — each one means exactly one thing. */
+  --admin-blue: #1a6fff;   /* primary action */
+  --admin-green: #22c55e;  /* money in your favor */
+  --admin-amber: #f59e0b;  /* requires your action */
+  --admin-red: #ef4444;    /* cost / destructive */
+  --admin-purple: #a855f7; /* reseller */
+
+  /* Spacing scale: 6 / 10 / 14 / 20 / 28 — nothing in between. */
+  --admin-space-1: 6px;
+  --admin-space-2: 10px;
+  --admin-space-3: 14px;
+  --admin-space-4: 20px;
+  --admin-space-5: 28px;
+
+  /* Motion — three durations, one easing for overlays. */
+  --admin-ease-drawer: cubic-bezier(.22,.8,.3,1);
+  --admin-dur-color: 130ms;
+  --admin-dur-collapse: 180ms;
+  --admin-dur-overlay: 220ms;
 }
 
+/* Tabular figures for KPI values, prices and money cells so columns align. */
+.tnum { font-variant-numeric: tabular-nums; }
+
+
 /* Layout */
-.admin-root { height: 100%; min-height: 100vh; background: transparent; color: var(--admin-text); display: flex; }
-.admin-sidebar { width: 240px; background: transparent; color: var(--admin-text); display: flex; flex-direction: column; }
+.admin-root { height: 100%; min-height: 100vh; background: var(--admin-bg); color: var(--admin-text); display: flex; }
+.admin-sidebar { width: 216px; background: var(--admin-chrome); color: var(--admin-text); display: flex; flex-direction: column; transition: width var(--admin-dur-collapse) ease-linear; }
 .admin-sidebar .logo { padding: 16px 14px 12px; border-bottom: 0.5px solid var(--admin-border); display:flex; align-items:center; gap:10px }
 .admin-sidebar .logo-icon {
   width: 32px;
@@ -38,14 +62,25 @@
 
 .admin-sidebar .groups { padding: 10px 6px; overflow:auto }
 .admin-sidebar .group-label { font-size:10px; text-transform:uppercase; color: rgba(255,255,255,0.25); padding:8px 12px }
-.admin-sidebar .nav-item { display:flex; align-items:center; gap:8px; padding:7px 10px; border-radius:7px; font-size:12.5px; color: rgba(255,255,255,0.45); text-decoration:none }
+.admin-sidebar .nav-item { position:relative; display:flex; align-items:center; gap:8px; padding:7px 10px; border-radius:7px; font-size:12.5px; color: rgba(255,255,255,0.45); text-decoration:none; transition: background var(--admin-dur-color), color var(--admin-dur-color); }
 .admin-sidebar .nav-item:hover { background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.75) }
 .admin-sidebar .nav-item.active {
-  background: rgba(59,130,246,0.12);
-  border: 0.5px solid rgba(59,130,246,0.25);
-  color: #bfdbfe;
+  background: rgba(26,111,255,0.14);
+  color: #ffffff;
   font-weight: 500;
 }
+.admin-sidebar .nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--admin-blue);
+}
+.admin-sidebar .nav-item svg { color: rgba(255,255,255,0.4); transition: color var(--admin-dur-color); }
+.admin-sidebar .nav-item.active svg { color: var(--admin-blue); }
 .admin-sidebar .group-sep { height:0.5px; background: rgba(255,255,255,0.06); margin:12px 8px }
 .admin-sidebar .nav-item-badge {
   flex-shrink: 0;
@@ -58,6 +93,23 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  background: rgba(255,255,255,0.08);
+  color: rgba(255,255,255,0.6);
+}
+.admin-sidebar .nav-item-badge.rq {
+  background: rgba(245,158,11,0.18);
+  color: var(--admin-amber);
+  box-shadow: inset 0 0 0 1px rgba(245,158,11,0.35);
+}
+/* Rail (collapsed) mode: pin the badge to the icon's top-right corner. */
+.admin-sidebar .nav-item-badge.rail {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 9px;
 }
 
 .admin-sidebar .footer { margin-top:auto; padding:12px; border-top:0.5px solid rgba(255,255,255,0.06); display:flex; align-items:center; gap:10px }
@@ -69,7 +121,7 @@
 }
 
 /* Topbar */
-.admin-topbar { height:50px; background: transparent; border-bottom: 0.5px solid var(--admin-border); display:flex; align-items:center; padding:0 14px; gap:16px }
+.admin-topbar { height:52px; background: var(--admin-chrome); border-bottom: 0.5px solid var(--admin-border); display:flex; align-items:center; padding:0 14px; gap:16px }
 .admin-topbar .left { display:flex; align-items:center; gap:8px }
 .admin-topbar .title { font-size:14px; font-weight:500 }
 .admin-topbar .subtitle { font-size:11px; color: rgba(255,255,255,0.35) }
@@ -101,7 +153,21 @@
 .admin-btn.primary:hover { background: #155edb }
 
 /* Main content */
-.admin-main { background: transparent; padding:16px; overflow-y:auto; flex:1 }
+.admin-main { background: var(--admin-bg); padding:18px 20px 44px; overflow-y:auto; flex:1 }
+
+/* "Requires your action" bar — always the same place, on every view. */
+.rq-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: linear-gradient(100deg, rgba(245,158,11,.09), rgba(245,158,11,.02));
+  border: 0.5px solid rgba(245,158,11,.28);
+  color: rgba(255,255,255,0.85);
+  font-size: 12.5px;
+}
 
 /* Backwards compatibility: map existing utility class `glass` to admin card styles inside admin */
 .admin-root .glass { background: var(--admin-surface); border: 0.5px solid var(--admin-border); border-radius:8px; padding:12px 14px }
@@ -114,22 +180,36 @@
 .admin-root th { font-size:10px; text-transform:uppercase; color: rgba(255,255,255,0.3); padding:8px 14px; border-bottom: 0.5px solid var(--admin-border) }
 .admin-root td { padding:10px 14px; font-size:12px; color: rgba(255,255,255,0.75) }
 
-/* KPI cards */
-.admin-kpi-grid { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin-bottom:14px }
-.admin-card { background: var(--admin-surface); border: 0.5px solid var(--admin-border); border-radius:8px; padding:12px 14px }
-.kpi-label { font-size:10px; text-transform:uppercase; letter-spacing:0.4px; color: rgba(255,255,255,0.35) }
-.kpi-value { font-size:20px; font-weight:500; color: var(--admin-text) }
+/* KPI cards — neutral tile, colored figure. Depth from the surface step,
+   never from a per-tone tint: that's what made every tile compete before. */
+.admin-kpi-grid, .kpis { display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; margin-bottom:14px }
+.admin-card, .kpis > * { background: var(--admin-surface); border: 0.5px solid var(--admin-border); border-radius:12px; padding:14px 15px }
+.kpi-crit { border-color: rgba(245,158,11,.34) }
+.kpi-label { font-size:10px; text-transform:uppercase; letter-spacing:0.18em; color: rgba(255,255,255,0.35); font-weight:600 }
+.kpi-value { font-family: var(--font-display); font-size:26px; font-weight:700; color: var(--admin-text); letter-spacing:-.01em; }
+.kpi-hint { font-size:10.5px; color: rgba(255,255,255,0.35); margin-top:2px }
 
 /* Tables */
-.admin-table-card { background: var(--admin-surface); border: 0.5px solid var(--admin-border); border-radius:10px; overflow:hidden }
-.admin-table-card .card-header { padding:12px 16px; border-bottom: 0.5px solid var(--admin-border); display:flex; align-items:center; justify-content:space-between }
+.admin-table-card { background: var(--admin-surface); border: 0.5px solid var(--admin-border); border-radius:11px; overflow:hidden }
+.admin-table-card .card-header { padding:12px 15px; border-bottom: 0.5px solid var(--admin-border); display:flex; align-items:center; justify-content:space-between }
 .admin-table-card .search-row { padding:9px 14px; border-bottom: 0.5px solid var(--admin-border); display:flex; gap:8px; align-items:center }
 .admin-table-card table { width:100%; border-collapse:collapse }
-.admin-table-card thead { background: var(--admin-surface2) }
-.admin-table-card th { font-size:10px; text-transform:uppercase; color: rgba(255,255,255,0.3); padding:8px 14px; border-bottom: 0.5px solid var(--admin-border) }
-.admin-table-card tbody tr { border-bottom: 0.5px solid rgba(255,255,255,0.04) }
-.admin-table-card tbody tr:hover { background: rgba(255,255,255,0.025) }
-.admin-table-card td { padding:10px 14px; font-size:12px; color: rgba(255,255,255,0.75) }
+.admin-table-card thead { background: var(--admin-surface2); position: sticky; top: 0; z-index: 1; }
+.admin-table-card th { font-size:10px; text-transform:uppercase; letter-spacing:.13em; color: rgba(255,255,255,0.3); padding:8px 14px; border-bottom: 0.5px solid var(--admin-border) }
+.admin-table-card tbody tr { height:44px; border-bottom: 0.5px solid rgba(255,255,255,0.04); transition: background var(--admin-dur-color); }
+.admin-table-card tbody tr:hover { background: rgba(255,255,255,0.028) }
+.admin-table-card td { padding:0 14px; font-size:12.5px; color: rgba(255,255,255,0.75) }
+.admin-table-card td.tname { font-weight:600; color: var(--admin-text); }
+.admin-table-card td.tmono { font-family: monospace; font-size:11.5px; }
+
+/* Actions reveal on hover/focus — at rest the table is only data. */
+.acts { display:inline-flex; gap:6px; opacity:0; transition: opacity var(--admin-dur-color); }
+.admin-table-card tbody tr:hover .acts,
+.admin-table-card tbody tr:focus-within .acts { opacity:1; }
+
+/* Inline-cell edit input (pricing, order, cost tables). */
+.inl { height:30px; padding:0 8px; border:1px solid var(--admin-border); border-radius:7px; background: rgba(255,255,255,0.03); color: var(--admin-text); font-size:12.5px; width:100%; transition: border-color var(--admin-dur-color), background var(--admin-dur-color); }
+.inl:focus { outline:none; border-color: var(--admin-blue); background: rgba(26,111,255,0.07); }
 
 /* Status chips */
 .status-chip { border-radius:20px; padding:2px 8px; font-size:10.5px; font-weight:500; display:inline-block }
@@ -140,12 +220,44 @@
 .status-chip.danger { background: rgba(239,68,68,0.12); color: #f87171 }
 
 /* Icon button */
-.icon-btn { width:26px; height:26px; display:inline-flex; align-items:center; justify-content:center; border-radius:5px; border:0.5px solid rgba(255,255,255,0.08); color: rgba(255,255,255,0.4); font-size:13px; background:transparent }
+.icon-btn { width:26px; height:26px; display:inline-flex; align-items:center; justify-content:center; border-radius:7px; border:0.5px solid rgba(255,255,255,0.08); color: rgba(255,255,255,0.4); font-size:13px; background:transparent; transition: border-color var(--admin-dur-color), color var(--admin-dur-color); }
 .icon-btn:hover { border-color: rgba(255,255,255,0.2); color:white }
 .icon-btn.danger:hover { border-color: var(--admin-red); color: var(--admin-red) }
 
 /* Paginator */
 .admin-paginator { padding:9px 16px; border-top: 0.5px solid var(--admin-border); display:flex; align-items:center; justify-content:space-between; font-size:11px; color: rgba(255,255,255,0.3) }
+
+/* Filter chip — neutral pill by default, blue only when active. Replaces
+   filter buttons that used to stay permanently tinted by status. */
+.fchip { padding:7px 14px; border-radius:999px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; border:0.5px solid var(--admin-border2); background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.55); cursor:pointer; transition: background var(--admin-dur-color), color var(--admin-dur-color), border-color var(--admin-dur-color); white-space:nowrap; }
+.fchip:hover { background: rgba(255,255,255,0.09); color:#fff; }
+.fchip.active { background: var(--admin-blue); border-color: var(--admin-blue); color:#fff; }
+
+/* ===========================================================
+   DRAWER — replaces centered modals for record editing so the
+   list behind it stays visible and in context.
+   =========================================================== */
+.admin-drawer { width: 420px; max-width: 100vw; background: var(--admin-chrome); display:flex; flex-direction:column; height:100%; box-shadow: -24px 0 60px rgba(0,0,0,.6); border-left: 0.5px solid var(--admin-border); }
+.admin-drawer .dh { padding:15px 20px; border-bottom:0.5px solid var(--admin-border); flex-shrink:0; }
+.admin-drawer .dh .dh-title { font-family: var(--font-display); font-size:16px; font-weight:700; }
+.admin-drawer .dh .dh-context { font-size:11px; color: rgba(255,255,255,0.4); margin-top:2px; }
+.admin-drawer .db { flex:1; overflow-y:auto; padding:15px 20px; display:flex; flex-direction:column; gap:14px; }
+.admin-drawer .df { padding:14px 20px; border-top:0.5px solid var(--admin-border); display:flex; gap:10px; flex-shrink:0; }
+.admin-drawer .df > .admin-btn.primary { flex:1; text-align:center; }
+
+/* Drawer form block ("fs"): icon + uppercase title + 2-col grid. */
+.fs { background: var(--admin-surface2); border:0.5px solid var(--admin-border); border-radius:9px; padding:13px 14px; }
+.fs .fs-head { display:flex; align-items:center; gap:7px; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.13em; color: rgba(255,255,255,0.45); margin-bottom:10px; }
+.fs .fs-grid { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+.fs .fs-grid .full { grid-column: 1 / -1; }
+.fs label { display:block; font-size:10.5px; color: rgba(255,255,255,0.4); margin-bottom:4px; }
+
+/* Credential field — user/password/id row with a copy action. */
+.cred-field { display:flex; align-items:center; gap:8px; padding:7px 10px; border-radius:7px; background: rgba(255,255,255,0.03); border:0.5px solid var(--admin-border); }
+.cred-field .cred-value { flex:1; min-width:0; font-family:monospace; font-size:11.5px; color: rgba(255,255,255,0.8); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* Bottom nav — mobile only, the four daily-use destinations. */
+.admin-bottom-nav { display:none; }
 
 /* =========================================================
    MOBILE RESPONSIVENESS (<= 767px)
@@ -153,16 +265,16 @@
 @media (max-width: 767px) {
   /* Layout basics */
   .admin-root { display: block; min-height: 100vh; }
-  .admin-main { padding: 8px; }
+  .admin-main { padding: 14px 13px 76px; /* extra bottom space clears the fixed bottom nav */ }
   .admin-topbar { height: auto; min-height: 42px; padding: 6px 10px; flex-wrap: wrap; gap: 6px; }
   .admin-topbar .title { font-size: 13.5px; }
   .admin-topbar .subtitle { font-size: 10px; }
 
-  /* KPI grid → stack (2 cols max) */
-  .admin-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px; margin-bottom: 10px; }
-  .kpi-value { font-size: 15px; }
+  /* KPI grid → stack (2 cols max), figure at 21px */
+  .admin-kpi-grid, .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px; margin-bottom: 10px; }
+  .kpi-value { font-size: 21px; }
   .kpi-label { font-size: 9px; }
-  .admin-kpi-grid > .admin-card { min-width: 0; overflow: hidden; }
+  .admin-kpi-grid > .admin-card, .kpis > * { min-width: 0; overflow: hidden; }
   .admin-kpi-grid > .admin-card p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .admin-kpi-grid > .admin-card .kpi-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 
@@ -170,17 +282,56 @@
   .admin-card { padding: 8px 10px; }
   .admin-root .glass { padding: 8px 10px; }
 
-  /* Force overflow-x on any raw table container so nothing bleeds off-screen */
-  .admin-table-card { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .admin-table-card table { min-width: 640px; }
+  /* Tables → cards. No table on this panel scrolls horizontally on mobile;
+     each row becomes a label/value stack driven by data-l on every <td>. */
+  .admin-table-card { overflow-x: visible; }
+  .admin-table-card table, .admin-table-card thead, .admin-table-card tbody,
+  .admin-table-card th, .admin-table-card td, .admin-table-card tr { display: block; width: 100%; }
+  .admin-table-card thead { position: static; display: none; }
+  .admin-table-card tbody tr {
+    height: auto; padding: 10px 12px; border-bottom: 0.5px solid var(--admin-border);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .admin-table-card td {
+    padding: 0; font-size: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .admin-table-card td[data-l]::before {
+    content: attr(data-l);
+    font-size: 10px; text-transform: uppercase; letter-spacing: .12em;
+    color: rgba(255,255,255,0.35); flex-shrink: 0;
+  }
+  .admin-table-card td[data-l=""]::before { content: none; }
+  .admin-table-card td[data-l=""] { justify-content: flex-end; }
+  /* Actions are always visible on mobile — there is no hover to reveal them. */
+  .admin-table-card .acts { opacity: 1; }
+
   .admin-table-card .card-header,
   .admin-table-card .search-row { padding: 8px 10px; flex-wrap: wrap; gap: 6px; }
 
-  /* Tighter table cells */
-  .admin-root th, .admin-root td { padding: 6px 8px; font-size: 11px; }
-
   /* Paginator more compact */
   .admin-paginator { padding: 6px 12px; font-size: 10px; }
+
+  /* Drawer fills the screen, loses the side shadow/border. */
+  .admin-drawer { width: 100vw; box-shadow: none; border-left: none; }
+  .fs .fs-grid { grid-template-columns: 1fr; }
+
+  /* Bottom nav — the four daily-use destinations. */
+  .admin-bottom-nav {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    background: var(--admin-chrome); border-top: 0.5px solid var(--admin-border);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  }
+  .admin-bottom-nav a {
+    position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    padding: 5px 2px; border-radius: 8px; font-size: 9.5px; color: rgba(255,255,255,0.45); text-decoration: none;
+  }
+  .admin-bottom-nav a.active { color: var(--admin-blue); }
+  .admin-bottom-nav a .bn-badge {
+    position: absolute; top: 0; right: calc(50% - 16px);
+    min-width: 14px; height: 14px; padding: 0 3px; border-radius: 999px;
+    background: var(--admin-amber); color: #1a1103; font-size: 9px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
 
   /* Dialogs: fullscreen with internal scroll */
   [role="dialog"][data-state="open"].fixed,

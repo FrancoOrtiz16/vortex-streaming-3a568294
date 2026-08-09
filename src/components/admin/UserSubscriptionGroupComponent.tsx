@@ -83,7 +83,7 @@ export function UserSubscriptionGroupComponent({
       </div>
 
       {isOpen && (
-        <div className="border-t border-border/50 bg-black/10 px-4 pb-4 pt-3 overflow-x-auto overflow-y-auto max-h-[70vh]">
+        <div className="admin-table-card border-t border-border/50 !rounded-none px-0 pb-4 pt-3 overflow-x-auto overflow-y-auto max-h-[70vh]">
           <div className="overflow-x-auto min-w-full">
             <table className="w-full text-sm">
               <thead>

@@ -84,8 +84,8 @@ export function RecentSubscriptionsTable({
                 </p>
               </div>
               <div className="flex-shrink-0 text-right">
-                <p className="text-xs font-medium text-[#7fa8f0]">${price.toFixed(2)}</p>
-                <p className="text-[10px] text-emerald-400/70 mt-0.5">ganancia ${profit.toFixed(2)}</p>
+                <p className="tnum text-xs font-medium text-[#7fa8f0]">${price.toFixed(2)}</p>
+                <p className="tnum text-[10px] text-emerald-400/70 mt-0.5">ganancia ${profit.toFixed(2)}</p>
               </div>
             </div>
           );

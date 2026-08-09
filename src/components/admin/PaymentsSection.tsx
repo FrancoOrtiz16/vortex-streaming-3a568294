@@ -4,6 +4,7 @@ import { Bitcoin, CreditCard, Plus, Save, Trash2, X, Pencil, Smartphone } from '
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
+import { MetricTile } from './MetricTile';
 
 type PaymentMethod = Tables<'payment_methods'>;
 
@@ -83,6 +84,9 @@ export function PaymentsSection() {
     fetchMethods();
   };
 
+  const activeCount = methods.filter(m => m.is_active).length;
+  const inactiveCount = methods.length - activeCount;
+
   return (
     <div>
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 md:gap-0 mb-6">
@@ -98,6 +102,18 @@ export function PaymentsSection() {
           <Plus className="w-3.5 h-3.5" />
           Nuevo
         </button>
+      </div>
+
+      <div className="kpis">
+        <MetricTile label="Métodos configurados" value={methods.length} />
+        <MetricTile label="Métodos activos" value={activeCount} color="var(--admin-green)" />
+        <MetricTile
+          label="Métodos inactivos"
+          value={inactiveCount}
+          color="var(--admin-amber)"
+          critical={inactiveCount > 0}
+          hint={inactiveCount > 0 ? 'No visibles para el cliente' : undefined}
+        />
       </div>
 
       {editing && (
@@ -183,35 +199,38 @@ export function PaymentsSection() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: i * 0.05 }}
-              className="rounded-2xl bg-[var(--color-background-secondary)] border border-[var(--color-border-tertiary)] px-3 py-4 md:px-4 md:py-3 space-y-3 md:space-y-0"
+              className="group rounded-xl px-3 py-4 md:px-4 md:py-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between"
+              style={{ background: 'var(--admin-surface)', border: '0.5px solid var(--admin-border)' }}
             >
-              <div className="flex items-start gap-3 md:flex-row md:items-center">
+              <div className="flex items-start gap-3 md:flex-row md:items-center min-w-0">
                 <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center shrink-0" style={{ color: getMethodColor(m.method_type || '') }}>
                   {getMethodIcon(m.method_type || '')}
                 </div>
                 <div className="flex-1 min-w-0">
                   <h3 className="font-display font-semibold text-sm text-white">{m.method_name}</h3>
-                  <p className="text-xs text-white/50 mt-1 break-words">{m.account_info}</p>
+                  <p className="text-xs mt-1 break-words" style={{ color: 'var(--admin-text-muted)' }}>{m.account_info}</p>
                 </div>
               </div>
               <div className="flex items-center justify-between gap-2 md:justify-end">
-                <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${m.is_active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-destructive/20 text-destructive'}`}>
+                <span className={`status-chip ${m.is_active ? 'success' : 'danger'}`}>
                   {m.is_active ? 'Activo' : 'Inactivo'}
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity">
                   <button
                     type="button"
                     onClick={() => setEditing(m)}
                     title="Editar método"
                     aria-label={`Editar ${m.method_name}`}
-                    className="p-2 rounded-lg text-white/60 hover:bg-white/10 hover:text-white transition-colors"
+                    className="icon-btn"
                   >
                     <Pencil className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDelete(m.id)}
-                    className="p-2 rounded-lg text-white/60 hover:bg-destructive/10 hover:text-destructive transition-colors"
+                    title="Eliminar método"
+                    aria-label={`Eliminar ${m.method_name}`}
+                    className="icon-btn danger"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

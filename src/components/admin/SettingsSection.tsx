@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send, ScrollText, Users, User, Wrench } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { Switch } from '@/components/ui/switch';
 
 export function SettingsSection() {
   const [rate, setRate] = useState('');
@@ -187,10 +188,8 @@ export function SettingsSection() {
       </div>
 
       <div
-        className={`rounded-2xl border p-4 transition-colors ${
-          maintenanceMode
-            ? 'border-amber-500/60 bg-amber-500/10'
-            : 'border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)]'
+        className={`admin-card rounded-2xl transition-colors ${
+          maintenanceMode ? 'border-amber-500/60 bg-amber-500/10' : ''
         }`}
       >
         <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -211,26 +210,20 @@ export function SettingsSection() {
             </div>
           </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={maintenanceMode}
-            aria-label="Activar o desactivar modo mantenimiento"
-            onClick={handleToggleMaintenance}
-            disabled={savingMaintenance}
-            className={`relative w-14 h-8 rounded-full transition-colors disabled:opacity-50 ${maintenanceMode ? 'bg-amber-500' : 'bg-white/15'}`}
-          >
-            <span
-              className={`absolute top-1 left-1 w-6 h-6 rounded-full bg-white transition-transform flex items-center justify-center ${maintenanceMode ? 'translate-x-6' : ''}`}
-            >
-              {savingMaintenance && <Loader2 className="w-3.5 h-3.5 animate-spin text-black/70" />}
-            </span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {savingMaintenance && <Loader2 className="w-3.5 h-3.5 animate-spin text-white/50" />}
+            <Switch
+              checked={maintenanceMode}
+              onCheckedChange={handleToggleMaintenance}
+              disabled={savingMaintenance}
+              aria-label="Activar o desactivar modo mantenimiento"
+            />
+          </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
+        <div className="admin-card">
           <div className="flex items-start gap-3 mb-4">
             <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#1a6fff] shrink-0">
               <DollarSign className="w-5 h-5" />
@@ -270,7 +263,7 @@ export function SettingsSection() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
+        <div className="admin-card">
           <div className="flex items-start gap-3 mb-4">
             <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#22c55e] shrink-0">
               <MessageCircle className="w-5 h-5" />
@@ -309,7 +302,7 @@ export function SettingsSection() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4">
+        <div className="admin-card">
           <div className="flex items-start gap-3 mb-4">
             <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#f59e0b] shrink-0">
               <Tag className="w-5 h-5" />
@@ -366,7 +359,7 @@ export function SettingsSection() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4 lg:col-span-2">
+        <div className="admin-card lg:col-span-2">
           <div className="flex items-start gap-3 mb-4">
             <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#a78bfa] shrink-0">
               <ScrollText className="w-5 h-5" />
@@ -398,7 +391,7 @@ export function SettingsSection() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)] p-4 lg:col-span-1">
+        <div className="admin-card lg:col-span-1">
           <div className="flex items-start gap-3 mb-4">
             <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#1a6fff] shrink-0">
               <Bell className="w-5 h-5" />

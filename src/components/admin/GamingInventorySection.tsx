@@ -3,8 +3,10 @@ import { Plus, Pencil, Trash2, Save, X, Gamepad2, ChevronDown, Search } from 'lu
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
+import { MetricTile } from './MetricTile';
 
 type GamingProduct = Tables<'gaming_products'>;
+type GamingProviderCost = Tables<'gaming_provider_costs'>;
 
 const emptyProduct: Omit<GamingProduct, 'id' | 'created_at' | 'updated_at' | 'owner_id'> = {
   game_name: '',
@@ -30,6 +32,7 @@ const formatPrice = (value: number) => `$${Number(value).toFixed(2)}`;
 
 export function GamingInventorySection() {
   const [products, setProducts] = useState<GamingProduct[]>([]);
+  const [costedProductIds, setCostedProductIds] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<GamingProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -37,11 +40,14 @@ export function GamingInventorySection() {
   const [expandedGames, setExpandedGames] = useState<Set<string>>(new Set());
 
   const fetchProducts = async () => {
-    const { data, error } = await supabase
-      .from('gaming_products')
-      .select('*')
-      .order('game_name', { ascending: true })
-      .order('sort_order', { ascending: true });
+    const [{ data, error }, { data: costsData, error: costsError }] = await Promise.all([
+      supabase
+        .from('gaming_products')
+        .select('*')
+        .order('game_name', { ascending: true })
+        .order('sort_order', { ascending: true }),
+      supabase.from('gaming_provider_costs').select('gaming_product_id, is_active'),
+    ]);
 
     if (error) {
       toast.error('Error cargando catálogo gaming');
@@ -50,6 +56,15 @@ export function GamingInventorySection() {
     }
 
     setProducts((data as GamingProduct[]) || []);
+
+    if (!costsError) {
+      const ids = new Set<string>(
+        ((costsData as Pick<GamingProviderCost, 'gaming_product_id' | 'is_active'>[]) || [])
+          .filter((c) => c.is_active)
+          .map((c) => c.gaming_product_id)
+      );
+      setCostedProductIds(ids);
+    }
   };
 
   useEffect(() => {
@@ -70,6 +85,12 @@ export function GamingInventorySection() {
     });
     return Array.from(map.entries());
   }, [products]);
+
+  const missingCostCount = useMemo(
+    () => products.filter((p) => !costedProductIds.has(p.id)).length,
+    [products, costedProductIds]
+  );
+  const visibleCount = useMemo(() => products.filter((p) => p.is_available).length, [products]);
 
   const filteredGroups = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -190,6 +211,18 @@ export function GamingInventorySection() {
           <Plus className="w-4 h-4" />
           Nueva denominación
         </button>
+      </div>
+
+      <div className="kpis">
+        <MetricTile label="Juegos cargados" value={grouped.length} />
+        <MetricTile label="Visibles en tienda" value={`${visibleCount}/${products.length}`} />
+        <MetricTile
+          label="Sin precio cargado"
+          value={missingCostCount}
+          hint={missingCostCount > 0 ? 'Requiere costo de proveedor' : undefined}
+          critical={missingCostCount > 0}
+          color={missingCostCount > 0 ? 'var(--admin-amber)' : undefined}
+        />
       </div>
 
       {editing && (
@@ -429,45 +462,71 @@ export function GamingInventorySection() {
                 </button>
 
                 {isExpanded && (
-                  <div className="divide-y divide-border">
-                    {items.map((item) => (
-                      <div key={item.id} className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-4 py-3 text-sm text-white">
-                        <div className="flex-1 min-w-0">
-                          <div className="font-semibold truncate">{item.package_name}</div>
-                          <div className="text-xs text-slate-400">
-                            {[
-                              item.requires_player_id ? item.player_id_label : null,
-                              item.requires_server_id ? item.server_id_label : null,
-                              item.requires_email ? 'Correo' : null,
-                            ].filter(Boolean).join(' + ') || 'Sin datos requeridos'}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-sm font-semibold text-slate-200 w-16">{formatPrice(item.price)}</span>
-                          <button
-                            type="button"
-                            onClick={() => toggleAvailability(item)}
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide shrink-0 ${item.is_available ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-500/20 text-slate-400'}`}
-                          >
-                            {item.is_available ? 'Disponible' : 'Oculto'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditing(item)}
-                            className="inline-flex items-center justify-center rounded-xl border border-border px-2.5 py-2 text-xs font-semibold hover:border-primary hover:text-primary transition-colors"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(item)}
-                            className="inline-flex items-center justify-center rounded-xl border border-border px-2.5 py-2 text-xs font-semibold text-destructive hover:border-destructive hover:bg-destructive/5 transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                  <div className="admin-table-card" style={{ borderRadius: 0, border: 'none', borderTop: '0.5px solid var(--admin-border)' }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Paquete</th>
+                          <th>Datos requeridos</th>
+                          <th>Precio</th>
+                          <th>Estado</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {items.map((item) => {
+                          const missingCost = !costedProductIds.has(item.id);
+                          return (
+                            <tr key={item.id}>
+                              <td data-l="Paquete" className="tname">{item.package_name}</td>
+                              <td data-l="Datos requeridos">
+                                {[
+                                  item.requires_player_id ? item.player_id_label : null,
+                                  item.requires_server_id ? item.server_id_label : null,
+                                  item.requires_email ? 'Correo' : null,
+                                ].filter(Boolean).join(' + ') || 'Sin datos requeridos'}
+                              </td>
+                              <td data-l="Precio">
+                                <span className="tnum">{formatPrice(item.price)}</span>
+                                {missingCost && (
+                                  <span className="status-chip warning" style={{ marginLeft: 8 }}>Falta precio</span>
+                                )}
+                              </td>
+                              <td data-l="Estado">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleAvailability(item)}
+                                  className={`status-chip ${item.is_available ? 'success' : 'neutral'}`}
+                                  style={{ border: 'none', cursor: 'pointer' }}
+                                >
+                                  {item.is_available ? 'Disponible' : 'Oculto'}
+                                </button>
+                              </td>
+                              <td data-l="">
+                                <div className="acts">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditing(item)}
+                                    className="icon-btn"
+                                    title="Editar"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDelete(item)}
+                                    className="icon-btn danger"
+                                    title="Eliminar"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </div>

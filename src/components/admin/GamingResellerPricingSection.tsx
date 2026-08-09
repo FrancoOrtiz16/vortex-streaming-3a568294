@@ -233,94 +233,38 @@ export function GamingResellerPricingSection() {
         </button>
       </div>
 
-      {/* Mobile Card Layout */}
-      <div className="md:hidden space-y-3">
-        {loading && (
-          <div className="px-4 py-8 text-center text-muted-foreground text-sm">Cargando precios...</div>
-        )}
-        {!loading && productRows.length === 0 && (
-          <div className="px-4 py-8 text-center text-muted-foreground text-sm">No hay recargas disponibles.</div>
-        )}
-        {!loading &&
-          productRows.map(({ product, row, effectivePrice }) => (
-            <div key={product.id} className="rounded-xl border border-white/10 bg-[#07070f]/80 p-3 space-y-3">
-              <h3 className="font-semibold text-foreground text-sm">{product.game_name} - {product.package_name}</h3>
-              <div>
-                <label className="text-xs text-muted-foreground block mb-1">Precio regular</label>
-                <div className="text-sm text-muted-foreground">{formatCurrency(product.price)}</div>
-              </div>
-              <div>
-                <label htmlFor={`custom-${product.id}`} className="text-xs text-muted-foreground block mb-1">
-                  Precio para resellers
-                </label>
-                <input
-                  id={`custom-${product.id}`}
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={row.custom_price}
-                  onChange={(e) => handleFieldChange(product.id, 'custom_price', e.target.value)}
-                  placeholder="Ej. 1.20"
-                  className="w-full rounded-lg border border-white/10 bg-transparent px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                />
-              </div>
-              <div>
-                <label htmlFor={`discount-${product.id}`} className="text-xs text-muted-foreground block mb-1">
-                  Descuento %
-                </label>
-                <input
-                  id={`discount-${product.id}`}
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="100"
-                  value={row.discount_percent}
-                  onChange={(e) => handleFieldChange(product.id, 'discount_percent', e.target.value)}
-                  placeholder="Ej. 15"
-                  className="w-full rounded-lg border border-white/10 bg-transparent px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-muted-foreground block mb-1">Precio efectivo</label>
-                <div className="text-sm font-semibold text-foreground">{formatCurrency(effectivePrice)}</div>
-              </div>
-            </div>
-          ))}
-      </div>
-
-      {/* Desktop Table Layout */}
-      <div className="hidden md:block overflow-x-auto rounded-3xl border border-white/10 bg-[#07070f]/80 p-1">
-        <table className="w-full min-w-[760px] table-auto text-sm">
+      <div className="admin-table-card">
+        <table>
           <thead>
-            <tr className="text-left text-xs uppercase tracking-[0.16em] text-muted-foreground">
-              <th className="px-4 py-3">Recarga</th>
-              <th className="px-4 py-3">Precio regular</th>
-              <th className="px-4 py-3">Precio para resellers</th>
-              <th className="px-4 py-3">Descuento %</th>
-              <th className="px-4 py-3">Precio efectivo</th>
+            <tr>
+              <th>Recarga</th>
+              <th>Precio regular</th>
+              <th>Precio para resellers</th>
+              <th>Descuento %</th>
+              <th>Precio efectivo</th>
             </tr>
           </thead>
           <tbody>
             {loading && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
                   Cargando precios...
                 </td>
               </tr>
             )}
             {!loading && productRows.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
                   No hay recargas disponibles.
                 </td>
               </tr>
             )}
             {!loading &&
               productRows.map(({ product, row, effectivePrice }) => (
-                <tr key={product.id} className="border-t border-white/10">
-                  <td className="px-4 py-3 align-top text-foreground">{product.game_name} - {product.package_name}</td>
-                  <td className="px-4 py-3 align-top text-muted-foreground">{formatCurrency(product.price)}</td>
-                  <td className="px-4 py-3 align-top">
+                <tr key={product.id}>
+                  <td data-l="Recarga" className="tname">{product.game_name} - {product.package_name}</td>
+                  <td data-l="Precio regular" className="tnum">{formatCurrency(product.price)}</td>
+                  <td data-l="Precio para resellers">
                     <input
                       type="number"
                       step="0.01"
@@ -328,10 +272,10 @@ export function GamingResellerPricingSection() {
                       value={row.custom_price}
                       onChange={(e) => handleFieldChange(product.id, 'custom_price', e.target.value)}
                       placeholder="Ej. 1.20"
-                      className="w-full rounded-xl border border-white/10 bg-transparent px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                      className="inl"
                     />
                   </td>
-                  <td className="px-4 py-3 align-top">
+                  <td data-l="Descuento %">
                     <input
                       type="number"
                       step="0.1"
@@ -340,10 +284,10 @@ export function GamingResellerPricingSection() {
                       value={row.discount_percent}
                       onChange={(e) => handleFieldChange(product.id, 'discount_percent', e.target.value)}
                       placeholder="Ej. 15"
-                      className="w-full rounded-xl border border-white/10 bg-transparent px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                      className="inl"
                     />
                   </td>
-                  <td className="px-4 py-3 align-top text-foreground font-semibold">{formatCurrency(effectivePrice)}</td>
+                  <td data-l="Precio efectivo" className="tnum">{formatCurrency(effectivePrice)}</td>
                 </tr>
               ))}
           </tbody>

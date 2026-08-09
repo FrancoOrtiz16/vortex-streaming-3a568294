@@ -6,6 +6,7 @@
   import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
   import { AdminSidebar } from '@/components/admin/AdminSidebar';
   import { AdminAlertsBanner } from '@/components/admin/AdminAlertsBanner';
+  import { AdminBottomNav } from '@/components/admin/AdminBottomNav';
   import { useAdminPendingCounts } from '@/hooks/admin/useAdminPendingCounts';
   import { NetworkBackground } from '@/components/admin/NetworkBackground';
   import '@/components/admin/admin.css';
@@ -89,7 +90,7 @@
     };
 
     return (
-      <SidebarProvider style={{ '--sidebar-width': '240px' } as CSSProperties}>
+      <SidebarProvider style={{ '--sidebar-width': '216px', '--sidebar-width-icon': '60px' } as CSSProperties}>
         <div className="admin-root w-full">
           <NetworkBackground />
           <AdminSidebar onSignOut={signOut} />
@@ -97,7 +98,7 @@
             <InstallPWABanner />
             <header className="admin-topbar">
               <div className="left">
-                <SidebarTrigger className="text-white lg:hidden" />
+                <SidebarTrigger className="text-white" />
                 <div>
                   <div className="title truncate max-w-[45vw] sm:max-w-none">{pageConfig.title}</div>
                   <div className="subtitle hidden sm:block">{pageConfig.subtitle}</div>
@@ -115,8 +116,8 @@
                 <UserMenu />
               </div>
             </header>
-            <AdminAlertsBanner counts={pendingCounts} />
             <main className="admin-main">
+              <AdminAlertsBanner counts={pendingCounts} />
               <Routes>
                 <Route index element={<Navigate to="subscriptions" replace />} />
                 <Route path="users" element={<UsersSection />} />
@@ -136,6 +137,7 @@
                 <Route path="gaming-reseller-pricing" element={<GamingResellerPricingSection />} />
               </Routes>
             </main>
+            <AdminBottomNav />
           </div>
         </div>
       </SidebarProvider>

@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Star, Check, Trash2, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { FilterChip } from './FilterChip';
 
 interface PendingReview {
   id: string;
@@ -107,6 +108,7 @@ export function ReviewsModerationSection() {
   });
 
   const pendingCount = reviews.filter((r) => !r.is_approved).length;
+  const approvedCount = reviews.filter((r) => r.is_approved).length;
 
   if (loading) {
     return (
@@ -128,34 +130,38 @@ export function ReviewsModerationSection() {
       </div>
 
       <div className="flex gap-2">
-        {(['pending', 'approved', 'all'] as const).map((f) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => setFilter(f)}
-            className={`px-3 py-2 rounded-xl text-xs font-semibold transition ${
-              filter === f
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-secondary/60 text-muted-foreground hover:bg-secondary'
-            }`}
-          >
-            {f === 'pending' ? 'Pendientes' : f === 'approved' ? 'Aprobadas' : 'Todas'}
-          </button>
-        ))}
+        <FilterChip active={filter === 'pending'} onClick={() => setFilter('pending')}>
+          Pendientes ({pendingCount})
+        </FilterChip>
+        <FilterChip active={filter === 'approved'} onClick={() => setFilter('approved')}>
+          Aprobadas ({approvedCount})
+        </FilterChip>
+        <FilterChip active={filter === 'all'} onClick={() => setFilter('all')}>
+          Todas ({reviews.length})
+        </FilterChip>
       </div>
 
       {filteredReviews.length === 0 ? (
-        <div className="rounded-3xl border border-border bg-secondary/20 p-8 text-center text-sm text-muted-foreground">
+        <div className="admin-card text-center text-sm text-muted-foreground">
           No hay reseñas en esta categoría.
         </div>
       ) : (
         <div className="space-y-3">
           {filteredReviews.map((review) => (
-            <div key={review.id} className="rounded-2xl border border-border bg-background p-4">
+            <div key={review.id} className="admin-card">
               <div className="flex items-start justify-between gap-3 mb-2">
-                <div>
-                  <p className="text-sm font-semibold text-foreground">{review.client_label}</p>
-                  <p className="text-xs text-muted-foreground">{review.service_name} · {new Date(review.created_at).toLocaleDateString()}</p>
+                <div className="flex items-start gap-2">
+                  {!review.is_approved && (
+                    <span
+                      className="mt-1.5 w-2 h-2 rounded-full bg-[var(--admin-amber)] shrink-0"
+                      aria-label="Nueva reseña pendiente"
+                      title="Nueva"
+                    />
+                  )}
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">{review.client_label}</p>
+                    <p className="text-xs text-muted-foreground">{review.service_name} · {new Date(review.created_at).toLocaleDateString()}</p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-1">
                   {Array.from({ length: 5 }).map((_, i) => (
@@ -170,10 +176,8 @@ export function ReviewsModerationSection() {
                 <p className="text-sm text-foreground mb-3">{review.comment}</p>
               )}
               <div className="flex items-center gap-2">
-                <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
-                  review.is_approved ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
-                }`}>
-                  {review.is_approved ? 'Aprobada' : 'Pendiente'}
+                <span className={`status-chip ${review.is_approved ? 'success' : 'warning'}`}>
+                  {review.is_approved ? 'Aprobada' : 'Nuevo'}
                 </span>
                 {!review.is_approved && (
                   <button
