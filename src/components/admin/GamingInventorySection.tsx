@@ -7,7 +7,6 @@ import { MetricTile } from './MetricTile';
 import { Slider } from '@/components/ui/slider';
 
 type GamingProduct = Tables<'gaming_products'>;
-type GamingProviderCost = Tables<'gaming_provider_costs'>;
 
 const emptyProduct: Omit<GamingProduct, 'id' | 'created_at' | 'updated_at' | 'owner_id'> = {
   game_name: '',
@@ -32,9 +31,11 @@ const inputClass =
 
 const formatPrice = (value: number) => `$${Number(value).toFixed(2)}`;
 
+const hasPriceLoaded = (product: Pick<GamingProduct, 'price'>) =>
+  product.price !== null && product.price !== undefined && Number(product.price) > 0;
+
 export function GamingInventorySection() {
   const [products, setProducts] = useState<GamingProduct[]>([]);
-  const [costedProductIds, setCostedProductIds] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<GamingProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -42,14 +43,11 @@ export function GamingInventorySection() {
   const [expandedGames, setExpandedGames] = useState<Set<string>>(new Set());
 
   const fetchProducts = async () => {
-    const [{ data, error }, { data: costsData, error: costsError }] = await Promise.all([
-      supabase
-        .from('gaming_products')
-        .select('*')
-        .order('game_name', { ascending: true })
-        .order('sort_order', { ascending: true }),
-      supabase.from('gaming_provider_costs').select('gaming_product_id, is_active'),
-    ]);
+    const { data, error } = await supabase
+      .from('gaming_products')
+      .select('*')
+      .order('game_name', { ascending: true })
+      .order('sort_order', { ascending: true });
 
     if (error) {
       toast.error('Error cargando catálogo gaming');
@@ -58,15 +56,6 @@ export function GamingInventorySection() {
     }
 
     setProducts((data as GamingProduct[]) || []);
-
-    if (!costsError) {
-      const ids = new Set<string>(
-        ((costsData as Pick<GamingProviderCost, 'gaming_product_id' | 'is_active'>[]) || [])
-          .filter((c) => c.is_active)
-          .map((c) => c.gaming_product_id)
-      );
-      setCostedProductIds(ids);
-    }
   };
 
   useEffect(() => {
@@ -88,9 +77,9 @@ export function GamingInventorySection() {
     return Array.from(map.entries());
   }, [products]);
 
-  const missingCostCount = useMemo(
-    () => products.filter((p) => !costedProductIds.has(p.id)).length,
-    [products, costedProductIds]
+  const missingPriceCount = useMemo(
+    () => products.filter((p) => !hasPriceLoaded(p)).length,
+    [products]
   );
   const visibleCount = useMemo(() => products.filter((p) => p.is_available).length, [products]);
 
@@ -228,10 +217,10 @@ export function GamingInventorySection() {
         <MetricTile label="Visibles en tienda" value={`${visibleCount}/${products.length}`} />
         <MetricTile
           label="Sin precio cargado"
-          value={missingCostCount}
-          hint={missingCostCount > 0 ? 'Requiere costo de proveedor' : undefined}
-          critical={missingCostCount > 0}
-          color={missingCostCount > 0 ? 'var(--admin-amber)' : undefined}
+          value={missingPriceCount}
+          hint={missingPriceCount > 0 ? 'No se pueden publicar' : undefined}
+          critical={missingPriceCount > 0}
+          color={missingPriceCount > 0 ? 'var(--admin-amber)' : undefined}
         />
       </div>
 
@@ -512,7 +501,7 @@ export function GamingInventorySection() {
                       </thead>
                       <tbody>
                         {items.map((item) => {
-                          const missingCost = !costedProductIds.has(item.id);
+                          const missingPrice = !hasPriceLoaded(item);
                           return (
                             <tr key={item.id}>
                               <td data-l="Paquete" className="tname">{item.package_name}</td>
@@ -525,7 +514,7 @@ export function GamingInventorySection() {
                               </td>
                               <td data-l="Precio">
                                 <span className="tnum">{formatPrice(item.price)}</span>
-                                {missingCost && (
+                                {missingPrice && (
                                   <span className="status-chip warning" style={{ marginLeft: 8 }}>Falta precio</span>
                                 )}
                               </td>
