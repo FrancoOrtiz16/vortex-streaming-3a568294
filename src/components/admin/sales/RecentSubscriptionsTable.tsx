@@ -12,10 +12,9 @@ interface RecentSubscription {
 
 interface RecentSubscriptionsTableProps {
   subscriptions: RecentSubscription[];
-  servicePrices: Record<string, number>;
   profileMap: Map<string, string>;
-  resellerPriceMap: Record<string, number>;
-  getProviderCost?: (subscription: RecentSubscription) => number;
+  getSubscriptionValue: (subscription: RecentSubscription) => number;
+  getProviderCost: (subscription: RecentSubscription) => number;
 }
 
 function getInitials(name: string) {
@@ -40,9 +39,8 @@ function formatRelativeTime(dateStr: string) {
 
 export function RecentSubscriptionsTable({
   subscriptions,
-  servicePrices,
   profileMap,
-  resellerPriceMap,
+  getSubscriptionValue,
   getProviderCost,
 }: RecentSubscriptionsTableProps) {
   return (
@@ -61,14 +59,8 @@ export function RecentSubscriptionsTable({
           <p className="text-[13px] text-muted-foreground/60 py-2">Sin ventas recientes</p>
         )}
         {subscriptions.map((subscription) => {
-          const resellerKey = subscription.service_id
-            ? `${subscription.user_id}::${subscription.service_id}`
-            : null;
-          const resellerPrice = resellerKey ? resellerPriceMap[resellerKey] : undefined;
-          const price = resellerPrice !== undefined
-            ? resellerPrice
-            : servicePrices[subscription.service_name.toLowerCase()] || 0;
-          const cost = getProviderCost ? getProviderCost(subscription) : 0;
+          const price = getSubscriptionValue(subscription);
+          const cost = getProviderCost(subscription);
           const profit = price - cost;
           const clientName = profileMap.get(subscription.user_id)
             || subscription.user_id.slice(0, 8).toUpperCase();
@@ -93,9 +85,7 @@ export function RecentSubscriptionsTable({
               </div>
               <div className="flex-shrink-0 text-right">
                 <p className="text-xs font-medium text-[#7fa8f0]">${price.toFixed(2)}</p>
-                {getProviderCost && (
-                  <p className="text-[10px] text-emerald-400/70 mt-0.5">ganancia ${profit.toFixed(2)}</p>
-                )}
+                <p className="text-[10px] text-emerald-400/70 mt-0.5">ganancia ${profit.toFixed(2)}</p>
               </div>
             </div>
           );

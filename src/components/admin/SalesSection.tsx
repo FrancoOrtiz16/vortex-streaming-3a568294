@@ -13,7 +13,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useCurrency } from '@/context/CurrencyContext';
 import { useSalesData } from '@/hooks/sales/useSalesData';
-import { useMonthlyMetrics } from '@/hooks/sales/useMonthlyMetrics';
+import { useMonthlyMetrics, getPeriodRange } from '@/hooks/sales/useMonthlyMetrics';
 import { useWeeklyTrend } from '@/hooks/sales/useWeeklyTrend';
 import { RecentSubscriptionsTable } from './sales/RecentSubscriptionsTable';
 import type { SalesSubscription } from '@/hooks/sales/useSalesData';
@@ -73,7 +73,7 @@ export function SalesSection() {
   );
 
   const monthlyMetrics = useMonthlyMetrics(salesData.subscriptions, getSubscriptionValue, providerCostTotal);
-  const weeklyTrend = useWeeklyTrend(salesData.subscriptions, getProviderCost);
+  const weeklyTrend = useWeeklyTrend(salesData.subscriptions, getSubscriptionValue, getProviderCost);
 
   useEffect(() => {
     const channel = supabase.channel('subscriptions-changes');
@@ -100,45 +100,36 @@ export function SalesSection() {
       salesData.markUpdated();
     };
 
-    const handleServicesRealtime = async () => {
+    const handleServicesOrCostsRealtime = async () => {
       if (!salesData.isMountedRef.current) return;
       await salesData.fetchSubscriptionsAndPrices();
-      salesData.markUpdated();
-    };
-
-    const handleProviderCostsRealtime = async () => {
-      if (!salesData.isMountedRef.current) return;
-      await salesData.fetchSubscriptionsAndPrices();
-      await monthlyMetrics.refreshTopKpis();
-      salesData.markUpdated();
-    };
-
-    const handlePaymentHistoryRealtime = () => {
-      if (!salesData.isMountedRef.current) return;
-      void monthlyMetrics.refreshTopKpis();
-      void weeklyTrend.fetchWeeklyTrend();
       salesData.markUpdated();
     };
 
     channel
       .on('postgres_changes', { event: '*', schema: 'public', table: 'subscriptions' }, handleSubscriptionRealtime)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, handleServicesRealtime)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_costs' }, handleProviderCostsRealtime)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_history' }, handlePaymentHistoryRealtime)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, handleServicesOrCostsRealtime)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_costs' }, handleServicesOrCostsRealtime)
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [salesData.fetchSubscriptionsAndPrices, salesData.markUpdated, monthlyMetrics.refreshTopKpis, weeklyTrend.fetchWeeklyTrend]);
+  }, [salesData.fetchSubscriptionsAndPrices, salesData.markUpdated]);
 
   const top3Services = useMemo(() => {
-    if (salesData.subscriptions.length === 0) return [];
+    const { startDate, endDate } = getPeriodRange(monthlyMetrics.selectedMonth);
+    const periodSubs = salesData.subscriptions.filter((sub) => {
+      const created = new Date(sub.created_at);
+      return created >= startDate && created < endDate;
+    });
+    if (periodSubs.length === 0) return [];
+
     const map: Record<string, {
       count: number; revenue: number; profit: number
     }> = {};
 
-    salesData.subscriptions.forEach((sub) => {
+    periodSubs.forEach((sub) => {
       const price = getSubscriptionValue(sub as any);
       const cost = getProviderCost(sub as any);
       const profit = price - cost;
@@ -155,7 +146,7 @@ export function SalesSection() {
       .sort((a, b) => b[1].profit - a[1].profit)
       .slice(0, 3)
       .map(([name, data]) => ({ name, ...data }));
-  }, [salesData.subscriptions, getSubscriptionValue, getProviderCost]);
+  }, [salesData.subscriptions, monthlyMetrics.selectedMonth, getSubscriptionValue, getProviderCost]);
 
   const recentSubscriptions = useMemo(() => {
     return [...salesData.subscriptions]
@@ -181,7 +172,12 @@ export function SalesSection() {
   const handleExportExcel = useCallback(async () => {
     setExporting(true);
     try {
-      const rows = salesData.subscriptions.map((sub) => ({
+      const { startDate, endDate } = getPeriodRange(monthlyMetrics.selectedMonth);
+      const periodSubs = salesData.subscriptions.filter((sub) => {
+        const created = new Date(sub.created_at);
+        return created >= startDate && created < endDate;
+      });
+      const rows = periodSubs.map((sub) => ({
         id: sub.id,
         client_label: salesData.profileMap.get(sub.user_id) || null,
         user_id: sub.user_id,
@@ -367,9 +363,8 @@ export function SalesSection() {
       <div className="mt-4">
         <RecentSubscriptionsTable
           subscriptions={recentSubscriptions}
-          servicePrices={salesData.servicePrices}
           profileMap={salesData.profileMap}
-          resellerPriceMap={salesData.resellerPriceMap}
+          getSubscriptionValue={getSubscriptionValue}
           getProviderCost={getProviderCost}
         />
       </div>
