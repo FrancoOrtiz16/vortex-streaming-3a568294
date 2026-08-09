@@ -57,6 +57,8 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
 
   const serviceStyles = getServiceStyles(group.gameName);
   const bsPrice = (usd: number) => formatMoney(convertToVES(usd), 'VES');
+  const logoItem = group.items.find((i) => i.image_url);
+  const logoScale = (logoItem?.image_scale ?? 100) / 100;
 
   const handleClose = (open: boolean) => {
     onOpenChange(open);
@@ -140,8 +142,13 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
               className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden border p-1.5"
               style={{ background: 'rgba(0,0,0,0.35)', borderColor: serviceStyles.border }}
             >
-              {group.items.find((i) => i.image_url)?.image_url ? (
-                <img src={group.items.find((i) => i.image_url)!.image_url!} alt="" className="w-full h-full object-contain" />
+              {logoItem?.image_url ? (
+                <img
+                  src={logoItem.image_url}
+                  alt=""
+                  className="w-full h-full object-contain"
+                  style={{ transform: `scale(${logoScale})` }}
+                />
               ) : (
                 <Gamepad2 className="w-5 h-5" style={{ color: serviceStyles.accent }} />
               )}
@@ -315,8 +322,13 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                     className="w-9 h-9 rounded-lg overflow-hidden border border-white/10 shrink-0 flex items-center justify-center p-1"
                     style={{ background: 'rgba(0,0,0,0.35)' }}
                   >
-                    {group.items.find((i) => i.image_url)?.image_url ? (
-                      <img src={group.items.find((i) => i.image_url)!.image_url!} alt="" className="w-full h-full object-contain" />
+                    {logoItem?.image_url ? (
+                      <img
+                        src={logoItem.image_url}
+                        alt=""
+                        className="w-full h-full object-contain"
+                        style={{ transform: `scale(${logoScale})` }}
+                      />
                     ) : (
                       <Gamepad2 className="w-4 h-4" style={{ color: serviceStyles.accent }} />
                     )}

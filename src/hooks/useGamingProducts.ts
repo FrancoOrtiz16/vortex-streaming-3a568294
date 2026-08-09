@@ -13,6 +13,7 @@ export interface GamingProduct {
   server_id_label: string;
   requires_email: boolean;
   image_url: string | null;
+  image_scale: number;
   badge: string | null;
   sort_order: number;
   is_available: boolean;
@@ -32,7 +33,7 @@ export function useGamingProducts() {
       try {
         const { data, error } = await supabase
           .from('gaming_products')
-          .select('id, game_name, package_name, denomination_amount, price, requires_player_id, player_id_label, requires_server_id, server_id_label, requires_email, image_url, badge, sort_order, is_available, is_featured')
+          .select('id, game_name, package_name, denomination_amount, price, requires_player_id, player_id_label, requires_server_id, server_id_label, requires_email, image_url, image_scale, badge, sort_order, is_available, is_featured')
           .eq('is_available', true)
           .order('game_name', { ascending: true })
           .order('sort_order', { ascending: true });

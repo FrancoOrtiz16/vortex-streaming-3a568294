@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
+import { Slider } from '@/components/ui/slider';
 
 type GamingProduct = Tables<'gaming_products'>;
 type GamingProviderCost = Tables<'gaming_provider_costs'>;
@@ -19,6 +20,7 @@ const emptyProduct: Omit<GamingProduct, 'id' | 'created_at' | 'updated_at' | 'ow
   server_id_label: 'ID de Servidor',
   requires_email: false,
   image_url: null,
+  image_scale: 100,
   badge: null,
   sort_order: 0,
   is_available: true,
@@ -143,6 +145,7 @@ export function GamingInventorySection() {
         server_id_label: editing.server_id_label?.trim() || 'ID de Servidor',
         requires_email: editing.requires_email ?? false,
         image_url: editing.image_url,
+        image_scale: editing.image_scale ?? 100,
         badge: editing.badge,
         sort_order: editing.sort_order ?? 0,
         is_available: editing.is_available ?? true,
@@ -182,6 +185,13 @@ export function GamingInventorySection() {
 
     toast.success('Producto eliminado');
     await fetchProducts();
+  };
+
+  const updateImageScale = async (id: string, scale: number) => {
+    const { error } = await supabase.from('gaming_products').update({ image_scale: scale }).eq('id', id);
+    if (error) {
+      toast.error('Error al actualizar el tamaño del logo');
+    }
   };
 
   const toggleAvailability = async (product: GamingProduct) => {
@@ -300,6 +310,33 @@ export function GamingInventorySection() {
                   />
                   <span className="text-[11px] text-muted-foreground block">
                     Usa el mismo logo en todas las denominaciones de {editing.game_name || 'este juego'}.
+                  </span>
+                </label>
+                <label className="space-y-2 text-sm sm:col-span-2">
+                  <span className="text-xs font-medium text-muted-foreground">Tamaño del logo (%)</span>
+                  <div className="px-3">
+                    <Slider
+                      value={[editing.image_scale ?? 100]}
+                      onValueChange={(value) => {
+                        const newScale = value[0];
+                        setEditing((prev) => (prev ? { ...prev, image_scale: newScale } : null));
+                        if (editing.id) {
+                          void updateImageScale(editing.id, newScale);
+                        }
+                      }}
+                      min={50}
+                      max={200}
+                      step={5}
+                      className="w-full"
+                    />
+                    <div className="flex justify-between text-xs text-muted-foreground mt-1">
+                      <span>50%</span>
+                      <span className="font-medium">{editing.image_scale ?? 100}%</span>
+                      <span>200%</span>
+                    </div>
+                  </div>
+                  <span className="text-[11px] text-muted-foreground block">
+                    Agranda o achica el logo tal como se ve en la tienda (tarjeta y diálogo de recarga).
                   </span>
                 </label>
                 <label className="space-y-2 text-sm">

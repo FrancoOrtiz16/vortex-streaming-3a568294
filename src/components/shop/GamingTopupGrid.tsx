@@ -54,7 +54,9 @@ const GamingTopupGrid = () => {
       <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
         {groups.map((group, index) => {
           const serviceStyles = getServiceStyles(group.gameName);
-          const logo = group.items.find((i) => i.image_url)?.image_url;
+          const logoItem = group.items.find((i) => i.image_url);
+          const logo = logoItem?.image_url;
+          const logoScale = (logoItem?.image_scale ?? 100) / 100;
           const prices = group.items.map((i) => getPrice(i.id, i.price));
           const cheapest = Math.min(...prices);
 
@@ -77,7 +79,7 @@ const GamingTopupGrid = () => {
                     src={logo}
                     alt={group.gameName}
                     className="w-full h-auto object-contain"
-                    style={{ maxHeight: 'clamp(5rem, 12vw, 9rem)', maxWidth: '100%' }}
+                    style={{ maxHeight: 'clamp(5rem, 12vw, 9rem)', maxWidth: '100%', transform: `scale(${logoScale})` }}
                     loading="lazy"
                   />
                 ) : (

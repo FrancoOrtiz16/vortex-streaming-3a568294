@@ -340,6 +340,7 @@ export type Database = {
           denomination_amount: number | null
           game_name: string
           id: string
+          image_scale: number
           image_url: string | null
           is_available: boolean
           is_featured: boolean
@@ -360,6 +361,7 @@ export type Database = {
           denomination_amount?: number | null
           game_name: string
           id?: string
+          image_scale?: number
           image_url?: string | null
           is_available?: boolean
           is_featured?: boolean
@@ -380,6 +382,7 @@ export type Database = {
           denomination_amount?: number | null
           game_name?: string
           id?: string
+          image_scale?: number
           image_url?: string | null
           is_available?: boolean
           is_featured?: boolean
