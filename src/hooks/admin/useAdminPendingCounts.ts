@@ -42,7 +42,7 @@ export function useAdminPendingCounts() {
       if (gamingError) throw gamingError;
       if (costsError) throw costsError;
 
-      const subs = (subsData as Array<{ status: string; next_renewal?: string | null }> | null) || [];
+      const subs = (subsData as unknown as Array<{ status: string; next_renewal?: string | null }> | null) || [];
       const paymentsToApprove = subs.filter(
         (s) => s.status === 'pending_approval' || s.status === 'procesando_credenciales'
       ).length;
