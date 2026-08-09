@@ -20,8 +20,7 @@ export function useMonthlyMetrics(
   const [margin, setMargin] = useState<number>(0);
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
     const d = new Date();
-    const prevMonth = new Date(d.getFullYear(), d.getMonth() - 1, 1);
-    return `${prevMonth.getFullYear()}-${String(prevMonth.getMonth() + 1).padStart(2, '0')}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
   const [periodMetrics, setPeriodMetrics] = useState<MonthlyMetricsResult>({
     revenue: 0,

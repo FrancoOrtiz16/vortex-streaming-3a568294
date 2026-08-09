@@ -1,3 +1,6 @@
+import { Link } from 'react-router-dom';
+import { getServiceStyles } from '@/lib/serviceStyles';
+
 interface RecentSubscription {
   id: string;
   service_name: string;
@@ -12,20 +15,7 @@ interface RecentSubscriptionsTableProps {
   servicePrices: Record<string, number>;
   profileMap: Map<string, string>;
   resellerPriceMap: Record<string, number>;
-}
-
-const AVATAR_PALETTE = [
-  { bg: 'rgba(59,130,246,0.15)', text: '#7fa8f0' },
-  { bg: 'rgba(16,185,129,0.15)', text: '#7fd9b0' },
-  { bg: 'rgba(217,119,6,0.15)', text: '#f0b355' },
-  { bg: 'rgba(139,92,246,0.15)', text: '#b39cf5' },
-  { bg: 'rgba(236,72,153,0.15)', text: '#f088bb' },
-];
-
-function getAvatarStyle(name: string) {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length];
+  getProviderCost?: (subscription: RecentSubscription) => number;
 }
 
 function getInitials(name: string) {
@@ -35,37 +25,54 @@ function getInitials(name: string) {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
+function formatRelativeTime(dateStr: string) {
+  const diffMs = Date.now() - new Date(dateStr).getTime();
+  const minutes = Math.floor(diffMs / 60000);
+  if (minutes < 1) return 'ahora';
+  if (minutes < 60) return `hace ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `hace ${hours} h`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `hace ${days} d`;
+  const months = Math.floor(days / 30);
+  return `hace ${months} mes${months === 1 ? '' : 'es'}`;
+}
+
 export function RecentSubscriptionsTable({
   subscriptions,
   servicePrices,
   profileMap,
   resellerPriceMap,
+  getProviderCost,
 }: RecentSubscriptionsTableProps) {
-  const statusStyle = (status: string) => {
-    if (status === 'active') return { bg: 'rgba(52,211,153,0.12)', text: '#6ee7b7' };
-    if (status === 'pending' || status === 'pending_approval') return { bg: 'rgba(245,158,11,0.12)', text: '#fbbf24' };
-    return { bg: 'rgba(255,255,255,0.06)', text: 'rgba(255,255,255,0.5)' };
-  };
-
   return (
     <div className="rounded-2xl bg-[#101216] border border-white/[0.04] p-3 sm:p-4">
-      <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Suscripciones recientes</h3>
+      <div className="flex items-start justify-between gap-3 mb-3 sm:mb-4">
+        <div>
+          <h3 className="font-display font-semibold text-sm">Ventas recientes</h3>
+          <p className="text-[11px] text-muted-foreground/60 mt-0.5">Últimas {subscriptions.length} operaciones aprobadas</p>
+        </div>
+        <Link to="/admin-access/subscriptions" className="text-[12px] text-primary hover:underline flex-shrink-0">
+          Ver todas
+        </Link>
+      </div>
       <div className="space-y-1">
+        {subscriptions.length === 0 && (
+          <p className="text-[13px] text-muted-foreground/60 py-2">Sin ventas recientes</p>
+        )}
         {subscriptions.map((subscription) => {
           const resellerKey = subscription.service_id
             ? `${subscription.user_id}::${subscription.service_id}`
             : null;
           const resellerPrice = resellerKey ? resellerPriceMap[resellerKey] : undefined;
-          const isResellerPrice = resellerPrice !== undefined;
-          const price = isResellerPrice
+          const price = resellerPrice !== undefined
             ? resellerPrice
             : servicePrices[subscription.service_name.toLowerCase()] || 0;
+          const cost = getProviderCost ? getProviderCost(subscription) : 0;
+          const profit = price - cost;
           const clientName = profileMap.get(subscription.user_id)
             || subscription.user_id.slice(0, 8).toUpperCase();
-          const statusLabel =
-            subscription.status === 'pending_approval' ? 'Pendiente' : subscription.status;
-          const avatar = getAvatarStyle(subscription.service_name);
-          const status = statusStyle(subscription.status);
+          const style = getServiceStyles(subscription.service_name);
 
           return (
             <div
@@ -73,29 +80,23 @@ export function RecentSubscriptionsTable({
               className="flex items-center gap-2.5 py-2.5 border-t border-white/[0.05] first:border-t-0"
             >
               <div
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-medium flex-shrink-0"
-                style={{ backgroundColor: avatar.bg, color: avatar.text }}
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[11px] font-semibold flex-shrink-0"
+                style={{ background: style.background, color: style.accent, border: `0.5px solid ${style.border}` }}
               >
                 {getInitials(subscription.service_name)}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-xs text-white truncate">{subscription.service_name}</p>
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <p className="text-[11px] text-muted-foreground truncate">{clientName}</p>
-                  {isResellerPrice && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-violet-500/15 text-violet-300 flex-shrink-0">
-                      Reseller
-                    </span>
-                  )}
-                </div>
+                <p className="text-xs text-white font-medium truncate">{subscription.service_name}</p>
+                <p className="text-[11px] text-muted-foreground truncate">
+                  {clientName} · {formatRelativeTime(subscription.created_at)}
+                </p>
               </div>
-              <span className="text-xs font-medium text-[#7fa8f0] flex-shrink-0">${price.toFixed(2)}</span>
-              <span
-                className="text-[10px] px-2 py-1 rounded-full flex-shrink-0"
-                style={{ backgroundColor: status.bg, color: status.text }}
-              >
-                {statusLabel}
-              </span>
+              <div className="flex-shrink-0 text-right">
+                <p className="text-xs font-medium text-[#7fa8f0]">${price.toFixed(2)}</p>
+                {getProviderCost && (
+                  <p className="text-[10px] text-emerald-400/70 mt-0.5">ganancia ${profit.toFixed(2)}</p>
+                )}
+              </div>
             </div>
           );
         })}

@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
-import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList } from 'lucide-react';
+import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, type LucideIcon } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { useAdminPendingCounts, type AdminPendingCounts } from '@/hooks/admin/useAdminPendingCounts';
 import {
   Sidebar,
   SidebarContent,
@@ -16,14 +17,23 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 
-const sidebarSections = [
+type PendingCountKey = Exclude<keyof AdminPendingCounts, 'loading'>;
+
+interface SidebarNavItem {
+  title: string;
+  url: string;
+  icon: LucideIcon;
+  badgeKey?: PendingCountKey;
+}
+
+const sidebarSections: Array<{ label: string; items: SidebarNavItem[] }> = [
   {
     label: 'General',
     items: [
       { title: 'Ventas', url: '/admin-access/sales', icon: BarChart3 },
-      { title: 'Suscripciones', url: '/admin-access/subscriptions', icon: CalendarClock },
+      { title: 'Suscripciones', url: '/admin-access/subscriptions', icon: CalendarClock, badgeKey: 'subscriptionsDueSoon' },
       { title: 'Usuarios', url: '/admin-access/users', icon: Users },
-      { title: 'Comentarios', url: '/admin-access/reviews', icon: MessageSquareText },
+      { title: 'Comentarios', url: '/admin-access/reviews', icon: MessageSquareText, badgeKey: 'pendingReviews' },
     ],
   },
   {
@@ -31,18 +41,18 @@ const sidebarSections = [
     items: [
       { title: 'Inventario', url: '/admin-access/inventory', icon: Boxes },
       { title: 'Categorías', url: '/admin-access/categories', icon: Tag },
-      { title: 'Costos de Proveedor', url: '/admin-access/provider-costs', icon: DollarSign },
+      { title: 'Costos de Proveedor', url: '/admin-access/provider-costs', icon: DollarSign, badgeKey: 'inactiveProviderCosts' },
       { title: 'Precios de Revendedores', url: '/admin-access/reseller-pricing', icon: BadgePercent },
-      { title: 'Pagos', url: '/admin-access/payments', icon: CreditCard },
+      { title: 'Pagos', url: '/admin-access/payments', icon: CreditCard, badgeKey: 'paymentsToApprove' },
     ],
   },
   {
-    label: 'Recargas Gaming',
+    label: 'Gaming',
     items: [
       { title: 'Catálogo Gaming', url: '/admin-access/gaming-inventory', icon: Gamepad2 },
-      { title: 'Pedidos Gaming', url: '/admin-access/gaming-orders', icon: ClipboardList },
-      { title: 'Costos Proveedor Gaming', url: '/admin-access/gaming-provider-costs', icon: DollarSign },
-      { title: 'Precios Revendedores Gaming', url: '/admin-access/gaming-reseller-pricing', icon: BadgePercent },
+      { title: 'Pedidos Gaming', url: '/admin-access/gaming-orders', icon: ClipboardList, badgeKey: 'gamingOrdersPending' },
+      { title: 'Costos Gaming', url: '/admin-access/gaming-provider-costs', icon: DollarSign },
+      { title: 'Precios Gaming', url: '/admin-access/gaming-reseller-pricing', icon: BadgePercent },
     ],
   },
   {
@@ -60,6 +70,7 @@ import './admin.css';
 export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
   const { state, isMobile, setOpenMobile } = useSidebar();
   const { user } = useAuth();
+  const pendingCounts = useAdminPendingCounts();
   const collapsed = state === 'collapsed';
   const location = useLocation();
 
@@ -100,25 +111,31 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
             <div key={section.label} className={index > 0 ? 'pt-4' : 'pt-3'}>
               {!collapsed && <div className="group-label">{section.label}</div>}
               <SidebarMenu className="space-y-1 px-1">
-                {section.items.map((item) => (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton asChild>
-                      <NavLink
-                        to={item.url}
-                        className="nav-item"
-                        activeClassName="active"
-                        onClick={() => {
-                          if (isMobile) {
-                            setOpenMobile(false);
-                          }
-                        }}
-                      >
-                        <item.icon className="w-4 h-4 shrink-0" />
-                        {!collapsed && <span>{item.title}</span>}
-                      </NavLink>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
+                {section.items.map((item) => {
+                  const badgeCount = item.badgeKey ? pendingCounts[item.badgeKey] : 0;
+                  return (
+                    <SidebarMenuItem key={item.title}>
+                      <SidebarMenuButton asChild>
+                        <NavLink
+                          to={item.url}
+                          className="nav-item"
+                          activeClassName="active"
+                          onClick={() => {
+                            if (isMobile) {
+                              setOpenMobile(false);
+                            }
+                          }}
+                        >
+                          <item.icon className="w-4 h-4 shrink-0" />
+                          {!collapsed && <span className="flex-1 min-w-0 truncate">{item.title}</span>}
+                          {!collapsed && badgeCount > 0 && (
+                            <span className="nav-item-badge">{badgeCount}</span>
+                          )}
+                        </NavLink>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
               </SidebarMenu>
               {index < sidebarSections.length - 1 && <div className="group-sep" />}
             </div>

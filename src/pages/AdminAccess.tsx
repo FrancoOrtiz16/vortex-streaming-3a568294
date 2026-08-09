@@ -1,10 +1,12 @@
   import { useEffect } from 'react';
   import { motion } from 'framer-motion';
-  import { Shield, Lock, AlertTriangle } from 'lucide-react';
+  import { Shield, Lock, AlertTriangle, Search } from 'lucide-react';
   import { useNavigate, useLocation, Routes, Route, Navigate } from 'react-router-dom';
   import { useAuth } from '@/hooks/useAuth';
   import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
   import { AdminSidebar } from '@/components/admin/AdminSidebar';
+  import { AdminAlertsBanner } from '@/components/admin/AdminAlertsBanner';
+  import { useAdminPendingCounts } from '@/hooks/admin/useAdminPendingCounts';
   import { NetworkBackground } from '@/components/admin/NetworkBackground';
   import '@/components/admin/admin.css';
   import UserMenu from '@/components/UserMenu';
@@ -49,6 +51,7 @@
     const { user, loading, isAdmin, signOut } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
+    const pendingCounts = useAdminPendingCounts();
 
     // If not logged in, redirect to auth
     useEffect(() => {
@@ -100,6 +103,10 @@
                   <div className="subtitle hidden sm:block">{pageConfig.subtitle}</div>
                 </div>
               </div>
+              <div className="admin-search hidden md:flex">
+                <Search className="w-3.5 h-3.5 text-white/30 shrink-0" />
+                <input type="text" placeholder="Buscar en todo el panel" />
+              </div>
               <div className="right">
                 <div className="hidden sm:flex" style={{ alignItems: 'center', gap: 8 }}>
                   <div className={`w-1.5 h-1.5 rounded-full ${'bg-green-500'}`} />
@@ -108,6 +115,7 @@
                 <UserMenu />
               </div>
             </header>
+            <AdminAlertsBanner counts={pendingCounts} />
             <main className="admin-main">
               <Routes>
                 <Route index element={<Navigate to="subscriptions" replace />} />
