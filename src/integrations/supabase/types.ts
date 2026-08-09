@@ -1373,6 +1373,7 @@ export type Database = {
         Args: { key: string; val: string }
         Returns: string
       }
+      current_tenant_owner: { Args: never; Returns: string }
       delete_user_by_id: {
         Args: { target_user_id: string }
         Returns: undefined
