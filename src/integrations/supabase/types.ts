@@ -1366,19 +1366,7 @@ export type Database = {
       }
     }
     Views: {
-      provider_stock: {
-        Row: {
-          credential_email: string | null
-          expiry_date: string | null
-          id: string | null
-          is_active: boolean | null
-          profiles_available: number | null
-          profiles_used: number | null
-          service_name: string | null
-          total_profiles: number | null
-        }
-        Relationships: []
-      }
+      [_ in never]: never
     }
     Functions: {
       _try_decrypt_legacy: {
