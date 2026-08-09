@@ -576,7 +576,9 @@ const StandaloneCatalog: React.FC = () => {
                   Streaming, música <span className="text-[#5db8ff] drop-shadow-[0_0_18px_rgba(93,184,255,0.45)]">Y Combos</span>
                 </h2>
                 <p className="mt-4 text-sm text-slate-300">
-                  {isGamingTopupsTab ? gamingProducts.length : filtered.length} productos disponibles · stock verificado hoy
+                  {isGamingTopupsTab
+                    ? gamingProducts.length
+                    : filtered.length + (category === 'all' ? gamingProducts.length : 0)} productos disponibles · stock verificado hoy
                 </p>
               </div>
 
@@ -644,12 +646,14 @@ const StandaloneCatalog: React.FC = () => {
                 </div>
               )}
 
-              {grouped.length === 0 ? (
+              {grouped.length === 0 && !(category === 'all' && gamingProducts.length > 0) ? (
                 <div className="rounded-3xl border border-slate-700/30 bg-slate-800/10 p-8 text-center">
                   <h3 className="font-display font-semibold text-lg text-slate-300 mb-2">No hay productos disponibles</h3>
                   <p className="text-sm text-slate-400">Vuelve pronto para más contenido</p>
                 </div>
               ) : (
+                <>
+                {grouped.length > 0 && (
                 <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
                   {category === 'all' ? (
                 // When showing all categories, group by category and add dividers
@@ -708,6 +712,15 @@ const StandaloneCatalog: React.FC = () => {
                     })
                   )}
                 </div>
+                )}
+
+                {category === 'all' && gamingProducts.length > 0 && (
+                  <>
+                    <CategoryDivider label="Recargas Gaming" color="#22c55e" />
+                    <GamingTopupGrid />
+                  </>
+                )}
+                </>
               )}
             </>
           )}
