@@ -182,10 +182,15 @@
 @media (max-width: 767px) {
   /* Radix Dialog overlay used by the Sheet (mobile sidebar).
      Force a solid, viewport-covering dim layer regardless of
-     Tailwind class purge, stale caches or containing-block quirks. */
-  [data-radix-portal] > [data-state="open"].fixed.inset-0,
-  body > [data-state="open"].fixed.inset-0,
-  [data-state="open"].fixed.inset-0.z-50 {
+     Tailwind class purge, stale caches or containing-block quirks.
+     Scoped to the overlay that is an immediate sibling of the mobile
+     sidebar's SheetContent — otherwise this also matches every other
+     Dialog/Sheet overlay in the app (e.g. the gaming top-up modal,
+     the admin change-password modal), pushing their backdrop above
+     their content on mobile and making taps land on the overlay
+     instead of the dialog, which closes it instead of registering
+     the selection. */
+  [data-state="open"].fixed.inset-0.z-50:has(+ [data-sidebar="sidebar"][data-mobile="true"]) {
     position: fixed !important;
     inset: 0 !important;
     width: 100vw !important;
