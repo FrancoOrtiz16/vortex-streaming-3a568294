@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Save, X, Gamepad2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Save, X, Gamepad2, ChevronDown, Search } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
@@ -23,11 +23,18 @@ const emptyProduct: Omit<GamingProduct, 'id' | 'created_at' | 'updated_at' | 'ow
   is_featured: false,
 };
 
+const inputClass =
+  'w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors disabled:opacity-40';
+
+const formatPrice = (value: number) => `$${Number(value).toFixed(2)}`;
+
 export function GamingInventorySection() {
   const [products, setProducts] = useState<GamingProduct[]>([]);
   const [editing, setEditing] = useState<GamingProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState('');
+  const [expandedGames, setExpandedGames] = useState<Set<string>>(new Set());
 
   const fetchProducts = async () => {
     const { data, error } = await supabase
@@ -64,6 +71,27 @@ export function GamingInventorySection() {
     return Array.from(map.entries());
   }, [products]);
 
+  const filteredGroups = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return grouped;
+    return grouped
+      .map(([gameName, items]) => {
+        if (gameName.toLowerCase().includes(query)) return [gameName, items] as const;
+        const matches = items.filter((i) => i.package_name.toLowerCase().includes(query));
+        return matches.length > 0 ? ([gameName, matches] as const) : null;
+      })
+      .filter((entry): entry is [string, GamingProduct[]] => entry !== null);
+  }, [grouped, search]);
+
+  const toggleExpanded = (gameName: string) => {
+    setExpandedGames((prev) => {
+      const next = new Set(prev);
+      if (next.has(gameName)) next.delete(gameName);
+      else next.add(gameName);
+      return next;
+    });
+  };
+
   const startCreate = () => {
     setEditing({ ...emptyProduct } as GamingProduct);
   };
@@ -74,6 +102,10 @@ export function GamingInventorySection() {
     if (!editing) return;
     if (!editing.game_name.trim() || !editing.package_name.trim()) {
       toast.error('Juego y paquete son obligatorios');
+      return;
+    }
+    if (!editing.requires_player_id && !editing.requires_server_id && !editing.requires_email) {
+      toast.error('Selecciona al menos un dato para pedirle al cliente');
       return;
     }
 
@@ -107,6 +139,7 @@ export function GamingInventorySection() {
       }
 
       await fetchProducts();
+      setExpandedGames((prev) => new Set(prev).add(payload.game_name));
       setEditing(null);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Error al guardar producto';
@@ -152,7 +185,7 @@ export function GamingInventorySection() {
         <button
           type="button"
           onClick={startCreate}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors shrink-0"
         >
           <Plus className="w-4 h-4" />
           Nueva denominación
@@ -161,136 +194,165 @@ export function GamingInventorySection() {
 
       {editing && (
         <div className="glass rounded-3xl p-5 mb-6">
-          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-4">
+          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-5 pb-4 border-b border-border">
             <div>
               <h3 className="font-display font-semibold text-sm">
                 {editing.id ? 'Editar denominación' : 'Nueva denominación'}
               </h3>
               <p className="text-xs text-muted-foreground mt-1">Define el juego, paquete, precio y qué dato pedirle al cliente.</p>
             </div>
-            <button type="button" onClick={handleCancel} className="p-2 rounded-xl bg-secondary hover:bg-secondary/80 transition-colors">
+            <button type="button" onClick={handleCancel} className="p-2 rounded-xl bg-secondary hover:bg-secondary/80 transition-colors shrink-0">
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <label className="space-y-2 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">Juego</span>
-              <input
-                value={editing.game_name}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, game_name: e.target.value } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                placeholder="Ej. Free Fire"
-              />
-            </label>
-            <label className="space-y-2 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">Paquete</span>
-              <input
-                value={editing.package_name}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, package_name: e.target.value } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                placeholder="Ej. 100 Diamantes"
-              />
-            </label>
-            <label className="space-y-2 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">Precio (USD)</span>
-              <input
-                type="number"
-                step="0.01"
-                value={editing.price}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, price: parseFloat(e.target.value) || 0 } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              />
-            </label>
-            <label className="space-y-2 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">URL del logo del juego</span>
-              <input
-                value={editing.image_url ?? ''}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, image_url: e.target.value || null } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                placeholder="https://..."
-              />
-              <span className="text-[11px] text-muted-foreground block">
-                Usa el mismo logo en todas las denominaciones de {editing.game_name || 'este juego'} para que se vea igual en la tienda.
-              </span>
-            </label>
-            <label className="space-y-2 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">Etiqueta del ID a pedir</span>
-              <input
-                value={editing.player_id_label}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, player_id_label: e.target.value } : null)}
-                disabled={!editing.requires_player_id}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors disabled:opacity-40"
-                placeholder="Ej. Player ID (UID)"
-              />
-            </label>
-            <label className="space-y-2 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">Etiqueta del ID de servidor/zona</span>
-              <input
-                value={editing.server_id_label}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, server_id_label: e.target.value } : null)}
-                disabled={!editing.requires_server_id}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors disabled:opacity-40"
-                placeholder="Ej. Zone ID"
-              />
-            </label>
-            <label className="space-y-2 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">Insignia (opcional)</span>
-              <input
-                value={editing.badge ?? ''}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, badge: e.target.value || null } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                placeholder="Ej. Popular"
-              />
-            </label>
-            <label className="space-y-2 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">Orden</span>
-              <input
-                type="number"
-                value={editing.sort_order ?? 0}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, sort_order: Number(e.target.value) } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              />
-            </label>
-            <label className="flex items-center gap-2 text-sm pt-6">
-              <input
-                type="checkbox"
-                checked={editing.requires_player_id ?? true}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_player_id: e.target.checked } : null)}
-                className="rounded border-border"
-              />
-              <span className="text-xs font-medium text-muted-foreground">Requiere Player ID / UID</span>
-            </label>
-            <label className="flex items-center gap-2 text-sm pt-6">
-              <input
-                type="checkbox"
-                checked={editing.requires_server_id ?? false}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_server_id: e.target.checked } : null)}
-                className="rounded border-border"
-              />
-              <span className="text-xs font-medium text-muted-foreground">Requiere ID de servidor/zona</span>
-            </label>
-            <label className="flex items-center gap-2 text-sm pt-6">
-              <input
-                type="checkbox"
-                checked={editing.requires_email ?? false}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_email: e.target.checked } : null)}
-                className="rounded border-border"
-              />
-              <span className="text-xs font-medium text-muted-foreground">Requiere correo electrónico</span>
-            </label>
-            <label className="flex items-center gap-2 text-sm pt-6">
-              <input
-                type="checkbox"
-                checked={editing.is_available ?? true}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, is_available: e.target.checked } : null)}
-                className="rounded border-border"
-              />
-              <span className="text-xs font-medium text-muted-foreground">Disponible en la tienda</span>
-            </label>
+          <div className="space-y-6">
+            <section>
+              <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70 mb-3">
+                Datos del producto
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <label className="space-y-2 text-sm">
+                  <span className="text-xs font-medium text-muted-foreground">Juego</span>
+                  <input
+                    value={editing.game_name}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, game_name: e.target.value } : null)}
+                    className={inputClass}
+                    placeholder="Ej. Free Fire"
+                  />
+                </label>
+                <label className="space-y-2 text-sm">
+                  <span className="text-xs font-medium text-muted-foreground">Paquete</span>
+                  <input
+                    value={editing.package_name}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, package_name: e.target.value } : null)}
+                    className={inputClass}
+                    placeholder="Ej. 100 Diamantes"
+                  />
+                </label>
+                <label className="space-y-2 text-sm">
+                  <span className="text-xs font-medium text-muted-foreground">Precio (USD)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={editing.price}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, price: parseFloat(e.target.value) || 0 } : null)}
+                    className={inputClass}
+                  />
+                </label>
+                <label className="space-y-2 text-sm">
+                  <span className="text-xs font-medium text-muted-foreground">Orden dentro del juego</span>
+                  <input
+                    type="number"
+                    value={editing.sort_order ?? 0}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, sort_order: Number(e.target.value) } : null)}
+                    className={inputClass}
+                  />
+                </label>
+              </div>
+            </section>
+
+            <section>
+              <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70 mb-3">
+                Apariencia en la tienda
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="space-y-2 text-sm">
+                  <span className="text-xs font-medium text-muted-foreground">URL del logo del juego</span>
+                  <input
+                    value={editing.image_url ?? ''}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, image_url: e.target.value || null } : null)}
+                    className={inputClass}
+                    placeholder="https://..."
+                  />
+                  <span className="text-[11px] text-muted-foreground block">
+                    Usa el mismo logo en todas las denominaciones de {editing.game_name || 'este juego'}.
+                  </span>
+                </label>
+                <label className="space-y-2 text-sm">
+                  <span className="text-xs font-medium text-muted-foreground">Insignia (opcional)</span>
+                  <input
+                    value={editing.badge ?? ''}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, badge: e.target.value || null } : null)}
+                    className={inputClass}
+                    placeholder="Ej. Popular"
+                  />
+                </label>
+              </div>
+            </section>
+
+            <section>
+              <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70 mb-3">
+                Datos que debe ingresar el cliente
+              </h4>
+              <div className="space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-border bg-secondary/30 p-3">
+                  <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editing.requires_player_id ?? true}
+                      onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_player_id: e.target.checked } : null)}
+                      className="rounded border-border shrink-0"
+                    />
+                    <span className="text-sm font-medium">Player ID / UID</span>
+                  </label>
+                  <input
+                    value={editing.player_id_label}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, player_id_label: e.target.value } : null)}
+                    disabled={!editing.requires_player_id}
+                    className={`${inputClass} sm:w-48 shrink-0`}
+                    placeholder="Etiqueta a mostrar"
+                  />
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-border bg-secondary/30 p-3">
+                  <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editing.requires_server_id ?? false}
+                      onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_server_id: e.target.checked } : null)}
+                      className="rounded border-border shrink-0"
+                    />
+                    <span className="text-sm font-medium">ID de servidor / zona</span>
+                  </label>
+                  <input
+                    value={editing.server_id_label}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, server_id_label: e.target.value } : null)}
+                    disabled={!editing.requires_server_id}
+                    className={`${inputClass} sm:w-48 shrink-0`}
+                    placeholder="Ej. Zone ID"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2.5 rounded-xl border border-border bg-secondary/30 p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editing.requires_email ?? false}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_email: e.target.checked } : null)}
+                    className="rounded border-border shrink-0"
+                  />
+                  <span className="text-sm font-medium">Correo electrónico</span>
+                </label>
+              </div>
+            </section>
+
+            <section>
+              <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70 mb-3">
+                Visibilidad
+              </h4>
+              <label className="flex items-center gap-2.5 rounded-xl border border-border bg-secondary/30 p-3 cursor-pointer w-fit">
+                <input
+                  type="checkbox"
+                  checked={editing.is_available ?? true}
+                  onChange={(e) => setEditing((prev) => prev ? { ...prev, is_available: e.target.checked } : null)}
+                  className="rounded border-border shrink-0"
+                />
+                <span className="text-sm font-medium">Disponible en la tienda</span>
+              </label>
+            </section>
           </div>
 
-          <div className="mt-4 flex flex-wrap gap-3">
+          <div className="mt-6 pt-4 border-t border-border flex flex-wrap gap-3">
             <button
               type="button"
               onClick={handleSave}
@@ -311,70 +373,106 @@ export function GamingInventorySection() {
         </div>
       )}
 
-      <div className="space-y-4">
+      <div className="relative mb-4">
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Buscar por juego o paquete..."
+          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+        />
+      </div>
+
+      <div className="space-y-3">
         {loading ? (
           <div className="p-6 text-sm text-muted-foreground">Cargando catálogo...</div>
-        ) : grouped.length === 0 ? (
-          <div className="p-6 text-sm text-muted-foreground">No hay productos de recarga configurados aún.</div>
+        ) : filteredGroups.length === 0 ? (
+          <div className="p-6 text-sm text-muted-foreground text-center rounded-3xl border border-border bg-secondary/30">
+            {search ? 'Ningún juego o paquete coincide con la búsqueda.' : 'No hay productos de recarga configurados aún.'}
+          </div>
         ) : (
-          grouped.map(([gameName, items]) => (
-            <div key={gameName} className="rounded-3xl border border-border bg-secondary/60 overflow-hidden">
-              <div className="flex items-center gap-2 px-4 py-3 bg-[#0c0c12]">
-                {items.find((i) => i.image_url)?.image_url ? (
-                  <img
-                    src={items.find((i) => i.image_url)!.image_url!}
-                    alt={gameName}
-                    className="w-6 h-6 rounded object-contain bg-black/30"
-                  />
-                ) : (
-                  <Gamepad2 className="w-4 h-4 text-primary" />
-                )}
-                <span className="font-display font-semibold text-sm text-white">{gameName}</span>
-              </div>
-              <div className="divide-y divide-border">
-                {items.map((item) => (
-                  <div key={item.id} className="grid grid-cols-12 gap-4 px-4 py-3 items-center text-sm text-white">
-                    <div className="col-span-4 md:col-span-5">
-                      <div className="font-semibold">{item.package_name}</div>
-                      <div className="text-xs text-slate-400">
-                        {[
-                          item.requires_player_id ? item.player_id_label : null,
-                          item.requires_server_id ? item.server_id_label : null,
-                          item.requires_email ? 'Correo' : null,
-                        ].filter(Boolean).join(' + ') || 'Sin datos requeridos'}
-                      </div>
+          filteredGroups.map(([gameName, items]) => {
+            const isExpanded = expandedGames.has(gameName) || Boolean(search.trim());
+            const availableCount = items.filter((i) => i.is_available).length;
+            const prices = items.map((i) => Number(i.price));
+            const priceRange = prices.length > 0
+              ? prices.length > 1 && Math.min(...prices) !== Math.max(...prices)
+                ? `${formatPrice(Math.min(...prices))} – ${formatPrice(Math.max(...prices))}`
+                : formatPrice(prices[0])
+              : '—';
+
+            return (
+              <div key={gameName} className="rounded-2xl border border-border bg-secondary/60 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => toggleExpanded(gameName)}
+                  className="w-full flex items-center gap-3 px-4 py-3.5 bg-[#0c0c12] hover:bg-[#111117] transition-colors text-left"
+                >
+                  {items.find((i) => i.image_url)?.image_url ? (
+                    <img
+                      src={items.find((i) => i.image_url)!.image_url!}
+                      alt={gameName}
+                      className="w-7 h-7 rounded-lg object-contain bg-black/30 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-7 h-7 rounded-lg bg-primary/15 flex items-center justify-center shrink-0">
+                      <Gamepad2 className="w-3.5 h-3.5 text-primary" />
                     </div>
-                    <div className="col-span-3 md:col-span-2 text-sm text-slate-300">${Number(item.price).toFixed(2)}</div>
-                    <div className="col-span-2 hidden md:block">
-                      <button
-                        type="button"
-                        onClick={() => toggleAvailability(item)}
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide ${item.is_available ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-500/20 text-slate-400'}`}
-                      >
-                        {item.is_available ? 'Disponible' : 'Oculto'}
-                      </button>
-                    </div>
-                    <div className="col-span-5 md:col-span-3 flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setEditing(item)}
-                        className="inline-flex items-center justify-center rounded-xl border border-border px-3 py-2 text-xs font-semibold hover:border-primary hover:text-primary transition-colors"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(item)}
-                        className="inline-flex items-center justify-center rounded-xl border border-border px-3 py-2 text-xs font-semibold text-destructive hover:border-destructive hover:bg-destructive/5 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <span className="font-display font-semibold text-sm text-white block truncate">{gameName}</span>
+                    <span className="text-xs text-slate-400">
+                      {items.length} denominaci{items.length === 1 ? 'ón' : 'ones'} · {priceRange} · {availableCount}/{items.length} visibles
+                    </span>
                   </div>
-                ))}
+                  <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                </button>
+
+                {isExpanded && (
+                  <div className="divide-y divide-border">
+                    {items.map((item) => (
+                      <div key={item.id} className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-4 py-3 text-sm text-white">
+                        <div className="flex-1 min-w-0">
+                          <div className="font-semibold truncate">{item.package_name}</div>
+                          <div className="text-xs text-slate-400">
+                            {[
+                              item.requires_player_id ? item.player_id_label : null,
+                              item.requires_server_id ? item.server_id_label : null,
+                              item.requires_email ? 'Correo' : null,
+                            ].filter(Boolean).join(' + ') || 'Sin datos requeridos'}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-sm font-semibold text-slate-200 w-16">{formatPrice(item.price)}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleAvailability(item)}
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide shrink-0 ${item.is_available ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-500/20 text-slate-400'}`}
+                          >
+                            {item.is_available ? 'Disponible' : 'Oculto'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditing(item)}
+                            className="inline-flex items-center justify-center rounded-xl border border-border px-2.5 py-2 text-xs font-semibold hover:border-primary hover:text-primary transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(item)}
+                            className="inline-flex items-center justify-center rounded-xl border border-border px-2.5 py-2 text-xs font-semibold text-destructive hover:border-destructive hover:bg-destructive/5 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>
