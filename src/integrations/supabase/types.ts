@@ -897,6 +897,7 @@ export type Database = {
           is_active: boolean | null
           linked_subscription_id: string | null
           notes: string | null
+          owner_id: string | null
           profiles_per_account: number
           sale_price_per_profile: number | null
           service_id: string | null
@@ -913,6 +914,7 @@ export type Database = {
           is_active?: boolean | null
           linked_subscription_id?: string | null
           notes?: string | null
+          owner_id?: string | null
           profiles_per_account?: number
           sale_price_per_profile?: number | null
           service_id?: string | null
@@ -929,6 +931,7 @@ export type Database = {
           is_active?: boolean | null
           linked_subscription_id?: string | null
           notes?: string | null
+          owner_id?: string | null
           profiles_per_account?: number
           sale_price_per_profile?: number | null
           service_id?: string | null
@@ -943,6 +946,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "subscriptions"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "provider_costs_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
           },
           {
             foreignKeyName: "provider_costs_service_id_fkey"
