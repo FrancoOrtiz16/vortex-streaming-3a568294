@@ -94,9 +94,6 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [phoneLoading, setPhoneLoading] = useState(false);
-  const [binancePayment, setBinancePayment] = useState<{ id: string; checkoutUrl: string } | null>(null);
-  const [binanceChecking, setBinanceChecking] = useState(false);
-  const binanceConfirmedRef = React.useRef(false);
   const isBinancePay = isBinancePayMethod(selectedMethod);
   const {
     amount: totalConvertedAmount,
@@ -588,8 +585,6 @@ ${comprobante}`;
   const handleChangeMethod = () => {
     setPendingMethod(selectedMethod);
     setSelectedMethod(null);
-    setBinancePayment(null);
-    binanceConfirmedRef.current = false;
     setReceiptFile(null);
     setReceiptPreview(null);
     setReceiptUrl(null);
