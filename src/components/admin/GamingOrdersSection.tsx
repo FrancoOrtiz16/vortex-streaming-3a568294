@@ -6,6 +6,8 @@ import type { Tables } from '@/integrations/supabase/types';
 import { approveGamingOrder, rejectGamingOrder, markGamingOrderDelivered } from '@/services/gamingOrderService';
 import { FilterChip } from './FilterChip';
 import { CredentialField } from './CredentialField';
+import { ReceiptPreviewModal } from './ReceiptPreviewModal';
+import { resolveReceiptPublicUrl } from './receiptPreviewUtils';
 
 type GamingTopupOrder = Tables<'gaming_topup_orders'>;
 
@@ -28,6 +30,15 @@ export function GamingOrdersSection() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('pending_approval');
   const [actingId, setActingId] = useState<string | null>(null);
+
+  const [receiptModalOpen, setReceiptModalOpen] = useState(false);
+  const [receiptModalLoading, setReceiptModalLoading] = useState(false);
+  const [receiptModalError, setReceiptModalError] = useState<string | null>(null);
+  const [selectedReceiptUrl, setSelectedReceiptUrl] = useState<string | null>(null);
+  const [receiptOwnerLabel, setReceiptOwnerLabel] = useState('');
+  const [deletingReceipt, setDeletingReceipt] = useState(false);
+  const [currentReceiptOrderId, setCurrentReceiptOrderId] = useState<string | null>(null);
+  const [rawReceiptUrl, setRawReceiptUrl] = useState<string | null>(null);
 
   const fetchOrders = async () => {
     const { data, error } = await supabase
@@ -108,6 +119,84 @@ export function GamingOrdersSection() {
     setActingId(null);
   };
 
+  const openReceiptModal = async (order: GamingTopupOrder) => {
+    setReceiptModalOpen(true);
+    setReceiptModalLoading(true);
+    setReceiptModalError(null);
+    setSelectedReceiptUrl(null);
+    setReceiptOwnerLabel(`${order.product_name}${order.order_code ? ` · ${order.order_code}` : ''}`);
+    setCurrentReceiptOrderId(order.id);
+    setRawReceiptUrl(order.receipt_url ?? null);
+
+    try {
+      if (!order.receipt_url) {
+        setReceiptModalError('No se encontró comprobante para este pedido.');
+        return;
+      }
+
+      const normalizedReceiptUrl = await resolveReceiptPublicUrl(order.receipt_url);
+      if (!normalizedReceiptUrl) {
+        setReceiptModalError('No se pudo resolver la URL del comprobante.');
+      } else {
+        setSelectedReceiptUrl(normalizedReceiptUrl);
+      }
+    } catch (err: unknown) {
+      console.error('[GamingOrdersSection] openReceiptModal error:', err);
+      setReceiptModalError(err instanceof Error ? err.message : 'Error cargando el comprobante');
+    } finally {
+      setReceiptModalLoading(false);
+    }
+  };
+
+  const closeReceiptModal = () => {
+    setReceiptModalOpen(false);
+    setSelectedReceiptUrl(null);
+    setReceiptModalError(null);
+    setReceiptModalLoading(false);
+    setReceiptOwnerLabel('');
+    setCurrentReceiptOrderId(null);
+    setRawReceiptUrl(null);
+  };
+
+  const handleDeleteReceipt = async () => {
+    if (!rawReceiptUrl || !currentReceiptOrderId) return;
+    setDeletingReceipt(true);
+    try {
+      const possibleMarkers = ['/object/public/receipts/', '/object/sign/receipts/'];
+      const matchedMarker = possibleMarkers.find((marker) => rawReceiptUrl.includes(marker));
+
+      let storagePath: string | null = null;
+      if (matchedMarker) {
+        const markerIndex = rawReceiptUrl.indexOf(matchedMarker);
+        storagePath = rawReceiptUrl.slice(markerIndex + matchedMarker.length).split('?')[0];
+      } else if (!rawReceiptUrl.startsWith('http')) {
+        storagePath = rawReceiptUrl.replace(/^\/+/, '');
+      }
+
+      if (storagePath) {
+        const { error: storageError } = await supabase.storage.from('receipts').remove([storagePath]);
+        if (storageError) {
+          console.warn('[GamingOrdersSection] Error borrando archivo del storage:', storageError);
+        }
+      }
+
+      const { error } = await supabase
+        .from('gaming_topup_orders')
+        .update({ receipt_url: null })
+        .eq('id', currentReceiptOrderId);
+      if (error) throw error;
+
+      toast.success('Comprobante eliminado correctamente');
+      closeReceiptModal();
+      await fetchOrders();
+    } catch (err: unknown) {
+      console.error('[GamingOrdersSection] handleDeleteReceipt error:', err);
+      toast.error(err instanceof Error ? err.message : 'Error eliminando el comprobante');
+    } finally {
+      setDeletingReceipt(false);
+    }
+  };
+
   return (
     <div>
       <div className="mb-6">
@@ -159,14 +248,13 @@ export function GamingOrdersSection() {
                     {order.email && <CredentialField label="Correo" value={order.email} />}
                   </div>
                   {order.receipt_url && (
-                    <a
-                      href={order.receipt_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-block mt-2 text-xs text-primary underline"
+                    <button
+                      type="button"
+                      onClick={() => openReceiptModal(order)}
+                      className="inline-block mt-2 text-xs text-primary underline text-left"
                     >
                       Ver comprobante
-                    </a>
+                    </button>
                   )}
                 </div>
 
@@ -213,6 +301,17 @@ export function GamingOrdersSection() {
           ))}
         </div>
       )}
+
+      <ReceiptPreviewModal
+        isOpen={receiptModalOpen}
+        loading={receiptModalLoading}
+        error={receiptModalError}
+        receiptUrl={selectedReceiptUrl}
+        ownerLabel={receiptOwnerLabel}
+        deleting={deletingReceipt}
+        onClose={closeReceiptModal}
+        onDelete={handleDeleteReceipt}
+      />
     </div>
   );
 }
