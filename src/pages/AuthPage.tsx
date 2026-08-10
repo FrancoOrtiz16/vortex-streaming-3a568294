@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { lovable } from '@/integrations/lovable/index';
 import { useAuth } from '@/hooks/useAuth';
+import logo from '@/assets/vortex-logo.png';
 
 type AuthMode = 'login' | 'register';
 
@@ -138,6 +139,14 @@ const AuthPage = () => {
           <ArrowLeft className="w-3.5 h-3.5" />
           Volver
         </Link>
+
+        <div className="flex items-center gap-2.5 mb-5">
+          <img src={logo} alt="Vortex Streaming" className="w-9 h-9 rounded-lg object-contain" />
+          <div className="leading-tight">
+            <div className="font-display font-bold text-sm">VORTEX</div>
+            <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Streaming</div>
+          </div>
+        </div>
 
         <h1 className="font-display font-bold text-2xl mb-1">
           {mode === 'login' ? 'Bienvenido de vuelta' : 'Crear cuenta'}
