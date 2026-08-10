@@ -30,7 +30,7 @@ const CHECKOUT_SESSION_KEY = 'vortex_checkout_session_state_v1';
 /** Correo/Pay ID personal de Binance donde reciben los pagos. */
 export const BINANCE_PAY_ID = 'fg30606212@gmail.com';
 /** Enlace para abrir la app/web de Binance Pay (sin monto prellenado). */
-export const BINANCE_PAY_APP_URL = 'https://app.binance.com/payment/send';
+export const BINANCE_PAY_APP_URL = 'https://www.binance.com/es/my/payment/send';
 
 /** Detecta el método "Binance Pay" (cuenta personal, verificación manual). */
 export const isBinancePayMethod = (method?: { method_type?: string; method_name?: string } | null) => {
