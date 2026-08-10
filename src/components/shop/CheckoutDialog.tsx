@@ -462,35 +462,6 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       // Refresh Supabase session to recognize new permissions
       await supabase.auth.refreshSession();
 
-      // ── Binance Pay: generar la orden en Binance y esperar la verificación ──
-      if (isBinancePay) {
-        const description = `Vortex Streaming - ${items
-          .map((i) => `${i.product.name} x${i.quantity}`)
-          .join(', ')}`.slice(0, 120);
-
-        const { data: bp, error: bpError } = await supabase.functions.invoke('binance-pay-create', {
-          body: {
-            amount: Number(orderTotal.toFixed(2)),
-            description,
-            subscriptionIds: createdSubscriptionIds,
-            returnUrl: `${window.location.origin}/dashboard`,
-          },
-        });
-
-        if (bpError || !bp?.checkoutUrl) {
-          throw new Error(
-            bpError?.message ||
-              'No se pudo generar la orden de Binance Pay. Verifica que la pasarela esté configurada.',
-          );
-        }
-
-        binanceConfirmedRef.current = false;
-        setBinancePayment({ id: bp.paymentId, checkoutUrl: bp.checkoutUrl });
-        window.open(bp.checkoutUrl, '_blank', 'noopener,noreferrer');
-        toast.info('Completa el pago en Binance. Detectaremos la confirmación automáticamente.');
-        return;
-      }
-
       // Step 3: Send WhatsApp & clear
       let displayName = user.user_metadata?.display_name || 'Cliente';
       try {
