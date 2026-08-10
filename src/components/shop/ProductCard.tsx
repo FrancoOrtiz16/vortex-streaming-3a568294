@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
+  AlertCircle,
   CircleCheck,
   Users,
   ShieldCheck,
@@ -736,19 +737,35 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
             </DialogHeader>
 
             <div className="mt-3 text-sm">
-              <div className="flex items-center justify-between">
-                <div className="font-semibold">{selected.name}</div>
-                <span style={{ background: '#f59e0b', color: '#0d0d0d' }} className="px-2 py-0.5 rounded-full text-xs font-medium uppercase">{getDurationDaysFromLabel(selected.plan_type)} días</span>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 overflow-hidden border p-1.5"
+                    style={{ background: 'rgba(0,0,0,0.35)', borderColor: serviceStyles.border }}
+                  >
+                    <img src={selected.image} alt="" className="w-full h-full object-contain" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-semibold truncate">{selected.name}</div>
+                    <div className="text-xs text-white/50 truncate">
+                      {formatPrice(getPrice(selected.id, selected.price))} - {bsPrice(getPrice(selected.id, selected.price))}
+                    </div>
+                  </div>
+                </div>
+                <span style={{ background: '#f59e0b', color: '#0d0d0d' }} className="shrink-0 px-2 py-0.5 rounded-full text-xs font-medium uppercase">{getDurationDaysFromLabel(selected.plan_type)} días</span>
               </div>
 
-              <div className="mt-3 p-3 rounded" style={{ background: '#92400e', color: '#fff' }}>
-                Estás adquiriendo {selected.name} por {getDurationDaysFromLabel(selected.plan_type)} días de servicio, no por 1 mes completo. ¿Estás de acuerdo?
+              <div className="mt-3 flex items-start gap-2 p-3 rounded-lg border border-amber-400/25 bg-amber-500/10">
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-amber-400" />
+                <span className="text-amber-300">
+                  Estás adquiriendo {selected.name} por {getDurationDaysFromLabel(selected.plan_type)} días de servicio, no por 1 mes completo. ¿Estás de acuerdo?
+                </span>
               </div>
             </div>
 
             <DialogFooter>
               <div className="flex gap-2 w-full">
-                <button onClick={handleConfirmContinue} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-md py-2 font-semibold">Sí, continuar</button>
+                <button onClick={handleConfirmContinue} className="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded-md py-2 font-semibold">Sí, continuar</button>
                 <button onClick={() => { setConfirmOpen(false); setTutorialOpen(true); }} className="flex-1 border border-slate-400 text-slate-200 bg-transparent rounded-md py-2 font-semibold">No, cambiar duración</button>
               </div>
             </DialogFooter>
@@ -763,12 +780,12 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
           >
             <DialogHeader>
               <DialogTitle className="font-display">Cómo cambiar la duración</DialogTitle>
-              <DialogDescription className="text-sm text-[hsl(var(--foreground)/0.7)]">Sigue estos 3 pasos rápidos</DialogDescription>
+              <DialogDescription className="text-sm text-primary">Sigue estos 3 pasos rápidos</DialogDescription>
             </DialogHeader>
 
             <div className="mt-4 space-y-4 text-sm">
               <div>
-                <div className="font-semibold mb-2">Paso 1: Busca el selector en la tarjeta</div>
+                <div className="font-semibold mb-2 text-primary">Paso 1: Busca el selector en la tarjeta</div>
                 <div className="w-full max-w-xs bg-[#071029] border border-slate-700 rounded-lg p-3">
                   <div className="flex items-center justify-between text-white">
                     <div>15 días — {formatPrice(getPrice(selected.id, selected.price))}</div>
@@ -778,27 +795,31 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
               </div>
 
               <div>
-                <div className="font-semibold mb-2">Paso 2: Selecciona 1 Mes</div>
+                <div className="font-semibold mb-2 text-primary">Paso 2: Selecciona 1 Mes</div>
                 <div className="w-full max-w-xs bg-[#071029] border border-slate-700 rounded-lg p-3">
                   <div className="flex flex-col">
                     <div className="text-slate-400 text-sm">15 días — {formatPrice(getPrice(selected.id, selected.price))}</div>
-                    <div className="mt-2 bg-blue-600 text-white px-2 py-1 rounded-md font-medium">
-                      1 Mes — {formatPrice(getPrice(monthlyVariant?.id ?? selected.id, monthlyVariant?.price ?? selected.price))}
+                    <div className="mt-2 flex items-center justify-between gap-2 bg-blue-600 text-white px-2 py-1 rounded-md font-medium">
+                      <span>1 Mes — {formatPrice(getPrice(monthlyVariant?.id ?? selected.id, monthlyVariant?.price ?? selected.price))}</span>
+                      <CircleCheck className="w-4 h-4 shrink-0" />
                     </div>
                   </div>
                 </div>
               </div>
 
               <div>
-                <div className="font-semibold mb-2">Paso 3: Añade al carrito</div>
+                <div className="font-semibold mb-2 text-primary">Paso 3: Añade al carrito</div>
                 <div className="w-full max-w-xs">
-                  <button className="w-full bg-emerald-600 text-white py-2 rounded-md font-semibold">Añadir al carrito</button>
+                  <button className="w-full flex items-center justify-center gap-2 bg-emerald-600 text-white py-2 rounded-md font-semibold">
+                    <ShoppingCart className="w-4 h-4" />
+                    Añadir al carrito
+                  </button>
                 </div>
               </div>
             </div>
 
             <div className="mt-5 flex justify-end">
-              <button onClick={() => setTutorialOpen(false)} className="px-4 py-2 rounded-md bg-slate-700 text-white">Entendido</button>
+              <button onClick={() => setTutorialOpen(false)} className="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white font-semibold">Entendido</button>
             </div>
             <DialogClose />
           </DialogContent>
