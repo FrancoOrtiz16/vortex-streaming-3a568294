@@ -27,7 +27,12 @@ import useResellerPrice from '@/hooks/useResellerPrice';
 
 const CHECKOUT_SESSION_KEY = 'vortex_checkout_session_state_v1';
 
-/** Detecta el método "Binance Pay" (pasarela automática), distinto del Binance manual. */
+/** Correo/Pay ID personal de Binance donde reciben los pagos. */
+export const BINANCE_PAY_ID = 'fg30606212@gmail.com';
+/** Enlace para abrir la app/web de Binance Pay (sin monto prellenado). */
+export const BINANCE_PAY_APP_URL = 'https://app.binance.com/payment/send';
+
+/** Detecta el método "Binance Pay" (cuenta personal, verificación manual). */
 export const isBinancePayMethod = (method?: { method_type?: string; method_name?: string } | null) => {
   if (!method) return false;
   const raw = `${method.method_type ?? ''} ${method.method_name ?? ''}`
