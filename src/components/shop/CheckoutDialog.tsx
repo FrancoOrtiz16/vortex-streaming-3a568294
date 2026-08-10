@@ -834,9 +834,9 @@ ${comprobante}`;
             ) : (
               <button
                 onClick={handleConfirm}
-                disabled={!canSubmit || Boolean(binancePayment)}
+                disabled={!canSubmit}
                 className={`w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
-                  canSubmit && !binancePayment
+                  canSubmit
                     ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
                     : 'bg-muted text-muted-foreground cursor-not-allowed'
                 }`}
@@ -846,11 +846,7 @@ ${comprobante}`;
                 ) : (
                   <Check className="w-4 h-4" />
                 )}
-                {isBinancePay
-                  ? binancePayment
-                    ? 'Esperando pago en Binance…'
-                    : 'Pagar con Binance Pay'
-                  : confirmLabel}
+                {confirmLabel}
               </button>
             )}
             {selectedMethod && !hasPhone && !phoneLoading && (
