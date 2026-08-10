@@ -138,6 +138,15 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
 
   const bsPrice = (usd: number) => formatMoney(convertToVES(usd), 'VES');
 
+  // Variante de mayor duración entre los hermanos de "selected" (p.ej. "1 Mes"),
+  // usada en el tutorial de cambio de duración para mostrar su precio real
+  // en vez de repetir el precio de la variante corta seleccionada.
+  const monthlyVariant = hasVariants
+    ? [...variants!].sort(
+        (a, b) => (getDurationDaysFromLabel(b.plan_type) ?? 0) - (getDurationDaysFromLabel(a.plan_type) ?? 0)
+      )[0]
+    : null;
+
   const sortedByPriceForActiveType = [...variantsForActiveType].sort((a, b) => getPrice(a.id, a.price) - getPrice(b.id, b.price));
   const cheapestVariantIdForActiveType = sortedByPriceForActiveType[0]?.id ?? null;
   const recommendedVariantForActiveType = sortedByPriceForActiveType.length >= 3
@@ -729,7 +738,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
             <div className="mt-3 text-sm">
               <div className="flex items-center justify-between">
                 <div className="font-semibold">{selected.name}</div>
-                <span style={{ background: '#f59e0b', color: '#0d0d0d' }} className="px-2 py-0.5 rounded-full text-xs font-medium">{getDurationDaysFromLabel(selected.plan_type)} días</span>
+                <span style={{ background: '#f59e0b', color: '#0d0d0d' }} className="px-2 py-0.5 rounded-full text-xs font-medium uppercase">{getDurationDaysFromLabel(selected.plan_type)} días</span>
               </div>
 
               <div className="mt-3 p-3 rounded" style={{ background: '#92400e', color: '#fff' }}>
@@ -773,7 +782,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
                 <div className="w-full max-w-xs bg-[#071029] border border-slate-700 rounded-lg p-3">
                   <div className="flex flex-col">
                     <div className="text-slate-400 text-sm">15 días — {formatPrice(getPrice(selected.id, selected.price))}</div>
-                    <div className="mt-2 bg-blue-600 text-white px-2 py-1 rounded-md font-medium">1 Mes — {formatPrice(getPrice(selected.id, selected.price))}</div>
+                    <div className="mt-2 bg-blue-600 text-white px-2 py-1 rounded-md font-medium">
+                      1 Mes — {formatPrice(getPrice(monthlyVariant?.id ?? selected.id, monthlyVariant?.price ?? selected.price))}
+                    </div>
                   </div>
                 </div>
               </div>
