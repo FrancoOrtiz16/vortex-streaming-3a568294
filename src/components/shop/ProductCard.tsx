@@ -37,10 +37,18 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 
+export interface ActiveSubscriptionMatch {
+  id: string;
+  service_id: string | null;
+  service_name: string;
+  next_renewal?: string;
+}
+
 interface ProductCardProps {
   product: Product;
   variants?: Product[];
   index: number;
+  activeSubsByServiceName?: Map<string, ActiveSubscriptionMatch>;
 }
 
 const formatPrice = (value: number) => {
@@ -108,7 +116,7 @@ const formatVariantSummary = (label: string, info: { screens: number; quality: s
   return parts.join(' · ');
 };
 
-const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
+const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSubsByServiceName }) => {
   const navigate = useNavigate();
   const { addItem, items, subtotal } = useCart();
   const { convertToVES, formatMoney } = useCurrency();
@@ -117,6 +125,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const [selected, setSelected] = useState<Product>(product);
   const [isOutOfStock, setIsOutOfStock] = useState(false);
   const hasVariants = !!variants && variants.length > 1;
+
+  const [ownershipModalOpen, setOwnershipModalOpen] = useState(false);
+  const [pendingVariant, setPendingVariant] = useState<{ variant: Product; source: 'single' | 'modal' } | null>(null);
+  const [renewLoading, setRenewLoading] = useState(false);
 
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [planModalStep, setPlanModalStep] = useState<PlanModalStep>('types');
@@ -161,6 +173,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
   const scale = (selected.image_scale ?? 100) / 100;
   const serviceName = selected.group_name || selected.name;
   const serviceStyles = getServiceStyles(serviceName);
+  const matchedSubscription = activeSubsByServiceName?.get(normalizeText(serviceName));
 
   useEffect(() => {
     let isMounted = true;
@@ -234,7 +247,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
     }
   };
 
-  const handlePickFromModal = (variant: Product) => {
+  const proceedNewPurchaseModal = (variant: Product) => {
     setSelected(variant);
     const durationDays = getDurationDaysFromLabel(variant.plan_type);
 
@@ -258,6 +271,18 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
     setPlanModalStep('added');
   };
 
+  const handlePickFromModal = (variant: Product) => {
+    if (matchedSubscription) {
+      setSelected(variant);
+      setPendingVariant({ variant, source: 'modal' });
+      setPlanModalOpen(false);
+      setOwnershipModalOpen(true);
+      return;
+    }
+
+    proceedNewPurchaseModal(variant);
+  };
+
   const handleSelectAccountType = (type: string) => {
     const forType = variants!.filter(v => v.account_type === type);
     if (forType.length === 1) {
@@ -275,22 +300,108 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
     setPlanModalOpen(true);
   };
 
-  const handleAdd = () => {
-    if (isOutOfStock) return;
-
-    const durationDays = getDurationDaysFromLabel(selected.plan_type);
+  const proceedNewPurchaseSingle = (variant: Product) => {
+    const durationDays = getDurationDaysFromLabel(variant.plan_type);
 
     if (durationDays < 30) {
+      setSelected(variant);
       setConfirmOpen(true);
       return;
     }
 
-    addVariantToCart(selected);
+    addVariantToCart(variant);
+  };
+
+  const handleAdd = () => {
+    if (isOutOfStock) return;
+
+    if (matchedSubscription) {
+      setPendingVariant({ variant: selected, source: 'single' });
+      setOwnershipModalOpen(true);
+      return;
+    }
+
+    proceedNewPurchaseSingle(selected);
   };
 
   const handleConfirmContinue = () => {
     addVariantToCart(selected);
     setConfirmOpen(false);
+  };
+
+  const handleChooseNewPurchase = () => {
+    setOwnershipModalOpen(false);
+    if (!pendingVariant) return;
+    const { variant, source } = pendingVariant;
+    setPendingVariant(null);
+    if (source === 'single') {
+      proceedNewPurchaseSingle(variant);
+    } else {
+      proceedNewPurchaseModal(variant);
+    }
+  };
+
+  const handleChooseRenew = async () => {
+    if (!matchedSubscription) return;
+    setRenewLoading(true);
+    try {
+      let service: { id: string; name: string; price: number; image_url: string | null; duration_days: number } | null = null;
+
+      // Prioridad: buscar por service_id para obtener el plan exacto que ya tiene contratado
+      if (matchedSubscription.service_id) {
+        const { data, error } = await supabase
+          .from('services')
+          .select('id, name, price, image_url, duration_days')
+          .eq('id', matchedSubscription.service_id)
+          .maybeSingle();
+        if (!error && data) {
+          service = data as typeof service;
+        }
+      }
+
+      // Fallback: buscar por nombre si no hay service_id
+      if (!service) {
+        const { data, error } = await supabase
+          .from('services')
+          .select('id, name, price, image_url, duration_days')
+          .ilike('name', `%${matchedSubscription.service_name}%`)
+          .limit(1);
+        if (!error && data && data.length > 0) {
+          service = data[0] as typeof service;
+        }
+      }
+
+      if (!service) {
+        toast.error(`No se encontró el servicio '${matchedSubscription.service_name}' en el catálogo.`);
+        return;
+      }
+
+      const uniqueServiceId = `VORTEX-${matchedSubscription.id.slice(0, 8).toUpperCase()}`;
+      addItem({
+        id: service.id,
+        name: service.name,
+        description: `Renovación de servicio ${service.name} (${uniqueServiceId})`,
+        price: Number(service.price ?? 0),
+        category: 'renewal',
+        image: service.image_url || '/logo192.png',
+        badge: 'Renovación',
+        renewal: true,
+        subscription_id: matchedSubscription.id,
+        unique_service_id: uniqueServiceId,
+        renewal_note: `Renovando servicio: ${uniqueServiceId}`,
+        expires_at: matchedSubscription.next_renewal,
+        duration_days: Number(service.duration_days ?? 30),
+      });
+
+      toast.success('Renovación añadida al carrito');
+      setOwnershipModalOpen(false);
+      setPendingVariant(null);
+    } catch (err) {
+      console.error('[ProductCard] Error renewing existing profile:', err);
+      toast.error('Error al añadir la renovación al carrito');
+    } finally {
+      setRenewLoading(false);
+    }
   };
 
   const handleVariantChange = (e: ChangeEvent<HTMLSelectElement>) => {
@@ -726,6 +837,47 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index }) => {
             {allHaveAccountType ? 'Ver planes' : (isOutOfStock ? 'Agotado' : 'Añadir')}
           </span>
         </button>
+
+        <Dialog
+          open={ownershipModalOpen}
+          onOpenChange={(open) => {
+            setOwnershipModalOpen(open);
+            if (!open) setPendingVariant(null);
+          }}
+        >
+          <DialogContent className="glass border-border sm:rounded-2xl max-w-md" style={{ background: '#0d0d1a', color: '#fff' }}>
+            <DialogHeader>
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-5 h-5 text-blue-400" />
+                <DialogTitle className="font-display">Ya tienes este servicio activo</DialogTitle>
+              </div>
+            </DialogHeader>
+
+            <div className="mt-3 text-sm text-white/80">
+              Detectamos que ya tienes un perfil activo de <strong>{serviceName}</strong>. ¿Quieres renovarlo o comprar un perfil nuevo?
+            </div>
+
+            <DialogFooter>
+              <div className="flex gap-2 w-full">
+                <button
+                  onClick={handleChooseRenew}
+                  disabled={renewLoading}
+                  className="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded-md py-2 font-semibold disabled:opacity-60"
+                >
+                  {renewLoading ? 'Renovando...' : 'Renovar perfil existente'}
+                </button>
+                <button
+                  onClick={handleChooseNewPurchase}
+                  disabled={renewLoading}
+                  className="flex-1 border border-slate-400 text-slate-200 bg-transparent rounded-md py-2 font-semibold disabled:opacity-60"
+                >
+                  Compra nueva
+                </button>
+              </div>
+            </DialogFooter>
+            <DialogClose />
+          </DialogContent>
+        </Dialog>
 
         <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <DialogContent className="glass border-border sm:rounded-2xl max-w-md" style={{ background: '#0d0d1a', color: '#fff' }}>

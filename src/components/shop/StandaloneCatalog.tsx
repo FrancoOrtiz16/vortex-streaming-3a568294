@@ -7,7 +7,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { useGamingProducts } from '@/hooks/useGamingProducts';
-import ProductCard from './ProductCard';
+import { getUserSubscriptions } from '@/integrations/supabase/subscriptions-helpers';
+import ProductCard, { ActiveSubscriptionMatch } from './ProductCard';
 import GamingTopupGrid from './GamingTopupGrid';
 import { AdminPreviewBar } from '../AdminPreviewBar';
 import { LayoutGrid, AlertCircle, Search, ChevronDown, Gamepad2 } from 'lucide-react';
@@ -64,6 +65,12 @@ const mapServiceToProduct = (item: any): Product => ({
   tier_name: item.tier_name ?? null,
 });
 
+const normalizeServiceName = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+
 const CategoryDivider: React.FC<{ label: string; color: string }> = ({ label, color }) => {
   return (
     <div className="col-span-full py-4 flex items-center gap-3">
@@ -103,6 +110,37 @@ const StandaloneCatalog: React.FC = () => {
   const [nameError, setNameError] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [shouldAskName, setShouldAskName] = useState(false);
+  const [activeSubsByServiceName, setActiveSubsByServiceName] = useState<Map<string, ActiveSubscriptionMatch>>(new Map());
+
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!user?.id) {
+      setActiveSubsByServiceName(new Map());
+      return;
+    }
+
+    (async () => {
+      const { data, error } = await getUserSubscriptions(user.id);
+      if (!isMounted || error || !data) return;
+
+      const map = new Map<string, ActiveSubscriptionMatch>();
+      (data as Array<{ id: string; service_id: string | null; service_name: string; status: string; next_renewal?: string }>).forEach((sub) => {
+        if (sub.status !== 'active' && sub.status !== 'confirmed') return;
+        const key = normalizeServiceName(sub.service_name || '');
+        if (!key || map.has(key)) return;
+        map.set(key, {
+          id: sub.id,
+          service_id: sub.service_id ?? null,
+          service_name: sub.service_name,
+          next_renewal: sub.next_renewal,
+        });
+      });
+      setActiveSubsByServiceName(map);
+    })();
+
+    return () => { isMounted = false; };
+  }, [user?.id]);
 
   // Detectar si estamos en modo previsualización admin
   const isAdminPreview = searchParams.get('preview') === 'admin' && isAdmin;
@@ -669,6 +707,7 @@ const StandaloneCatalog: React.FC = () => {
                             product={toHookProduct(item.representative) as any}
                             variants={item.variants.map(toHookProduct) as any}
                             index={i}
+                            activeSubsByServiceName={activeSubsByServiceName}
                           />
                         );
                       }),
@@ -689,6 +728,7 @@ const StandaloneCatalog: React.FC = () => {
                       product={toHookProduct(item.representative) as any}
                       variants={item.variants.map(toHookProduct) as any}
                       index={i}
+                      activeSubsByServiceName={activeSubsByServiceName}
                     />
                   );
                     })
