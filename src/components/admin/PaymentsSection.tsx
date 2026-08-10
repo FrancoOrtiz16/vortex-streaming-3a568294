@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Bitcoin, CreditCard, Plus, Save, Trash2, X, Pencil, Smartphone } from 'lucide-react';
+import { Bitcoin, CreditCard, Plus, Save, Trash2, X, Pencil, Smartphone, ArrowUp, ArrowDown, Power } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
@@ -82,6 +82,36 @@ export function PaymentsSection() {
     if (error) { toast.error('Error eliminando'); return; }
     toast.success('Método eliminado');
     fetchMethods();
+  };
+
+  const handleToggleActive = async (m: PaymentMethod) => {
+    const next = !m.is_active;
+    setMethods(prev => prev.map(x => (x.id === m.id ? { ...x, is_active: next } : x)));
+    const { error } = await supabase.from('payment_methods').update({ is_active: next }).eq('id', m.id);
+    if (error) {
+      toast.error('Error actualizando el estado');
+      fetchMethods();
+      return;
+    }
+    toast.success(next ? `${m.method_name} activado` : `${m.method_name} desactivado`);
+  };
+
+  const handleMove = async (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= methods.length) return;
+    const reordered = [...methods];
+    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    setMethods(reordered);
+    const updates = reordered.map((m, i) =>
+      supabase.from('payment_methods').update({ sort_order: i }).eq('id', m.id)
+    );
+    const results = await Promise.all(updates);
+    if (results.some(r => r.error)) {
+      toast.error('Error reordenando');
+      fetchMethods();
+      return;
+    }
+    toast.success('Orden actualizado');
   };
 
   const activeCount = methods.filter(m => m.is_active).length;
@@ -173,6 +203,22 @@ export function PaymentsSection() {
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors resize-none"
               />
             </div>
+            <div className="md:col-span-2 flex items-center justify-between rounded-xl bg-secondary px-3 py-2 border border-border">
+              <div>
+                <p className="text-xs font-medium">Método activo</p>
+                <p className="text-[11px] text-muted-foreground">Si está apagado, el cliente no lo verá al pagar.</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={editing.is_active ?? true}
+                aria-label="Activar método de pago"
+                onClick={() => setEditing(prev => ({ ...prev, is_active: !(prev?.is_active ?? true) }))}
+                className={`relative w-11 h-6 rounded-full transition-colors ${(editing.is_active ?? true) ? 'bg-emerald-500' : 'bg-muted'}`}
+              >
+                <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${(editing.is_active ?? true) ? 'translate-x-5' : ''}`} />
+              </button>
+            </div>
           </div>
           <button
             type="button"
@@ -212,10 +258,39 @@ export function PaymentsSection() {
                 </div>
               </div>
               <div className="flex items-center justify-between gap-2 md:justify-end">
-                <span className={`status-chip ${m.is_active ? 'success' : 'danger'}`}>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!!m.is_active}
+                  aria-label={`${m.is_active ? 'Desactivar' : 'Activar'} ${m.method_name}`}
+                  title={m.is_active ? 'Desactivar método' : 'Activar método'}
+                  onClick={() => handleToggleActive(m)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${m.is_active ? 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25' : 'bg-red-500/15 text-red-400 hover:bg-red-500/25'}`}
+                >
+                  <Power className="w-3.5 h-3.5" />
                   {m.is_active ? 'Activo' : 'Inactivo'}
-                </span>
+                </button>
                 <div className="flex items-center gap-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity">
+                  <button
+                    type="button"
+                    onClick={() => handleMove(i, -1)}
+                    disabled={i === 0}
+                    title="Subir"
+                    aria-label={`Subir ${m.method_name}`}
+                    className="icon-btn disabled:opacity-30"
+                  >
+                    <ArrowUp className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleMove(i, 1)}
+                    disabled={i === methods.length - 1}
+                    title="Bajar"
+                    aria-label={`Bajar ${m.method_name}`}
+                    className="icon-btn disabled:opacity-30"
+                  >
+                    <ArrowDown className="w-4 h-4" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => setEditing(m)}

@@ -739,23 +739,9 @@ ${comprobante}`;
                     <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 space-y-3">
                       <p className="text-sm font-semibold text-amber-200">Pagar con Binance Pay</p>
                       <p className="text-xs text-muted-foreground">
-                        Abre Binance, envía el monto en USDT al siguiente Pay ID y luego sube la captura
+                        Abre Binance, envía el monto en USDT al Pay ID indicado arriba y luego sube la captura
                         del comprobante. Verificamos el pago y entregamos tus credenciales.
                       </p>
-                      <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2">
-                        <span className="text-xs font-mono truncate text-foreground">{BINANCE_PAY_ID}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(BINANCE_PAY_ID);
-                            toast.success('¡Pay ID copiado!');
-                          }}
-                          className="shrink-0 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                          Copiar
-                        </button>
-                      </div>
                       <a
                         href={BINANCE_PAY_APP_URL}
                         target="_blank"
