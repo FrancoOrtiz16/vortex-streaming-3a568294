@@ -17,8 +17,6 @@ const AuthPage = () => {
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [termsOpen, setTermsOpen] = useState(false);
-  const [termsText, setTermsText] = useState('');
   const [redirecting, setRedirecting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
@@ -32,22 +30,6 @@ const AuthPage = () => {
       navigate(from || '/', { replace: true });
     }
   }, [authLoading, user, navigate, location.state]);
-
-  useEffect(() => {
-    const fetchTerms = async () => {
-      try {
-        const { data } = await supabase
-          .from('app_settings' as any)
-          .select('value')
-          .eq('key', 'terms_and_conditions')
-          .maybeSingle();
-        setTermsText((data as any)?.value ?? '');
-      } catch {
-        setTermsText('');
-      }
-    };
-    fetchTerms();
-  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -255,13 +237,14 @@ const AuthPage = () => {
                 />
                 <label htmlFor="terms-checkbox" className="text-xs text-muted-foreground leading-relaxed">
                   He leído y acepto los{' '}
-                  <button
-                    type="button"
-                    onClick={() => setTermsOpen(true)}
+                  <Link
+                    to="/terminos"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="neon-text hover:underline font-medium"
                   >
                     Términos y Condiciones
-                  </button>
+                  </Link>
                 </label>
               </div>
             </div>
@@ -289,24 +272,6 @@ const AuthPage = () => {
           </button>
         </p>
       </motion.div>
-
-      {termsOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-          <div className="w-full max-w-lg glass rounded-2xl p-6 flex flex-col max-h-[80vh]">
-            <h2 className="font-display font-bold text-lg mb-4 shrink-0">Términos y Condiciones</h2>
-            <div className="flex-1 overflow-y-auto text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed">
-              {termsText || 'Términos y condiciones no disponibles aún.'}
-            </div>
-            <button
-              type="button"
-              onClick={() => setTermsOpen(false)}
-              className="mt-4 w-full py-2.5 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:opacity-90 transition-opacity shrink-0"
-            >
-              Cerrar
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

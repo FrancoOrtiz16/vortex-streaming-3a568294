@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
 import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone } from '@/lib/profilePhone';
@@ -103,8 +103,6 @@ const StandaloneCatalog: React.FC = () => {
   const [nameError, setNameError] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [shouldAskName, setShouldAskName] = useState(false);
-  const [termsOpen, setTermsOpen] = useState(false);
-  const [termsText, setTermsText] = useState('');
 
   // Detectar si estamos en modo previsualización admin
   const isAdminPreview = searchParams.get('preview') === 'admin' && isAdmin;
@@ -298,22 +296,6 @@ const StandaloneCatalog: React.FC = () => {
     loadProfile();
   }, [user?.id]);
 
-  useEffect(() => {
-    if (!termsOpen) return;
-    const fetchTerms = async () => {
-      try {
-        const { data } = await supabase
-          .from('app_settings' as any)
-          .select('value')
-          .eq('key', 'terms_and_conditions')
-          .maybeSingle();
-        setTermsText((data as any)?.value ?? '');
-      } catch {
-        setTermsText('');
-      }
-    };
-    fetchTerms();
-  }, [termsOpen]);
 
   const catParam = searchParams.get('cat');
   useEffect(() => {
@@ -730,34 +712,15 @@ const StandaloneCatalog: React.FC = () => {
       <TestimonialsSection />
 
       <footer className="w-full py-6 flex justify-center">
-        <button
-          type="button"
-          onClick={() => setTermsOpen(true)}
+        <Link
+          to="/terminos"
+          target="_blank"
+          rel="noopener noreferrer"
           className="text-xs text-muted-foreground hover:text-primary transition-colors underline underline-offset-2"
         >
           Términos y Condiciones
-        </button>
+        </Link>
       </footer>
-
-      {termsOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-          <div className="w-full max-w-lg glass rounded-2xl p-6 flex flex-col max-h-[80vh]">
-            <h2 className="font-display font-bold text-lg mb-4 shrink-0">
-              Términos y Condiciones
-            </h2>
-            <div className="flex-1 overflow-y-auto text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed">
-              {termsText || 'Términos y condiciones no disponibles aún.'}
-            </div>
-            <button
-              type="button"
-              onClick={() => setTermsOpen(false)}
-              className="mt-4 w-full py-2.5 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:opacity-90 transition-opacity shrink-0"
-            >
-              Cerrar
-            </button>
-          </div>
-        </div>
-      )}
     </>
   );
 };
