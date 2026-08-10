@@ -27,7 +27,12 @@ import useResellerPrice from '@/hooks/useResellerPrice';
 
 const CHECKOUT_SESSION_KEY = 'vortex_checkout_session_state_v1';
 
-/** Detecta el método "Binance Pay" (pasarela automática), distinto del Binance manual. */
+/** Correo/Pay ID personal de Binance donde reciben los pagos. */
+export const BINANCE_PAY_ID = 'fg30606212@gmail.com';
+/** Enlace para abrir la app/web de Binance Pay (sin monto prellenado). */
+export const BINANCE_PAY_APP_URL = 'https://app.binance.com/payment/send';
+
+/** Detecta el método "Binance Pay" (cuenta personal, verificación manual). */
 export const isBinancePayMethod = (method?: { method_type?: string; method_name?: string } | null) => {
   if (!method) return false;
   const raw = `${method.method_type ?? ''} ${method.method_name ?? ''}`
@@ -89,9 +94,6 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [phoneLoading, setPhoneLoading] = useState(false);
-  const [binancePayment, setBinancePayment] = useState<{ id: string; checkoutUrl: string } | null>(null);
-  const [binanceChecking, setBinanceChecking] = useState(false);
-  const binanceConfirmedRef = React.useRef(false);
   const isBinancePay = isBinancePayMethod(selectedMethod);
   const {
     amount: totalConvertedAmount,
@@ -219,9 +221,9 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       return;
     }
 
-    // SECURITY: Require receipt before confirming (excepto en Binance Pay,
-    // donde el cobro se verifica automáticamente contra Binance).
-    if (!receiptUrl && !isBinancePay) {
+    // SECURITY: Require receipt before confirming (también en Binance Pay:
+    // la cuenta es personal, así que la verificación es manual).
+    if (!receiptUrl) {
       toast.error('Debes subir el comprobante de pago antes de confirmar.');
       return;
     }
@@ -457,35 +459,6 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       // Refresh Supabase session to recognize new permissions
       await supabase.auth.refreshSession();
 
-      // ── Binance Pay: generar la orden en Binance y esperar la verificación ──
-      if (isBinancePay) {
-        const description = `Vortex Streaming - ${items
-          .map((i) => `${i.product.name} x${i.quantity}`)
-          .join(', ')}`.slice(0, 120);
-
-        const { data: bp, error: bpError } = await supabase.functions.invoke('binance-pay-create', {
-          body: {
-            amount: Number(orderTotal.toFixed(2)),
-            description,
-            subscriptionIds: createdSubscriptionIds,
-            returnUrl: `${window.location.origin}/dashboard`,
-          },
-        });
-
-        if (bpError || !bp?.checkoutUrl) {
-          throw new Error(
-            bpError?.message ||
-              'No se pudo generar la orden de Binance Pay. Verifica que la pasarela esté configurada.',
-          );
-        }
-
-        binanceConfirmedRef.current = false;
-        setBinancePayment({ id: bp.paymentId, checkoutUrl: bp.checkoutUrl });
-        window.open(bp.checkoutUrl, '_blank', 'noopener,noreferrer');
-        toast.info('Completa el pago en Binance. Detectaremos la confirmación automáticamente.');
-        return;
-      }
-
       // Step 3: Send WhatsApp & clear
       let displayName = user.user_metadata?.display_name || 'Cliente';
       try {
@@ -597,87 +570,6 @@ ${comprobante}`;
     }
   };
 
-  // Confirmación del pago verificado en Binance: se notifica por WhatsApp
-  // para la ENTREGA MANUAL, igual que en los métodos tradicionales.
-  const handleBinanceConfirmed = React.useCallback(async () => {
-    if (binanceConfirmedRef.current) return;
-    binanceConfirmedRef.current = true;
-
-    let displayName = user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'Cliente';
-    try {
-      const { data: profileData } = await supabase
-        .from('profiles')
-        .select('display_name')
-        .eq('user_id', user?.id ?? '')
-        .maybeSingle();
-      if (profileData?.display_name) displayName = profileData.display_name;
-    } catch {
-      // non-fatal
-    }
-
-    const serviceList = items.map((i) => `${i.product.name} x${i.quantity}`).join(', ');
-    const message = `✅ *PAGO VERIFICADO EN BINANCE PAY*
-
-👤 *Cliente:* ${displayName}
-📺 *Servicio:* ${serviceList || 'Compra Vortex'}
-💰 *Monto:* $${total.toFixed(2)} USDT
-🔗 *Referencia:* ${binancePayment?.id ?? '—'}
-
-📦 Pago confirmado automáticamente. Queda pendiente la *entrega manual* de las credenciales.`;
-
-    const whatsappUrl = getWhatsAppUrl(message);
-
-    clear();
-    setBinancePayment(null);
-    onOpenChange(false);
-    toast.success('✅ Pago verificado en Binance. Tu pedido está en proceso de entrega.');
-    navigate('/dashboard', { replace: false });
-
-    if (typeof window !== 'undefined') {
-      setTimeout(() => {
-        window.location.href = whatsappUrl;
-      }, 100);
-    }
-  }, [binancePayment, clear, items, navigate, onOpenChange, total, user]);
-
-  const checkBinanceStatus = React.useCallback(
-    async (silent = true) => {
-      if (!binancePayment?.id || binanceConfirmedRef.current) return;
-      if (!silent) setBinanceChecking(true);
-      try {
-        const { data, error } = await supabase.functions.invoke('binance-pay-verify', {
-          body: { paymentId: binancePayment.id },
-        });
-        if (error) throw error;
-
-        if (data?.status === 'paid') {
-          await handleBinanceConfirmed();
-        } else if (!silent) {
-          if (data?.status === 'expired' || data?.status === 'failed') {
-            toast.error('El pago de Binance expiró o fue cancelado. Genera una nueva orden.');
-            setBinancePayment(null);
-          } else {
-            toast.info('Todavía no vemos el pago en Binance. Intenta de nuevo en unos segundos.');
-          }
-        }
-      } catch (err) {
-        console.warn('[Checkout] Error verificando pago Binance:', err);
-        if (!silent) toast.error('No se pudo verificar el pago en Binance.');
-      } finally {
-        if (!silent) setBinanceChecking(false);
-      }
-    },
-    [binancePayment, handleBinanceConfirmed],
-  );
-
-  useEffect(() => {
-    if (!binancePayment?.id) return;
-    const interval = window.setInterval(() => {
-      void checkBinanceStatus(true);
-    }, 5000);
-    return () => window.clearInterval(interval);
-  }, [binancePayment, checkBinanceStatus]);
-
   const selected = selectedMethod;
   const hasPhone = Boolean(profilePhone);
   const canSubmit = canSubmitCheckout({ selectedMethod, submitting, uploading });
@@ -693,8 +585,6 @@ ${comprobante}`;
   const handleChangeMethod = () => {
     setPendingMethod(selectedMethod);
     setSelectedMethod(null);
-    setBinancePayment(null);
-    binanceConfirmedRef.current = false;
     setReceiptFile(null);
     setReceiptPreview(null);
     setReceiptUrl(null);
@@ -844,51 +734,40 @@ ${comprobante}`;
                     </div>
                   </div>
 
-                  {/* Binance Pay: pasarela automática */}
-                  {isBinancePay ? (
+                  {/* Binance Pay: cuenta personal, verificación manual */}
+                  {isBinancePay && (
                     <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 space-y-3">
-                      {binancePayment ? (
-                        <>
-                          <div className="flex items-center gap-2 text-amber-200">
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <p className="text-sm font-semibold">Esperando confirmación de Binance…</p>
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            Completa el pago en la ventana de Binance. Verificamos el cobro automáticamente
-                            y luego avisamos por WhatsApp para la entrega manual.
-                          </p>
-                          <div className="flex flex-col sm:flex-row gap-2">
-                            <a
-                              href={binancePayment.checkoutUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/20 transition-colors"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                              Abrir pago en Binance
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() => void checkBinanceStatus(false)}
-                              disabled={binanceChecking}
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary/70 transition-colors disabled:opacity-60"
-                            >
-                              {binanceChecking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                              Ya pagué, verificar
-                            </button>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <p className="text-sm font-semibold text-amber-200">Pago automático con Binance Pay</p>
-                          <p className="text-xs text-muted-foreground">
-                            Al confirmar se abrirá Binance con el monto exacto en USDT. No necesitas subir
-                            comprobante: el pago se verifica solo y luego se notifica para la entrega manual.
-                          </p>
-                        </>
-                      )}
+                      <p className="text-sm font-semibold text-amber-200">Pagar con Binance Pay</p>
+                      <p className="text-xs text-muted-foreground">
+                        Abre Binance, envía el monto en USDT al siguiente Pay ID y luego sube la captura
+                        del comprobante. Verificamos el pago y entregamos tus credenciales.
+                      </p>
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2">
+                        <span className="text-xs font-mono truncate text-foreground">{BINANCE_PAY_ID}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(BINANCE_PAY_ID);
+                            toast.success('¡Pay ID copiado!');
+                          }}
+                          className="shrink-0 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          Copiar
+                        </button>
+                      </div>
+                      <a
+                        href={BINANCE_PAY_APP_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/20 transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Abrir Binance
+                      </a>
                     </div>
-                  ) : (
+                  )}
+                  {(
                   /* Receipt upload */
                   <div>
                     <p className="text-xs font-medium mb-2">Comprobante</p>
@@ -950,9 +829,9 @@ ${comprobante}`;
             ) : (
               <button
                 onClick={handleConfirm}
-                disabled={!canSubmit || Boolean(binancePayment)}
+                disabled={!canSubmit}
                 className={`w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
-                  canSubmit && !binancePayment
+                  canSubmit
                     ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
                     : 'bg-muted text-muted-foreground cursor-not-allowed'
                 }`}
@@ -962,11 +841,7 @@ ${comprobante}`;
                 ) : (
                   <Check className="w-4 h-4" />
                 )}
-                {isBinancePay
-                  ? binancePayment
-                    ? 'Esperando pago en Binance…'
-                    : 'Pagar con Binance Pay'
-                  : confirmLabel}
+                {confirmLabel}
               </button>
             )}
             {selectedMethod && !hasPhone && !phoneLoading && (
