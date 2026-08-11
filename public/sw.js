@@ -88,3 +88,44 @@ self.addEventListener('fetch', (event) => {
     })());
   }
 });
+
+// ── Web Push ────────────────────────────────────────────────
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: 'Vortex Streaming', body: event.data ? event.data.text() : '' };
+  }
+
+  const title = data.title || 'Vortex Streaming';
+  const options = {
+    body: data.body || '',
+    icon: '/icons/icon.svg',
+    badge: '/icons/icon.svg',
+    tag: data.tag || 'vortex-admin',
+    renotify: true,
+    requireInteraction: true,
+    vibrate: [120, 60, 120],
+    data: { url: data.url || '/admin-access' },
+  };
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || '/admin-access';
+
+  event.waitUntil((async () => {
+    const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of allClients) {
+      if (client.url.includes(self.location.origin)) {
+        await client.focus();
+        client.navigate(new URL(target, self.location.origin).href).catch(() => {});
+        return;
+      }
+    }
+    await self.clients.openWindow(new URL(target, self.location.origin).href);
+  })());
+});

@@ -3,6 +3,7 @@ import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send, Sc
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
+import { AdminPushCard } from '@/components/admin/AdminPushCard';
 
 export function SettingsSection() {
   const [rate, setRate] = useState('');
@@ -390,6 +391,8 @@ export function SettingsSection() {
             </button>
           </div>
         </div>
+
+        <AdminPushCard />
 
         <div className="admin-card lg:col-span-1">
           <div className="flex items-start gap-3 mb-4">
