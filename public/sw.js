@@ -20,7 +20,6 @@ self.addEventListener('activate', (event) => {
         .filter((k) => !k.startsWith(VERSION))
         .map((k) => caches.delete(k)),
     );
-    await self.clients.claim();
   })());
 });
 
