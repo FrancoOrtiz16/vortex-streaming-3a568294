@@ -1508,6 +1508,7 @@ export type Database = {
         Returns: boolean
       }
       is_maintenance_mode: { Args: never; Returns: boolean }
+      is_super_admin: { Args: { _user_id: string }; Returns: boolean }
       reset_user_password: {
         Args: { new_password: string; target_user_id: string }
         Returns: undefined
