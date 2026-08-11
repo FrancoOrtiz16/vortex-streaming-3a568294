@@ -276,8 +276,9 @@ export function GamingInventorySection() {
                   <span className="text-xs font-medium text-muted-foreground">Orden dentro del juego</span>
                   <input
                     type="number"
+                    step="0.01"
                     value={editing.sort_order ?? 0}
-                    onChange={(e) => setEditing((prev) => prev ? { ...prev, sort_order: Number(e.target.value) } : null)}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, sort_order: parseFloat(e.target.value) || 0 } : null)}
                     className={inputClass}
                   />
                 </label>
