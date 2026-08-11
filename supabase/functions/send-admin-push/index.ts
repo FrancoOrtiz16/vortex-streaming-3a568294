@@ -29,6 +29,19 @@ const money = (n: unknown) => {
   return Number.isFinite(v) ? `$${v.toFixed(2)}` : '';
 };
 
+async function getCustomerName(userId: string | null, emailFallback?: string | null) {
+  if (userId) {
+    const { data } = await admin
+      .from('profiles')
+      .select('display_name, email')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (data?.display_name) return data.display_name;
+    if (data?.email) return data.email;
+  }
+  return emailFallback || 'Cliente Vortex';
+}
+
 async function buildMessage(type: string, id: string | null, fallback?: { title?: string; body?: string; url?: string }) {
   if (type === 'review' && id) {
     const { data } = await admin
@@ -40,9 +53,10 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
     const { data: svc } = data.service_id
       ? await admin.from('services').select('name').eq('id', data.service_id).maybeSingle()
       : { data: null as any };
+    const customerName = await getCustomerName(data.user_id);
     const stars = '★'.repeat(Math.max(1, Math.min(5, Number(data.rating) || 0)));
     return {
-      title: `Nueva reseña ${stars}`,
+      title: `Nueva reseña de ${customerName} ${stars}`,
       body: `${svc?.name ? svc.name + ' — ' : ''}${(data.comment || 'Sin comentario').slice(0, 120)}`,
       url: '/admin-access/reviews',
       tag: `review-${id}`,
@@ -52,12 +66,13 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
   if (type === 'purchase' && id) {
     const { data } = await admin
       .from('payment_history')
-      .select('amount, method, status, subscription_id')
+      .select('amount, method, status, subscription_id, user_id')
       .eq('id', id)
       .maybeSingle();
     if (!data) return null;
+    const customerName = await getCustomerName(data.user_id);
     return {
-      title: '💰 Nueva compra recibida',
+      title: `💰 Nueva compra de ${customerName}`,
       body: `${money(data.amount)} vía ${data.method || 'pago manual'} — pendiente de revisión`,
       url: '/admin-access/payments',
       tag: `purchase-${id}`,
@@ -67,12 +82,13 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
   if (type === 'order' && id) {
     const { data } = await admin
       .from('orders')
-      .select('product_name, total, customer_email')
+      .select('product_name, total, customer_email, user_id')
       .eq('id', id)
       .maybeSingle();
     if (!data) return null;
+    const customerName = await getCustomerName(data.user_id, data.customer_email);
     return {
-      title: '🛒 Nuevo pedido',
+      title: `🛒 Nuevo pedido de ${customerName}`,
       body: `${data.product_name} — ${money(data.total)}`,
       url: '/admin-access/sales',
       tag: `order-${id}`,

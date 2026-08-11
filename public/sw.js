@@ -100,8 +100,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'Vortex Streaming';
   const options = {
     body: data.body || '',
-    icon: '/icons/icon.svg',
-    badge: '/icons/icon.svg',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
     tag: data.tag || 'vortex-admin',
     renotify: true,
     requireInteraction: true,
