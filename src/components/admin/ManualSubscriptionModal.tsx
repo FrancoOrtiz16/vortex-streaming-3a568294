@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, Loader2 } from 'lucide-react';
+import { Loader2, User, Package, Lock } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { getVETDateInputISO, getVETDateString, addVETDays } from '@/lib/trafficLightUtils';
 import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
+import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface ManualSubscriptionModalProps {
   isOpen: boolean;
@@ -223,40 +225,39 @@ export function ManualSubscriptionModal({
     return regularPrice;
   };
 
+  const selectService = (serviceId: string) => {
+    const selectedService = services.find((svc) => svc.id === serviceId) ?? null;
+    const planType = selectedService?.plan_type ? String(selectedService.plan_type).trim() : '';
+    const durationDays = planType && Object.prototype.hasOwnProperty.call(PLAN_TYPE_TO_DAYS, planType)
+      ? PLAN_TYPE_TO_DAYS[planType]
+      : 0;
+    if (selectedService && !durationDays) {
+      toast.error('El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.');
+    }
+    const startDate = getVETDateString();
+    const expiryDate = durationDays
+      ? getVETDateString(addVETDays(new Date(`${startDate}T00:00:00-04:00`), durationDays))
+      : '';
+    const servicePrice = selectedService
+      ? getResellerPrice(selectedService.id, selectedService.price)
+      : 0;
+
+    setForm((prev) => ({
+      ...prev,
+      serviceId: selectedService?.id || '',
+      serviceName: selectedService?.name || '',
+      servicePrice,
+      durationLabel: selectedService?.plan_type || '1 Mes',
+      durationDays,
+      startDate,
+      expiryDate,
+    }));
+  };
+
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value } = e.target;
-
-    if (name === 'serviceName') {
-      const selectedService = services.find((svc) => svc.id === value) ?? null;
-      const planType = selectedService?.plan_type ? String(selectedService.plan_type).trim() : '';
-      const durationDays = planType && Object.prototype.hasOwnProperty.call(PLAN_TYPE_TO_DAYS, planType)
-        ? PLAN_TYPE_TO_DAYS[planType]
-        : 0;
-      if (selectedService && !durationDays) {
-        toast.error('El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.');
-      }
-      const startDate = getVETDateString();
-      const expiryDate = durationDays
-        ? getVETDateString(addVETDays(new Date(`${startDate}T00:00:00-04:00`), durationDays))
-        : '';
-      const servicePrice = selectedService
-        ? getResellerPrice(selectedService.id, selectedService.price)
-        : 0;
-
-      setForm((prev) => ({
-        ...prev,
-        serviceId: selectedService?.id || '',
-        serviceName: selectedService?.name || '',
-        servicePrice,
-        durationLabel: selectedService?.plan_type || '1 Mes',
-        durationDays,
-        startDate,
-        expiryDate,
-      }));
-      return;
-    }
 
     setForm((prev) => {
       const next = { ...prev, [name]: value } as typeof prev;
@@ -295,8 +296,7 @@ export function ManualSubscriptionModal({
     window.sessionStorage.removeItem(FORM_STORE_KEY);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
     setLoading(true);
 
     try {
@@ -429,199 +429,180 @@ export function ManualSubscriptionModal({
     }
   };
 
-  if (!isOpen) return null;
+  const inputClass = "w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-primary transition";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4 sm:px-6">
-      <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-slate-950 border border-white/10 rounded-xl shadow-2xl p-6 sm:p-8 mx-auto flex flex-col items-center">
-        <div className="w-full flex items-center justify-between mb-6 gap-4">
-          <h2 className="w-full text-xl font-bold text-white text-center">Nueva Suscripción Manual</h2>
+    <AdminDrawer
+      open={isOpen}
+      onOpenChange={(next) => { if (!next) onClose(); }}
+      title="Nueva Suscripción Manual"
+      footer={
+        <>
           <button
             type="button"
-            onClick={onClose}
-            className="p-1 hover:bg-white/10 rounded-lg transition"
+            onClick={handleSubmit}
+            disabled={loading || emailStatus !== 'found'}
+            className="admin-btn primary flex items-center justify-center gap-2"
           >
-            <X className="w-5 h-5" />
+            {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {loading ? 'Creando...' : 'Crear Suscripción'}
           </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="w-full space-y-4 flex flex-col items-center">
-          {/* Información del Cliente */}
-          <div
-            className="w-full rounded-xl p-4 space-y-3 text-center"
-            style={{ background: 'linear-gradient(135deg, #0f1f3a, #14284a)', border: '1px solid #3B82F6' }}
-          >
-            <h3 className="text-sm font-semibold text-center" style={{ color: '#7cb3ff' }}>👤 Información del Cliente</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 justify-center">
-              <input
-                type="text"
-                name="clientName"
-                placeholder="Nombre del cliente"
-                value={form.clientName}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                required
-              />
-              <div className="space-y-2">
-                <input
-                  type="email"
-                  name="clientEmail"
-                  placeholder="Correo del Cliente"
-                  value={form.clientEmail}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                  required
-                />
-                {emailMessage && (
-                  <p
-                    className={`text-sm ${
-                      emailStatus === 'found'
-                        ? 'text-emerald-400'
-                        : emailStatus === 'searching'
-                        ? 'text-slate-300'
-                        : 'text-amber-300'
-                    }`}
-                  >
-                    {emailMessage}
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Servicio y Fechas */}
-          <div
-            className="w-full rounded-xl p-4 space-y-3 text-center"
-            style={{ background: 'linear-gradient(135deg, #241536, #2c1a42)', border: '1px solid #8B5CF6' }}
-          >
-            <h3 className="text-sm font-semibold text-center" style={{ color: '#c4a8f0' }}>📦 Servicio y Vigencia</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-end justify-center">
-              <select
-                name="serviceName"
-                value={form.serviceId || ''}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white focus:outline-none focus:border-blue-500"
-                required
-              >
-                <option value="">Seleccionar servicio</option>
-                {services.map((svc) => (
-                  <option key={svc.id} value={svc.id}>
-                    {svc.name} {svc.plan_type ? `· ${svc.plan_type}` : ''}
-                  </option>
-                ))}
-              </select>
-              <div className="relative w-full">
-                <input
-                  type="text"
-                  name="servicePrice"
-                  value={form.servicePrice ? `$${form.servicePrice.toFixed(2)}` : ''}
-                  readOnly
-                  placeholder="Precio auto"
-                  className="w-full px-3 py-2 bg-black/30 border border-white/10 rounded-lg text-emerald-300 focus:outline-none"
-                />
-                {isReseller && form.serviceId && (
-                  <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-violet-600 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-white">
-                    PRECIO RESELLER
-                  </span>
-                )}
-              </div>
-              <input
-                type="text"
-                name="durationLabel"
-                value={form.durationLabel || '1 Mes'}
-                readOnly
-                placeholder="Duración auto"
-                className="w-full px-3 py-2 bg-black/30 border border-white/10 rounded-lg text-sky-300 focus:outline-none"
-              />
-              <input
-                type="date"
-                name="startDate"
-                value={form.startDate}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white focus:outline-none focus:border-blue-500"
-              />
-              <input
-                type="date"
-                name="expiryDate"
-                value={form.expiryDate}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white focus:outline-none focus:border-blue-500"
-              />
-            </div>
-          </div>
-
-          {/* Credenciales del Servicio */}
-          <div
-            className="w-full rounded-xl p-4 space-y-3 text-center"
-            style={{ background: 'linear-gradient(135deg, #332411, #3d2b12)', border: '1px solid #F59E0B' }}
-          >
-            <h3 className="text-sm font-semibold text-center" style={{ color: '#f0c37a' }}>🔒 Credenciales del Servicio</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 justify-center">
-              <input
-                type="email"
-                name="credentialEmail"
-                placeholder="Email/Usuario de la cuenta"
-                value={form.credentialEmail}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-              />
-              <input
-                type="password"
-                name="credentialPassword"
-                placeholder="Contraseña"
-                value={form.credentialPassword}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-              />
-              <input
-                type="text"
-                name="externalId"
-                placeholder="ID-Externo (solo admin)"
-                value={form.externalId}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-              />
-              <input
-                type="text"
-                name="profileName"
-                placeholder="Nombre de perfil (opcional)"
-                value={form.profileName}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-              />
-              <input
-                type="text"
-                name="profilePin"
-                placeholder="PIN/Código (opcional)"
-                value={form.profilePin}
-                onChange={handleChange}
-                className="w-full px-3 py-2 bg-black/40 border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-          </div>
-
-          {/* Botones */}
-          <div className="w-full flex flex-col sm:flex-row gap-3 pt-4 justify-center items-center">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition"
-              disabled={loading}
+          <button type="button" onClick={onClose} className="admin-btn" disabled={loading}>Cancelar</button>
+        </>
+      }
+    >
+      <DrawerSection icon={User} title="Información del Cliente">
+        <DrawerField label="Nombre del cliente">
+          <input
+            type="text"
+            name="clientName"
+            placeholder="Nombre del cliente"
+            value={form.clientName}
+            onChange={handleChange}
+            className={inputClass}
+            required
+          />
+        </DrawerField>
+        <DrawerField label="Correo del cliente">
+          <input
+            type="email"
+            name="clientEmail"
+            placeholder="correo@cliente.com"
+            value={form.clientEmail}
+            onChange={handleChange}
+            className={inputClass}
+            required
+          />
+        </DrawerField>
+        {emailMessage && (
+          <div className="full">
+            <p
+              className={`text-[11px] ${
+                emailStatus === 'found'
+                  ? 'text-emerald-400'
+                  : emailStatus === 'searching'
+                  ? 'text-slate-400'
+                  : 'text-amber-300'
+              }`}
             >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="flex-1 px-4 py-2 text-white rounded-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
-              style={{ background: 'linear-gradient(135deg, #3B82F6, #1a5fd6)' }}
-              disabled={loading || emailStatus !== 'found'}
-            >
-              {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {loading ? 'Creando...' : 'Crear Suscripción'}
-            </button>
+              {emailMessage}
+            </p>
           </div>
-        </form>
-      </div>
-    </div>
+        )}
+      </DrawerSection>
+
+      <DrawerSection icon={Package} title="Servicio y Vigencia">
+        <DrawerField label="Servicio" full>
+          <Select value={form.serviceId || ''} onValueChange={selectService}>
+            <SelectTrigger className={inputClass}>
+              <SelectValue placeholder="Seleccionar servicio" />
+            </SelectTrigger>
+            <SelectContent className="z-[60]">
+              {services.map((svc) => (
+                <SelectItem key={svc.id} value={svc.id}>
+                  {svc.name} {svc.plan_type ? `· ${svc.plan_type}` : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </DrawerField>
+        <DrawerField label="Precio">
+          <div className="relative">
+            <input
+              type="text"
+              value={form.servicePrice ? `$${form.servicePrice.toFixed(2)}` : ''}
+              readOnly
+              placeholder="Precio auto"
+              className={`${inputClass} text-emerald-300`}
+            />
+            {isReseller && form.serviceId && (
+              <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-violet-600 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] text-white">
+                Reseller
+              </span>
+            )}
+          </div>
+        </DrawerField>
+        <DrawerField label="Duración">
+          <input
+            type="text"
+            value={form.durationLabel || '1 Mes'}
+            readOnly
+            placeholder="Duración auto"
+            className={`${inputClass} text-sky-300`}
+          />
+        </DrawerField>
+        <DrawerField label="Fecha de inicio">
+          <input
+            type="date"
+            name="startDate"
+            value={form.startDate}
+            onChange={handleChange}
+            className={inputClass}
+          />
+        </DrawerField>
+        <DrawerField label="Fecha de vencimiento">
+          <input
+            type="date"
+            name="expiryDate"
+            value={form.expiryDate}
+            onChange={handleChange}
+            className={inputClass}
+          />
+        </DrawerField>
+      </DrawerSection>
+
+      <DrawerSection icon={Lock} title="Credenciales del Servicio">
+        <DrawerField label="Email de acceso">
+          <input
+            type="email"
+            name="credentialEmail"
+            placeholder="email@servicio.com"
+            value={form.credentialEmail}
+            onChange={handleChange}
+            className={inputClass}
+          />
+        </DrawerField>
+        <DrawerField label="Contraseña">
+          <input
+            type="password"
+            name="credentialPassword"
+            placeholder="••••••••"
+            value={form.credentialPassword}
+            onChange={handleChange}
+            className={inputClass}
+          />
+        </DrawerField>
+        <DrawerField label="ID-Externo (solo admin)">
+          <input
+            type="text"
+            name="externalId"
+            placeholder="ID-Externo"
+            value={form.externalId}
+            onChange={handleChange}
+            className={inputClass}
+          />
+        </DrawerField>
+        <DrawerField label="Nombre de perfil">
+          <input
+            type="text"
+            name="profileName"
+            placeholder="Perfil 1"
+            value={form.profileName}
+            onChange={handleChange}
+            className={inputClass}
+          />
+        </DrawerField>
+        <DrawerField label="PIN/Código">
+          <input
+            type="text"
+            name="profilePin"
+            placeholder="1234"
+            value={form.profilePin}
+            onChange={handleChange}
+            className={inputClass}
+          />
+        </DrawerField>
+      </DrawerSection>
+    </AdminDrawer>
   );
 }

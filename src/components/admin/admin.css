@@ -245,6 +245,20 @@
 .admin-drawer .df { padding:14px 20px; border-top:0.5px solid var(--admin-border); display:flex; gap:10px; flex-shrink:0; }
 .admin-drawer .df > .admin-btn.primary { flex:1; text-align:center; }
 
+/* Native select/option popups otherwise follow the OS light theme even
+   inside our dark UI, showing a white dropdown list. color-scheme nudges
+   the popup chrome; explicit option colors force the row backgrounds
+   themselves, since Chromium renders those independently of color-scheme. */
+.admin-root select,
+.admin-drawer select {
+  color-scheme: dark;
+}
+.admin-root select option,
+.admin-drawer select option {
+  background-color: var(--admin-surface2);
+  color: var(--admin-text);
+}
+
 /* Drawer form block ("fs"): icon + uppercase title + 2-col grid. */
 .fs { background: var(--admin-surface2); border:0.5px solid var(--admin-border); border-radius:9px; padding:13px 14px; }
 .fs .fs-head { display:flex; align-items:center; gap:7px; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.13em; color: rgba(255,255,255,0.45); margin-bottom:10px; }
