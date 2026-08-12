@@ -11,7 +11,12 @@ interface ManualSubscriptionModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  services: Array<{ id: string; name: string; price: number; plan_type: string | null }>;
+  services: Array<{ id: string; name: string; price: number; plan_type: string | null; category: string | null }>;
+}
+
+interface ComboIncludedService {
+  id: string;
+  name: string;
 }
 
 interface LinkedProfile {
@@ -81,7 +86,11 @@ export function ManualSubscriptionModal({
   const [resellerPrices, setResellerPrices] = useState<Record<string, ResellerPriceEntry>>({});
   const [emailStatus, setEmailStatus] = useState<'idle' | 'searching' | 'found' | 'not_found' | 'invalid'>('idle');
   const [emailMessage, setEmailMessage] = useState('');
+  const [comboIncludedServices, setComboIncludedServices] = useState<ComboIncludedService[]>([]);
+  const [loadingComboItems, setLoadingComboItems] = useState(false);
   const searchTimeoutRef = useRef<number | null>(null);
+
+  const isCombo = comboIncludedServices.length > 0;
 
   useEffect(() => {
     const email = form.clientEmail.trim().toLowerCase();
@@ -252,6 +261,32 @@ export function ManualSubscriptionModal({
       startDate,
       expiryDate,
     }));
+
+    setComboIncludedServices([]);
+
+    if (selectedService?.category === 'Combos') {
+      setLoadingComboItems(true);
+      supabase
+        .from('combo_items')
+        .select('included_service_id, sort_order, services:included_service_id(id, name)')
+        .eq('combo_service_id', selectedService.id)
+        .order('sort_order', { ascending: true })
+        .then(({ data, error }) => {
+          if (error) {
+            console.error('[ManualSubscriptionModal] Error fetching combo_items:', error);
+            toast.error('No se pudieron cargar los servicios incluidos en el combo.');
+            return;
+          }
+          const included = (data || [])
+            .map((item: any) => item.services ? { id: item.services.id, name: item.services.name } : null)
+            .filter(Boolean) as ComboIncludedService[];
+          if (included.length === 0) {
+            toast.error('Este combo no tiene servicios configurados en el catálogo (combo_items). Configúralo antes de continuar.');
+          }
+          setComboIncludedServices(included);
+        })
+        .finally(() => setLoadingComboItems(false));
+    }
   };
 
   const handleChange = (
@@ -321,6 +356,12 @@ export function ManualSubscriptionModal({
       const selectedService = services.find((svc) => svc.id === form.serviceId) ||
         (form.serviceName ? services.find((svc) => svc.name === form.serviceName) : null);
 
+      if (selectedService?.category === 'Combos' && comboIncludedServices.length === 0) {
+        toast.error('Este combo no tiene servicios configurados en el catálogo. Configúralo antes de continuar.');
+        setLoading(false);
+        return;
+      }
+
       const planType = selectedService?.plan_type ? String(selectedService.plan_type).trim() : '';
       if (!planType) {
         toast.error('El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.');
@@ -352,8 +393,8 @@ export function ManualSubscriptionModal({
         service_name: form.serviceName,
         status: 'active',
         subscription_code: form.externalId || null,
-        profile_name: form.profileName || null,
-        profile_pin: form.profilePin || null,
+        profile_name: isCombo ? null : (form.profileName || null),
+        profile_pin: isCombo ? null : (form.profilePin || null),
         duration_days: durationDays,
         last_renewal: getVETDateInputISO(startDate),
         next_renewal: getVETDateInputISO(expiryDate),
@@ -386,7 +427,23 @@ export function ManualSubscriptionModal({
         toast.error('Suscripción creada, pero no se pudo registrar el pago inicial. Contacta soporte técnico.');
       }
 
-      if (form.credentialEmail || form.credentialPassword) {
+      if (isCombo) {
+        const itemsToInsert = comboIncludedServices.map((includedService, index) => ({
+          subscription_id: newSub.id,
+          service_id: includedService.id,
+          service_name: includedService.name,
+          sort_order: index,
+        }));
+
+        const { error: comboItemsError } = await supabase
+          .from('combo_subscription_items')
+          .insert(itemsToInsert);
+
+        if (comboItemsError) {
+          console.error('[ManualSubscriptionModal] Error creando combo_subscription_items:', comboItemsError);
+          toast.error('Suscripción creada, pero no se pudieron registrar los servicios del combo. Contacta soporte técnico.');
+        }
+      } else if (form.credentialEmail || form.credentialPassword) {
         const { error: credError } = await supabase.rpc('set_subscription_credentials', {
           _subscription_id: newSub.id,
           _credential_email: form.credentialEmail || null,
@@ -421,6 +478,7 @@ export function ManualSubscriptionModal({
       setLinkedProfile(null);
       setEmailStatus('idle');
       setEmailMessage('');
+      setComboIncludedServices([]);
     } catch (err: any) {
       console.error('[ManualSubscriptionModal] Error:', err);
       toast.error(err?.message || 'Error al crear la suscripción manual');
@@ -506,6 +564,18 @@ export function ManualSubscriptionModal({
             </SelectContent>
           </Select>
         </DrawerField>
+        {loadingComboItems && (
+          <div className="full">
+            <p className="text-[11px] text-slate-400">Cargando servicios del combo...</p>
+          </div>
+        )}
+        {isCombo && (
+          <div className="full">
+            <p className="text-[11px] text-emerald-400">
+              📦 Combo con {comboIncludedServices.length} servicio(s): {comboIncludedServices.map((s) => s.name).join(', ')}
+            </p>
+          </div>
+        )}
         <DrawerField label="Precio">
           <div className="relative">
             <input
@@ -552,52 +622,62 @@ export function ManualSubscriptionModal({
       </DrawerSection>
 
       <DrawerSection icon={Lock} title="Credenciales del Servicio">
-        <DrawerField label="Email de acceso">
-          <input
-            type="email"
-            name="credentialEmail"
-            placeholder="email@servicio.com"
-            value={form.credentialEmail}
-            onChange={handleChange}
-            className={inputClass}
-          />
-        </DrawerField>
-        <DrawerField label="Contraseña">
-          <input
-            type="password"
-            name="credentialPassword"
-            placeholder="••••••••"
-            value={form.credentialPassword}
-            onChange={handleChange}
-            className={inputClass}
-          />
-        </DrawerField>
+        {isCombo ? (
+          <div className="full">
+            <p className="text-[11px] text-slate-400">
+              Este es un combo de {comboIncludedServices.length} servicio(s). Las credenciales, perfil y PIN de cada servicio incluido ({comboIncludedServices.map((s) => s.name).join(', ')}) se asignan después de crear la suscripción, desde "Editar suscripción".
+            </p>
+          </div>
+        ) : (
+          <>
+            <DrawerField label="Email de acceso">
+              <input
+                type="email"
+                name="credentialEmail"
+                placeholder="email@servicio.com"
+                value={form.credentialEmail}
+                onChange={handleChange}
+                className={inputClass}
+              />
+            </DrawerField>
+            <DrawerField label="Contraseña">
+              <input
+                type="password"
+                name="credentialPassword"
+                placeholder="••••••••"
+                value={form.credentialPassword}
+                onChange={handleChange}
+                className={inputClass}
+              />
+            </DrawerField>
+            <DrawerField label="Nombre de perfil">
+              <input
+                type="text"
+                name="profileName"
+                placeholder="Perfil 1"
+                value={form.profileName}
+                onChange={handleChange}
+                className={inputClass}
+              />
+            </DrawerField>
+            <DrawerField label="PIN/Código">
+              <input
+                type="text"
+                name="profilePin"
+                placeholder="1234"
+                value={form.profilePin}
+                onChange={handleChange}
+                className={inputClass}
+              />
+            </DrawerField>
+          </>
+        )}
         <DrawerField label="ID-Externo (solo admin)">
           <input
             type="text"
             name="externalId"
             placeholder="ID-Externo"
             value={form.externalId}
-            onChange={handleChange}
-            className={inputClass}
-          />
-        </DrawerField>
-        <DrawerField label="Nombre de perfil">
-          <input
-            type="text"
-            name="profileName"
-            placeholder="Perfil 1"
-            value={form.profileName}
-            onChange={handleChange}
-            className={inputClass}
-          />
-        </DrawerField>
-        <DrawerField label="PIN/Código">
-          <input
-            type="text"
-            name="profilePin"
-            placeholder="1234"
-            value={form.profilePin}
             onChange={handleChange}
             className={inputClass}
           />

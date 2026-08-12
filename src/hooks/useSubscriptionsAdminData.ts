@@ -15,7 +15,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   const [highlightedRows, setHighlightedRows] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [services, setServices] = useState<Array<{ id: string; name: string; price: number; plan_type: string | null }>>([]);
+  const [services, setServices] = useState<Array<{ id: string; name: string; price: number; plan_type: string | null; category: string | null }>>([]);
   const [providerCosts, setProviderCosts] = useState<Array<{ id: string; service_name: string; cost_per_account: number | null; cost_per_profile: number | null; profiles_per_account: number | null; tipo: string | null; is_active: boolean; service_id?: string | null }>>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [resellerPrices, setResellerPrices] = useState<Array<{ user_id: string; service_id: string; custom_price: number | null }>>([]);
@@ -55,7 +55,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     try {
       const { data, error } = await supabase
         .from('services')
-        .select('id, name, price, plan_type')
+        .select('id, name, price, plan_type, category')
         .eq('is_available', true)
         .order('name');
 
