@@ -43,7 +43,7 @@ export function SubscriptionFiltersBar({
         <input
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Buscar por cliente o servicio..."
+          placeholder="Buscar por cliente, correo de suscripción o servicio..."
           className="w-full rounded-3xl border border-border bg-secondary/70 py-2 sm:py-3 pl-10 sm:pl-12 pr-3 sm:pr-4 text-xs sm:text-sm text-white outline-none focus:border-primary transition"
         />
       </div>

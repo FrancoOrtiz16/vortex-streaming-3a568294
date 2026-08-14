@@ -20,6 +20,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [resellerPrices, setResellerPrices] = useState<Array<{ user_id: string; service_id: string; custom_price: number | null }>>([]);
   const [accountProfitBySubId, setAccountProfitBySubId] = useState<Record<string, number>>({});
+  const [decryptedEmailBySubId, setDecryptedEmailBySubId] = useState<Record<string, string>>({});
 
   const isMountedRef = useRef(true);
   const profileCacheRef = useRef<Map<string, ProfileInfo>>(new Map());
@@ -146,6 +147,20 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
             if (row.ganancia !== null) profitMap[row.subscription_id] = Number(row.ganancia);
           });
           if (isMountedRef.current) setAccountProfitBySubId(profitMap);
+        }
+
+        const { data: credsData, error: credsError } = await supabase.rpc(
+          'get_subscriptions_credentials_batch',
+          { _subscription_ids: subIds }
+        );
+        if (!credsError && credsData) {
+          const emailMap: Record<string, string> = {};
+          (credsData as { id: string; credential_email: string | null }[]).forEach((row) => {
+            if (row.id && row.credential_email) emailMap[row.id] = row.credential_email;
+          });
+          if (isMountedRef.current) setDecryptedEmailBySubId(emailMap);
+        } else if (credsError) {
+          console.error('[useSubscriptionsAdminData] Error descifrando credenciales para búsqueda:', credsError);
         }
       }
     } catch (err: any) {
@@ -288,6 +303,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     providerAccounts,
     resellerPrices,
     accountProfitBySubId,
+    decryptedEmailBySubId,
     fetchAll,
   };
 }

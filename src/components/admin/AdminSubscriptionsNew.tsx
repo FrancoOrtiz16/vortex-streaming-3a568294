@@ -170,15 +170,17 @@ export default function AdminSubscriptionsNew() {
     if (q) {
       list = list.filter((r) => {
         const email = r.profile_email || '';
+        const credentialEmail = data.decryptedEmailBySubId[r.id] || '';
         return (
           r.client_label.toLowerCase().includes(q) ||
           email.toLowerCase().includes(q) ||
+          credentialEmail.toLowerCase().includes(q) ||
           r.service_name.toLowerCase().includes(q)
         );
       });
     }
     return list;
-  }, [rowsWithProfit, search, filter]);
+  }, [rowsWithProfit, search, filter, data.decryptedEmailBySubId]);
 
   const groupedUsers = useMemo(() => {
     const groups = new Map<string, Omit<UserGroup, 'subscriptions' | 'activeSubscriptionCount' | 'anyExpiringSoon' | 'initials'>>();
