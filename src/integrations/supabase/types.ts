@@ -983,6 +983,7 @@ export type Database = {
           notes: string | null
           owner_id: string | null
           profiles_per_account: number
+          service_id: string | null
           updated_at: string
         }
         Insert: {
@@ -994,6 +995,7 @@ export type Database = {
           notes?: string | null
           owner_id?: string | null
           profiles_per_account?: number
+          service_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -1005,6 +1007,7 @@ export type Database = {
           notes?: string | null
           owner_id?: string | null
           profiles_per_account?: number
+          service_id?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -1014,6 +1017,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "tenant_owners"
             referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "providers_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
           },
         ]
       }

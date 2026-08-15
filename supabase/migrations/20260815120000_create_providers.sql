@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS public.providers (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid REFERENCES public.tenant_owners(user_id),
   name text NOT NULL,
+  service_id uuid REFERENCES public.services(id) ON DELETE SET NULL,
   cost_per_account numeric NOT NULL DEFAULT 0,
   profiles_per_account integer NOT NULL DEFAULT 1,
   notes text,
@@ -11,6 +12,8 @@ CREATE TABLE IF NOT EXISTS public.providers (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE INDEX IF NOT EXISTS idx_providers_service_id ON public.providers(service_id);
 
 ALTER TABLE public.provider_costs
   ADD COLUMN IF NOT EXISTS provider_id uuid REFERENCES public.providers(id) ON DELETE SET NULL;

@@ -48,6 +48,7 @@ interface ProviderCostForm {
 interface Provider {
   id: string;
   name: string;
+  service_id: string | null;
   cost_per_account: number;
   profiles_per_account: number;
   notes: string | null;
@@ -57,6 +58,7 @@ interface Provider {
 interface ProviderForm {
   id?: string;
   name: string;
+  service_id: string | null;
   cost_per_account: number;
   profiles_per_account: number;
   notes: string;
@@ -85,6 +87,7 @@ const emptyCost: ProviderCostForm = {
 
 const emptyProvider: ProviderForm = {
   name: '',
+  service_id: null,
   cost_per_account: 0,
   profiles_per_account: 1,
   notes: '',
@@ -245,7 +248,7 @@ export function ProviderCostsSection() {
   const fetchProviders = async () => {
     const { data, error } = await supabase
       .from('providers')
-      .select('id, name, cost_per_account, profiles_per_account, notes, is_active')
+      .select('id, name, service_id, cost_per_account, profiles_per_account, notes, is_active')
       .eq('is_active', true)
       .order('name', { ascending: true });
 
@@ -264,6 +267,7 @@ export function ProviderCostsSection() {
     setEditingProvider({
       id: provider.id,
       name: provider.name,
+      service_id: provider.service_id,
       cost_per_account: provider.cost_per_account,
       profiles_per_account: provider.profiles_per_account,
       notes: provider.notes || '',
@@ -276,11 +280,16 @@ export function ProviderCostsSection() {
       toast.error('El nombre del proveedor es obligatorio');
       return;
     }
+    if (!editingProvider.service_id) {
+      toast.error('Selecciona a qué servicio corresponde este proveedor');
+      return;
+    }
 
     setSavingProvider(true);
     try {
       const payload = {
         name: editingProvider.name.trim(),
+        service_id: editingProvider.service_id,
         cost_per_account: editingProvider.cost_per_account,
         profiles_per_account: Math.max(1, editingProvider.profiles_per_account),
         notes: editingProvider.notes || null,
@@ -400,10 +409,11 @@ export function ProviderCostsSection() {
   const providerNameById = useMemo(() => {
     const map: Record<string, string> = {};
     providers.forEach((provider) => {
-      map[provider.id] = provider.name;
+      const serviceName = serviceOptions.find((svc) => svc.id === provider.service_id)?.name;
+      map[provider.id] = serviceName || provider.name;
     });
     return map;
-  }, [providers]);
+  }, [providers, serviceOptions]);
 
   // Filas del mismo proveedor real (vinculado o por nombre de servicio) se
   // ordenan juntas para que la tabla se lea agrupada en vez de mezclada.
@@ -664,7 +674,10 @@ export function ProviderCostsSection() {
             {providers.map((provider) => (
               <div key={provider.id} className="flex items-center justify-between gap-3 rounded-lg bg-secondary/50 px-3 py-2">
                 <div>
-                  <div className="text-sm font-medium">{provider.name}</div>
+                  <div className="text-sm font-medium">
+                    {serviceOptions.find((svc) => svc.id === provider.service_id)?.name || 'Sin servicio vinculado'}
+                    <span className="text-muted-foreground font-normal"> · {provider.name}</span>
+                  </div>
                   <div className="text-xs text-muted-foreground">
                     {formatMoney(provider.cost_per_account)} / cuenta · {provider.profiles_per_account} perfiles
                   </div>
@@ -683,11 +696,26 @@ export function ProviderCostsSection() {
             {editingProvider ? (
               <div className="rounded-lg border border-border p-3 grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Nombre del proveedor</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio</label>
+                  <select
+                    value={editingProvider.service_id ?? ''}
+                    onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, service_id: e.target.value || null }))}
+                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                  >
+                    <option value="">Selecciona el servicio (Netflix, Disney+...)</option>
+                    {serviceOptions.map((service) => (
+                      <option key={service.id} value={service.id}>
+                        {service.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">A quién le pagas (proveedor)</label>
                   <input
                     value={editingProvider.name}
                     onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, name: e.target.value }))}
-                    placeholder="Netflix, Disney+, Mikrostore..."
+                    placeholder="Mikrostore, cuenta directa, Adrianny..."
                     className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                   />
                 </div>
@@ -864,7 +892,7 @@ export function ProviderCostsSection() {
                   <option value="">Sin proveedor (costo manual)</option>
                   {providers.map((provider) => (
                     <option key={provider.id} value={provider.id}>
-                      {provider.name}
+                      {serviceOptions.find((svc) => svc.id === provider.service_id)?.name || 'Sin servicio'} · {provider.name}
                     </option>
                   ))}
                 </select>
