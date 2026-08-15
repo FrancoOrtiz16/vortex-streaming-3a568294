@@ -294,6 +294,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const handleOpenPlanModal = () => {
+    if (isOutOfStock) return;
+
     setPlanModalStep('types');
     setActiveAccountType(null);
     setJustAdded(null);
@@ -820,21 +822,21 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
         <button
           onClick={allHaveAccountType ? handleOpenPlanModal : handleAdd}
-          disabled={!allHaveAccountType && isOutOfStock}
+          disabled={isOutOfStock}
           className="w-full flex h-8 sm:h-9 md:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-[rgba(255,255,255,0.25)] bg-[rgba(255,255,255,0.12)] text-[0.625rem] sm:text-xs font-semibold text-white transition-all duration-300 will-change-transform hover:bg-[rgba(255,255,255,0.2)] hover:border-[rgba(255,255,255,0.4)] hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[rgba(255,255,255,0.12)] disabled:hover:border-[rgba(255,255,255,0.25)]"
           style={{
-            backgroundColor: (!allHaveAccountType && isOutOfStock) ? 'rgba(100,116,139,0.15)' : 'rgba(255,255,255,0.12)',
-            borderColor: (!allHaveAccountType && isOutOfStock) ? 'rgba(148,163,184,0.25)' : 'rgba(255,255,255,0.25)',
-            color: (!allHaveAccountType && isOutOfStock) ? '#cbd5e1' : '#ffffff',
+            backgroundColor: isOutOfStock ? 'rgba(100,116,139,0.15)' : 'rgba(255,255,255,0.12)',
+            borderColor: isOutOfStock ? 'rgba(148,163,184,0.25)' : 'rgba(255,255,255,0.25)',
+            color: isOutOfStock ? '#cbd5e1' : '#ffffff',
             backdropFilter: 'blur(4px)',
           }}
         >
           <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[rgba(255,255,255,0.7)]" />
           <span className="hidden sm:inline">
-            {allHaveAccountType ? 'Ver planes disponibles' : (isOutOfStock ? 'Agotado' : 'Añadir al Carrito')}
+            {isOutOfStock ? 'Agotado' : (allHaveAccountType ? 'Ver planes disponibles' : 'Añadir al Carrito')}
           </span>
           <span className="sm:hidden">
-            {allHaveAccountType ? 'Ver planes' : (isOutOfStock ? 'Agotado' : 'Añadir')}
+            {isOutOfStock ? 'Agotado' : (allHaveAccountType ? 'Ver planes' : 'Añadir')}
           </span>
         </button>
 
