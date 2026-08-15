@@ -112,17 +112,13 @@ export function UsersSection() {
     }
   };
 
-  const fetchAdminRolesForVisibleUsers = async (userIds: string[]) => {
-    if (userIds.length === 0) {
-      setAdminUserIds(new Set());
-      return;
-    }
-
+  // Se trae el set completo (no solo la página visible) porque también se usa
+  // para excluir admins de los KPIs agregados de "Usuarios registrados".
+  const fetchAllAdminUserIds = async () => {
     try {
       const { data, error } = await supabase
         .from('user_roles')
         .select('user_id')
-        .in('user_id', userIds)
         .eq('role', 'admin' as any);
 
       if (error) {
@@ -211,6 +207,7 @@ export function UsersSection() {
     let isMounted = true;
 
     void fetchData();
+    void fetchAllAdminUserIds();
 
     // Restore scroll position if admin reloaded page
     try {
@@ -261,7 +258,7 @@ export function UsersSection() {
   }, [profiles.length]);
 
   const [resellerActiveCount, setResellerActiveCount] = useState(0);
-  const [activeServiceUserCount, setActiveServiceUserCount] = useState(0);
+  const [activeServiceUserIds, setActiveServiceUserIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     const fetchGlobalCounts = async () => {
@@ -277,7 +274,7 @@ export function UsersSection() {
 
       try {
         const { data } = await supabase.from('subscriptions').select('user_id').eq('status', 'active');
-        setActiveServiceUserCount(new Set((data ?? []).map((row) => row.user_id)).size);
+        setActiveServiceUserIds(new Set((data ?? []).map((row) => row.user_id)));
       } catch (e) {
         console.warn('[UsersSection] active service count fetch failed:', e);
       }
@@ -285,9 +282,21 @@ export function UsersSection() {
     void fetchGlobalCounts();
   }, [profiles.length]);
 
+  // El admin puede tener su propio perfil/servicio de prueba, pero nunca debe
+  // contar como un usuario/cliente normal en estos KPIs.
+  const nonAdminProfiles = useMemo(
+    () => profiles.filter((p) => !adminUserIds.has(p.user_id)),
+    [profiles, adminUserIds],
+  );
+
+  const activeServiceUserCount = useMemo(
+    () => Array.from(activeServiceUserIds).filter((id) => !adminUserIds.has(id)).length,
+    [activeServiceUserIds, adminUserIds],
+  );
+
   const usersWithoutWhatsapp = useMemo(
-    () => profiles.filter((p) => !p.phone || !p.phone.trim()).length,
-    [profiles],
+    () => nonAdminProfiles.filter((p) => !p.phone || !p.phone.trim()).length,
+    [nonAdminProfiles],
   );
 
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
@@ -328,7 +337,6 @@ export function UsersSection() {
   useEffect(() => {
     void fetchActiveSubscriptionsForVisibleUsers(visibleUserIds);
     void fetchResellerRolesForVisibleUsers(visibleUserIds);
-    void fetchAdminRolesForVisibleUsers(visibleUserIds);
   }, [visibleUserIds]);
 
   useEffect(() => {
@@ -495,13 +503,13 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
       </div>
 
       <div className="kpis">
-        <MetricTile label="Usuarios registrados" value={profiles.length} />
+        <MetricTile label="Usuarios registrados" value={nonAdminProfiles.length} />
         <MetricTile label="Revendedores activos" value={resellerActiveCount} color="var(--admin-purple)" />
         <MetricTile
           label="Con servicio activo"
           value={activeServiceUserCount}
           color="var(--admin-green)"
-          hint={profiles.length > 0 ? `${Math.round((activeServiceUserCount / profiles.length) * 100)}% de la base` : undefined}
+          hint={nonAdminProfiles.length > 0 ? `${Math.round((activeServiceUserCount / nonAdminProfiles.length) * 100)}% de la base` : undefined}
         />
         <MetricTile label="Sin WhatsApp" value={usersWithoutWhatsapp} color="var(--admin-amber)" critical={usersWithoutWhatsapp > 0} hint="No se les puede entregar" />
       </div>

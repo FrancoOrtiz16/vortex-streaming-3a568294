@@ -67,15 +67,30 @@ export function ActivitySection() {
       return;
     }
 
-    const rows = (data as PageEvent[]) || [];
+    const allRows = (data as PageEvent[]) || [];
+    const userIds = Array.from(new Set(allRows.map(r => r.user_id).filter(Boolean))) as string[];
+
+    // Un admin puede navegar la tienda para probarla, pero eso nunca debe
+    // contar como actividad de un visitante/usuario normal.
+    let adminIds = new Set<string>();
+    if (userIds.length > 0) {
+      const { data: adminRoles } = await supabase
+        .from('user_roles')
+        .select('user_id')
+        .in('user_id', userIds)
+        .eq('role', 'admin' as any);
+      adminIds = new Set(((adminRoles || []) as Array<{ user_id: string }>).map(r => r.user_id));
+    }
+
+    const rows = allRows.filter(r => !r.user_id || !adminIds.has(r.user_id));
     setEvents(rows);
 
-    const userIds = Array.from(new Set(rows.map(r => r.user_id).filter(Boolean))) as string[];
-    if (userIds.length > 0) {
+    const nonAdminUserIds = userIds.filter(id => !adminIds.has(id));
+    if (nonAdminUserIds.length > 0) {
       const { data: profiles } = await supabase
         .from('profiles')
         .select('user_id, display_name, email')
-        .in('user_id', userIds);
+        .in('user_id', nonAdminUserIds);
       const map: Record<string, string> = {};
       (profiles || []).forEach((p: { user_id: string; display_name: string | null; email: string | null }) => {
         map[p.user_id] = p.display_name || p.email || p.user_id.slice(0, 8);

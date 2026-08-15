@@ -17,11 +17,11 @@ import {
 } from '@/store/cartStore';
 
 export function useCart() {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
 
   useEffect(() => {
-    initCartForUser(user?.id ?? null);
-  }, [user?.id]);
+    initCartForUser(user?.id ?? null, isAdmin);
+  }, [user?.id, isAdmin]);
 
   const items = useSyncExternalStore(subscribeCart, getCartItems);
   const count = useSyncExternalStore(subscribeCart, getCartCount);

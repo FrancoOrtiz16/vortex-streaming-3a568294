@@ -33,6 +33,7 @@ export interface CartItem {
 let listeners: (() => void)[] = [];
 let cartItems: CartItem[] = [];
 let currentUserId: string | null = null;
+let currentUserIsAdmin = false;
 let unsubscribeStorage: (() => void) | null = null;
 
 function notify() {
@@ -50,6 +51,8 @@ function syncCartSnapshotToServer() {
 
   const userId = currentUserId;
   if (!userId) return;
+  // El carrito de prueba de un admin no debe aparecer como "carrito abandonado" de un cliente.
+  if (currentUserIsAdmin) return;
 
   cartSyncTimer = setTimeout(() => {
     const snapshotItems = cartItems.map(i => ({
@@ -77,9 +80,10 @@ function syncCartSnapshotToServer() {
   }, CART_SYNC_DEBOUNCE_MS);
 }
 
-export function initCartForUser(userId: string | null) {
+export function initCartForUser(userId: string | null, isAdmin = false) {
   currentUserId = userId;
-  
+  currentUserIsAdmin = isAdmin;
+
   // Limpiar suscripción anterior si existe
   if (unsubscribeStorage) {
     unsubscribeStorage();
@@ -107,11 +111,13 @@ function persistCart() {
 export function addToCart(product: CartProduct) {
   if (!product?.id) return;
 
-  trackEvent('add_to_cart', typeof window !== 'undefined' ? window.location.pathname : '/', currentUserId, {
-    product_id: product.id,
-    product_name: product.name,
-    price: product.price,
-  });
+  if (!currentUserIsAdmin) {
+    trackEvent('add_to_cart', typeof window !== 'undefined' ? window.location.pathname : '/', currentUserId, {
+      product_id: product.id,
+      product_name: product.name,
+      price: product.price,
+    });
+  }
 
   // Renovaciones SÍ deduplican por subscription_id (no tiene sentido duplicarlas).
   // Las compras nuevas pueden tener la misma identificación de producto pero
@@ -163,9 +169,11 @@ export function addToCart(product: CartProduct) {
 
 export function removeFromCart(key: string) {
   cartItems = cartItems.filter(i => i.product.cart_key !== key && i.product.id !== key);
-  trackEvent('remove_from_cart', typeof window !== 'undefined' ? window.location.pathname : '/', currentUserId, {
-    key,
-  });
+  if (!currentUserIsAdmin) {
+    trackEvent('remove_from_cart', typeof window !== 'undefined' ? window.location.pathname : '/', currentUserId, {
+      key,
+    });
+  }
   persistCart();
   notify();
 }

@@ -30,14 +30,17 @@ const queryClient = new QueryClient();
 
 function AnalyticsTracker() {
   const location = useLocation();
-  const { user, loading } = useAuth();
+  const { user, loading, isAdmin } = useAuth();
 
   useEffect(() => {
     // Esperamos a que se resuelva la sesión para no registrar la primera
     // visita de un usuario logueado como "Invitado" (auth.getSession() es async).
     if (loading) return;
+    // El admin puede navegar la tienda para probarla, pero eso nunca debe
+    // contar como actividad de un visitante/usuario normal.
+    if (isAdmin) return;
     trackPageView(location.pathname, user?.id ?? null);
-  }, [location.pathname, user?.id, loading]);
+  }, [location.pathname, user?.id, loading, isAdmin]);
 
   return null;
 }
