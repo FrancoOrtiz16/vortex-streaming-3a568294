@@ -899,6 +899,7 @@ export type Database = {
           notes: string | null
           owner_id: string | null
           profiles_per_account: number
+          provider_id: string | null
           sale_price_per_profile: number | null
           service_id: string | null
           service_name: string
@@ -916,6 +917,7 @@ export type Database = {
           notes?: string | null
           owner_id?: string | null
           profiles_per_account?: number
+          provider_id?: string | null
           sale_price_per_profile?: number | null
           service_id?: string | null
           service_name: string
@@ -933,6 +935,7 @@ export type Database = {
           notes?: string | null
           owner_id?: string | null
           profiles_per_account?: number
+          provider_id?: string | null
           sale_price_per_profile?: number | null
           service_id?: string | null
           service_name?: string
@@ -955,11 +958,62 @@ export type Database = {
             referencedColumns: ["user_id"]
           },
           {
+            foreignKeyName: "provider_costs_provider_id_fkey"
+            columns: ["provider_id"]
+            isOneToOne: false
+            referencedRelation: "providers"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "provider_costs_service_id_fkey"
             columns: ["service_id"]
             isOneToOne: false
             referencedRelation: "services"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      providers: {
+        Row: {
+          cost_per_account: number
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          notes: string | null
+          owner_id: string | null
+          profiles_per_account: number
+          updated_at: string
+        }
+        Insert: {
+          cost_per_account?: number
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          notes?: string | null
+          owner_id?: string | null
+          profiles_per_account?: number
+          updated_at?: string
+        }
+        Update: {
+          cost_per_account?: number
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          notes?: string | null
+          owner_id?: string | null
+          profiles_per_account?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "providers_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
           },
         ]
       }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   Pencil,
@@ -27,6 +27,7 @@ interface ProviderCost {
   service_id?: string | null;
   sale_price_per_profile?: number | null;
   linked_subscription_id?: string | null;
+  provider_id?: string | null;
 }
 
 interface ProviderCostForm {
@@ -41,6 +42,31 @@ interface ProviderCostForm {
   service_id?: string | null;
   sale_price_per_profile?: number;
   linked_subscription_id?: string | null;
+  provider_id?: string | null;
+}
+
+interface Provider {
+  id: string;
+  name: string;
+  cost_per_account: number;
+  profiles_per_account: number;
+  notes: string | null;
+  is_active: boolean;
+}
+
+interface ProviderForm {
+  id?: string;
+  name: string;
+  cost_per_account: number;
+  profiles_per_account: number;
+  notes: string;
+}
+
+interface ProfileEconomics {
+  active: number;
+  free: number;
+  realCostPerProfile: number | null;
+  profit: number;
 }
 
 const emptyCost: ProviderCostForm = {
@@ -54,12 +80,56 @@ const emptyCost: ProviderCostForm = {
   service_id: null,
   sale_price_per_profile: 0,
   linked_subscription_id: null,
+  provider_id: null,
+};
+
+const emptyProvider: ProviderForm = {
+  name: '',
+  cost_per_account: 0,
+  profiles_per_account: 1,
+  notes: '',
 };
 
 const formatMoney = (value: number) => `$${value.toFixed(2)}`;
 
+// Costo real, perfiles activos/libres y ganancia por perfil: una sola
+// definición usada por la tabla de escritorio, las tarjetas móviles y
+// cualquier otro lugar que necesite estos números por fila.
+function computeProfileEconomics(
+  cost: ProviderCost,
+  activeCounts: Record<string, number>,
+  linkedActiveMap: Record<string, boolean>
+): ProfileEconomics {
+  const salePrice = cost.sale_price_per_profile ?? 0;
+
+  if (cost.tipo === 'profile') {
+    const isActive = cost.linked_subscription_id
+      ? linkedActiveMap[cost.linked_subscription_id] || false
+      : false;
+    return {
+      active: isActive ? 1 : 0,
+      free: isActive ? 0 : 1,
+      realCostPerProfile: null,
+      profit: salePrice - (cost.cost_per_profile || 0),
+    };
+  }
+
+  const email = cost.account_email;
+  const active = email ? activeCounts[email] || 0 : 0;
+  const totalProfiles = cost.profiles_per_account || 0;
+  const free = Math.max(0, totalProfiles - active);
+  const realCostPerProfile = active > 0 ? cost.cost_per_account / active : null;
+  const perProfileCostForProfit = (cost.cost_per_account || 0) / Math.max(1, active);
+
+  return { active, free, realCostPerProfile, profit: salePrice - perProfileCostForProfit };
+}
+
 export function ProviderCostsSection() {
   const [costs, setCosts] = useState<ProviderCost[]>([]);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [providersOpen, setProvidersOpen] = useState(false);
+  const [editingProvider, setEditingProvider] = useState<ProviderForm | null>(null);
+  const [savingProvider, setSavingProvider] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [serviceOptions, setServiceOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [servicePricesById, setServicePricesById] = useState<Record<string, number>>({});
@@ -139,7 +209,7 @@ export function ProviderCostsSection() {
     setLoading(true);
     const { data, error } = await supabase
       .from('provider_costs')
-      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id, sale_price_per_profile, linked_subscription_id')
+      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id, sale_price_per_profile, linked_subscription_id, provider_id')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -170,6 +240,80 @@ export function ProviderCostsSection() {
       setServicePricesById(byId);
       setServicePricesByName(byName);
     }
+  };
+
+  const fetchProviders = async () => {
+    const { data, error } = await supabase
+      .from('providers')
+      .select('id, name, cost_per_account, profiles_per_account, notes, is_active')
+      .eq('is_active', true)
+      .order('name', { ascending: true });
+
+    if (!error && data) {
+      setProviders(data as Provider[]);
+    }
+  };
+
+  const openNewProviderForm = () => {
+    setEditingProvider({ ...emptyProvider });
+  };
+
+  const closeProviderForm = () => setEditingProvider(null);
+
+  const handleEditProvider = (provider: Provider) => {
+    setEditingProvider({
+      id: provider.id,
+      name: provider.name,
+      cost_per_account: provider.cost_per_account,
+      profiles_per_account: provider.profiles_per_account,
+      notes: provider.notes || '',
+    });
+  };
+
+  const handleSaveProvider = async () => {
+    if (!editingProvider) return;
+    if (!editingProvider.name.trim()) {
+      toast.error('El nombre del proveedor es obligatorio');
+      return;
+    }
+
+    setSavingProvider(true);
+    try {
+      const payload = {
+        name: editingProvider.name.trim(),
+        cost_per_account: editingProvider.cost_per_account,
+        profiles_per_account: Math.max(1, editingProvider.profiles_per_account),
+        notes: editingProvider.notes || null,
+      };
+
+      if (editingProvider.id) {
+        const { error } = await supabase.from('providers').update(payload).eq('id', editingProvider.id);
+        if (error) throw error;
+        toast.success('Proveedor actualizado. Los costos vinculados se actualizan solos.');
+      } else {
+        const { error } = await supabase.from('providers').insert(payload);
+        if (error) throw error;
+        toast.success('Proveedor creado');
+      }
+
+      await Promise.all([fetchProviders(), fetchCosts()]);
+      closeProviderForm();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error al guardar el proveedor';
+      toast.error(message);
+    } finally {
+      setSavingProvider(false);
+    }
+  };
+
+  const handleDeleteProvider = async (provider: Provider) => {
+    const { error } = await supabase.from('providers').update({ is_active: false }).eq('id', provider.id);
+    if (error) {
+      toast.error('Error al eliminar el proveedor');
+      return;
+    }
+    toast.success('Proveedor eliminado');
+    fetchProviders();
   };
 
   const fetchProviderAccountsAndActiveCounts = async () => {
@@ -243,6 +387,7 @@ export function ProviderCostsSection() {
   useEffect(() => {
     fetchCosts();
     fetchServiceNames();
+    fetchProviders();
     fetchProviderAccountsAndActiveCounts();
   }, []);
 
@@ -252,25 +397,68 @@ export function ProviderCostsSection() {
 
   const activeCosts = useMemo(() => costs.filter((cost) => cost.is_active), [costs]);
 
-  const filteredCosts = useMemo(() => {
-    if (!searchQuery.trim()) return costs;
-    const q = searchQuery.trim().toLowerCase();
-    return costs.filter((cost) => {
-      const serviceName = (cost.service_name || '').toLowerCase();
-      const accountEmail = (cost.account_email || '').toLowerCase();
-      const notes = (cost.notes || '').toLowerCase();
-      return serviceName.includes(q) || accountEmail.includes(q) || notes.includes(q);
+  const providerNameById = useMemo(() => {
+    const map: Record<string, string> = {};
+    providers.forEach((provider) => {
+      map[provider.id] = provider.name;
     });
-  }, [costs, searchQuery]);
+    return map;
+  }, [providers]);
+
+  // Filas del mismo proveedor real (vinculado o por nombre de servicio) se
+  // ordenan juntas para que la tabla se lea agrupada en vez de mezclada.
+  const groupKeyForCost = useCallback(
+    (cost: ProviderCost) => (cost.provider_id && providerNameById[cost.provider_id]) || cost.service_name,
+    [providerNameById]
+  );
+
+  const filteredCosts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const matches = !q
+      ? costs
+      : costs.filter((cost) => {
+          const serviceName = (cost.service_name || '').toLowerCase();
+          const accountEmail = (cost.account_email || '').toLowerCase();
+          const notes = (cost.notes || '').toLowerCase();
+          return serviceName.includes(q) || accountEmail.includes(q) || notes.includes(q);
+        });
+    return [...matches].sort((a, b) => groupKeyForCost(a).localeCompare(groupKeyForCost(b), 'es'));
+  }, [costs, searchQuery, groupKeyForCost]);
+
+  const rowsWithGroups = useMemo(() => {
+    let lastKey: string | null = null;
+    return filteredCosts.map((cost) => {
+      const groupKey = groupKeyForCost(cost);
+      const isNewGroup = groupKey !== lastKey;
+      lastKey = groupKey;
+      return { cost, groupKey, isNewGroup };
+    });
+  }, [filteredCosts, groupKeyForCost]);
 
   const kpiStats = useMemo(() => {
     const count = activeCosts.length;
     const total = activeCosts.reduce((sum, cost) => sum + cost.cost_per_account, 0);
-    const avg = activeCosts.length
-      ? activeCosts.reduce((sum, cost) => sum + cost.cost_per_profile, 0) / activeCosts.length
-      : 0;
+
+    // Promedio ponderado por perfiles activos: refleja el costo real del mes
+    // en vez de promediar filas planas sin importar cuántos perfiles venden.
+    let weightedSum = 0;
+    let weightTotal = 0;
+    activeCosts.forEach((cost) => {
+      const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap);
+      const perProfileCost = econ.realCostPerProfile ?? cost.cost_per_profile;
+      if (econ.active > 0) {
+        weightedSum += perProfileCost * econ.active;
+        weightTotal += econ.active;
+      }
+    });
+    const avg = weightTotal > 0
+      ? weightedSum / weightTotal
+      : activeCosts.length
+        ? activeCosts.reduce((sum, cost) => sum + cost.cost_per_profile, 0) / activeCosts.length
+        : 0;
+
     return { count, total, avg };
-  }, [activeCosts]);
+  }, [activeCosts, activeCounts, linkedActiveMap]);
 
   const previewCostPerProfile = useMemo(() => {
     if (!editing) return 0;
@@ -297,6 +485,21 @@ export function ProviderCostsSection() {
       localStorage.removeItem('provider_cost_form_draft');
       localStorage.removeItem('provider_cost_form_open');
     } catch (e) {}
+  };
+
+  const handleSelectProvider = (providerId: string) => {
+    if (!providerId) {
+      setEditing((prev) => prev && ({ ...prev, provider_id: null }));
+      return;
+    }
+    const provider = providers.find((p) => p.id === providerId);
+    if (!provider) return;
+    setEditing((prev) => prev && ({
+      ...prev,
+      provider_id: provider.id,
+      cost_per_account: provider.cost_per_account,
+      profiles_per_account: provider.profiles_per_account,
+    }));
   };
 
   const handleSave = async () => {
@@ -327,6 +530,7 @@ export function ProviderCostsSection() {
         service_id: editing.tipo === 'profile' ? editing.service_id || null : null,
         sale_price_per_profile: editing.sale_price_per_profile || 0,
         linked_subscription_id: editing.tipo === 'profile' ? (editing.linked_subscription_id || null) : null,
+        provider_id: editing.tipo === 'account' ? (editing.provider_id || null) : null,
       };
 
       if (editing.id) {
@@ -362,6 +566,7 @@ export function ProviderCostsSection() {
       service_id: cost.service_id ?? null,
       sale_price_per_profile: cost.sale_price_per_profile ?? 0,
       linked_subscription_id: cost.linked_subscription_id ?? null,
+      provider_id: cost.provider_id ?? null,
     });
     if (cost.linked_subscription_id) {
       const code = `VORTEX-${cost.linked_subscription_id.slice(0, 8).toUpperCase()}`;
@@ -434,6 +639,111 @@ export function ProviderCostsSection() {
           <Plus className="w-3.5 h-3.5" />
           <span>Nuevo costo</span>
         </button>
+      </div>
+
+      <div className="mb-6 glass rounded-xl p-4">
+        <button
+          type="button"
+          onClick={() => setProvidersOpen((v) => !v)}
+          className="w-full flex items-center justify-between gap-3"
+        >
+          <div className="text-left">
+            <h3 className="font-display font-semibold text-sm">Proveedores</h3>
+            <p className="text-xs text-muted-foreground mt-1">
+              Precio real que cobra cada proveedor. Cámbialo aquí una sola vez y se actualiza solo en todos los costos vinculados.
+            </p>
+          </div>
+          <span className="text-xs text-muted-foreground shrink-0">{providersOpen ? 'Ocultar' : 'Mostrar'}</span>
+        </button>
+
+        {providersOpen && (
+          <div className="mt-4 space-y-3">
+            {providers.length === 0 && !editingProvider && (
+              <p className="text-xs text-muted-foreground">Aún no hay proveedores registrados.</p>
+            )}
+            {providers.map((provider) => (
+              <div key={provider.id} className="flex items-center justify-between gap-3 rounded-lg bg-secondary/50 px-3 py-2">
+                <div>
+                  <div className="text-sm font-medium">{provider.name}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {formatMoney(provider.cost_per_account)} / cuenta · {provider.profiles_per_account} perfiles
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button type="button" onClick={() => handleEditProvider(provider)} className="icon-btn" title="Editar proveedor">
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button type="button" onClick={() => handleDeleteProvider(provider)} className="icon-btn danger" title="Eliminar proveedor">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {editingProvider ? (
+              <div className="rounded-lg border border-border p-3 grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Nombre del proveedor</label>
+                  <input
+                    value={editingProvider.name}
+                    onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, name: e.target.value }))}
+                    placeholder="Netflix, Disney+, Mikrostore..."
+                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Costo/cuenta ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editingProvider.cost_per_account}
+                    onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, cost_per_account: parseFloat(e.target.value) || 0 }))}
+                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Perfiles/cuenta</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editingProvider.profiles_per_account}
+                    onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, profiles_per_account: Math.max(1, parseInt(e.target.value, 10) || 1) }))}
+                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                  />
+                </div>
+                <div className="sm:col-span-4 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSaveProvider}
+                    disabled={savingProvider}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    Guardar proveedor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeProviderForm}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border text-sm text-muted-foreground hover:bg-secondary transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={openNewProviderForm}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-dashed border-border text-xs text-muted-foreground hover:bg-secondary transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Nuevo proveedor
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="mb-6 relative">
@@ -541,6 +851,30 @@ export function ProviderCostsSection() {
                 <option value="profile">Perfil directo (pago por perfil)</option>
               </select>
             </div>
+            {editing?.tipo === 'account' && (
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                  Vincular a proveedor (opcional)
+                </label>
+                <select
+                  value={editing.provider_id ?? ''}
+                  onChange={(e) => handleSelectProvider(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                >
+                  <option value="">Sin proveedor (costo manual)</option>
+                  {providers.map((provider) => (
+                    <option key={provider.id} value={provider.id}>
+                      {provider.name}
+                    </option>
+                  ))}
+                </select>
+                {editing.provider_id && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Se actualiza automáticamente si cambia el precio del proveedor.
+                  </p>
+                )}
+              </div>
+            )}
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
                 Costo por cuenta al proveedor ($)
@@ -549,11 +883,12 @@ export function ProviderCostsSection() {
                 type="number"
                 step="0.01"
                 min="0"
+                readOnly={!!editing?.provider_id}
                 value={editing?.cost_per_account ?? 0}
                 onChange={(e) =>
                   setEditing((prev) => prev && ({ ...prev, cost_per_account: parseFloat(e.target.value) || 0 }))
                 }
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                className={`w-full px-3 py-2 rounded-xl text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors ${editing?.provider_id ? 'bg-background/70 cursor-not-allowed' : 'bg-secondary'}`}
               />
             </div>
             {editing?.tipo !== 'profile' && (
@@ -562,11 +897,12 @@ export function ProviderCostsSection() {
               <input
                 type="number"
                 min="1"
+                readOnly={!!editing?.provider_id}
                 value={editing?.profiles_per_account ?? 1}
                 onChange={(e) =>
                   setEditing((prev) => prev && ({ ...prev, profiles_per_account: Math.max(1, parseInt(e.target.value, 10) || 1) }))
                 }
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                className={`w-full px-3 py-2 rounded-xl text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors ${editing?.provider_id ? 'bg-background/70 cursor-not-allowed' : 'bg-secondary'}`}
               />
             </div>
             )}
@@ -691,8 +1027,21 @@ export function ProviderCostsSection() {
                     </td>
                   </tr>
                 ) : (
-                  filteredCosts.map((cost) => (
-                    <tr key={cost.id} className={!cost.is_active ? 'opacity-45 grayscale-[0.6]' : ''}>
+                  rowsWithGroups.map(({ cost, groupKey, isNewGroup }) => {
+                    const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap);
+                    const lowMargin = cost.is_active && econ.profit <= 0;
+                    return (
+                    <Fragment key={cost.id}>
+                      {isNewGroup && (
+                        <tr className="!bg-transparent">
+                          <td colSpan={11} className="px-4 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            {groupKey}
+                          </td>
+                        </tr>
+                      )}
+                      <tr
+                        className={`${!cost.is_active ? 'opacity-45 grayscale-[0.6]' : ''} ${lowMargin ? 'border-l-2 border-red-500/60' : ''}`}
+                      >
                       <td className="font-medium text-foreground" data-l="Servicio">
                         {cost.service_name}
                         {cost.tipo === 'profile' && (
@@ -720,68 +1069,16 @@ export function ProviderCostsSection() {
                       </td>
                       <td className="text-emerald-400 font-semibold tnum" data-l="Costo/Cuenta">{formatMoney(cost.cost_per_account)}</td>
                       <td className="hidden md:table-cell text-center" data-l="Perfiles">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
-                      {/* Dynamic calculations only for Cuenta rows */}
-                      {cost.tipo === 'profile' ? (
-                        (() => {
-                          const isActive = cost.linked_subscription_id
-                            ? (linkedActiveMap[cost.linked_subscription_id] || false)
-                            : false;
-                          return (
-                            <>
-                              <td className="hidden md:table-cell text-center" data-l="Perfiles activos">{isActive ? 1 : 0}</td>
-                              <td className="hidden md:table-cell text-center" data-l="Perfiles libres">{isActive ? 0 : 1}</td>
-                              <td className="hidden md:table-cell" data-l="Costo real/perfil">—</td>
-                            </>
-                          );
-                        })()
-                      ) : (
-                        (() => {
-                          // For Cuenta type, use real-time count from subscriptions
-                          const email = cost.account_email;
-                          const active = email ? activeCounts[email] || 0 : 0;
-                          const totalProfiles = cost.profiles_per_account || 0;
-                          const freeProfiles = Math.max(0, totalProfiles - active);
-                          const realCost = active > 0 ? cost.cost_per_account / active : null;
-                          return (
-                            <>
-                              <td className="hidden md:table-cell text-center" data-l="Perfiles activos">{active}</td>
-                              <td className="hidden md:table-cell text-center" data-l="Perfiles libres">{freeProfiles}</td>
-                              <td className="hidden md:table-cell text-sky-400 font-semibold tnum" data-l="Costo real/perfil">{realCost === null ? '—' : formatMoney(realCost)}</td>
-                            </>
-                          );
-                        })()
-                      )}
+                      <td className="hidden md:table-cell text-center" data-l="Perfiles activos">{econ.active}</td>
+                      <td className="hidden md:table-cell text-center" data-l="Perfiles libres">{econ.free}</td>
+                      <td className="hidden md:table-cell text-sky-400 font-semibold tnum" data-l="Costo real/perfil">{econ.realCostPerProfile === null ? '—' : formatMoney(econ.realCostPerProfile)}</td>
                       <td className="hidden md:table-cell text-sky-400 font-semibold tnum" data-l="Costo/Perfil">{formatMoney(cost.cost_per_profile)}</td>
-                      {/* Ganancia por perfil */}
-                      {cost.tipo === 'profile' ? (
-                        (() => {
-                          const salePrice = cost.sale_price_per_profile ?? 0;
-                          const profit = salePrice - (cost.cost_per_profile || 0);
-                          return (
-                            <td className="hidden md:table-cell" data-l="Ganancia/perfil">
-                              <div className={`font-semibold tnum ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
-                            </td>
-                          );
-                        })()
-                      ) : (
-                        (() => {
-                          // For Cuenta type, use real-time count from subscriptions
-                          const email = cost.account_email;
-                          const active = email ? activeCounts[email] || 0 : 0;
-                          const totalProfiles = cost.profiles_per_account || 0;
-                          const freeProfiles = Math.max(0, totalProfiles - active);
-                          const activeForDiv = Math.max(1, active);
-                          const salePrice = cost.sale_price_per_profile ?? 0;
-                          const perProfileCost = (cost.cost_per_account || 0) / activeForDiv;
-                          const profit = salePrice - perProfileCost;
-                          return (
-                            <td className="hidden md:table-cell" data-l="Ganancia/perfil">
-                              <div className={`font-semibold tnum ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
-                              <div className="text-[11px] text-muted-foreground mt-1">{active} activos / {freeProfiles} libres</div>
-                            </td>
-                          );
-                        })()
-                      )}
+                      <td className="hidden md:table-cell" data-l="Ganancia/perfil">
+                        <div className={`font-semibold tnum ${econ.profit > 0 ? 'text-green-400' : econ.profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(econ.profit)}</div>
+                        {cost.tipo !== 'profile' && (
+                          <div className="text-[11px] text-muted-foreground mt-1">{econ.active} activos / {econ.free} libres</div>
+                        )}
+                      </td>
                       <td className="hidden md:table-cell max-w-[220px] truncate text-muted-foreground" data-l="Notas">{cost.notes || '—'}</td>
                       <td data-l="">
                         <div className="acts flex items-center gap-2 justify-end">
@@ -811,8 +1108,10 @@ export function ProviderCostsSection() {
                           </button>
                         </div>
                       </td>
-                    </tr>
-                  ))
+                      </tr>
+                    </Fragment>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -828,18 +1127,19 @@ export function ProviderCostsSection() {
             {searchQuery.trim() ? 'No se encontraron costos con esa búsqueda.' : 'No hay costos registrados.'}
           </div>
         ) : (
-          filteredCosts.map((cost) => {
-            const email = cost.account_email;
-            const active = email ? activeCounts[email] || 0 : 0;
-            const totalProfiles = cost.profiles_per_account || 0;
-            const freeProfiles = Math.max(0, totalProfiles - active);
-            const realCost = cost.tipo === 'profile' || active <= 0 ? null : cost.cost_per_account / active;
-            const salePrice = cost.sale_price_per_profile ?? 0;
-            const perProfileCost = cost.tipo === 'profile' ? (cost.cost_per_profile || 0) : (cost.cost_per_account || 0) / Math.max(1, active);
-            const profit = salePrice - perProfileCost;
+          rowsWithGroups.map(({ cost, groupKey, isNewGroup }) => {
+            const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap);
+            const { active, free: freeProfiles, realCostPerProfile: realCost, profit } = econ;
+            const lowMargin = cost.is_active && profit <= 0;
 
             return (
-              <div key={cost.id} className={`admin-card p-4 ${!cost.is_active ? 'opacity-45 grayscale-[0.6]' : ''}`}>
+              <Fragment key={cost.id}>
+                {isNewGroup && (
+                  <div className="px-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {groupKey}
+                  </div>
+                )}
+                <div className={`admin-card p-4 ${!cost.is_active ? 'opacity-45 grayscale-[0.6]' : ''} ${lowMargin ? 'border-l-2 border-red-500/60' : ''}`}>
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="font-semibold text-sm leading-5">{cost.service_name}</div>
@@ -877,11 +1177,11 @@ export function ProviderCostsSection() {
                   </div>
                   <div className="rounded-lg bg-secondary/50 p-2">
                     <div className="text-[11px] text-muted-foreground">Perfiles Activos</div>
-                    <div className="font-semibold">{cost.tipo === 'profile' ? ((cost.linked_subscription_id && linkedActiveMap[cost.linked_subscription_id]) ? 1 : 0) : active}</div>
+                    <div className="font-semibold">{active}</div>
                   </div>
                   <div className="rounded-lg bg-secondary/50 p-2">
                     <div className="text-[11px] text-muted-foreground">Perfiles Libres</div>
-                    <div className="font-semibold">{cost.tipo === 'profile' ? ((cost.linked_subscription_id && linkedActiveMap[cost.linked_subscription_id]) ? 0 : 1) : freeProfiles}</div>
+                    <div className="font-semibold">{freeProfiles}</div>
                   </div>
                 </div>
 
@@ -931,6 +1231,7 @@ export function ProviderCostsSection() {
                   </button>
                 </div>
               </div>
+              </Fragment>
             );
           })
         )}
