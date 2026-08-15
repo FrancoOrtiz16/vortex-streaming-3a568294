@@ -169,6 +169,44 @@ export type Database = {
         }
         Relationships: []
       }
+      cart_snapshots: {
+        Row: {
+          created_at: string
+          id: string
+          items: Json
+          owner_id: string | null
+          subtotal: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          items?: Json
+          owner_id?: string | null
+          subtotal?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          items?: Json
+          owner_id?: string | null
+          subtotal?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cart_snapshots_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       categories: {
         Row: {
           color: string
@@ -678,6 +716,56 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "orders_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_owners"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      page_events: {
+        Row: {
+          created_at: string
+          event_type: string
+          id: string
+          label: string | null
+          metadata: Json | null
+          owner_id: string | null
+          path: string
+          referrer: string | null
+          session_id: string
+          user_agent: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          event_type?: string
+          id?: string
+          label?: string | null
+          metadata?: Json | null
+          owner_id?: string | null
+          path: string
+          referrer?: string | null
+          session_id: string
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          event_type?: string
+          id?: string
+          label?: string | null
+          metadata?: Json | null
+          owner_id?: string | null
+          path?: string
+          referrer?: string | null
+          session_id?: string
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "page_events_owner_id_fkey"
             columns: ["owner_id"]
             isOneToOne: false
             referencedRelation: "tenant_owners"
@@ -1463,7 +1551,22 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      abandoned_carts_view: {
+        Row: {
+          converted: boolean | null
+          created_at: string | null
+          display_name: string | null
+          email: string | null
+          id: string | null
+          items: Json | null
+          items_count: number | null
+          phone: string | null
+          subtotal: number | null
+          updated_at: string | null
+          user_id: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       _try_decrypt_legacy: {

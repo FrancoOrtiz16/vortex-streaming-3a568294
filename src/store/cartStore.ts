@@ -22,6 +22,8 @@ export interface CartProduct {
 }
 
 import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage } from '@/lib/cartPersistence';
+import { supabase } from '@/integrations/supabase/client';
+import { trackEvent } from '@/lib/analytics';
 
 export interface CartItem {
   product: CartProduct;
@@ -35,6 +37,44 @@ let unsubscribeStorage: (() => void) | null = null;
 
 function notify() {
   listeners.forEach(l => l());
+}
+
+// Refleja el carrito en Supabase para poder verlo desde el admin ("carritos sin
+// completar"). Solo tiene sentido para usuarios logueados (cart_snapshots.user_id
+// es NOT NULL y el admin necesita saber a quién contactar).
+let cartSyncTimer: ReturnType<typeof setTimeout> | null = null;
+const CART_SYNC_DEBOUNCE_MS = 1500;
+
+function syncCartSnapshotToServer() {
+  if (cartSyncTimer) clearTimeout(cartSyncTimer);
+
+  const userId = currentUserId;
+  if (!userId) return;
+
+  cartSyncTimer = setTimeout(() => {
+    const snapshotItems = cartItems.map(i => ({
+      id: i.product.id,
+      name: i.product.name,
+      price: i.product.price,
+      quantity: i.quantity,
+      category: i.product.category,
+      product_type: i.product.product_type,
+    }));
+
+    void supabase
+      .from('cart_snapshots')
+      .upsert(
+        {
+          user_id: userId,
+          items: snapshotItems,
+          subtotal: getCartSubtotal(),
+        },
+        { onConflict: 'user_id' },
+      )
+      .then(({ error }) => {
+        if (error) console.warn('[cartStore] Error sincronizando carrito con el servidor:', error);
+      });
+  }, CART_SYNC_DEBOUNCE_MS);
 }
 
 export function initCartForUser(userId: string | null) {
@@ -61,10 +101,18 @@ export function getCartItems() { return cartItems; }
 
 function persistCart() {
   saveCartItemsToStorage(cartItems, currentUserId);
+  syncCartSnapshotToServer();
 }
 
 export function addToCart(product: CartProduct) {
   if (!product?.id) return;
+
+  trackEvent('add_to_cart', typeof window !== 'undefined' ? window.location.pathname : '/', currentUserId, {
+    product_id: product.id,
+    product_name: product.name,
+    price: product.price,
+  });
+
   // Renovaciones SÍ deduplican por subscription_id (no tiene sentido duplicarlas).
   // Las compras nuevas pueden tener la misma identificación de producto pero
   // una duración distinta, por lo que solo se agrupan si duración y clave coinciden.
@@ -115,6 +163,9 @@ export function addToCart(product: CartProduct) {
 
 export function removeFromCart(key: string) {
   cartItems = cartItems.filter(i => i.product.cart_key !== key && i.product.id !== key);
+  trackEvent('remove_from_cart', typeof window !== 'undefined' ? window.location.pathname : '/', currentUserId, {
+    key,
+  });
   persistCart();
   notify();
 }

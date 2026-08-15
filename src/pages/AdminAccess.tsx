@@ -27,6 +27,8 @@
   import { GamingOrdersSection } from '@/components/admin/GamingOrdersSection';
   import { GamingProviderCostsSection } from '@/components/admin/GamingProviderCostsSection';
   import { GamingResellerPricingSection } from '@/components/admin/GamingResellerPricingSection';
+  import { ActivitySection } from '@/components/admin/ActivitySection';
+  import { AbandonedCartsSection } from '@/components/admin/AbandonedCartsSection';
   import { ErrorBoundary } from '@/components/ErrorBoundary';
   import { InstallPWABanner } from '@/components/InstallPWABanner';
 
@@ -46,6 +48,8 @@
     '/admin-access/gaming-orders': { title: 'Pedidos Gaming', subtitle: 'Aprueba, recarga manualmente y marca como entregado', primaryAction: 'Actualizar' },
     '/admin-access/gaming-provider-costs': { title: 'Costos Proveedor Gaming', subtitle: 'Costo unitario por denominación', primaryAction: 'Nuevo costo' },
     '/admin-access/gaming-reseller-pricing': { title: 'Precios Revendedores Gaming', subtitle: 'Ajusta precios de recargas para todos los resellers', primaryAction: 'Aplicar a todos' },
+    '/admin-access/activity': { title: 'Actividad', subtitle: 'Quién visitó la página, cuándo y qué hizo', primaryAction: 'Actualizar' },
+    '/admin-access/abandoned-carts': { title: 'Carritos Abandonados', subtitle: 'Clientes con productos en el carrito sin completar la compra', primaryAction: 'Actualizar' },
   };
 
 
@@ -138,6 +142,8 @@
                 <Route path="gaming-orders" element={<GamingOrdersSection />} />
                 <Route path="gaming-provider-costs" element={<GamingProviderCostsSection />} />
                 <Route path="gaming-reseller-pricing" element={<GamingResellerPricingSection />} />
+                <Route path="activity" element={<ActivitySection />} />
+                <Route path="abandoned-carts" element={<AbandonedCartsSection />} />
               </Routes>
             </main>
             <AdminBottomNav />

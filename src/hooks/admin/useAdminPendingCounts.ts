@@ -8,6 +8,7 @@ export interface AdminPendingCounts {
   gamingOrdersPending: number;
   pendingReviews: number;
   inactiveProviderCosts: number;
+  abandonedCarts: number;
   loading: boolean;
 }
 
@@ -17,6 +18,7 @@ const EMPTY_COUNTS: Omit<AdminPendingCounts, 'loading'> = {
   gamingOrdersPending: 0,
   pendingReviews: 0,
   inactiveProviderCosts: 0,
+  abandonedCarts: 0,
 };
 
 export function useAdminPendingCounts() {
@@ -30,17 +32,20 @@ export function useAdminPendingCounts() {
         { count: reviewsCount, error: reviewsError },
         { count: gamingCount, error: gamingError },
         { count: inactiveCostsCount, error: costsError },
+        { data: cartRows, error: cartError },
       ] = await Promise.all([
         supabase.from('subscriptions' as any).select('status, next_renewal'),
         supabase.from('service_reviews' as any).select('id', { count: 'exact', head: true }).eq('is_approved', false),
         supabase.from('gaming_topup_orders' as any).select('id', { count: 'exact', head: true }).eq('status', 'pending_approval'),
         supabase.from('provider_costs' as any).select('id', { count: 'exact', head: true }).eq('is_active', false),
+        supabase.from('abandoned_carts_view' as any).select('converted'),
       ]);
 
       if (subsError) throw subsError;
       if (reviewsError) throw reviewsError;
       if (gamingError) throw gamingError;
       if (costsError) throw costsError;
+      if (cartError) throw cartError;
 
       const subs = (subsData as unknown as Array<{ status: string; next_renewal?: string | null }> | null) || [];
       const paymentsToApprove = subs.filter(
@@ -53,6 +58,10 @@ export function useAdminPendingCounts() {
         return days >= 0 && days <= 7;
       }).length;
 
+      const abandonedCarts = ((cartRows as unknown as Array<{ converted: boolean }> | null) || []).filter(
+        (r) => !r.converted,
+      ).length;
+
       if (isMountedRef.current) {
         setCounts({
           paymentsToApprove,
@@ -60,6 +69,7 @@ export function useAdminPendingCounts() {
           gamingOrdersPending: gamingCount || 0,
           pendingReviews: reviewsCount || 0,
           inactiveProviderCosts: inactiveCostsCount || 0,
+          abandonedCarts,
           loading: false,
         });
       }
@@ -81,6 +91,7 @@ export function useAdminPendingCounts() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'service_reviews' }, fetchCounts)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gaming_topup_orders' }, fetchCounts)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_costs' }, fetchCounts)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cart_snapshots' }, fetchCounts)
       .subscribe();
 
     return () => {

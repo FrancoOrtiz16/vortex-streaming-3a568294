@@ -1,0 +1,280 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Activity, RefreshCw } from 'lucide-react';
+import { formatDistanceToNow, startOfDay, subDays, format } from 'date-fns';
+import { es } from 'date-fns/locale';
+import {
+  ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip,
+} from 'recharts';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
+import type { Tables } from '@/integrations/supabase/types';
+import { MetricTile } from './MetricTile';
+import { FilterChip } from './FilterChip';
+
+type PageEvent = Tables<'page_events'>;
+
+const PATH_LABELS: Record<string, string> = {
+  '/': 'Inicio',
+  '/catalog': 'Catálogo',
+  '/cart': 'Carrito',
+  '/auth': 'Login / Registro',
+  '/dashboard': 'Panel de cliente',
+  '/reseller': 'Panel de reseller',
+  '/profile': 'Perfil',
+  '/terminos': 'Términos',
+};
+
+const ACTION_LABELS: Record<string, string> = {
+  add_to_cart: 'Agregó un producto al carrito',
+  remove_from_cart: 'Quitó un producto del carrito',
+};
+
+function describePath(path: string) {
+  return PATH_LABELS[path] || path;
+}
+
+function describeEvent(event: PageEvent) {
+  if (event.event_type === 'page_view') return `Visitó ${describePath(event.path)}`;
+  return ACTION_LABELS[event.label || ''] || event.label || 'Acción';
+}
+
+const HISTORY_DAYS = 14;
+const EVENT_TYPE_FILTERS: { value: 'all' | 'page_view' | 'action'; label: string }[] = [
+  { value: 'all', label: 'Todo' },
+  { value: 'page_view', label: 'Visitas' },
+  { value: 'action', label: 'Acciones' },
+];
+
+export function ActivitySection() {
+  const [events, setEvents] = useState<PageEvent[]>([]);
+  const [profileNames, setProfileNames] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [eventTypeFilter, setEventTypeFilter] = useState<'all' | 'page_view' | 'action'>('all');
+
+  const fetchEvents = async () => {
+    const since = subDays(new Date(), HISTORY_DAYS).toISOString();
+    const { data, error } = await supabase
+      .from('page_events')
+      .select('*')
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(5000);
+
+    if (error) {
+      toast.error('Error cargando actividad de visitantes');
+      setEvents([]);
+      return;
+    }
+
+    const rows = (data as PageEvent[]) || [];
+    setEvents(rows);
+
+    const userIds = Array.from(new Set(rows.map(r => r.user_id).filter(Boolean))) as string[];
+    if (userIds.length > 0) {
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('user_id, display_name, email')
+        .in('user_id', userIds);
+      const map: Record<string, string> = {};
+      (profiles || []).forEach((p: { user_id: string; display_name: string | null; email: string | null }) => {
+        map[p.user_id] = p.display_name || p.email || p.user_id.slice(0, 8);
+      });
+      setProfileNames(map);
+    } else {
+      setProfileNames({});
+    }
+  };
+
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      await fetchEvents();
+      setLoading(false);
+    };
+    void load();
+  }, []);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await fetchEvents();
+    setRefreshing(false);
+  };
+
+  const todayStart = useMemo(() => startOfDay(new Date()), []);
+
+  const pageViews = useMemo(() => events.filter(e => e.event_type === 'page_view'), [events]);
+
+  const visitsToday = useMemo(
+    () => pageViews.filter(e => new Date(e.created_at) >= todayStart).length,
+    [pageViews, todayStart],
+  );
+
+  const uniqueVisitorsToday = useMemo(() => {
+    const sessions = new Set(
+      pageViews.filter(e => new Date(e.created_at) >= todayStart).map(e => e.session_id),
+    );
+    return sessions.size;
+  }, [pageViews, todayStart]);
+
+  const actionsToday = useMemo(
+    () => events.filter(e => e.event_type === 'action' && new Date(e.created_at) >= todayStart).length,
+    [events, todayStart],
+  );
+
+  const chartData = useMemo(() => {
+    const days: { day: string; visitas: number; visitantes: number }[] = [];
+    for (let i = HISTORY_DAYS - 1; i >= 0; i--) {
+      const dayStart = startOfDay(subDays(new Date(), i));
+      const dayEnd = subDays(dayStart, -1);
+      const dayEvents = pageViews.filter(e => {
+        const created = new Date(e.created_at);
+        return created >= dayStart && created < dayEnd;
+      });
+      days.push({
+        day: format(dayStart, 'dd/MM'),
+        visitas: dayEvents.length,
+        visitantes: new Set(dayEvents.map(e => e.session_id)).size,
+      });
+    }
+    return days;
+  }, [pageViews]);
+
+  const topPages = useMemo(() => {
+    const counts = new Map<string, number>();
+    pageViews.forEach(e => counts.set(e.path, (counts.get(e.path) || 0) + 1));
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6);
+  }, [pageViews]);
+
+  const filteredEvents = useMemo(() => {
+    if (eventTypeFilter === 'all') return events;
+    return events.filter(e => e.event_type === eventTypeFilter);
+  }, [events, eventTypeFilter]);
+
+  const recentEvents = filteredEvents.slice(0, 80);
+
+  if (loading) return <div className="text-muted-foreground text-sm">Cargando actividad...</div>;
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <Activity className="w-5 h-5 text-primary" />
+          <h2 className="font-display font-bold text-xl">Actividad de visitantes</h2>
+        </div>
+        <button type="button" onClick={handleRefresh} disabled={refreshing} className="admin-btn">
+          <RefreshCw className={`w-3.5 h-3.5 inline-block mr-1.5 ${refreshing ? 'animate-spin' : ''}`} />
+          Actualizar
+        </button>
+      </div>
+
+      <div className="kpis">
+        <MetricTile label="Visitas hoy" value={visitsToday} />
+        <MetricTile label="Visitantes únicos hoy" value={uniqueVisitorsToday} color="var(--admin-blue)" />
+        <MetricTile label="Acciones hoy" value={actionsToday} color="var(--admin-purple)" hint="Agregar al carrito, etc." />
+        <MetricTile label="Visitas últimos 14 días" value={pageViews.length} color="var(--admin-green)" />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+        <div className="lg:col-span-2 rounded-2xl bg-[#101216] border border-white/[0.04] p-3 sm:p-4">
+          <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Visitas — últimos {HISTORY_DAYS} días</h3>
+          <div className="h-[240px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={chartData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" />
+                <XAxis dataKey="day" tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.35)' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.35)' }} axisLine={false} tickLine={false} allowDecimals={false} />
+                <Tooltip
+                  contentStyle={{ background: '#07070f', border: '0.5px solid rgba(255,255,255,0.1)', borderRadius: '12px', fontSize: '12px' }}
+                  labelStyle={{ color: 'rgba(255,255,255,0.6)' }}
+                />
+                <Bar dataKey="visitas" fill="#3b82f6" opacity={0.75} radius={[6, 6, 0, 0]} maxBarSize={22} name="Visitas" />
+                <Line type="monotone" dataKey="visitantes" stroke="#34d399" strokeWidth={2} dot={false} name="Visitantes únicos" />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-[#101216] border border-white/[0.04] p-3 sm:p-4">
+          <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Páginas más visitadas</h3>
+          <div className="space-y-2">
+            {topPages.length === 0 && <p className="text-xs text-muted-foreground">Sin datos aún</p>}
+            {topPages.map(([path, count]) => (
+              <div key={path} className="flex items-center justify-between text-sm">
+                <span className="truncate text-white/80">{describePath(path)}</span>
+                <span className="tnum text-muted-foreground">{count}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="glass rounded-xl overflow-hidden">
+        <div className="admin-table-card">
+          <div className="card-header">
+            <div>
+              <p className="font-medium text-white">Actividad reciente</p>
+              <p className="text-xs text-muted-foreground">Qué página visitaron y qué hicieron.</p>
+            </div>
+            <div className="flex gap-2">
+              {EVENT_TYPE_FILTERS.map(f => (
+                <FilterChip key={f.value} active={eventTypeFilter === f.value} onClick={() => setEventTypeFilter(f.value)}>
+                  {f.label}
+                </FilterChip>
+              ))}
+            </div>
+          </div>
+
+          <div className="hidden md:block overflow-x-auto min-w-0">
+            <table className="w-full min-w-full text-sm table-auto">
+              <thead>
+                <tr>
+                  <th className="text-left">Fecha y hora</th>
+                  <th className="text-left">Usuario</th>
+                  <th className="text-left">Actividad</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentEvents.map(e => (
+                  <tr key={e.id}>
+                    <td data-l="Fecha" className="text-muted-foreground whitespace-nowrap">
+                      {format(new Date(e.created_at), "dd/MM/yyyy HH:mm", { locale: es })}
+                    </td>
+                    <td data-l="Usuario" className="tname">
+                      {e.user_id ? (profileNames[e.user_id] || e.user_id.slice(0, 8)) : 'Invitado'}
+                    </td>
+                    <td data-l="Actividad">{describeEvent(e)}</td>
+                  </tr>
+                ))}
+                {recentEvents.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="px-4 py-8 text-center text-muted-foreground">Sin actividad registrada aún</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="md:hidden divide-y divide-white/5">
+            {recentEvents.map(e => (
+              <div key={e.id} className="px-3 py-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium truncate">{e.user_id ? (profileNames[e.user_id] || e.user_id.slice(0, 8)) : 'Invitado'}</span>
+                  <span className="text-[10.5px] text-muted-foreground whitespace-nowrap">
+                    {formatDistanceToNow(new Date(e.created_at), { addSuffix: true, locale: es })}
+                  </span>
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5">{describeEvent(e)}</div>
+              </div>
+            ))}
+            {recentEvents.length === 0 && (
+              <div className="px-4 py-8 text-center text-muted-foreground">Sin actividad registrada aún</div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { Suspense, lazy, useEffect } from "react";
+import { trackPageView } from "@/lib/analytics";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -27,6 +28,17 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
 
+function AnalyticsTracker() {
+  const location = useLocation();
+  const { user } = useAuth();
+
+  useEffect(() => {
+    trackPageView(location.pathname, user?.id ?? null);
+  }, [location.pathname, user?.id]);
+
+  return null;
+}
+
 function AppContent() {
   const { isAdmin, loading } = useAuth();
 
@@ -49,6 +61,7 @@ function AppContent() {
         <div className="app relative min-h-screen overflow-hidden text-white">
           <div className="relative z-10">
             <BrowserRouter>
+              <AnalyticsTracker />
               <BannedGuard>
                 <MaintenanceGuard>
                 <Routes>
