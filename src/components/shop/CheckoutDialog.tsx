@@ -81,7 +81,7 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user } = useAuth();
-  const { items, total, clear } = useCart();
+  const { items, total, clear, refreshPrices } = useCart();
   const { isReseller, getPrice: getResellerPrice } = useResellerPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
   const navigate = useNavigate();
@@ -121,7 +121,18 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     refreshRate().catch((error) => {
       console.warn('[Checkout] Error refrescando la tasa de cambio:', error);
     });
-  }, [open, setCurrency, refreshRate]);
+
+    // El carrito puede tener precios de hace horas (localStorage); se
+    // resincronizan con el catálogo antes de mostrar el monto a pagar para
+    // que el pedido nunca se rechace por un precio desactualizado.
+    refreshPrices().then((changed) => {
+      if (changed) {
+        toast.info('Actualizamos el precio de tu carrito según el catálogo vigente.');
+      }
+    }).catch((error) => {
+      console.warn('[Checkout] Error revalidando precios del carrito:', error);
+    });
+  }, [open, setCurrency, refreshRate, refreshPrices]);
 
   const hasMountedRef = React.useRef(false);
   const isSubmittingRef = React.useRef(false);

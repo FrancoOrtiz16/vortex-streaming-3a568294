@@ -193,6 +193,58 @@ export function clearCart() {
   notify();
 }
 
+// El carrito persiste hasta 24h en localStorage con el precio que tenía el
+// producto al agregarlo. Si el admin cambia el precio del catálogo mientras
+// tanto, el checkout termina enviando un total viejo que ya no coincide con
+// el catálogo. Se re-sincroniza contra el precio vigente antes de pagar.
+export async function refreshCartPrices(): Promise<boolean> {
+  const refreshable = cartItems.filter(i => !i.product.renewal && i.product.id);
+  if (refreshable.length === 0) return false;
+
+  const streamingIds = Array.from(new Set(
+    refreshable.filter(i => i.product.product_type !== 'gaming_topup').map(i => i.product.id)
+  ));
+  const gamingIds = Array.from(new Set(
+    refreshable
+      .filter(i => i.product.product_type === 'gaming_topup' && i.product.gaming_product_id)
+      .map(i => i.product.gaming_product_id as string)
+  ));
+
+  const priceById: Record<string, number> = {};
+
+  try {
+    if (streamingIds.length > 0) {
+      const { data } = await supabase.from('services').select('id, price').in('id', streamingIds);
+      (data || []).forEach((s: { id: string; price: number }) => { priceById[s.id] = Number(s.price); });
+    }
+    if (gamingIds.length > 0) {
+      const { data } = await supabase.from('gaming_products').select('id, price').in('id', gamingIds);
+      (data || []).forEach((g: { id: string; price: number }) => { priceById[g.id] = Number(g.price); });
+    }
+  } catch (error) {
+    console.warn('[cartStore] Error revalidando precios del carrito:', error);
+    return false;
+  }
+
+  let changed = false;
+  cartItems = cartItems.map(item => {
+    if (item.product.renewal) return item;
+    const catalogId = item.product.product_type === 'gaming_topup' ? item.product.gaming_product_id : item.product.id;
+    const freshPrice = catalogId ? priceById[catalogId] : undefined;
+    if (freshPrice !== undefined && Math.abs(freshPrice - item.product.price) > 0.001) {
+      changed = true;
+      return { ...item, product: { ...item.product, price: freshPrice } };
+    }
+    return item;
+  });
+
+  if (changed) {
+    persistCart();
+    notify();
+  }
+  return changed;
+}
+
 export function getCartSubtotal() {
   return cartItems.reduce((sum, i) => sum + i.product.price * i.quantity, 0);
 }

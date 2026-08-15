@@ -14,6 +14,7 @@ import {
   clearCart,
   CartProduct,
   initCartForUser,
+  refreshCartPrices,
 } from '@/store/cartStore';
 
 export function useCart() {
@@ -39,5 +40,7 @@ export function useCart() {
     removeItem: (key: string) => removeFromCart(key),
     setQuantity: (key: string, quantity: number) => setCartItemQuantity(key, quantity),
     clear: () => clearCart(),
+    // Referencia estable (mismo import) para poder usarla en deps de useEffect sin loops.
+    refreshPrices: refreshCartPrices,
   };
 }
