@@ -26,13 +26,11 @@ export function useMonthlyMetrics(
   });
 
   const periodMetrics = useMemo<MonthlyMetricsResult>(() => {
-    const { startDate, endDate } = getPeriodRange(selectedMonth);
-
-    // Solo ventas nuevas del período: el precio siempre se toma del inventario
+    // Ingresos brutos = valor neto de TODAS las suscripciones activas en este momento
+    // (no solo las vendidas en el período), tomando el precio siempre del inventario
     // (precio del servicio o precio de reseller), nunca de un monto histórico.
     const revenue = subscriptions.reduce((sum, sub) => {
-      const created = new Date(sub.created_at);
-      if (created < startDate || created >= endDate) return sum;
+      if (sub.status !== 'active' && sub.status !== 'confirmed') return sum;
       return sum + getSubscriptionValue(sub as any);
     }, 0);
 
@@ -41,7 +39,7 @@ export function useMonthlyMetrics(
     const margin = revenue === 0 ? 0 : (profit / revenue) * 100;
 
     return { revenue, providerCost, profit, margin };
-  }, [subscriptions, getSubscriptionValue, providerCostTotal, selectedMonth]);
+  }, [subscriptions, getSubscriptionValue, providerCostTotal]);
 
   const monthOptions = useMemo(() => {
     const opts: Array<{ value: string; label: string }> = [];

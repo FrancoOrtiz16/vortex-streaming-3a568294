@@ -204,9 +204,9 @@ export function SalesSection() {
         <div>
           <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground/50 mb-1">General</p>
           <h2 className="font-display font-bold text-2xl">Ventas</h2>
-          <p className="text-sm text-muted-foreground mt-1">Ingresos, costos y margen del período.</p>
+          <p className="text-sm text-muted-foreground mt-1">Ingresos, costos y margen de las suscripciones activas.</p>
           <p className="text-[11px] text-muted-foreground/50 mt-2">
-            Solo ventas nuevas del período. Las renovaciones se cuentan aparte.
+            El mes seleccionado solo afecta el Top 3 de servicios y la exportación a Excel.
           </p>
         </div>
         <div className="flex flex-col items-stretch sm:items-end gap-2 flex-shrink-0">
