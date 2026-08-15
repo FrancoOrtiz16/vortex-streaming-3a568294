@@ -39,7 +39,7 @@ interface ProviderStock {
   profiles_available: number;
 }
 
-export function ProviderAccountsSection() {
+export function StockSection() {
   const [accounts, setAccounts] = useState<ProviderAccount[]>([]);
   const [stock, setStock] = useState<Record<string, ProviderStock>>({});
   const [serviceOptions, setServiceOptions] = useState<string[]>([]);
@@ -93,12 +93,6 @@ export function ProviderAccountsSection() {
     fetchAccounts();
     fetchStock();
     fetchServiceNames();
-
-    const handler = () => {
-      openNewAccountForm();
-    };
-    window.addEventListener('open-provider-account-form', handler as EventListener);
-    return () => window.removeEventListener('open-provider-account-form', handler as EventListener);
   }, []);
 
   const openNewAccountForm = () => {
@@ -156,7 +150,7 @@ export function ProviderAccountsSection() {
 
   const handleCopy = async (text?: string | null) => {
     if (!text) return;
-    
+
     try {
       // Try modern clipboard API first
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -257,16 +251,19 @@ export function ProviderAccountsSection() {
   };
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="font-display font-semibold text-sm">Cuentas de Proveedor</h3>
+    <div className="px-3 sm:px-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
+        <div>
+          <h2 className="font-display font-bold text-xl">Stock</h2>
+          <p className="text-sm text-muted-foreground mt-1">Cuentas de proveedor y perfiles disponibles por servicio</p>
+        </div>
         <button
           type="button"
           onClick={openNewAccountForm}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors"
+          className="inline-flex w-full items-center justify-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors sm:w-auto"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Nueva cuenta</span>
+          <span>Nueva cuenta</span>
         </button>
       </div>
 
@@ -440,7 +437,7 @@ export function ProviderAccountsSection() {
                           return `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()}`;
                         })()
                       : '—';
-                    
+
                     return (
                       <tr key={acc.id} className="">
                         <td className="font-medium text-foreground" data-l="Servicio">{acc.service_name}</td>

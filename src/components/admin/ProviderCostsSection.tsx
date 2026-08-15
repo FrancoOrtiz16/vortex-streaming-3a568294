@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { ProviderAccountsSection } from './ProviderAccountsSection';
 import { MetricTile } from './MetricTile';
 
 interface ProviderCost {
@@ -280,10 +279,7 @@ export function ProviderCostsSection() {
     return profiles > 0 ? accountCost / profiles : 0;
   }, [editing]);
 
-  const [newFormType, setNewFormType] = useState<'cost' | 'account' | null>(null);
-
   const openNewForm = () => {
-    setNewFormType(null); // show choice
     setEditing({ ...emptyCost });
     setSubscriptionCodeInput('');
     setResolvedSubscriptionLabel(null);
@@ -462,42 +458,16 @@ export function ProviderCostsSection() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="font-display font-semibold text-sm">
-                {newFormType === 'account'
-                  ? editing?.id
-                    ? 'Editar cuenta de proveedor'
-                    : 'Nueva cuenta de proveedor'
-                  : editing?.id
-                  ? 'Editar costo'
-                  : 'Nuevo costo de proveedor'}
+                {editing?.id ? 'Editar costo' : 'Nuevo costo de proveedor'}
               </h3>
               <p className="text-xs text-muted-foreground mt-1">
-                {newFormType === 'account'
-                  ? 'Completa los datos para registrar la cuenta del proveedor.'
-                  : 'Completa los datos para registrar el costo del proveedor.'}
+                Completa los datos para registrar el costo del proveedor.
               </p>
             </div>
             <button type="button" onClick={closeForm} className="p-2 rounded-lg hover:bg-secondary transition-colors">
               <X className="w-4 h-4" />
             </button>
           </div>
-
-          {/* choice selector when opening form */}
-          {newFormType === null && !editing?.id && (
-            <div className="flex gap-2 mb-4">
-              <button
-                className="px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                onClick={() => setNewFormType('cost')}
-              >
-                Registrar costo
-              </button>
-              <button
-                className="px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                onClick={() => { setNewFormType('account'); setFormOpen(false); window.dispatchEvent(new CustomEvent('open-provider-account-form')); }}
-              >
-                Registrar cuenta de proveedor
-              </button>
-            </div>
-          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
             <div className="md:col-span-3">
@@ -964,11 +934,6 @@ export function ProviderCostsSection() {
             );
           })
         )}
-      </div>
-
-      {/* Provider accounts section (separate table) */}
-      <div className="mt-6">
-        <ProviderAccountsSection />
       </div>
     </div>
   );

@@ -16,6 +16,7 @@
   import { ProductsSection } from '@/components/admin/ProductsSection';
   import { PaymentsSection } from '@/components/admin/PaymentsSection';
   import { ProviderCostsSection } from '@/components/admin/ProviderCostsSection';
+  import { StockSection } from '@/components/admin/StockSection';
   import { ResellerPricingSection } from '@/components/admin/ResellerPricingSection';
   import AdminSubscriptionsNew from '@/components/admin/AdminSubscriptionsNew';
   import { InventorySection } from '@/components/admin/InventorySection';
@@ -36,6 +37,7 @@
     '/admin-access/sales': { title: 'Ventas', subtitle: 'Monitorizar ingresos y pedidos', primaryAction: 'Actualizar datos' },
     '/admin-access/payments': { title: 'Pagos', subtitle: 'Configurar canales de pago', primaryAction: 'Nuevo método' },
     '/admin-access/provider-costs': { title: 'Costos de Proveedor', subtitle: 'Registra lo que pagas al proveedor por cada servicio', primaryAction: 'Nuevo costo' },
+    '/admin-access/stock': { title: 'Stock', subtitle: 'Cuentas de proveedor y perfiles disponibles por servicio', primaryAction: 'Nueva cuenta' },
     '/admin-access/reseller-pricing': { title: 'Precios de Revendedores', subtitle: 'Ajusta un precio y aplícalo a todos los resellers a la vez', primaryAction: 'Aplicar a todos' },
     '/admin-access/categories': { title: 'Categorías', subtitle: 'Gestión de categorías del catálogo', primaryAction: 'Nueva categoría' },
     '/admin-access/reviews': { title: 'Comentarios', subtitle: 'Aprobar y revisar reseñas de clientes', primaryAction: 'Gestionar reseñas' },
@@ -127,6 +129,7 @@
                 <Route path="sales" element={<SalesSection />} />
                 <Route path="products" element={<ProductsSection />} />
                 <Route path="provider-costs" element={<ProviderCostsSection />} />
+                <Route path="stock" element={<StockSection />} />
                 <Route path="reseller-pricing" element={<ResellerPricingSection />} />
                 <Route path="payments" element={<PaymentsSection />} />
                 <Route path="reviews" element={<ReviewsModerationSection />} />
