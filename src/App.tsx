@@ -30,11 +30,14 @@ const queryClient = new QueryClient();
 
 function AnalyticsTracker() {
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
 
   useEffect(() => {
+    // Esperamos a que se resuelva la sesión para no registrar la primera
+    // visita de un usuario logueado como "Invitado" (auth.getSession() es async).
+    if (loading) return;
     trackPageView(location.pathname, user?.id ?? null);
-  }, [location.pathname, user?.id]);
+  }, [location.pathname, user?.id, loading]);
 
   return null;
 }
