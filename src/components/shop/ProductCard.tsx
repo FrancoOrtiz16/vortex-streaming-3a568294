@@ -68,6 +68,11 @@ const normalizeText = (value: string) =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase();
 
+const isProfileAccountType = (type: string) => {
+  const key = normalizeText(type);
+  return key.includes('pantalla') || key.includes('perfil');
+};
+
 const getAccountTypeInfo = (type: string, fallbackDescription: string) => {
   const key = normalizeText(type);
   if (key.includes('completa')) {
@@ -139,14 +144,22 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const accountTypes = allHaveAccountType
     ? Array.from(new Set(variants!.map(v => v.account_type as string)))
     : [];
+  // El stock de perfiles (get_public_stock) solo limita las cuentas compartidas
+  // por perfil. Si el servicio también ofrece "Cuenta Completa", esa opción no
+  // depende de ese cupo de perfiles y debe seguir comprable aunque estén agotados.
+  const hasNonProfileAccountType = allHaveAccountType && accountTypes.some((t) => !isProfileAccountType(t));
+  const cardFullyOutOfStock = isOutOfStock && !hasNonProfileAccountType;
   const variantsForActiveType = activeAccountType
     ? variants!.filter(v => v.account_type === activeAccountType)
     : [];
   const useTierAxis = variantsForActiveType.length > 1 && variantsForActiveType.every(v => !!v.tier_name);
 
   const { isReseller, getPrice } = useResellerPrice();
+  const purchasableVariants = allHaveAccountType
+    ? variants!.filter(v => !(isOutOfStock && v.account_type && isProfileAccountType(v.account_type)))
+    : [];
   const cheapestPrice = allHaveAccountType
-    ? Math.min(...variants!.map(v => getPrice(v.id, v.price)))
+    ? Math.min(...(purchasableVariants.length > 0 ? purchasableVariants : variants!).map(v => getPrice(v.id, v.price)))
     : null;
 
   const bsPrice = (usd: number) => formatMoney(convertToVES(usd), 'VES');
@@ -272,6 +285,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const handlePickFromModal = (variant: Product) => {
+    if (isOutOfStock && variant.account_type && isProfileAccountType(variant.account_type)) return;
+
     if (matchedSubscription) {
       setSelected(variant);
       setPendingVariant({ variant, source: 'modal' });
@@ -284,6 +299,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const handleSelectAccountType = (type: string) => {
+    if (isOutOfStock && isProfileAccountType(type)) return;
+
     const forType = variants!.filter(v => v.account_type === type);
     if (forType.length === 1) {
       handlePickFromModal(forType[0]);
@@ -294,7 +311,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const handleOpenPlanModal = () => {
-    if (isOutOfStock) return;
+    if (cardFullyOutOfStock) return;
 
     setPlanModalStep('types');
     setActiveAccountType(null);
@@ -435,7 +452,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         </span>
       )}
 
-      {isOutOfStock && (
+      {cardFullyOutOfStock && (
         <span className="absolute left-2 top-2 z-10 rounded-full bg-slate-500/80 px-2 py-1 text-[0.625rem] font-semibold uppercase tracking-[0.18em] text-slate-100 sm:left-3 sm:top-3">
           Agotado
         </span>
@@ -470,6 +487,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
               const variantsOfType = variants!.filter(v => v.account_type === type);
               const cheapestOfType = Math.min(...variantsOfType.map(v => getPrice(v.id, v.price)));
               const hasMultiple = variantsOfType.length > 1;
+              const typeOutOfStock = isOutOfStock && isProfileAccountType(type);
               return (
                 <div
                   key={type}
@@ -477,9 +495,15 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                   style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(255,255,255,0.03)' }}
                 >
                   <span className="text-[0.6875rem] sm:text-xs text-white/85">{type}</span>
-                  <span className="text-[0.6875rem] sm:text-xs font-medium" style={{ color: serviceStyles.accent }}>
-                    {hasMultiple ? `Desde ${formatPrice(cheapestOfType)}` : formatPrice(cheapestOfType)}
-                  </span>
+                  {typeOutOfStock ? (
+                    <span className="text-[0.625rem] sm:text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400">
+                      Agotado
+                    </span>
+                  ) : (
+                    <span className="text-[0.6875rem] sm:text-xs font-medium" style={{ color: serviceStyles.accent }}>
+                      {hasMultiple ? `Desde ${formatPrice(cheapestOfType)}` : formatPrice(cheapestOfType)}
+                    </span>
+                  )}
                 </div>
               );
             })}
@@ -621,17 +645,26 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                         const variantsOfType = variants!.filter(v => v.account_type === type);
                         const cheapestOfType = Math.min(...variantsOfType.map(v => getPrice(v.id, v.price)));
                         const info = getAccountTypeInfo(type, variantsOfType[0]?.description || '');
+                        const typeOutOfStock = isOutOfStock && isProfileAccountType(type);
                         return (
                           <button
                             key={type}
                             type="button"
                             onClick={() => handleSelectAccountType(type)}
-                            className="relative w-full text-left rounded-xl border p-3.5 pr-8 transition-colors hover:border-white/20"
+                            disabled={typeOutOfStock}
+                            className="relative w-full text-left rounded-xl border p-3.5 pr-8 transition-colors hover:border-white/20 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-[rgba(255,255,255,0.1)]"
                             style={{ borderColor: 'rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.03)' }}
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <div className="font-display font-bold text-white text-[15px]">{type}</div>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-display font-bold text-white text-[15px]">{type}</span>
+                                  {typeOutOfStock && (
+                                    <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide bg-slate-500/30 text-slate-300 border border-slate-400/30">
+                                      Agotado
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-xs text-white/50 mt-0.5 max-w-[170px]">{info.description}</p>
                                 {info.badges.length > 0 && (
                                   <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
@@ -644,15 +677,19 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                                   </div>
                                 )}
                               </div>
-                              <div className="flex flex-col items-end shrink-0">
-                                <span className="text-[9px] uppercase tracking-wide text-white/40">Desde</span>
-                                <span className="font-display font-bold text-lg leading-tight" style={{ color: serviceStyles.accent }}>
-                                  {formatPrice(cheapestOfType)}
-                                </span>
-                                <span className="text-[10px] text-white/35">{bsPrice(cheapestOfType)}</span>
-                              </div>
+                              {!typeOutOfStock && (
+                                <div className="flex flex-col items-end shrink-0">
+                                  <span className="text-[9px] uppercase tracking-wide text-white/40">Desde</span>
+                                  <span className="font-display font-bold text-lg leading-tight" style={{ color: serviceStyles.accent }}>
+                                    {formatPrice(cheapestOfType)}
+                                  </span>
+                                  <span className="text-[10px] text-white/35">{bsPrice(cheapestOfType)}</span>
+                                </div>
+                              )}
                             </div>
-                            <ChevronRight className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/25" />
+                            {!typeOutOfStock && (
+                              <ChevronRight className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/25" />
+                            )}
                           </button>
                         );
                       })}
@@ -822,21 +859,21 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
         <button
           onClick={allHaveAccountType ? handleOpenPlanModal : handleAdd}
-          disabled={isOutOfStock}
+          disabled={cardFullyOutOfStock}
           className="w-full flex h-8 sm:h-9 md:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-[rgba(255,255,255,0.25)] bg-[rgba(255,255,255,0.12)] text-[0.625rem] sm:text-xs font-semibold text-white transition-all duration-300 will-change-transform hover:bg-[rgba(255,255,255,0.2)] hover:border-[rgba(255,255,255,0.4)] hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[rgba(255,255,255,0.12)] disabled:hover:border-[rgba(255,255,255,0.25)]"
           style={{
-            backgroundColor: isOutOfStock ? 'rgba(100,116,139,0.15)' : 'rgba(255,255,255,0.12)',
-            borderColor: isOutOfStock ? 'rgba(148,163,184,0.25)' : 'rgba(255,255,255,0.25)',
-            color: isOutOfStock ? '#cbd5e1' : '#ffffff',
+            backgroundColor: cardFullyOutOfStock ? 'rgba(100,116,139,0.15)' : 'rgba(255,255,255,0.12)',
+            borderColor: cardFullyOutOfStock ? 'rgba(148,163,184,0.25)' : 'rgba(255,255,255,0.25)',
+            color: cardFullyOutOfStock ? '#cbd5e1' : '#ffffff',
             backdropFilter: 'blur(4px)',
           }}
         >
           <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[rgba(255,255,255,0.7)]" />
           <span className="hidden sm:inline">
-            {isOutOfStock ? 'Agotado' : (allHaveAccountType ? 'Ver planes disponibles' : 'Añadir al Carrito')}
+            {cardFullyOutOfStock ? 'Agotado' : (allHaveAccountType ? 'Ver planes disponibles' : 'Añadir al Carrito')}
           </span>
           <span className="sm:hidden">
-            {isOutOfStock ? 'Agotado' : (allHaveAccountType ? 'Ver planes' : 'Añadir')}
+            {cardFullyOutOfStock ? 'Agotado' : (allHaveAccountType ? 'Ver planes' : 'Añadir')}
           </span>
         </button>
 
