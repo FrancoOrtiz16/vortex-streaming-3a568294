@@ -221,16 +221,24 @@ const StandaloneCatalog: React.FC = () => {
   useEffect(() => {
     let isMounted = true;
 
-    const loadCatalog = async () => {
+    // silent=true se usa en el auto-refresco cada 30s: solo actualiza los
+    // datos en el fondo, sin mostrar el skeleton de carga ni tocar `error`,
+    // para no resetear filtros, tarjetas expandidas o el scroll del usuario.
+    const loadCatalog = async (opts: { silent?: boolean } = {}) => {
+      const silent = opts.silent ?? false;
       if (!isMounted) return;
-      setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
 
       if (!supabaseIsConfigured) {
-        setError('Catálogo en modo de respaldo. Verifica VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.');
-        setProducts(fallbackProducts as unknown as Product[]);
-        setLoading(false);
-        setCategoriesLoading(false);
+        if (!silent) {
+          setError('Catálogo en modo de respaldo. Verifica VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.');
+          setProducts(fallbackProducts as unknown as Product[]);
+          setLoading(false);
+          setCategoriesLoading(false);
+        }
         return;
       }
 
@@ -242,17 +250,28 @@ const StandaloneCatalog: React.FC = () => {
         setLastUpdated(new Date());
       } catch (err: any) {
         if (!isMounted) return;
-        setError('No se pudo cargar el catálogo desde Supabase. Mostrando catálogo local de respaldo.');
-        setProducts(fallbackProducts as unknown as Product[]);
-        setLastUpdated(new Date());
+        if (silent) {
+          console.warn('[StandaloneCatalog] Auto-refresco silencioso falló, se mantiene el catálogo actual:', err);
+        } else {
+          setError('No se pudo cargar el catálogo desde Supabase. Mostrando catálogo local de respaldo.');
+          setProducts(fallbackProducts as unknown as Product[]);
+          setLastUpdated(new Date());
+        }
       } finally {
         if (!isMounted) return;
-        setLoading(false);
-        setCategoriesLoading(false);
+        if (!silent) {
+          setLoading(false);
+          setCategoriesLoading(false);
+        }
       }
     };
 
     loadCatalog();
+
+    // Auto-refresco cada 30s sin recargar la página ni mostrar el skeleton.
+    const refreshInterval = setInterval(() => {
+      void loadCatalog({ silent: true });
+    }, 30000);
 
     const channel = supabase
       .channel('standalone-catalog-realtime')
@@ -281,6 +300,7 @@ const StandaloneCatalog: React.FC = () => {
 
     return () => {
       isMounted = false;
+      clearInterval(refreshInterval);
       supabase.removeChannel(channel);
     };
   }, [isAdminPreview]);
