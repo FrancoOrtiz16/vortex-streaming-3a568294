@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { lovable } from '@/integrations/lovable/index';
 import { useAuth } from '@/hooks/useAuth';
+import { TermsDialog } from '@/components/TermsDialog';
 import logo from '@/assets/vortex-logo.png';
 
 type AuthMode = 'login' | 'register';
@@ -237,14 +238,11 @@ const AuthPage = () => {
                 />
                 <label htmlFor="terms-checkbox" className="text-xs text-muted-foreground leading-relaxed">
                   He leído y acepto los{' '}
-                  <Link
-                    to="/terminos"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="neon-text hover:underline font-medium"
-                  >
-                    Términos y Condiciones
-                  </Link>
+                  <TermsDialog>
+                    <button type="button" className="neon-text hover:underline font-medium">
+                      Términos y Condiciones
+                    </button>
+                  </TermsDialog>
                 </label>
               </div>
             </div>

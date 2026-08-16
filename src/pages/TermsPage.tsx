@@ -1,30 +1,10 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Loader2 } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { useTermsText } from '@/hooks/useTermsText';
 import logo from '@/assets/vortex-logo.png';
 
 const TermsPage = () => {
-  const [termsText, setTermsText] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchTerms = async () => {
-      try {
-        const { data } = await supabase
-          .from('app_settings' as any)
-          .select('value')
-          .eq('key', 'terms_and_conditions')
-          .maybeSingle();
-        setTermsText((data as any)?.value ?? '');
-      } catch {
-        setTermsText('');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchTerms();
-  }, []);
+  const { termsText, loading } = useTermsText();
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-10 relative">
