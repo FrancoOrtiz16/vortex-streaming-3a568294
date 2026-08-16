@@ -1,6 +1,6 @@
 import { ArrowRight } from 'lucide-react';
-import { useMemo } from 'react';
-import { useProducts } from '@/hooks/useProducts';
+import { useEffect, useMemo, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
 import { useServices } from '@/hooks/useServices';
 import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
@@ -8,20 +8,10 @@ import useResellerPrice from '@/hooks/useResellerPrice';
 import { toast } from 'sonner';
 
 const CombosSection = () => {
-  const { products } = useProducts();
   const { services } = useServices({ includeUnavailable: true });
   const { addItem } = useCart();
   const { convertToVES, formatMoney } = useCurrency();
   const { isReseller, getPrice } = useResellerPrice();
-
-  const primeProduct = useMemo(
-    () => products.find((product) => /prime.*video/i.test(product.name) && /1\s*mes/i.test(product.plan_type || '')),
-    [products],
-  );
-  const maxProduct = useMemo(
-    () => products.find((product) => /\bmax\b/i.test(product.name) && /1\s*mes/i.test(product.plan_type || '')),
-    [products],
-  );
 
   const featuredCombo = useMemo(
     () => services.find(
@@ -44,14 +34,49 @@ const CombosSection = () => {
     [services],
   );
 
+  const [includedServiceIds, setIncludedServiceIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!comboProduct) {
+      setIncludedServiceIds([]);
+      return;
+    }
+    let cancelled = false;
+    supabase
+      .from('combo_items')
+      .select('included_service_id')
+      .eq('combo_service_id', comboProduct.id)
+      .order('sort_order')
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          console.error('[CombosSection] Error cargando combo_items:', error);
+          setIncludedServiceIds([]);
+          return;
+        }
+        setIncludedServiceIds((data || []).map((row: { included_service_id: string }) => row.included_service_id));
+      });
+    return () => { cancelled = true; };
+  }, [comboProduct]);
+
+  // Los servicios incluidos se resuelven contra `services` (que incluye no
+  // disponibles) para que un componente agotado siga aportando su precio de
+  // inventario al cálculo de ahorro, en vez de desaparecer del cálculo.
+  const includedServices = useMemo(
+    () => includedServiceIds
+      .map((id) => services.find((s) => s.id === id))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s)),
+    [includedServiceIds, services],
+  );
+
   const comboEffectivePrice = comboProduct ? getPrice(comboProduct.id, comboProduct.price) : 0;
   const comboPriceUSD = comboEffectivePrice;
   const comboPriceVES = convertToVES(comboPriceUSD);
   const savingsUSD = useMemo(() => {
-    if (!comboProduct || !primeProduct || !maxProduct) return 0;
-    const totalPrice = getPrice(primeProduct.id, primeProduct.price) + getPrice(maxProduct.id, maxProduct.price);
+    if (!comboProduct || includedServices.length === 0) return 0;
+    const totalPrice = includedServices.reduce((sum, s) => sum + getPrice(s.id, s.price), 0);
     return Math.max(0, totalPrice - comboEffectivePrice);
-  }, [comboEffectivePrice, comboProduct, getPrice, maxProduct, primeProduct]);
+  }, [comboEffectivePrice, comboProduct, getPrice, includedServices]);
   const savingsVES = convertToVES(savingsUSD);
 
   const handleAddCombo = () => {
@@ -120,11 +145,19 @@ const CombosSection = () => {
                 <p className="mt-2 text-sm text-[#b8c0df] max-w-md">{comboProduct?.description ?? 'Dos plataformas en una sola compra, con entrega en 20–30 min.'}</p>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-[#6ba5fa] bg-[#0c1c3d] px-3 py-1 text-xs font-medium text-[#6ba5fa]">Prime Video</span>
-                  <span className="rounded-full border border-[#6ba5fa] bg-[#0c1c3d] px-3 py-1 text-xs font-medium text-[#6ba5fa]">Max</span>
-                  <span className="rounded-full border border-[#5a4316] bg-[#251b0d] px-3 py-1 text-xs font-semibold text-[#f8c348] shadow-[0_0_10px_rgba(248,195,72,0.5)]">
-                    Ahorras ${savingsUSD.toFixed(2)} / {formatMoney(savingsVES, 'VES')}
-                  </span>
+                  {includedServices.map((service) => (
+                    <span
+                      key={service.id}
+                      className="rounded-full border border-[#6ba5fa] bg-[#0c1c3d] px-3 py-1 text-xs font-medium text-[#6ba5fa]"
+                    >
+                      {service.name}
+                    </span>
+                  ))}
+                  {includedServices.length > 0 && (
+                    <span className="rounded-full border border-[#5a4316] bg-[#251b0d] px-3 py-1 text-xs font-semibold text-[#f8c348] shadow-[0_0_10px_rgba(248,195,72,0.5)]">
+                      Ahorras ${savingsUSD.toFixed(2)} / {formatMoney(savingsVES, 'VES')}
+                    </span>
+                  )}
                 </div>
               </div>
 
