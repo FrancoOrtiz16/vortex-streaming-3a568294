@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useTermsText } from '@/hooks/useTermsText';
 
 interface TermsDialogProps {
@@ -15,6 +15,7 @@ export function TermsDialog({ children }: TermsDialogProps) {
       <DialogContent className="glass border-border sm:rounded-2xl max-w-lg max-h-[80vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-display text-lg">Términos y Condiciones</DialogTitle>
+          <DialogDescription className="sr-only">Términos y condiciones de uso del servicio</DialogDescription>
         </DialogHeader>
         {loading ? (
           <div className="flex justify-center py-12">
