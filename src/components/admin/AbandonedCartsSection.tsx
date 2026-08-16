@@ -35,7 +35,7 @@ export function AbandonedCartsSection() {
   const [rows, setRows] = useState<AbandonedCartRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [ageFilter, setAgeFilter] = useState<AgeFilter>('recent');
+  const [ageFilter, setAgeFilter] = useState<AgeFilter>('all');
   const [showConverted, setShowConverted] = useState(false);
 
   const fetchCarts = async () => {
@@ -71,9 +71,15 @@ export function AbandonedCartsSection() {
 
   const now = useMemo(() => new Date(), []);
 
+  // Todos los carritos activos (sin completar), sin importar el filtro de edad
+  // seleccionado — así el KPI no cambia solo por navegar entre chips.
+  const activeRows = useMemo(
+    () => rows.filter(r => showConverted || !r.converted),
+    [rows, showConverted],
+  );
+
   const filtered = useMemo(() => {
-    return rows.filter(r => {
-      if (!showConverted && r.converted) return false;
+    return activeRows.filter(r => {
       if (!r.updated_at) return true;
 
       const ageMs = now.getTime() - new Date(r.updated_at).getTime();
@@ -84,11 +90,11 @@ export function AbandonedCartsSection() {
       if (ageFilter === 'stale') return hours > 24 * 7;
       return true;
     });
-  }, [rows, ageFilter, showConverted, now]);
+  }, [activeRows, ageFilter, now]);
 
   const totalPotentialValue = useMemo(
-    () => filtered.reduce((sum, r) => sum + (r.subtotal || 0), 0),
-    [filtered],
+    () => activeRows.reduce((sum, r) => sum + (r.subtotal || 0), 0),
+    [activeRows],
   );
 
   if (loading) return <div className="text-muted-foreground text-sm">Cargando carritos...</div>;
@@ -107,7 +113,7 @@ export function AbandonedCartsSection() {
       </div>
 
       <div className="kpis">
-        <MetricTile label="Carritos sin completar" value={filtered.length} color="var(--admin-amber)" critical={filtered.length > 0} />
+        <MetricTile label="Carritos sin completar" value={activeRows.length} color="var(--admin-amber)" critical={activeRows.length > 0} />
         <MetricTile label="Valor potencial" value={`$${totalPotentialValue.toFixed(2)}`} color="var(--admin-green)" />
       </div>
 
