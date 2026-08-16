@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+
 const Footer = () => (
   <footer className="border-t border-border py-8 mt-12">
     <div className="container mx-auto px-4 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
@@ -11,7 +13,17 @@ const Footer = () => (
           <span className="neon-text">Vortex</span> <span className="gold-text">Streaming</span>
         </span>
       </div>
-      <p>© 2026 Vortex Streaming. Todos los derechos reservados.</p>
+      <div className="flex flex-col items-center md:items-end gap-1">
+        <p>© 2026 Vortex Streaming. Todos los derechos reservados.</p>
+        <Link
+          to="/terminos"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-xs text-muted-foreground hover:text-primary transition-colors underline underline-offset-2"
+        >
+          Términos y Condiciones
+        </Link>
+      </div>
     </div>
   </footer>
 );

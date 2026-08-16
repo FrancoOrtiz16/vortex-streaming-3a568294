@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
 import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone } from '@/lib/profilePhone';
@@ -770,17 +770,6 @@ const StandaloneCatalog: React.FC = () => {
       </section>
 
       <TestimonialsSection />
-
-      <footer className="w-full py-6 flex justify-center">
-        <Link
-          to="/terminos"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-xs text-muted-foreground hover:text-primary transition-colors underline underline-offset-2"
-        >
-          Términos y Condiciones
-        </Link>
-      </footer>
     </>
   );
 };
