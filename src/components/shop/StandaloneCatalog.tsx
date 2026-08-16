@@ -11,12 +11,25 @@ import { getUserSubscriptions } from '@/integrations/supabase/subscriptions-help
 import ProductCard, { ActiveSubscriptionMatch } from './ProductCard';
 import GamingTopupGrid from './GamingTopupGrid';
 import { AdminPreviewBar } from '../AdminPreviewBar';
-import { LayoutGrid, AlertCircle, Search, ChevronDown, Gamepad2 } from 'lucide-react';
+import { LayoutGrid, AlertCircle, Search, ChevronDown, Gamepad2, MessageCircle } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
 
 /** Pestaña virtual: las recargas gaming viven en gaming_products, no en `services`/`categories`. */
 const GAMING_TOPUPS_TAB = '__gaming_topups__';
+
+const COUNTRY_CODES = [
+  { code: '+58', flag: '🇻🇪', label: 'Venezuela' },
+  { code: '+57', flag: '🇨🇴', label: 'Colombia' },
+  { code: '+51', flag: '🇵🇪', label: 'Perú' },
+  { code: '+56', flag: '🇨🇱', label: 'Chile' },
+  { code: '+54', flag: '🇦🇷', label: 'Argentina' },
+  { code: '+593', flag: '🇪🇨', label: 'Ecuador' },
+  { code: '+52', flag: '🇲🇽', label: 'México' },
+  { code: '+34', flag: '🇪🇸', label: 'España' },
+  { code: '+1', flag: '🇺🇸', label: 'Estados Unidos' },
+  { code: '+507', flag: '🇵🇦', label: 'Panamá' },
+];
 
 interface Category {
   id: string;
@@ -105,7 +118,8 @@ const StandaloneCatalog: React.FC = () => {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [, setTick] = useState(0);
   const [displayName, setDisplayName] = useState('');
-  const [phoneInput, setPhoneInput] = useState('');
+  const [phoneCountryCode, setPhoneCountryCode] = useState(COUNTRY_CODES[0].code);
+  const [phoneDigits, setPhoneDigits] = useState('');
   const [isSavingOnboarding, setIsSavingOnboarding] = useState(false);
   const [nameError, setNameError] = useState('');
   const [phoneError, setPhoneError] = useState('');
@@ -333,7 +347,7 @@ const StandaloneCatalog: React.FC = () => {
         setProfilePhone(phone);
         setProfileCreatedAt(data?.created_at || null);
         setDisplayName(data?.display_name || '');
-        setPhoneInput(phone || '');
+        setPhoneDigits('');
 
         const shouldPromptName = !data?.display_name || isLikelyEmailDerived(data.display_name);
         setShouldAskName(shouldPromptName);
@@ -366,7 +380,7 @@ const StandaloneCatalog: React.FC = () => {
 
   const handleSaveOnboarding = async () => {
     const trimmedName = displayName.trim();
-    const trimmedPhone = phoneInput.trim();
+    const cleanedDigits = phoneDigits.replace(/\D/g, '');
 
     setNameError('');
     setPhoneError('');
@@ -376,8 +390,13 @@ const StandaloneCatalog: React.FC = () => {
       return;
     }
 
-    if (!trimmedPhone) {
+    if (!cleanedDigits) {
       setPhoneError('Ingresa tu número de WhatsApp.');
+      return;
+    }
+
+    if (cleanedDigits.length < 7) {
+      setPhoneError('Ingresa un número válido.');
       return;
     }
 
@@ -385,6 +404,8 @@ const StandaloneCatalog: React.FC = () => {
       setPhoneError('No se pudo validar tu sesión.');
       return;
     }
+
+    const fullPhone = `${phoneCountryCode}${cleanedDigits}`;
 
     setIsSavingOnboarding(true);
 
@@ -399,11 +420,11 @@ const StandaloneCatalog: React.FC = () => {
         if (nameErrorResult) throw nameErrorResult;
       }
 
-      const { error: phoneErrorResult } = await saveProfileWhatsAppPhone(user.id, trimmedPhone);
+      const { error: phoneErrorResult } = await saveProfileWhatsAppPhone(user.id, fullPhone);
       if (phoneErrorResult) throw phoneErrorResult;
 
-      setProfilePhone(trimmedPhone);
-      setPhoneInput(trimmedPhone);
+      setProfilePhone(fullPhone);
+      setPhoneDigits(cleanedDigits);
       setShowWhatsAppModal(false);
       setNameError('');
       setPhoneError('');
@@ -543,15 +564,20 @@ const StandaloneCatalog: React.FC = () => {
       {isAdminPreview && <AdminPreviewBar onReturnToPanel={handleReturnToPanel} />}
 
       {showWhatsAppModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-          <div className="max-w-md w-full glass rounded-2xl p-6 text-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
+          <div className="max-w-md w-full glass neon-border rounded-2xl p-6 sm:p-7 text-center">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-neon/10 border border-neon/30">
+              <MessageCircle className="w-5 h-5 text-neon" />
+            </div>
             <h3 className="font-display text-lg font-bold mb-2">
-              {shouldAskName ? 'Completa tu perfil' : 'Te falta añadir un número de WhatsApp'}
+              {shouldAskName ? 'Completa tu perfil' : (
+                <>Te falta añadir tu <span className="neon-text">WhatsApp</span></>
+              )}
             </h3>
-            <p className="text-sm text-muted-foreground mb-4">
+            <p className="text-sm text-muted-foreground mb-5">
               {shouldAskName
                 ? 'Necesitamos tu nombre y tu número para continuar.'
-                : 'Para procesar compras y recibir soporte necesitamos tu número de WhatsApp.'}
+                : 'Para procesar tus compras y darte soporte por WhatsApp necesitamos tu número.'}
             </p>
             <div className="space-y-3 text-left">
               {shouldAskName && (
@@ -569,13 +595,29 @@ const StandaloneCatalog: React.FC = () => {
               )}
               <div>
                 <label className="text-xs text-muted-foreground mb-1.5 block">Número de WhatsApp</label>
-                <input
-                  type="tel"
-                  value={phoneInput}
-                  onChange={(e) => setPhoneInput(e.target.value)}
-                  placeholder="+58 412 1234567"
-                  className="w-full px-4 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-neon focus:outline-none focus:ring-1 focus:ring-neon transition-colors"
-                />
+                <div className="flex gap-2">
+                  <select
+                    value={phoneCountryCode}
+                    onChange={(e) => setPhoneCountryCode(e.target.value)}
+                    aria-label="Prefijo del país"
+                    className="w-[104px] shrink-0 px-2 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-neon focus:outline-none focus:ring-1 focus:ring-neon transition-colors"
+                  >
+                    {COUNTRY_CODES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.flag} {c.code}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    value={phoneDigits}
+                    onChange={(e) => setPhoneDigits(e.target.value.replace(/\D/g, ''))}
+                    placeholder="4121234567"
+                    className="w-full px-4 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-neon focus:outline-none focus:ring-1 focus:ring-neon transition-colors"
+                  />
+                </div>
                 {phoneError && <p className="mt-1 text-xs text-red-400">{phoneError}</p>}
               </div>
             </div>
@@ -583,13 +625,13 @@ const StandaloneCatalog: React.FC = () => {
               <button
                 onClick={handleSaveOnboarding}
                 disabled={isSavingOnboarding}
-                className="px-4 py-2 rounded-xl bg-primary text-primary-foreground font-semibold disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl bg-neon text-white font-semibold shadow-[var(--glow-neon-border)] hover:brightness-110 transition disabled:opacity-50 disabled:hover:brightness-100"
               >
                 {isSavingOnboarding ? 'Guardando...' : 'Guardar'}
               </button>
               <button
                 onClick={() => setShowWhatsAppModal(false)}
-                className="px-4 py-2 rounded-xl bg-secondary text-secondary-foreground"
+                className="px-5 py-2.5 rounded-xl bg-secondary text-secondary-foreground hover:bg-secondary/70 transition"
               >
                 Recordármelo luego
               </button>
