@@ -375,12 +375,29 @@ export function InventorySection() {
               </button>
               <button
                 type="button"
-                onClick={() => setEditing(prev => prev ? { ...prev, is_upcoming: !prev.is_upcoming, is_featured: false } : null)}
+                onClick={() => setEditing(prev => {
+                  if (!prev) return null;
+                  const nextIsUpcoming = !prev.is_upcoming;
+                  return {
+                    ...prev,
+                    is_upcoming: nextIsUpcoming,
+                    is_featured: false,
+                    // Un combo "Próximamente" no debe poder comprarse todavía;
+                    // al quitarlo de "próximo" el admin decide manualmente
+                    // cuándo marcarlo como disponible otra vez.
+                    is_available: nextIsUpcoming ? false : prev.is_available,
+                  };
+                })}
                 className="inline-flex items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors"
               >
                 {editing?.is_upcoming ? 'Quitar como próximo' : 'Próximamente'}
               </button>
             </div>
+            {editing?.is_upcoming && (
+              <p className="mt-2 text-[10px] text-amber-300/80">
+                Este combo se muestra solo en la sección "Próximamente" y no puede comprarse mientras esté marcado así.
+              </p>
+            )}
           </DrawerField>
           <DrawerField label="Servicios del combo" full>
             <ComboServiceManager

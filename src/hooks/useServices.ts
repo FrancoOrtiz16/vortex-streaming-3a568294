@@ -42,7 +42,7 @@ export function useServices(options: UseServicesOptions = {}) {
           .order('sort_order');
 
         if (!includeUnavailable) {
-          query.eq('is_available', true);
+          query.eq('is_available', true).eq('is_upcoming', false);
         }
 
         const { data, error } = await query;

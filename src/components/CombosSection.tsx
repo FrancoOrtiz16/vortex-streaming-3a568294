@@ -15,14 +15,14 @@ const CombosSection = () => {
 
   const featuredCombo = useMemo(
     () => services.find(
-      (service) => service.is_available && service.is_featured && service.category === 'Combos',
+      (service) => service.is_available && !service.is_upcoming && service.is_featured && service.category === 'Combos',
     ),
     [services],
   );
 
   const comboProduct = useMemo(
     () => featuredCombo ?? services.find(
-      (service) => service.is_available && /prime.*video.*max|max.*prime.*video|prime video \+ max/i.test(service.name),
+      (service) => service.is_available && !service.is_upcoming && /prime.*video.*max|max.*prime.*video|prime video \+ max/i.test(service.name),
     ),
     [featuredCombo, services],
   );

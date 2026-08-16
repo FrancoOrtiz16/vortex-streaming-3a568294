@@ -86,6 +86,7 @@ export function useProducts() {
           .from('services')
           .select('id, name, description, price, category, image_url, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming')
           .eq('is_available', true)
+          .eq('is_upcoming', false)
           .order('sort_order', { ascending: true });
 
         if (supabaseError) throw supabaseError;

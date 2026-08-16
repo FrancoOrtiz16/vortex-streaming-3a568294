@@ -53,6 +53,7 @@ interface Product {
   group_name: string | null;
   account_type: string | null;
   tier_name: string | null;
+  is_upcoming: boolean;
 }
 
 interface GroupedItem {
@@ -76,6 +77,7 @@ const mapServiceToProduct = (item: any): Product => ({
   group_name: item.group_name ?? null,
   account_type: item.account_type ?? null,
   tier_name: item.tier_name ?? null,
+  is_upcoming: Boolean(item.is_upcoming ?? false),
 });
 
 const normalizeServiceName = (value: string) =>
@@ -200,8 +202,9 @@ const StandaloneCatalog: React.FC = () => {
       console.debug('[StandaloneCatalog] Fetching catalog from Supabase products');
       const { data, error: supabaseError } = await supabase
         .from('services')
-        .select('id, name, price, image_url, description, category, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name')
+        .select('id, name, price, image_url, description, category, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_upcoming')
         .eq('is_available', true)
+        .eq('is_upcoming', false)
         .order('sort_order', { ascending: true });
 
       if (supabaseError) throw supabaseError;
@@ -293,13 +296,13 @@ const StandaloneCatalog: React.FC = () => {
         setLastUpdated(new Date());
         if (payload.eventType === 'INSERT') {
           const newProduct = mapServiceToProduct(payload.new);
-          if (newProduct.is_available) {
+          if (newProduct.is_available && !newProduct.is_upcoming) {
             setProducts(prev => [...prev, newProduct]);
           }
         } else if (payload.eventType === 'UPDATE') {
           const updated = mapServiceToProduct(payload.new);
           setProducts(prev => {
-            if (!updated.is_available) {
+            if (!updated.is_available || updated.is_upcoming) {
               return prev.filter(p => p.id !== updated.id);
             }
             const exists = prev.find(p => p.id === updated.id);
