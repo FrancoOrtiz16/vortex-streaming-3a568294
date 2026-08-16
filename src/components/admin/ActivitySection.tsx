@@ -45,6 +45,18 @@ const EVENT_TYPE_FILTERS: { value: 'all' | 'page_view' | 'action'; label: string
   { value: 'action', label: 'Acciones' },
 ];
 
+// Repetidos consecutivos de la misma sesión (ej. refrescos de "Inicio") se
+// colapsan en una sola fila con un contador, dentro de esta ventana.
+const GROUP_WINDOW_MS = 15 * 60 * 1000;
+
+interface ActivityGroup {
+  id: string;
+  event: PageEvent;
+  count: number;
+  firstAt: string;
+  lastAt: string;
+}
+
 export function ActivitySection() {
   const [events, setEvents] = useState<PageEvent[]>([]);
   const [profileNames, setProfileNames] = useState<Record<string, string>>({});
@@ -168,7 +180,25 @@ export function ActivitySection() {
     return events.filter(e => e.event_type === eventTypeFilter);
   }, [events, eventTypeFilter]);
 
-  const recentEvents = filteredEvents.slice(0, 80);
+  const groupedEvents = useMemo(() => {
+    const groups: ActivityGroup[] = [];
+    for (const e of filteredEvents) {
+      const last = groups[groups.length - 1];
+      const sameBucket = last
+        && last.event.session_id === e.session_id
+        && describeEvent(last.event) === describeEvent(e)
+        && new Date(last.lastAt).getTime() - new Date(e.created_at).getTime() <= GROUP_WINDOW_MS;
+      if (sameBucket) {
+        last.count += 1;
+        last.firstAt = e.created_at;
+      } else {
+        groups.push({ id: e.id, event: e, count: 1, firstAt: e.created_at, lastAt: e.created_at });
+      }
+    }
+    return groups;
+  }, [filteredEvents]);
+
+  const recentEvents = groupedEvents.slice(0, 80);
 
   if (loading) return <div className="text-muted-foreground text-sm">Cargando actividad...</div>;
 
@@ -252,15 +282,25 @@ export function ActivitySection() {
                 </tr>
               </thead>
               <tbody>
-                {recentEvents.map(e => (
-                  <tr key={e.id}>
+                {recentEvents.map(g => (
+                  <tr key={g.id}>
                     <td data-l="Fecha" className="text-muted-foreground whitespace-nowrap">
-                      {format(new Date(e.created_at), "dd/MM/yyyy HH:mm", { locale: es })}
+                      {format(new Date(g.lastAt), "dd/MM/yyyy HH:mm", { locale: es })}
+                      {g.count > 1 && (
+                        <div className="text-[10px] text-white/30">desde {format(new Date(g.firstAt), 'HH:mm')}</div>
+                      )}
                     </td>
                     <td data-l="Usuario" className="tname">
-                      {e.user_id ? (profileNames[e.user_id] || e.user_id.slice(0, 8)) : 'Invitado'}
+                      {g.event.user_id ? (profileNames[g.event.user_id] || g.event.user_id.slice(0, 8)) : 'Invitado'}
                     </td>
-                    <td data-l="Actividad">{describeEvent(e)}</td>
+                    <td data-l="Actividad">
+                      {describeEvent(g.event)}
+                      {g.count > 1 && (
+                        <span className="ml-2 inline-flex items-center rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground align-middle">
+                          ×{g.count}
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {recentEvents.length === 0 && (
@@ -273,15 +313,22 @@ export function ActivitySection() {
           </div>
 
           <div className="md:hidden divide-y divide-white/5">
-            {recentEvents.map(e => (
-              <div key={e.id} className="px-3 py-2.5">
+            {recentEvents.map(g => (
+              <div key={g.id} className="px-3 py-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium truncate">{e.user_id ? (profileNames[e.user_id] || e.user_id.slice(0, 8)) : 'Invitado'}</span>
+                  <span className="text-sm font-medium truncate">{g.event.user_id ? (profileNames[g.event.user_id] || g.event.user_id.slice(0, 8)) : 'Invitado'}</span>
                   <span className="text-[10.5px] text-muted-foreground whitespace-nowrap">
-                    {formatDistanceToNow(new Date(e.created_at), { addSuffix: true, locale: es })}
+                    {formatDistanceToNow(new Date(g.lastAt), { addSuffix: true, locale: es })}
                   </span>
                 </div>
-                <div className="text-xs text-muted-foreground mt-0.5">{describeEvent(e)}</div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  {describeEvent(g.event)}
+                  {g.count > 1 && (
+                    <span className="ml-2 inline-flex items-center rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-medium align-middle">
+                      ×{g.count}
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
             {recentEvents.length === 0 && (
