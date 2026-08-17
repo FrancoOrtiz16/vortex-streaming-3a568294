@@ -12,6 +12,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { MetricTile } from './MetricTile';
+import { FilterChip } from './FilterChip';
 
 interface ProviderCost {
   id: string;
@@ -134,6 +135,7 @@ export function ProviderCostsSection() {
   const [editingProvider, setEditingProvider] = useState<ProviderForm | null>(null);
   const [savingProvider, setSavingProvider] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [tipoFilter, setTipoFilter] = useState<'all' | 'profile' | 'account'>('all');
   const [serviceOptions, setServiceOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [servicePricesById, setServicePricesById] = useState<Record<string, number>>({});
   const [servicePricesByName, setServicePricesByName] = useState<Record<string, number>>({});
@@ -416,7 +418,7 @@ export function ProviderCostsSection() {
   }, [providers, serviceOptions]);
 
   // Filas del mismo proveedor real (vinculado o por nombre de servicio) se
-  // ordenan juntas para que la tabla se lea agrupada en vez de mezclada.
+  // ordenan juntas para que la tabla se lea ordenada en vez de mezclada.
   const groupKeyForCost = useCallback(
     (cost: ProviderCost) => (cost.provider_id && providerNameById[cost.provider_id]) || cost.service_name,
     [providerNameById]
@@ -424,26 +426,16 @@ export function ProviderCostsSection() {
 
   const filteredCosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const matches = !q
-      ? costs
-      : costs.filter((cost) => {
-          const serviceName = (cost.service_name || '').toLowerCase();
-          const accountEmail = (cost.account_email || '').toLowerCase();
-          const notes = (cost.notes || '').toLowerCase();
-          return serviceName.includes(q) || accountEmail.includes(q) || notes.includes(q);
-        });
-    return [...matches].sort((a, b) => groupKeyForCost(a).localeCompare(groupKeyForCost(b), 'es'));
-  }, [costs, searchQuery, groupKeyForCost]);
-
-  const rowsWithGroups = useMemo(() => {
-    let lastKey: string | null = null;
-    return filteredCosts.map((cost) => {
-      const groupKey = groupKeyForCost(cost);
-      const isNewGroup = groupKey !== lastKey;
-      lastKey = groupKey;
-      return { cost, groupKey, isNewGroup };
+    const matches = costs.filter((cost) => {
+      if (tipoFilter !== 'all' && cost.tipo !== tipoFilter) return false;
+      if (!q) return true;
+      const serviceName = (cost.service_name || '').toLowerCase();
+      const accountEmail = (cost.account_email || '').toLowerCase();
+      const notes = (cost.notes || '').toLowerCase();
+      return serviceName.includes(q) || accountEmail.includes(q) || notes.includes(q);
     });
-  }, [filteredCosts, groupKeyForCost]);
+    return [...matches].sort((a, b) => groupKeyForCost(a).localeCompare(groupKeyForCost(b), 'es'));
+  }, [costs, searchQuery, tipoFilter, groupKeyForCost]);
 
   const kpiStats = useMemo(() => {
     const count = activeCosts.length;
@@ -785,6 +777,18 @@ export function ProviderCostsSection() {
         />
       </div>
 
+      <div className="flex gap-2 mb-6">
+        <FilterChip active={tipoFilter === 'all'} onClick={() => setTipoFilter('all')}>
+          Todos
+        </FilterChip>
+        <FilterChip active={tipoFilter === 'account'} onClick={() => setTipoFilter('account')}>
+          Cuenta completa
+        </FilterChip>
+        <FilterChip active={tipoFilter === 'profile'} onClick={() => setTipoFilter('profile')}>
+          Perfil
+        </FilterChip>
+      </div>
+
       <div className="kpis">
         <MetricTile label="Servicios registrados" value={kpiStats.count} />
         <MetricTile label="Costo total mensual" value={formatMoney(kpiStats.total)} color="var(--admin-red)" />
@@ -1055,18 +1059,11 @@ export function ProviderCostsSection() {
                     </td>
                   </tr>
                 ) : (
-                  rowsWithGroups.map(({ cost, groupKey, isNewGroup }) => {
+                  filteredCosts.map((cost) => {
                     const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap);
                     const lowMargin = cost.is_active && econ.profit <= 0;
                     return (
                     <Fragment key={cost.id}>
-                      {isNewGroup && (
-                        <tr className="!bg-transparent">
-                          <td colSpan={11} className="px-4 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                            {groupKey}
-                          </td>
-                        </tr>
-                      )}
                       <tr
                         className={`${!cost.is_active ? 'opacity-45 grayscale-[0.6]' : ''} ${lowMargin ? 'border-l-2 border-red-500/60' : ''}`}
                       >
@@ -1155,18 +1152,13 @@ export function ProviderCostsSection() {
             {searchQuery.trim() ? 'No se encontraron costos con esa búsqueda.' : 'No hay costos registrados.'}
           </div>
         ) : (
-          rowsWithGroups.map(({ cost, groupKey, isNewGroup }) => {
+          filteredCosts.map((cost) => {
             const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap);
             const { active, free: freeProfiles, realCostPerProfile: realCost, profit } = econ;
             const lowMargin = cost.is_active && profit <= 0;
 
             return (
               <Fragment key={cost.id}>
-                {isNewGroup && (
-                  <div className="px-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {groupKey}
-                  </div>
-                )}
                 <div className={`admin-card p-4 ${!cost.is_active ? 'opacity-45 grayscale-[0.6]' : ''} ${lowMargin ? 'border-l-2 border-red-500/60' : ''}`}>
                 <div className="flex items-start justify-between gap-3">
                   <div>
