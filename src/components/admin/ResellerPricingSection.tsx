@@ -203,6 +203,12 @@ export function ResellerPricingSection() {
           ? `Precios aplicados a ${resellerIds.length} reseller${resellerIds.length === 1 ? '' : 's'}`
           : 'Precios guardados. Se aplicarán a los resellers que agregues.',
       );
+
+      if (resellerIds.length > 0) {
+        supabase.functions.invoke('send-reseller-price-push', { body: {} }).catch((err) => {
+          console.error('[ResellerPricingSection] Error enviando aviso de precios', err);
+        });
+      }
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Error desconocido guardando precios');
     } finally {

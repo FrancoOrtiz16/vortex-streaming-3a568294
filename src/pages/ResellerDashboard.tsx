@@ -18,6 +18,7 @@ import {
 } from '@/components/reseller/ResellerClientGroup';
 import { ResellerMessageTemplatesDialog } from '@/components/reseller/ResellerMessageTemplatesDialog';
 import { ResellerGamingOrders } from '@/components/reseller/ResellerGamingOrders';
+import { ResellerPushButton } from '@/components/reseller/ResellerPushButton';
 import {
   buildTemplateContext,
   renderMessageTemplate,
@@ -787,6 +788,7 @@ const ResellerDashboard = () => {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
+                <ResellerPushButton />
                 <Link
                   to="/reseller/precios"
                   className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
