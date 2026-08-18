@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
-
-interface ResellerPriceRow {
-  service_id: string;
-  custom_price: number | null;
-  discount_percent: number | null;
-}
+import { applyResellerPriceEntry, mergeResellerPriceRows, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
 
 interface UseResellerPriceResult {
   isReseller: boolean;
@@ -16,7 +11,7 @@ interface UseResellerPriceResult {
 export default function useResellerPrice(): UseResellerPriceResult {
   const { user } = useAuth();
   const [isReseller, setIsReseller] = useState(false);
-  const [resellerPrices, setResellerPrices] = useState<Record<string, ResellerPriceRow>>({});
+  const [resellerPrices, setResellerPrices] = useState<Record<string, ResellerPriceOverrideRow>>({});
 
   useEffect(() => {
     if (!user?.id) {
@@ -51,27 +46,35 @@ export default function useResellerPrice(): UseResellerPriceResult {
         return;
       }
 
-      const { data: pricesData, error: pricesError } = await supabase
-        .from('reseller_prices')
-        .select('service_id, custom_price, discount_percent')
-        .eq('reseller_id', user.id);
+      // Los defaults globales se aplican primero; la fila propia del
+      // reseller (si existe) manda. Un reseller sin fila propia para un
+      // servicio no debe pagar el precio normal de cliente si hay un
+      // default configurado para todos los resellers.
+      const [defaultsRes, overridesRes] = await Promise.all([
+        supabase.from('reseller_price_defaults').select('service_id, custom_price, discount_percent'),
+        supabase
+          .from('reseller_prices')
+          .select('service_id, custom_price, discount_percent')
+          .eq('reseller_id', user.id),
+      ]);
 
       if (!isMounted) return;
 
-      if (pricesError) {
-        console.error('[useResellerPrice] Failed to load reseller prices', pricesError);
+      if (overridesRes.error) {
+        console.error('[useResellerPrice] Failed to load reseller prices', overridesRes.error);
         setResellerPrices({});
         return;
       }
+      if (defaultsRes.error) {
+        console.error('[useResellerPrice] Failed to load reseller price defaults', defaultsRes.error);
+      }
 
-      const prices = (pricesData ?? []) as ResellerPriceRow[];
-      const nextPrices: Record<string, ResellerPriceRow> = {};
-      prices.forEach((priceRow) => {
-        if (priceRow?.service_id) {
-          nextPrices[priceRow.service_id] = priceRow;
-        }
-      });
-      setResellerPrices(nextPrices);
+      setResellerPrices(
+        mergeResellerPriceRows(
+          (defaultsRes.data ?? []) as ResellerPriceOverrideRow[],
+          (overridesRes.data ?? []) as ResellerPriceOverrideRow[],
+        ),
+      );
     };
 
     void loadResellerPrices();
@@ -82,25 +85,7 @@ export default function useResellerPrice(): UseResellerPriceResult {
   }, [user?.id]);
 
   const getPrice = useCallback(
-    (serviceId: string, regularPrice: number) => {
-      const priceEntry = resellerPrices[serviceId];
-      if (!priceEntry) {
-        return regularPrice;
-      }
-
-      if (priceEntry.custom_price !== null && !Number.isNaN(priceEntry.custom_price)) {
-        return priceEntry.custom_price;
-      }
-
-      if (
-        priceEntry.discount_percent !== null &&
-        !Number.isNaN(priceEntry.discount_percent)
-      ) {
-        return regularPrice * (1 - priceEntry.discount_percent / 100);
-      }
-
-      return regularPrice;
-    },
+    (serviceId: string, regularPrice: number) => applyResellerPriceEntry(resellerPrices[serviceId], regularPrice),
     [resellerPrices],
   );
 

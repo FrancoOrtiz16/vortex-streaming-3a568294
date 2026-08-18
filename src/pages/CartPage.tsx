@@ -10,7 +10,6 @@ import CheckoutDialog from '@/components/shop/CheckoutDialog';
 import { CheckoutErrorBoundary } from '@/components/shop/CheckoutErrorBoundary';
 import { toast } from 'sonner';
 import { formatDurationLabel } from '@/lib/durationVariants';
-import { supabase } from '@/integrations/supabase/client';
 
 const PLAN_ADJECTIVES: Record<number, string> = {
   15: 'quincenal',
@@ -30,13 +29,9 @@ const getPlanBadge = (category: string, durationDays: number) => {
 };
 
 const CartPage = () => {
-  const { items, subtotal, removeItem, setQuantity, clear } = useCart();
+  const { items, count, subtotal, discount, total, discountSettings, removeItem, setQuantity, clear } = useCart();
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [discountSettings, setDiscountSettings] = useState({
-    minItems: 2,
-    percentage: 10,
-  });
   const renewalItems = items.filter(item => item.product.renewal);
 
   useEffect(() => {
@@ -52,35 +47,8 @@ const CartPage = () => {
     window.sessionStorage.setItem('vortex_checkout_session_open_v1', checkoutOpen ? 'true' : 'false');
   }, [checkoutOpen]);
 
-  useEffect(() => {
-    const fetchDiscountSettings = async () => {
-      try {
-        const { data } = await supabase
-          .from('app_settings' as any)
-          .select('key,value')
-          .in('key', ['discount_min_items', 'discount_percentage']);
-        const rows = (data as any[] | null) || [];
-        if (rows.length) {
-          const minRow = rows.find((r: any) => r.key === 'discount_min_items');
-          const pctRow = rows.find((r: any) => r.key === 'discount_percentage');
-          setDiscountSettings({
-            minItems: Number(minRow?.value ?? 2),
-            percentage: Number(pctRow?.value ?? 10),
-          });
-        }
-      } catch {
-        // mantener valores por defecto si falla
-      }
-    };
-    fetchDiscountSettings();
-  }, []);
-
-  const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
-  const localDiscount = itemCount >= discountSettings.minItems
-    ? subtotal * (discountSettings.percentage / 100)
-    : 0;
   const commission = 0;
-  const localTotal = subtotal - localDiscount + commission;
+  const localTotal = total + commission;
   const rateLabel = rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   return (
@@ -101,7 +69,7 @@ const CartPage = () => {
           <h1 className="font-display font-bold text-2xl mb-1">Tu carrito</h1>
           {items.length > 0 && (
             <p className="text-sm text-muted-foreground mb-6">
-              {items.length} servicio{items.length !== 1 ? 's' : ''} · {itemCount} unidad{itemCount !== 1 ? 'es' : ''}
+              {items.length} servicio{items.length !== 1 ? 's' : ''} · {count} unidad{count !== 1 ? 'es' : ''}
             </p>
           )}
           {renewalItems.length > 0 && (
@@ -225,13 +193,13 @@ const CartPage = () => {
                       {formatMoney(subtotal, 'USD')}
                     </span>
                   </div>
-                  {localDiscount > 0 && (
+                  {discount > 0 && (
                     <div className="flex items-center justify-between text-green-400">
                       <span className="text-sm">
                         Descuento por {discountSettings.minItems}+ servicios
                       </span>
                       <span className="font-display font-semibold text-sm">
-                        {`-${formatMoney(localDiscount, 'USD')}`}
+                        {`-${formatMoney(discount, 'USD')}`}
                       </span>
                     </div>
                   )}

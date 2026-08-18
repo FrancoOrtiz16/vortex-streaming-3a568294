@@ -14,6 +14,8 @@ export function SettingsSection() {
   const [discountMinItems, setDiscountMinItems] = useState('2');
   const [discountPercentage, setDiscountPercentage] = useState('10');
   const [savingDiscount, setSavingDiscount] = useState(false);
+  const [discountEnabled, setDiscountEnabled] = useState(true);
+  const [savingDiscountToggle, setSavingDiscountToggle] = useState(false);
   const [terms, setTerms] = useState('');
   const [savingTerms, setSavingTerms] = useState(false);
   const [pushMessage, setPushMessage] = useState('');
@@ -30,7 +32,7 @@ export function SettingsSection() {
       const { data, error } = await supabase
         .from('app_settings' as any)
         .select('key,value')
-        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_min_items', 'discount_percentage', 'terms_and_conditions', 'maintenance_mode']);
+        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_min_items', 'discount_percentage', 'discount_enabled', 'terms_and_conditions', 'maintenance_mode']);
 
       const rows = (data as any[] | null) || [];
       if (!error && rows.length) {
@@ -43,6 +45,8 @@ export function SettingsSection() {
         const termsRow = rows.find((row: any) => row.key === 'terms_and_conditions');
         setDiscountMinItems(discountMinRow?.value ?? '2');
         setDiscountPercentage(discountPctRow?.value  ?? '10');
+        const discountEnabledRow = rows.find((row: any) => row.key === 'discount_enabled');
+        setDiscountEnabled(String(discountEnabledRow?.value ?? 'true').toLowerCase() === 'true');
         setTerms(termsRow?.value ?? '');
         const maintenanceRow = rows.find((row: any) => row.key === 'maintenance_mode');
         setMaintenanceMode(String(maintenanceRow?.value ?? 'false').toLowerCase() === 'true');
@@ -128,6 +132,19 @@ export function SettingsSection() {
 
   const handleSendPush = async () => {
     return handleSendPushInternal();
+  };
+
+  const handleToggleDiscount = async () => {
+    const next = !discountEnabled;
+    setSavingDiscountToggle(true);
+    const error = await updateSetting('discount_enabled', next ? 'true' : 'false');
+    if (error) {
+      toast.error('Error al cambiar el descuento del carrito');
+    } else {
+      setDiscountEnabled(next);
+      toast.success(next ? 'Descuento del carrito ACTIVADO' : 'Descuento del carrito desactivado');
+    }
+    setSavingDiscountToggle(false);
   };
 
   const handleToggleMaintenance = async () => {
@@ -304,18 +321,34 @@ export function SettingsSection() {
         </div>
 
         <div className="admin-card">
-          <div className="flex items-start gap-3 mb-4">
-            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#f59e0b] shrink-0">
-              <Tag className="w-5 h-5" />
+          <div className="flex items-start justify-between gap-3 mb-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#f59e0b] shrink-0">
+                <Tag className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-display font-semibold text-sm text-white flex items-center gap-2">
+                  Descuento por cantidad
+                  {discountEnabled && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#22c55e] text-black">ACTIVO</span>
+                  )}
+                </h3>
+                <p className="text-xs text-white/50 leading-relaxed mt-1">
+                  Configura el descuento automático del carrito.
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="font-display font-semibold text-sm text-white">Descuento por cantidad</h3>
-              <p className="text-xs text-white/50 leading-relaxed mt-1">
-                Configura el descuento automático del carrito.
-              </p>
+            <div className="flex items-center gap-2 shrink-0">
+              {savingDiscountToggle && <Loader2 className="w-3.5 h-3.5 animate-spin text-white/50" />}
+              <Switch
+                checked={discountEnabled}
+                onCheckedChange={handleToggleDiscount}
+                disabled={savingDiscountToggle}
+                aria-label="Activar o desactivar el descuento del carrito"
+              />
             </div>
           </div>
-          <div className="space-y-3">
+          <div className={`space-y-3 transition-opacity ${discountEnabled ? '' : 'opacity-40 pointer-events-none'}`}>
             <div>
               <label className="text-xs font-medium text-white/60 mb-2 block">
                 Mínimo de productos para activar descuento
@@ -327,6 +360,7 @@ export function SettingsSection() {
                 value={discountMinItems}
                 onChange={e => setDiscountMinItems(e.target.value)}
                 placeholder="2"
+                disabled={!discountEnabled}
                 className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
               />
             </div>
@@ -343,6 +377,7 @@ export function SettingsSection() {
                   value={discountPercentage}
                   onChange={e => setDiscountPercentage(e.target.value)}
                   placeholder="10"
+                  disabled={!discountEnabled}
                   className="flex-1 bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
                 />
                 <span className="text-xs font-medium text-white/60 w-6">%</span>

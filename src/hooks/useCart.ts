@@ -8,6 +8,7 @@ import {
   getCartTotal,
   getCartSubtotal,
   getCartDiscount,
+  getCartDiscountSettings,
   addToCart,
   removeFromCart,
   setCartItemQuantity,
@@ -29,6 +30,7 @@ export function useCart() {
   const total = useSyncExternalStore(subscribeCart, getCartTotal);
   const subtotal = useSyncExternalStore(subscribeCart, getCartSubtotal);
   const discount = useSyncExternalStore(subscribeCart, getCartDiscount);
+  const discountSettings = useSyncExternalStore(subscribeCart, getCartDiscountSettings);
 
   return {
     items,
@@ -36,6 +38,7 @@ export function useCart() {
     total,
     subtotal,
     discount,
+    discountSettings,
     addItem: (product: CartProduct) => addToCart(product),
     removeItem: (key: string) => removeFromCart(key),
     setQuantity: (key: string, quantity: number) => setCartItemQuantity(key, quantity),

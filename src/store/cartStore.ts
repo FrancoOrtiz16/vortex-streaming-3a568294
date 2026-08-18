@@ -40,6 +40,44 @@ function notify() {
   listeners.forEach(l => l());
 }
 
+export interface CartDiscountSettings {
+  enabled: boolean;
+  minItems: number;
+  percentage: number;
+}
+
+// Valores por defecto: el comportamiento histórico (2+ items, 10% off), hasta
+// que se cargue la configuración real desde app_settings.
+let discountSettings: CartDiscountSettings = { enabled: true, minItems: 2, percentage: 10 };
+
+async function loadDiscountSettings() {
+  const { data } = await supabase
+    .from('app_settings' as any)
+    .select('key, value')
+    .in('key', ['discount_enabled', 'discount_min_items', 'discount_percentage']);
+
+  const byKey: Record<string, string> = {};
+  ((data as any[] | null) ?? []).forEach(row => { byKey[row.key] = row.value; });
+
+  discountSettings = {
+    enabled: byKey.discount_enabled !== undefined ? String(byKey.discount_enabled).toLowerCase() === 'true' : true,
+    minItems: Number(byKey.discount_min_items ?? 2) || 2,
+    percentage: Number(byKey.discount_percentage ?? 10) || 10,
+  };
+  notify();
+}
+
+if (typeof window !== 'undefined') {
+  void loadDiscountSettings();
+
+  supabase
+    .channel('cart_discount_settings')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => {
+      void loadDiscountSettings();
+    })
+    .subscribe();
+}
+
 // Refleja el carrito en Supabase para poder verlo desde el admin ("carritos sin
 // completar"). Solo tiene sentido para usuarios logueados (cart_snapshots.user_id
 // es NOT NULL y el admin necesita saber a quién contactar).
@@ -197,7 +235,14 @@ export function clearCart() {
 // producto al agregarlo. Si el admin cambia el precio del catálogo mientras
 // tanto, el checkout termina enviando un total viejo que ya no coincide con
 // el catálogo. Se re-sincroniza contra el precio vigente antes de pagar.
-export async function refreshCartPrices(): Promise<boolean> {
+//
+// `getResellerPrice`, si se pasa, resuelve el precio real de un reseller
+// (defaults + su propia fila) para los servicios de streaming — sin esto,
+// un reseller terminaría pagando el precio normal de cliente al refrescar,
+// aunque lo haya agregado al carrito a su precio correcto.
+export async function refreshCartPrices(
+  getResellerPrice?: (serviceId: string, regularPrice: number) => number,
+): Promise<boolean> {
   const refreshable = cartItems.filter(i => !i.product.renewal && i.product.id);
   if (refreshable.length === 0) return false;
 
@@ -215,7 +260,10 @@ export async function refreshCartPrices(): Promise<boolean> {
   try {
     if (streamingIds.length > 0) {
       const { data } = await supabase.from('services').select('id, price').in('id', streamingIds);
-      (data || []).forEach((s: { id: string; price: number }) => { priceById[s.id] = Number(s.price); });
+      (data || []).forEach((s: { id: string; price: number }) => {
+        const regularPrice = Number(s.price);
+        priceById[s.id] = getResellerPrice ? getResellerPrice(s.id, regularPrice) : regularPrice;
+      });
     }
     if (gamingIds.length > 0) {
       const { data } = await supabase.from('gaming_products').select('id, price').in('id', gamingIds);
@@ -250,13 +298,18 @@ export function getCartSubtotal() {
 }
 
 export function getCartDiscount() {
+  if (!discountSettings.enabled) return 0;
   const subtotal = getCartSubtotal();
   const totalItems = getCartCount();
-  return totalItems >= 2 ? subtotal * 0.1 : 0;
+  return totalItems >= discountSettings.minItems ? subtotal * (discountSettings.percentage / 100) : 0;
 }
 
 export function getCartTotal() {
   return getCartSubtotal() - getCartDiscount();
+}
+
+export function getCartDiscountSettings(): CartDiscountSettings {
+  return discountSettings;
 }
 
 export function getCartCount() {

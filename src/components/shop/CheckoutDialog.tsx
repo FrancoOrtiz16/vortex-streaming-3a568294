@@ -124,15 +124,16 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
 
     // El carrito puede tener precios de hace horas (localStorage); se
     // resincronizan con el catálogo antes de mostrar el monto a pagar para
-    // que el pedido nunca se rechace por un precio desactualizado.
-    refreshPrices().then((changed) => {
+    // que el pedido nunca se rechace por un precio desactualizado. Para un
+    // reseller, se resincroniza contra SU precio (no el de cliente normal).
+    refreshPrices(isReseller ? getResellerPrice : undefined).then((changed) => {
       if (changed) {
         toast.info('Actualizamos el precio de tu carrito según el catálogo vigente.');
       }
     }).catch((error) => {
       console.warn('[Checkout] Error revalidando precios del carrito:', error);
     });
-  }, [open, setCurrency, refreshRate, refreshPrices]);
+  }, [open, setCurrency, refreshRate, refreshPrices, isReseller, getResellerPrice]);
 
   const hasMountedRef = React.useRef(false);
   const isSubmittingRef = React.useRef(false);
