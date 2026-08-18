@@ -1,6 +1,8 @@
 // Envía notificaciones Web Push a los administradores (funciona con la app cerrada).
 // El cuerpo solo indica QUÉ evento ocurrió; el contenido del mensaje se reconstruye
 // leyendo la fila real en la base de datos, para que nadie pueda inyectar texto.
+// Solo un admin autenticado puede invocarla: se verifica el JWT del caller y su rol
+// antes de mandar nada, así nadie puede dispararla a mano desde la consola del navegador.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.58.0';
 import * as webpush from 'jsr:@negrel/webpush@0.3.0';
 
@@ -24,10 +26,34 @@ const admin = createClient(
   { auth: { persistSession: false } },
 );
 
-const money = (n: unknown) => {
-  const v = Number(n);
-  return Number.isFinite(v) ? `$${v.toFixed(2)}` : '';
+const FALLBACK_RATE = 95;
+
+/** Misma regla que el frontend (useCurrencyConverter.shouldUseVES): un método
+ * de pago móvil/transferencia se cobra y se muestra en bolívares. */
+const isVesPaymentMethod = (method: string | null | undefined) => {
+  if (!method) return false;
+  const normalized = method
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .trim()
+    .toLowerCase();
+  return /(pago movil|pagomovil|transferencia)/.test(normalized);
 };
+
+async function getUsdVesRate(): Promise<number> {
+  const { data } = await admin.from('app_settings').select('value').eq('key', 'usd_ves_rate').maybeSingle();
+  const parsed = parseFloat(String(data?.value ?? ''));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : FALLBACK_RATE;
+}
+
+/** Formatea un monto en USD como Bs. si el método de pago es VES, o en $ si no. */
+function formatAmount(amountUsd: unknown, method: string | null | undefined, rate: number): string {
+  const amount = Number(amountUsd) || 0;
+  if (isVesPaymentMethod(method)) {
+    return `${(amount * rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs.`;
+  }
+  return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 async function getCustomerName(userId: string | null, emailFallback?: string | null) {
   if (userId) {
@@ -54,10 +80,11 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
       ? await admin.from('services').select('name').eq('id', data.service_id).maybeSingle()
       : { data: null as any };
     const customerName = await getCustomerName(data.user_id);
-    const stars = '★'.repeat(Math.max(1, Math.min(5, Number(data.rating) || 0)));
+    const ratingValue = Math.max(1, Math.min(5, Number(data.rating) || 0));
+    const stars = '★'.repeat(ratingValue) + '☆'.repeat(5 - ratingValue);
     return {
-      title: `Nueva reseña de ${customerName} ${stars}`,
-      body: `${svc?.name ? svc.name + ' — ' : ''}${(data.comment || 'Sin comentario').slice(0, 120)}`,
+      title: `⭐ Nueva reseña (${ratingValue}/5) de ${customerName}`,
+      body: `${svc?.name ? svc.name + ' — ' : ''}${stars}\n${(data.comment || 'Sin comentario').slice(0, 120)}`,
       url: '/admin-access/reviews',
       tag: `review-${id}`,
     };
@@ -70,10 +97,22 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
       .eq('id', id)
       .maybeSingle();
     if (!data) return null;
-    const customerName = await getCustomerName(data.user_id);
+    const [customerName, rate, serviceName] = await Promise.all([
+      getCustomerName(data.user_id),
+      getUsdVesRate(),
+      data.subscription_id
+        ? admin
+            .from('subscriptions')
+            .select('service_name')
+            .eq('id', data.subscription_id)
+            .maybeSingle()
+            .then(({ data: sub }: any) => sub?.service_name ?? null)
+        : Promise.resolve(null),
+    ]);
+    const methodLabel = data.method || 'pago manual';
     return {
       title: `💰 Nueva compra de ${customerName}`,
-      body: `${money(data.amount)} vía ${data.method || 'pago manual'} — pendiente de revisión`,
+      body: `${serviceName ? serviceName + ' — ' : ''}${formatAmount(data.amount, data.method, rate)} vía ${methodLabel} — pendiente de revisión`,
       url: '/admin-access/payments',
       tag: `purchase-${id}`,
     };
@@ -89,7 +128,7 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
     const customerName = await getCustomerName(data.user_id, data.customer_email);
     return {
       title: `🛒 Nuevo pedido de ${customerName}`,
-      body: `${data.product_name} — ${money(data.total)}`,
+      body: `${data.product_name} — $${Number(data.total ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       url: '/admin-access/sales',
       tag: `order-${id}`,
     };
@@ -111,6 +150,25 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   try {
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) return json({ error: 'No autenticado' }, 401);
+
+    const userClient = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_ANON_KEY')!,
+      { global: { headers: { Authorization: authHeader } } },
+    );
+    const { data: userData, error: userError } = await userClient.auth.getUser();
+    if (userError || !userData?.user) return json({ error: 'No autenticado' }, 401);
+
+    const { data: callerRole } = await admin
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', userData.user.id)
+      .eq('role', 'admin')
+      .maybeSingle();
+    if (!callerRole) return json({ error: 'Solo un administrador puede enviar esta notificación' }, 403);
+
     const payload = await req.json().catch(() => ({}));
     const type = String(payload?.type || '');
     const id = payload?.id ? String(payload.id) : null;
