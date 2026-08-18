@@ -109,16 +109,15 @@ Hola {{cliente}}, tu renovación se ha procesado correctamente.
 📆 Nueva Exp: {{fecha_renovacion}}
 
 ✨ ¡Gracias por tu preferencia!`,
-  price_catalog: `🌟 Vortex Streaming 🌟
-🎬 Tu entretenimiento, sin límites ni complicaciones
-📺 Pantallas mensuales disponibles 💯🤩🥳🎊
+  price_catalog: `🌟 VORTEX STREAMING 🌟
+🎬 Tu entretenimiento sin límites ni complicaciones
+📺 Pantallas & servicios activos 💯🥳✨
 
 {{lista_precios}}
 
-📌 (Los precios en bolívares se calculan a la tasa del día: {{tasa}} Bs.)
-🔐 Garantía + Atención personalizada Tu servicio con el menor número de inconvenientes ✅
+🔐 Garantía total + atención personalizada ✅
 Soy tu proveedor de confianza 👩🏻‍💻💫
-¡Escríbeme y activa tu pantalla hoy!`,
+👩🏻‍💻 ¡Escríbeme y activa hoy mismo! 💫`,
 };
 
 export const getDurationLabel = (days?: number | null): string => {
