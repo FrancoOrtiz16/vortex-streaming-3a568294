@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { CatalogPriceRow } from './resellerCatalogMessage';
-import { formatBs, formatUsd } from './resellerCatalogMessage';
+import { formatBs, formatUsd, uniqueInOrder } from './resellerCatalogMessage';
 
 interface ResellerCatalogPriceTableProps {
   rows: CatalogPriceRow[];
@@ -77,47 +77,71 @@ function CatalogPriceInput({
 }
 
 export function ResellerCatalogPriceTable({ rows, exchangeRate, onSave }: ResellerCatalogPriceTableProps) {
-  const categories: string[] = [];
-  rows.forEach((row) => {
-    if (!categories.includes(row.categoryName)) categories.push(row.categoryName);
-  });
+  const categories = uniqueInOrder(rows.map((row) => row.categoryName));
 
   return (
     <div className="space-y-6">
-      {categories.map((categoryName) => (
-        <div key={categoryName} className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#60A5FA]">{categoryName}</h3>
-          <div className="overflow-x-auto rounded-2xl border border-white/[0.07]">
-            <table className="w-full min-w-[560px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-white/[0.07] bg-white/[0.02] text-[11px] uppercase tracking-wide text-slate-500">
-                  <th className="px-4 py-3 font-medium">Servicio</th>
-                  <th className="px-4 py-3 font-medium">Precio configurado</th>
-                  <th className="px-4 py-3 font-medium">Tu precio de venta</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows
-                  .filter((row) => row.categoryName === categoryName)
-                  .map((row) => (
-                    <tr key={row.serviceId} className="border-b border-white/[0.04] last:border-0">
-                      <td className="px-4 py-3 text-white">{row.serviceName}</td>
-                      <td className="px-4 py-3 text-slate-300">
-                        {formatUsd(row.configuredPrice)}
-                        <span className="ml-1.5 text-[11px] text-slate-500">
-                          / {formatBs(row.configuredPrice * exchangeRate)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <CatalogPriceInput row={row} exchangeRate={exchangeRate} onSave={onSave} />
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+      {categories.map((categoryName) => {
+        const categoryRows = rows.filter((row) => row.categoryName === categoryName);
+        const groupNames = uniqueInOrder(categoryRows.map((row) => row.groupName));
+
+        return (
+          <div key={categoryName} className="space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#60A5FA]">{categoryName}</h3>
+            <div className="overflow-x-auto rounded-2xl border border-white/[0.07]">
+              <table className="w-full min-w-[560px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-white/[0.07] bg-white/[0.02] text-[11px] uppercase tracking-wide text-slate-500">
+                    <th className="px-4 py-3 font-medium">Servicio</th>
+                    <th className="px-4 py-3 font-medium">Precio configurado</th>
+                    <th className="px-4 py-3 font-medium">Tu precio de venta</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groupNames.map((groupName) => {
+                    const groupRows = categoryRows.filter((row) => row.groupName === groupName);
+                    const sameName = groupRows.every((row) => row.serviceName === groupRows[0].serviceName);
+
+                    return (
+                      <Fragment key={groupName}>
+                        {groupRows.length > 1 && (
+                          <tr key={`${groupName}-header`} className="bg-white/[0.02]">
+                            <td colSpan={3} className="px-4 pt-3 text-[11px] font-semibold text-slate-400">
+                              {groupName}
+                            </td>
+                          </tr>
+                        )}
+                        {groupRows.map((row) => (
+                          <tr key={row.serviceId} className="border-b border-white/[0.04] last:border-0">
+                            <td className="px-4 py-3 text-white">
+                              {groupRows.length > 1 && sameName ? row.durationLabel || row.serviceName : row.serviceName}
+                              {groupRows.length > 1 && !sameName && row.durationLabel && (
+                                <span className="ml-1.5 text-[11px] text-slate-500">({row.durationLabel})</span>
+                              )}
+                              {groupRows.length === 1 && row.durationLabel && (
+                                <span className="ml-1.5 text-[11px] text-slate-500">({row.durationLabel})</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-slate-300">
+                              {formatUsd(row.configuredPrice)}
+                              <span className="ml-1.5 text-[11px] text-slate-500">
+                                / {formatBs(row.configuredPrice * exchangeRate)}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <CatalogPriceInput row={row} exchangeRate={exchangeRate} onSave={onSave} />
+                            </td>
+                          </tr>
+                        ))}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

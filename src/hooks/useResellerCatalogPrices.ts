@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import type { CatalogPriceRow } from '@/components/reseller/resellerCatalogMessage';
+import { getDurationLabel } from '@/components/reseller/resellerMessageTemplates';
 
 interface UseResellerCatalogPricesResult {
   rows: CatalogPriceRow[];
@@ -60,7 +61,7 @@ export default function useResellerCatalogPrices(): UseResellerCatalogPricesResu
     const [servicesRes, categoriesRes, defaultsRes, overridesRes, salePricesRes] = await Promise.all([
       supabase
         .from('services')
-        .select('id, name, category, price, sort_order')
+        .select('id, name, category, price, sort_order, group_name, plan_type, duration_days')
         .eq('is_available', true)
         .eq('is_upcoming', false),
       supabase.from('categories').select('name, sort_order'),
@@ -72,7 +73,16 @@ export default function useResellerCatalogPrices(): UseResellerCatalogPricesResu
       supabase.from('reseller_catalog_prices').select('service_id, sale_price').eq('reseller_id', user.id),
     ]);
 
-    type ServiceRow = { id: string; name: string; category: string | null; price: number | null; sort_order: number | null };
+    type ServiceRow = {
+      id: string;
+      name: string;
+      category: string | null;
+      price: number | null;
+      sort_order: number | null;
+      group_name: string | null;
+      plan_type: string | null;
+      duration_days: number | null;
+    };
     type CategoryRow = { name: string; sort_order: number | null };
     type SalePriceRow = { service_id: string; sale_price: number };
 
@@ -98,12 +108,15 @@ export default function useResellerCatalogPrices(): UseResellerCatalogPricesResu
 
     const nextRows: CatalogPriceRow[] = services.map((service) => {
       const categoryName = service.category || 'Otros';
+      const durationLabel = service.plan_type?.trim() || getDurationLabel(service.duration_days) || null;
       return {
         serviceId: service.id,
         serviceName: service.name,
+        groupName: service.group_name || service.name,
         categoryName,
         categorySortOrder: categorySortByName.get(categoryName) ?? Number.MAX_SAFE_INTEGER,
         serviceSortOrder: Number(service.sort_order ?? 0),
+        durationLabel,
         configuredPrice: configuredPrices[service.id] ?? Number(service.price ?? 0),
         salePrice: salePriceByService.get(service.id) ?? null,
       };
