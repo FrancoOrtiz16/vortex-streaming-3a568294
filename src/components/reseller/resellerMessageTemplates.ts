@@ -1,38 +1,66 @@
 import { formatDate, formatDateLong, type ResellerSubscription } from './resellerUtils';
 
-export type ResellerMessageTemplateType = 'send_credentials' | 'notify_renewal' | 'notify_renewal_approved';
+export type ResellerMessageTemplateType =
+  | 'send_credentials'
+  | 'notify_renewal'
+  | 'notify_renewal_approved'
+  | 'price_catalog';
 
 export const TEMPLATE_TYPES: ResellerMessageTemplateType[] = [
   'send_credentials',
   'notify_renewal',
   'notify_renewal_approved',
+  'price_catalog',
 ];
 
 export const TEMPLATE_LABELS: Record<ResellerMessageTemplateType, string> = {
   send_credentials: 'Enviar credenciales',
   notify_renewal: 'Notificar renovación',
   notify_renewal_approved: 'Renovación aprobada',
+  price_catalog: 'Catálogo de precios',
 };
 
 export const TEMPLATE_DESCRIPTIONS: Record<ResellerMessageTemplateType, string> = {
   send_credentials: 'Se envía cuando le compartes al cliente el correo y la contraseña de su servicio.',
   notify_renewal: 'Recordatorio para avisarle al cliente que su servicio está por vencer.',
   notify_renewal_approved: 'Aviso de que su renovación ya fue aprobada, con la nueva fecha de vencimiento.',
+  price_catalog: 'Mensaje que copias y envías a tus clientes con tu lista de precios actual.',
 };
 
-/** Tokens disponibles para usar dentro de cualquiera de las 3 plantillas. */
-export const TEMPLATE_PLACEHOLDERS: { token: string; description: string }[] = [
-  { token: '{{cliente}}', description: 'Nombre del cliente/perfil' },
-  { token: '{{servicio}}', description: 'Nombre del servicio o combo' },
-  { token: '{{correo}}', description: 'Correo de acceso' },
-  { token: '{{contrasena}}', description: 'Contraseña de acceso' },
-  { token: '{{perfil}}', description: 'Nombre del perfil' },
-  { token: '{{pin}}', description: 'PIN del perfil' },
-  { token: '{{duracion}}', description: 'Duración del plan (ej. 1 Mes)' },
-  { token: '{{fecha_renovacion}}', description: 'Fecha de vencimiento (corta)' },
-  { token: '{{fecha_renovacion_larga}}', description: 'Fecha de vencimiento (larga)' },
-  { token: '{{vencimiento_texto}}', description: 'Ej. "vence hoy" / "vence en 3 días"' },
-];
+/** Tokens disponibles para usar dentro de cada tipo de plantilla. */
+export const TEMPLATE_PLACEHOLDERS_BY_TYPE: Record<ResellerMessageTemplateType, { token: string; description: string }[]> = {
+  send_credentials: [
+    { token: '{{cliente}}', description: 'Nombre del cliente/perfil' },
+    { token: '{{servicio}}', description: 'Nombre del servicio o combo' },
+    { token: '{{correo}}', description: 'Correo de acceso' },
+    { token: '{{contrasena}}', description: 'Contraseña de acceso' },
+    { token: '{{perfil}}', description: 'Nombre del perfil' },
+    { token: '{{pin}}', description: 'PIN del perfil' },
+    { token: '{{duracion}}', description: 'Duración del plan (ej. 1 Mes)' },
+    { token: '{{fecha_renovacion}}', description: 'Fecha de vencimiento (corta)' },
+    { token: '{{fecha_renovacion_larga}}', description: 'Fecha de vencimiento (larga)' },
+    { token: '{{vencimiento_texto}}', description: 'Ej. "vence hoy" / "vence en 3 días"' },
+  ],
+  notify_renewal: [
+    { token: '{{cliente}}', description: 'Nombre del cliente/perfil' },
+    { token: '{{servicio}}', description: 'Nombre del servicio o combo' },
+    { token: '{{correo}}', description: 'Correo de acceso' },
+    { token: '{{perfil}}', description: 'Nombre del perfil' },
+    { token: '{{fecha_renovacion}}', description: 'Fecha de vencimiento (corta)' },
+    { token: '{{vencimiento_texto}}', description: 'Ej. "vence hoy" / "vence en 3 días"' },
+  ],
+  notify_renewal_approved: [
+    { token: '{{cliente}}', description: 'Nombre del cliente/perfil' },
+    { token: '{{servicio}}', description: 'Nombre del servicio o combo' },
+    { token: '{{correo}}', description: 'Correo de acceso' },
+    { token: '{{duracion}}', description: 'Duración del plan (ej. 1 Mes)' },
+    { token: '{{fecha_renovacion}}', description: 'Fecha de vencimiento (corta)' },
+  ],
+  price_catalog: [
+    { token: '{{lista_precios}}', description: 'Se reemplaza por tu lista de precios completa, agrupada por categoría' },
+    { token: '{{tasa}}', description: 'Tasa del día (Bs. por USD) configurada en el sistema' },
+  ],
+};
 
 export const DEFAULT_TEMPLATES: Record<ResellerMessageTemplateType, string> = {
   send_credentials: `_❤️Muchas gracias por su confianza, a continuación les dejaré sus datos; con lo cual podrá ingresar a su PANTALLA   *{{servicio}}*_*❤️
@@ -71,6 +99,16 @@ Hola {{cliente}}, tu renovación se ha procesado correctamente.
 📆 Nueva Exp: {{fecha_renovacion}}
 
 ✨ ¡Gracias por tu preferencia!`,
+  price_catalog: `🌟 Vortex Streaming 🌟
+🎬 Tu entretenimiento, sin límites ni complicaciones
+📺 Pantallas mensuales disponibles 💯🤩🥳🎊
+
+{{lista_precios}}
+
+📌 (Los precios en bolívares se calculan a la tasa del día: {{tasa}} Bs.)
+🔐 Garantía + Atención personalizada Tu servicio con el menor número de inconvenientes ✅
+Soy tu proveedor de confianza 👩🏻‍💻💫
+¡Escríbeme y activa tu pantalla hoy!`,
 };
 
 export const getDurationLabel = (days?: number | null): string => {

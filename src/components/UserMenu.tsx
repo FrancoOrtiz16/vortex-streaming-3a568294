@@ -1,4 +1,4 @@
-import { User, ShoppingCart, LayoutDashboard, LogOut, Shield, Store } from 'lucide-react';
+import { User, ShoppingCart, LayoutDashboard, LogOut, Shield, Store, BadgePercent } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -76,6 +76,14 @@ const UserMenu = () => {
             <Link to="/reseller" className="flex items-center gap-2">
               <Store className="w-4 h-4" />
               Mi Panel
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {isReseller && (
+          <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
+            <Link to="/reseller/precios" className="flex items-center gap-2">
+              <BadgePercent className="w-4 h-4" />
+              Comparativa de Precios
             </Link>
           </DropdownMenuItem>
         )}

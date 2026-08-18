@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Loader2, MessageSquareText } from 'lucide-react';
+import { BadgePercent, Loader2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -786,14 +786,23 @@ const ResellerDashboard = () => {
                   {activeClientCount === 1 ? 'cliente activo' : 'clientes activos'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setMessagesDialogOpen(true)}
-                className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
-              >
-                <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
-                Mensajes
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  to="/reseller/precios"
+                  className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+                >
+                  <BadgePercent className="h-3.5 w-3.5" aria-hidden="true" />
+                  Comparativa de Precios
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setMessagesDialogOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+                >
+                  <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                  Mensajes
+                </button>
+              </div>
             </div>
           </section>
 

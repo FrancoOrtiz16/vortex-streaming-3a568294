@@ -7,7 +7,7 @@ import {
   DEFAULT_TEMPLATES,
   TEMPLATE_DESCRIPTIONS,
   TEMPLATE_LABELS,
-  TEMPLATE_PLACEHOLDERS,
+  TEMPLATE_PLACEHOLDERS_BY_TYPE,
   TEMPLATE_TYPES,
   type ResellerMessageTemplateType,
 } from './resellerMessageTemplates';
@@ -18,6 +18,7 @@ interface ResellerMessageTemplatesDialogProps {
   templates: Record<ResellerMessageTemplateType, string>;
   saveTemplate: (type: ResellerMessageTemplateType, message: string) => Promise<boolean>;
   resetTemplate: (type: ResellerMessageTemplateType) => Promise<boolean>;
+  defaultType?: ResellerMessageTemplateType;
 }
 
 export function ResellerMessageTemplatesDialog({
@@ -26,6 +27,7 @@ export function ResellerMessageTemplatesDialog({
   templates,
   saveTemplate,
   resetTemplate,
+  defaultType,
 }: ResellerMessageTemplatesDialogProps) {
   const [drafts, setDrafts] = useState<Record<ResellerMessageTemplateType, string>>(templates);
   const [savingType, setSavingType] = useState<ResellerMessageTemplateType | null>(null);
@@ -75,8 +77,8 @@ export function ResellerMessageTemplatesDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue={TEMPLATE_TYPES[0]} className="mt-2">
-          <TabsList className="grid w-full grid-cols-3 bg-white/[0.04]">
+        <Tabs defaultValue={defaultType ?? TEMPLATE_TYPES[0]} className="mt-2">
+          <TabsList className="grid w-full grid-cols-4 bg-white/[0.04]">
             {TEMPLATE_TYPES.map((type) => (
               <TabsTrigger key={type} value={type} className="text-xs data-[state=active]:bg-[#1a5fd6]/30">
                 {TEMPLATE_LABELS[type]}
@@ -100,7 +102,7 @@ export function ResellerMessageTemplatesDialog({
                   Variables disponibles
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {TEMPLATE_PLACEHOLDERS.map((placeholder) => (
+                  {TEMPLATE_PLACEHOLDERS_BY_TYPE[type].map((placeholder) => (
                     <span
                       key={placeholder.token}
                       title={placeholder.description}

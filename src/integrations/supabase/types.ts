@@ -1148,6 +1148,41 @@ export type Database = {
         }
         Relationships: []
       }
+      reseller_catalog_prices: {
+        Row: {
+          created_at: string
+          id: string
+          reseller_id: string
+          sale_price: number
+          service_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          reseller_id: string
+          sale_price: number
+          service_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          reseller_id?: string
+          sale_price?: number
+          service_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reseller_catalog_prices_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reseller_message_templates: {
         Row: {
           created_at: string
