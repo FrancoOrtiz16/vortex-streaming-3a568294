@@ -12,13 +12,21 @@ import {
   type ResellerMessageTemplateType,
 } from './resellerMessageTemplates';
 
+const TABS_GRID_CLASS: Record<number, string> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-4',
+};
+
 interface ResellerMessageTemplatesDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   templates: Record<ResellerMessageTemplateType, string>;
   saveTemplate: (type: ResellerMessageTemplateType, message: string) => Promise<boolean>;
   resetTemplate: (type: ResellerMessageTemplateType) => Promise<boolean>;
-  defaultType?: ResellerMessageTemplateType;
+  /** Qué plantillas mostrar en el diálogo. Por defecto, todas. */
+  types?: ResellerMessageTemplateType[];
 }
 
 export function ResellerMessageTemplatesDialog({
@@ -27,7 +35,7 @@ export function ResellerMessageTemplatesDialog({
   templates,
   saveTemplate,
   resetTemplate,
-  defaultType,
+  types = TEMPLATE_TYPES,
 }: ResellerMessageTemplatesDialogProps) {
   const [drafts, setDrafts] = useState<Record<ResellerMessageTemplateType, string>>(templates);
   const [savingType, setSavingType] = useState<ResellerMessageTemplateType | null>(null);
@@ -77,16 +85,18 @@ export function ResellerMessageTemplatesDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue={defaultType ?? TEMPLATE_TYPES[0]} className="mt-2">
-          <TabsList className="grid w-full grid-cols-4 bg-white/[0.04]">
-            {TEMPLATE_TYPES.map((type) => (
-              <TabsTrigger key={type} value={type} className="text-xs data-[state=active]:bg-[#1a5fd6]/30">
-                {TEMPLATE_LABELS[type]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+        <Tabs defaultValue={types[0]} className="mt-2">
+          {types.length > 1 && (
+            <TabsList className={`grid w-full bg-white/[0.04] ${TABS_GRID_CLASS[types.length] ?? 'grid-cols-4'}`}>
+              {types.map((type) => (
+                <TabsTrigger key={type} value={type} className="text-xs data-[state=active]:bg-[#1a5fd6]/30">
+                  {TEMPLATE_LABELS[type]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          )}
 
-          {TEMPLATE_TYPES.map((type) => (
+          {types.map((type) => (
             <TabsContent key={type} value={type} className="space-y-3">
               <p className="text-xs text-slate-400">{TEMPLATE_DESCRIPTIONS[type]}</p>
 

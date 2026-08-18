@@ -13,6 +13,16 @@ export const TEMPLATE_TYPES: ResellerMessageTemplateType[] = [
   'price_catalog',
 ];
 
+/** Mensajes por suscripción, mostrados desde el botón "Mensajes" del dashboard. */
+export const CLIENT_MESSAGE_TEMPLATE_TYPES: ResellerMessageTemplateType[] = [
+  'send_credentials',
+  'notify_renewal',
+  'notify_renewal_approved',
+];
+
+/** Mensaje de catálogo, mostrado desde "Editar mensaje" en la comparativa de precios. */
+export const PRICE_CATALOG_TEMPLATE_TYPES: ResellerMessageTemplateType[] = ['price_catalog'];
+
 export const TEMPLATE_LABELS: Record<ResellerMessageTemplateType, string> = {
   send_credentials: 'Enviar credenciales',
   notify_renewal: 'Notificar renovación',

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BadgePercent, Loader2, MessageSquareText } from 'lucide-react';
+import { Loader2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -21,6 +21,7 @@ import { ResellerGamingOrders } from '@/components/reseller/ResellerGamingOrders
 import { ResellerPushButton } from '@/components/reseller/ResellerPushButton';
 import {
   buildTemplateContext,
+  CLIENT_MESSAGE_TEMPLATE_TYPES,
   renderMessageTemplate,
   type ResellerMessageTemplateType,
 } from '@/components/reseller/resellerMessageTemplates';
@@ -789,13 +790,6 @@ const ResellerDashboard = () => {
               </div>
               <div className="flex flex-wrap gap-2">
                 <ResellerPushButton />
-                <Link
-                  to="/reseller/precios"
-                  className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
-                >
-                  <BadgePercent className="h-3.5 w-3.5" aria-hidden="true" />
-                  Comparativa de Precios
-                </Link>
                 <button
                   type="button"
                   onClick={() => setMessagesDialogOpen(true)}
@@ -885,6 +879,7 @@ const ResellerDashboard = () => {
         templates={templates}
         saveTemplate={saveTemplate}
         resetTemplate={resetTemplate}
+        types={CLIENT_MESSAGE_TEMPLATE_TYPES}
       />
     </div>
   );

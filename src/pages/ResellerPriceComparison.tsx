@@ -9,7 +9,7 @@ import useResellerMessageTemplates from '@/hooks/useResellerMessageTemplates';
 import { ResellerCatalogPriceTable } from '@/components/reseller/ResellerCatalogPriceTable';
 import { ResellerMessageTemplatesDialog } from '@/components/reseller/ResellerMessageTemplatesDialog';
 import { buildPriceListBlock } from '@/components/reseller/resellerCatalogMessage';
-import { renderMessageTemplate } from '@/components/reseller/resellerMessageTemplates';
+import { PRICE_CATALOG_TEMPLATE_TYPES, renderMessageTemplate } from '@/components/reseller/resellerMessageTemplates';
 
 export default function ResellerPriceComparison() {
   const { user, isReseller, loading: authLoading } = useAuth();
@@ -118,7 +118,7 @@ export default function ResellerPriceComparison() {
         templates={templates}
         saveTemplate={saveTemplate}
         resetTemplate={resetTemplate}
-        defaultType="price_catalog"
+        types={PRICE_CATALOG_TEMPLATE_TYPES}
       />
     </div>
   );
