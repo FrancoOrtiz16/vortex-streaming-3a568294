@@ -1,7 +1,9 @@
-// Avisa por Web Push a todos los resellers cuando el admin ajusta los precios
-// que se les configuran (funciona con la app/pestaña cerrada). El mensaje es
-// fijo y se arma en el servidor (no viaja texto libre del cliente); solo un
-// admin autenticado puede disparar el envío.
+// Avisa por Web Push a los resellers cuando el admin ajusta los precios que
+// se les configuran (funciona con la app/pestaña cerrada). El mensaje es fijo
+// y se arma en el servidor (no viaja texto libre del cliente); solo un admin
+// autenticado puede disparar el envío. Si el body trae `resellerIds`, el
+// aviso se limita a esos resellers (los que realmente tuvieron un cambio de
+// precio); si se omite, se envía a todos los resellers como respaldo.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.58.0';
 import * as webpush from 'jsr:@negrel/webpush@0.3.0';
 
@@ -48,6 +50,14 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (!callerRole) return json({ error: 'Solo un administrador puede enviar este aviso' }, 403);
 
+    const payload = await req.json().catch(() => ({}));
+    const requestedResellerIds = Array.isArray(payload?.resellerIds)
+      ? payload.resellerIds.filter((id: unknown) => typeof id === 'string')
+      : null;
+    if (requestedResellerIds && requestedResellerIds.length === 0) {
+      return json({ sent: 0, reason: 'sin destinatarios' });
+    }
+
     const message = {
       title: '💲 Tus precios de reseller cambiaron',
       body: 'Ajustamos los precios que te configuramos. Revisa tu comparativa y actualiza tus precios de venta.',
@@ -55,7 +65,12 @@ Deno.serve(async (req: Request) => {
       tag: 'reseller-price-update',
     };
 
-    const { data: resellerRoles } = await admin.from('user_roles').select('user_id').eq('role', 'reseller');
+    // Siempre se filtra por role='reseller' en el servidor, aunque el
+    // cliente ya haya mandado una lista puntual, para no confiar ciegamente
+    // en ids arbitrarios que pudieran llegar en el body.
+    let roleQuery = admin.from('user_roles').select('user_id').eq('role', 'reseller');
+    if (requestedResellerIds) roleQuery = roleQuery.in('user_id', requestedResellerIds);
+    const { data: resellerRoles } = await roleQuery;
     const resellerIds = (resellerRoles || []).map((r: any) => r.user_id);
     if (resellerIds.length === 0) return json({ sent: 0, reason: 'sin resellers' });
 

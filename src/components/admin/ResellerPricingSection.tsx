@@ -24,6 +24,8 @@ const parseNumber = (value: string) => {
 
 const formatCurrency = (value: number) => `$${value.toFixed(2)}`;
 
+const sameValue = (a: number | null, b: number | null) => (a === null || b === null ? a === b : Math.abs(a - b) < 1e-9);
+
 export function ResellerPricingSection() {
   const { services, loading: servicesLoading } = useServices();
   const [rows, setRows] = useState<Record<string, DefaultRow>>({});
@@ -132,20 +134,27 @@ export function ResellerPricingSection() {
 
       const resellerIds = ((rolesData ?? []) as Array<{ user_id: string }>).map((r) => r.user_id);
 
+      const changedResellerIds = new Set<string>();
+
       if (resellerIds.length > 0) {
         const { data: existingRows, error: existingError } = await supabase
           .from('reseller_prices')
-          .select('reseller_id, service_id')
+          .select('reseller_id, service_id, custom_price, discount_percent')
           .in('reseller_id', resellerIds);
 
         if (existingError) {
           throw new Error(existingError.message);
         }
 
-        const existingKeys = new Set(
-          ((existingRows ?? []) as Array<{ reseller_id: string; service_id: string }>).map(
-            (r) => `${r.reseller_id}::${r.service_id}`,
-          ),
+        const existingByKey = new Map(
+          (
+            (existingRows ?? []) as Array<{
+              reseller_id: string;
+              service_id: string;
+              custom_price: number | null;
+              discount_percent: number | null;
+            }>
+          ).map((r) => [`${r.reseller_id}::${r.service_id}`, r]),
         );
 
         const inserts: Array<{ reseller_id: string; service_id: string; custom_price: number | null; discount_percent: number | null }> = [];
@@ -154,10 +163,18 @@ export function ResellerPricingSection() {
         for (const payload of defaultsPayload) {
           const resellersToUpdate: string[] = [];
           for (const resellerId of resellerIds) {
-            if (existingKeys.has(`${resellerId}::${payload.service_id}`)) {
+            const existing = existingByKey.get(`${resellerId}::${payload.service_id}`);
+            if (existing) {
               resellersToUpdate.push(resellerId);
+              if (
+                !sameValue(existing.custom_price, payload.custom_price) ||
+                !sameValue(existing.discount_percent, payload.discount_percent)
+              ) {
+                changedResellerIds.add(resellerId);
+              }
             } else {
               inserts.push({ reseller_id: resellerId, ...payload });
+              changedResellerIds.add(resellerId);
             }
           }
           if (resellersToUpdate.length > 0) {
@@ -204,10 +221,12 @@ export function ResellerPricingSection() {
           : 'Precios guardados. Se aplicarán a los resellers que agregues.',
       );
 
-      if (resellerIds.length > 0) {
-        supabase.functions.invoke('send-reseller-price-push', { body: {} }).catch((err) => {
-          console.error('[ResellerPricingSection] Error enviando aviso de precios', err);
-        });
+      if (changedResellerIds.size > 0) {
+        supabase.functions
+          .invoke('send-reseller-price-push', { body: { resellerIds: Array.from(changedResellerIds) } })
+          .catch((err) => {
+            console.error('[ResellerPricingSection] Error enviando aviso de precios', err);
+          });
       }
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Error desconocido guardando precios');
