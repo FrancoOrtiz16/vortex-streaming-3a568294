@@ -82,7 +82,7 @@ interface CheckoutDialogProps {
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user } = useAuth();
   const { items, total, clear, refreshPrices } = useCart();
-  const { isReseller, getPrice: getResellerPrice } = useResellerPrice();
+  const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
@@ -121,9 +121,20 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     refreshRate().catch((error) => {
       console.warn('[Checkout] Error refrescando la tasa de cambio:', error);
     });
+  }, [open, setCurrency, refreshRate]);
+
+  useEffect(() => {
+    if (!open) return;
+    // Espera a que se resuelva con certeza el rol y, si es reseller, su
+    // precio configurado (useResellerPrice, una sola consulta desde que
+    // useAuth ya sabe el rol) antes de revalidar precios. Si no se espera,
+    // esto corre primero con el precio de cliente normal y luego otra vez
+    // con el del reseller apenas termina de cargar — la función debe
+    // llamarse una sola vez, ya con el dato correcto.
+    if (resellerPriceLoading) return;
 
     // El carrito puede tener precios de hace horas (localStorage); se
-    // resincronizan con el catálogo antes de mostrar el monto a pagar para
+    // resincroniza con el catálogo antes de mostrar el monto a pagar para
     // que el pedido nunca se rechace por un precio desactualizado. Para un
     // reseller, se resincroniza contra SU precio (no el de cliente normal).
     refreshPrices(isReseller ? getResellerPrice : undefined).then((changed) => {
@@ -133,7 +144,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     }).catch((error) => {
       console.warn('[Checkout] Error revalidando precios del carrito:', error);
     });
-  }, [open, setCurrency, refreshRate, refreshPrices, isReseller, getResellerPrice]);
+  }, [open, resellerPriceLoading, refreshPrices, isReseller, getResellerPrice]);
 
   const hasMountedRef = React.useRef(false);
   const isSubmittingRef = React.useRef(false);

@@ -5,47 +5,43 @@ import { applyResellerPriceEntry, mergeResellerPriceRows, type ResellerPriceOver
 
 interface UseResellerPriceResult {
   isReseller: boolean;
+  /** true hasta que se sepa con certeza el rol y, si es reseller, ya se haya
+   * resuelto su precio configurado — úsalo para no cobrar/mostrar de más
+   * mientras tanto (ver getPrice). */
+  loading: boolean;
   getPrice: (serviceId: string, regularPrice: number) => number;
 }
 
+/**
+ * El rol (reseller o no) ya se resuelve una sola vez, al iniciar sesión, en
+ * useAuth()/refreshProfile — este hook NO vuelve a consultarlo por su cuenta
+ * (antes lo hacía, y esa segunda consulta corriendo en paralelo era la causa
+ * de que la pantalla mostrara primero el precio de cliente normal y luego,
+ * un instante después, el precio real del reseller). Solo espera a que
+ * useAuth termine de cargar y, si el usuario es reseller, consulta una única
+ * vez los precios configurados (defaults + su propia fila).
+ */
 export default function useResellerPrice(): UseResellerPriceResult {
-  const { user } = useAuth();
-  const [isReseller, setIsReseller] = useState(false);
+  const { user, isReseller, loading: authLoading } = useAuth();
   const [resellerPrices, setResellerPrices] = useState<Record<string, ResellerPriceOverrideRow>>({});
+  const [pricesLoading, setPricesLoading] = useState(true);
 
   useEffect(() => {
-    if (!user?.id) {
-      setIsReseller(false);
+    if (authLoading) {
+      setPricesLoading(true);
+      return;
+    }
+
+    if (!user?.id || !isReseller) {
       setResellerPrices({});
+      setPricesLoading(false);
       return;
     }
 
     let isMounted = true;
+    setPricesLoading(true);
 
     const loadResellerPrices = async () => {
-      const { data: rolesData, error: rolesError } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', user.id);
-
-      if (!isMounted) return;
-
-      if (rolesError) {
-        console.error('[useResellerPrice] Failed to load user roles', rolesError);
-        setIsReseller(false);
-        setResellerPrices({});
-        return;
-      }
-
-      const roles = (rolesData ?? []) as Array<{ role: string }>;
-      const isUserReseller = roles.some((roleRow) => roleRow.role === 'reseller');
-      setIsReseller(isUserReseller);
-
-      if (!isUserReseller) {
-        setResellerPrices({});
-        return;
-      }
-
       // Los defaults globales se aplican primero; la fila propia del
       // reseller (si existe) manda. Un reseller sin fila propia para un
       // servicio no debe pagar el precio normal de cliente si hay un
@@ -63,6 +59,7 @@ export default function useResellerPrice(): UseResellerPriceResult {
       if (overridesRes.error) {
         console.error('[useResellerPrice] Failed to load reseller prices', overridesRes.error);
         setResellerPrices({});
+        setPricesLoading(false);
         return;
       }
       if (defaultsRes.error) {
@@ -75,6 +72,7 @@ export default function useResellerPrice(): UseResellerPriceResult {
           (overridesRes.data ?? []) as ResellerPriceOverrideRow[],
         ),
       );
+      setPricesLoading(false);
     };
 
     void loadResellerPrices();
@@ -82,12 +80,12 @@ export default function useResellerPrice(): UseResellerPriceResult {
     return () => {
       isMounted = false;
     };
-  }, [user?.id]);
+  }, [authLoading, user?.id, isReseller]);
 
   const getPrice = useCallback(
     (serviceId: string, regularPrice: number) => applyResellerPriceEntry(resellerPrices[serviceId], regularPrice),
     [resellerPrices],
   );
 
-  return { isReseller, getPrice };
+  return { isReseller, loading: authLoading || pricesLoading, getPrice };
 }
