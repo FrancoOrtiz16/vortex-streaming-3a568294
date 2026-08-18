@@ -34,6 +34,7 @@ let listeners: (() => void)[] = [];
 let cartItems: CartItem[] = [];
 let currentUserId: string | null = null;
 let currentUserIsAdmin = false;
+let currentUserIsReseller = false;
 let unsubscribeStorage: (() => void) | null = null;
 
 function notify() {
@@ -41,14 +42,17 @@ function notify() {
 }
 
 export interface CartDiscountSettings {
-  enabled: boolean;
+  /** El descuento por cantidad SIEMPRE aplica a clientes normales; esta key
+   * (discount_enabled en app_settings) solo decide si también aplica a
+   * resellers, que ya compran a su propio precio configurado. */
+  appliesToResellers: boolean;
   minItems: number;
   percentage: number;
 }
 
-// Valores por defecto: el comportamiento histórico (2+ items, 10% off), hasta
-// que se cargue la configuración real desde app_settings.
-let discountSettings: CartDiscountSettings = { enabled: true, minItems: 2, percentage: 10 };
+// Valores por defecto: el comportamiento histórico (2+ items, 10% off,
+// incluyendo resellers), hasta que se cargue la configuración real.
+let discountSettings: CartDiscountSettings = { appliesToResellers: true, minItems: 2, percentage: 10 };
 
 async function loadDiscountSettings() {
   const { data } = await supabase
@@ -60,7 +64,7 @@ async function loadDiscountSettings() {
   ((data as any[] | null) ?? []).forEach(row => { byKey[row.key] = row.value; });
 
   discountSettings = {
-    enabled: byKey.discount_enabled !== undefined ? String(byKey.discount_enabled).toLowerCase() === 'true' : true,
+    appliesToResellers: byKey.discount_enabled !== undefined ? String(byKey.discount_enabled).toLowerCase() === 'true' : true,
     minItems: Number(byKey.discount_min_items ?? 2) || 2,
     percentage: Number(byKey.discount_percentage ?? 10) || 10,
   };
@@ -118,9 +122,10 @@ function syncCartSnapshotToServer() {
   }, CART_SYNC_DEBOUNCE_MS);
 }
 
-export function initCartForUser(userId: string | null, isAdmin = false) {
+export function initCartForUser(userId: string | null, isAdmin = false, isReseller = false) {
   currentUserId = userId;
   currentUserIsAdmin = isAdmin;
+  currentUserIsReseller = isReseller;
 
   // Limpiar suscripción anterior si existe
   if (unsubscribeStorage) {
@@ -298,7 +303,10 @@ export function getCartSubtotal() {
 }
 
 export function getCartDiscount() {
-  if (!discountSettings.enabled) return 0;
+  // El descuento por cantidad siempre aplica a clientes normales; a un
+  // reseller solo si el admin lo habilitó explícitamente (ya compra a su
+  // propio precio configurado, así que por defecto no debería sumarse).
+  if (currentUserIsReseller && !discountSettings.appliesToResellers) return 0;
   const subtotal = getCartSubtotal();
   const totalItems = getCartCount();
   return totalItems >= discountSettings.minItems ? subtotal * (discountSettings.percentage / 100) : 0;
