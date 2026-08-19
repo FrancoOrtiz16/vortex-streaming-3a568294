@@ -13,6 +13,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { MetricTile } from './MetricTile';
 import { FilterChip } from './FilterChip';
+import { mergeResellerPriceRows, applyResellerPriceEntry, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
 
 interface ProviderCost {
   id: string;
@@ -139,6 +140,8 @@ export function ProviderCostsSection() {
   const [serviceOptions, setServiceOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [servicePricesById, setServicePricesById] = useState<Record<string, number>>({});
   const [servicePricesByName, setServicePricesByName] = useState<Record<string, number>>({});
+  const [resellerPriceDefaults, setResellerPriceDefaults] = useState<ResellerPriceOverrideRow[]>([]);
+  const [salePriceTouched, setSalePriceTouched] = useState(false);
   const [accountsByService, setAccountsByService] = useState<Record<string, string>>({});
   const [activeCounts, setActiveCounts] = useState<Record<string, number>>({});
   const [linkedActiveMap, setLinkedActiveMap] = useState<Record<string, boolean>>({});
@@ -244,6 +247,16 @@ export function ProviderCostsSection() {
       });
       setServicePricesById(byId);
       setServicePricesByName(byName);
+    }
+  };
+
+  const fetchResellerPriceDefaults = async () => {
+    const { data, error } = await supabase
+      .from('reseller_price_defaults')
+      .select('service_id, custom_price, discount_percent');
+
+    if (!error && data) {
+      setResellerPriceDefaults(data as ResellerPriceOverrideRow[]);
     }
   };
 
@@ -398,9 +411,41 @@ export function ProviderCostsSection() {
   useEffect(() => {
     fetchCosts();
     fetchServiceNames();
+    fetchResellerPriceDefaults();
     fetchProviders();
     fetchProviderAccountsAndActiveCounts();
   }, []);
+
+  // Precio reseller efectivo por servicio: precio base del catálogo con el
+  // default global de reseller_price_defaults aplicado encima (misma regla
+  // que usa el catálogo público vía useResellerPrice). Sirve para autocompletar
+  // "Precio de venta por perfil" sin que el admin tenga que escribirlo a mano.
+  const resellerPriceByServiceId = useMemo(() => {
+    const merged = mergeResellerPriceRows(resellerPriceDefaults, []);
+    const result: Record<string, number> = {};
+    Object.keys(servicePricesById).forEach((serviceId) => {
+      result[serviceId] = applyResellerPriceEntry(merged[serviceId], servicePricesById[serviceId]);
+    });
+    return result;
+  }, [resellerPriceDefaults, servicePricesById]);
+
+  // Autocompleta el precio de venta por perfil en cuanto se resuelve el
+  // servicio (por selección directa en tipo "profile" o por coincidencia de
+  // nombre en tipo "account"), salvo que el usuario ya lo haya tocado a mano.
+  useEffect(() => {
+    if (!editing || salePriceTouched) return;
+    const resolvedServiceId = editing.tipo === 'profile'
+      ? editing.service_id
+      : serviceOptions.find(
+          (svc) => svc.name.toLowerCase() === editing.service_name.trim().toLowerCase()
+        )?.id;
+    if (!resolvedServiceId) return;
+    const autoPrice = resellerPriceByServiceId[resolvedServiceId];
+    if (autoPrice === undefined) return;
+    const rounded = Math.round(autoPrice * 100) / 100;
+    setEditing((prev) => (prev && prev.sale_price_per_profile !== rounded ? { ...prev, sale_price_per_profile: rounded } : prev));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing?.tipo, editing?.service_id, editing?.service_name, salePriceTouched, resellerPriceByServiceId, serviceOptions]);
 
   useEffect(() => {
     fetchLinkedProfileStatus(costs);
@@ -471,6 +516,7 @@ export function ProviderCostsSection() {
 
   const openNewForm = () => {
     setEditing({ ...emptyCost });
+    setSalePriceTouched(false);
     setSubscriptionCodeInput('');
     setResolvedSubscriptionLabel(null);
     setCodeError(null);
@@ -570,6 +616,7 @@ export function ProviderCostsSection() {
       linked_subscription_id: cost.linked_subscription_id ?? null,
       provider_id: cost.provider_id ?? null,
     });
+    setSalePriceTouched((cost.sale_price_per_profile ?? 0) > 0);
     if (cost.linked_subscription_id) {
       const code = `VORTEX-${cost.linked_subscription_id.slice(0, 8).toUpperCase()}`;
       setSubscriptionCodeInput(code);
@@ -959,11 +1006,15 @@ export function ProviderCostsSection() {
                   min="0"
                   placeholder="0.00"
                   value={editing?.sale_price_per_profile ?? 0}
-                  onChange={(e) =>
-                    setEditing((prev) => prev && ({ ...prev, sale_price_per_profile: parseFloat(e.target.value) || 0 }))
-                  }
+                  onChange={(e) => {
+                    setSalePriceTouched(true);
+                    setEditing((prev) => prev && ({ ...prev, sale_price_per_profile: parseFloat(e.target.value) || 0 }));
+                  }}
                   className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                 />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Autocompletado con el precio reseller del servicio. Puedes ajustarlo si hace falta.
+                </p>
               </div>
             )}
             <div>
@@ -984,11 +1035,15 @@ export function ProviderCostsSection() {
                   min="0"
                   placeholder="0.00"
                   value={editing?.sale_price_per_profile ?? 0}
-                  onChange={(e) =>
-                    setEditing((prev) => prev && ({ ...prev, sale_price_per_profile: parseFloat(e.target.value) || 0 }))
-                  }
+                  onChange={(e) => {
+                    setSalePriceTouched(true);
+                    setEditing((prev) => prev && ({ ...prev, sale_price_per_profile: parseFloat(e.target.value) || 0 }));
+                  }}
                   className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                 />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Autocompletado con el precio reseller del servicio. Puedes ajustarlo si hace falta.
+                </p>
               </div>
             )}
             <div className="md:col-span-3">
