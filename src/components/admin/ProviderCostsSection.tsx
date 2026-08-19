@@ -71,6 +71,13 @@ interface ProfileEconomics {
   free: number;
   realCostPerProfile: number | null;
   profit: number;
+  pricedCount: number;
+  estimatedCount: number;
+}
+
+interface AccountRevenue {
+  pricedCount: number;
+  totalRevenue: number;
 }
 
 const emptyCost: ProviderCostForm = {
@@ -103,7 +110,8 @@ const formatMoney = (value: number) => `$${value.toFixed(2)}`;
 function computeProfileEconomics(
   cost: ProviderCost,
   activeCounts: Record<string, number>,
-  linkedActiveMap: Record<string, boolean>
+  linkedActiveMap: Record<string, boolean>,
+  revenueByEmail: Record<string, AccountRevenue>
 ): ProfileEconomics {
   const salePrice = cost.sale_price_per_profile ?? 0;
 
@@ -116,6 +124,8 @@ function computeProfileEconomics(
       free: isActive ? 0 : 1,
       realCostPerProfile: null,
       profit: salePrice - (cost.cost_per_profile || 0),
+      pricedCount: 0,
+      estimatedCount: isActive ? 1 : 0,
     };
   }
 
@@ -126,7 +136,26 @@ function computeProfileEconomics(
   const realCostPerProfile = active > 0 ? cost.cost_per_account / active : null;
   const perProfileCostForProfit = (cost.cost_per_account || 0) / Math.max(1, active);
 
-  return { active, free, realCostPerProfile, profit: salePrice - perProfileCostForProfit };
+  // Perfiles vendidos directo o por reseller pagan precios distintos: se usa
+  // el ingreso real (payment_history) donde existe y el precio manual como
+  // estimado solo para el resto (p.ej. perfiles dentro de un combo, que no
+  // tienen pago propio desglosado por servicio), en vez de asumir que todos
+  // los perfiles activos se vendieron al mismo precio de "Precio de venta".
+  const revenue = email ? revenueByEmail[email] : undefined;
+  const pricedCount = Math.min(revenue?.pricedCount ?? 0, active);
+  const estimatedCount = Math.max(0, active - pricedCount);
+  const blendedRevenuePerProfile = active > 0
+    ? ((revenue?.totalRevenue ?? 0) + estimatedCount * salePrice) / active
+    : salePrice;
+
+  return {
+    active,
+    free,
+    realCostPerProfile,
+    profit: blendedRevenuePerProfile - perProfileCostForProfit,
+    pricedCount,
+    estimatedCount,
+  };
 }
 
 export function ProviderCostsSection() {
@@ -144,6 +173,7 @@ export function ProviderCostsSection() {
   const [salePriceTouched, setSalePriceTouched] = useState(false);
   const [accountsByService, setAccountsByService] = useState<Record<string, string>>({});
   const [activeCounts, setActiveCounts] = useState<Record<string, number>>({});
+  const [revenueByEmail, setRevenueByEmail] = useState<Record<string, AccountRevenue>>({});
   const [linkedActiveMap, setLinkedActiveMap] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<ProviderCostForm | null>(null);
   const [loading, setLoading] = useState(true);
@@ -349,6 +379,7 @@ export function ProviderCostsSection() {
     if (costsErr || !costsData) {
       setAccountsByService({});
       setActiveCounts({});
+      setRevenueByEmail({});
       return;
     }
 
@@ -362,25 +393,39 @@ export function ProviderCostsSection() {
 
     if (emails.size === 0) {
       setActiveCounts({});
+      setRevenueByEmail({});
       return;
     }
 
-    const { data: countsData, error: countsErr } = await supabase.rpc(
-      'get_active_profile_counts_by_email',
-      { p_emails: Array.from(emails) }
-    );
+    const emailList = Array.from(emails);
 
-    if (countsErr || !countsData) {
+    const [countsRes, revenueRes] = await Promise.all([
+      supabase.rpc('get_active_profile_counts_by_email', { p_emails: emailList }),
+      supabase.rpc('get_active_profile_revenue_by_email', { p_emails: emailList }),
+    ]);
+
+    if (countsRes.error || !countsRes.data) {
       setActiveCounts({});
-      return;
+    } else {
+      const counts: Record<string, number> = {};
+      (countsRes.data as { account_email: string; active_count: number }[]).forEach((row) => {
+        counts[row.account_email] = Number(row.active_count) || 0;
+      });
+      setActiveCounts(counts);
     }
 
-    const counts: Record<string, number> = {};
-    (countsData as { account_email: string; active_count: number }[]).forEach((row) => {
-      counts[row.account_email] = Number(row.active_count) || 0;
-    });
-
-    setActiveCounts(counts);
+    if (revenueRes.error || !revenueRes.data) {
+      setRevenueByEmail({});
+    } else {
+      const revenue: Record<string, AccountRevenue> = {};
+      (revenueRes.data as { account_email: string; priced_count: number; total_revenue: number }[]).forEach((row) => {
+        revenue[row.account_email] = {
+          pricedCount: Number(row.priced_count) || 0,
+          totalRevenue: Number(row.total_revenue) || 0,
+        };
+      });
+      setRevenueByEmail(revenue);
+    }
   };
 
   const fetchLinkedProfileStatus = async (currentCosts: ProviderCost[]) => {
@@ -491,7 +536,7 @@ export function ProviderCostsSection() {
     let weightedSum = 0;
     let weightTotal = 0;
     activeCosts.forEach((cost) => {
-      const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap);
+      const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap, revenueByEmail);
       const perProfileCost = econ.realCostPerProfile ?? cost.cost_per_profile;
       if (econ.active > 0) {
         weightedSum += perProfileCost * econ.active;
@@ -505,7 +550,7 @@ export function ProviderCostsSection() {
         : 0;
 
     return { count, total, avg };
-  }, [activeCosts, activeCounts, linkedActiveMap]);
+  }, [activeCosts, activeCounts, linkedActiveMap, revenueByEmail]);
 
   const previewCostPerProfile = useMemo(() => {
     if (!editing) return 0;
@@ -1115,7 +1160,7 @@ export function ProviderCostsSection() {
                   </tr>
                 ) : (
                   filteredCosts.map((cost) => {
-                    const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap);
+                    const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap, revenueByEmail);
                     const lowMargin = cost.is_active && econ.profit <= 0;
                     return (
                     <Fragment key={cost.id}>
@@ -1157,6 +1202,11 @@ export function ProviderCostsSection() {
                         <div className={`font-semibold tnum ${econ.profit > 0 ? 'text-green-400' : econ.profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(econ.profit)}</div>
                         {cost.tipo !== 'profile' && (
                           <div className="text-[11px] text-muted-foreground mt-1">{econ.active} activos / {econ.free} libres</div>
+                        )}
+                        {cost.tipo !== 'profile' && econ.pricedCount > 0 && (
+                          <div className="text-[11px] text-muted-foreground">
+                            {econ.pricedCount} a precio real{econ.estimatedCount > 0 ? ` · ${econ.estimatedCount} estimados` : ''}
+                          </div>
                         )}
                       </td>
                       <td className="hidden md:table-cell max-w-[220px] truncate text-muted-foreground" data-l="Notas">{cost.notes || '—'}</td>
@@ -1208,8 +1258,8 @@ export function ProviderCostsSection() {
           </div>
         ) : (
           filteredCosts.map((cost) => {
-            const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap);
-            const { active, free: freeProfiles, realCostPerProfile: realCost, profit } = econ;
+            const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap, revenueByEmail);
+            const { active, free: freeProfiles, realCostPerProfile: realCost, profit, pricedCount, estimatedCount } = econ;
             const lowMargin = cost.is_active && profit <= 0;
 
             return (
@@ -1272,6 +1322,11 @@ export function ProviderCostsSection() {
                   <div className="rounded-lg bg-secondary/40 p-2">
                     <div className="text-[11px] text-muted-foreground">Ganancia/perfil</div>
                     <div className={`font-semibold ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
+                    {cost.tipo !== 'profile' && pricedCount > 0 && (
+                      <div className="text-[10px] text-muted-foreground mt-0.5">
+                        {pricedCount} real{estimatedCount > 0 ? ` · ${estimatedCount} est.` : ''}
+                      </div>
+                    )}
                   </div>
                 </div>
 
