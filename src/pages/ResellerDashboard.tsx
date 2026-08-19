@@ -112,6 +112,7 @@ const ResellerDashboard = () => {
 
   const [subscriptions, setSubscriptions] = useState<ResellerSubscription[]>([]);
   const [resellerPriceByService, setResellerPriceByService] = useState<Record<string, number>>({});
+  const [catalogSalePriceByService, setCatalogSalePriceByService] = useState<Record<string, number>>({});
   const [pendingChanges, setPendingChanges] = useState<Record<string, PendingCredentialChange>>({});
   const [displayName, setDisplayName] = useState<string>('');
   const [isReseller, setIsReseller] = useState(false);
@@ -274,11 +275,39 @@ const ResellerDashboard = () => {
     setResellerPriceByService(byService);
   }, [user?.id]);
 
+  /**
+   * Precio de venta por defecto que el reseller configuró en "Comparativa de
+   * precios" (reseller_catalog_prices), por servicio. Se usa como precio de
+   * venta automático de cada suscripción cuando esta aún no tiene un
+   * reseller_sale_price propio guardado, para no obligar al reseller a
+   * escribirlo a mano en cada una.
+   */
+  const loadCatalogSalePrices = useCallback(async () => {
+    if (!user?.id) return;
+
+    const { data, error } = await supabase
+      .from('reseller_catalog_prices')
+      .select('service_id, sale_price')
+      .eq('reseller_id', user.id);
+
+    if (error || !data) {
+      setCatalogSalePriceByService({});
+      return;
+    }
+
+    const byService: Record<string, number> = {};
+    (data as Array<{ service_id: string; sale_price: number }>).forEach((row) => {
+      byService[row.service_id] = Number(row.sale_price);
+    });
+    setCatalogSalePriceByService(byService);
+  }, [user?.id]);
+
   useEffect(() => {
     if (!user?.id || authLoading) return;
     void loadDashboardData();
     void loadResellerPrices();
-  }, [user?.id, authLoading, loadDashboardData, loadResellerPrices]);
+    void loadCatalogSalePrices();
+  }, [user?.id, authLoading, loadDashboardData, loadResellerPrices, loadCatalogSalePrices]);
 
   // Realtime: reflejar cambios hechos por el admin.
   useEffect(() => {
@@ -339,9 +368,27 @@ const ResellerDashboard = () => {
     [resellerPriceByService],
   );
 
+  /**
+   * Precio de venta a usar: el que el reseller guardó manualmente en esta
+   * suscripción si existe, o si no el default que configuró en "Comparativa
+   * de precios" para ese servicio.
+   */
+  const effectiveSalePriceOf = useCallback(
+    (sub: ResellerSubscription): number | null => {
+      if (sub.reseller_sale_price !== null && sub.reseller_sale_price !== undefined) {
+        return sub.reseller_sale_price;
+      }
+      if (sub.service_id && catalogSalePriceByService[sub.service_id] !== undefined) {
+        return catalogSalePriceByService[sub.service_id];
+      }
+      return null;
+    },
+    [catalogSalePriceByService],
+  );
+
   const profitOf = useCallback(
-    (sub: ResellerSubscription) => getResellerProfit(sub.reseller_sale_price, costOf(sub)),
-    [costOf],
+    (sub: ResellerSubscription) => getResellerProfit(effectiveSalePriceOf(sub), costOf(sub)),
+    [effectiveSalePriceOf, costOf],
   );
 
   const counts = useMemo(() => {
@@ -369,8 +416,9 @@ const ResellerDashboard = () => {
     subscriptions.forEach((sub) => {
       if (sub.status === 'cancelled') return;
 
-      if (sub.reseller_sale_price !== null) {
-        totalSold += Number(sub.reseller_sale_price);
+      const salePrice = effectiveSalePriceOf(sub);
+      if (salePrice !== null) {
+        totalSold += salePrice;
         pricedCount += 1;
         const profit = profitOf(sub);
         if (profit !== null) totalProfit += profit;
@@ -380,7 +428,7 @@ const ResellerDashboard = () => {
     });
 
     return { totalSold, totalProfit, pricedCount, unpricedCount };
-  }, [subscriptions, profitOf]);
+  }, [subscriptions, profitOf, effectiveSalePriceOf]);
 
   const activeClientCount = useMemo(
     () =>
@@ -492,15 +540,16 @@ const ResellerDashboard = () => {
   const baseDrafts = useMemo(() => {
     const map: Record<string, RowDraft> = {};
     subscriptions.forEach((sub) => {
+      const effectivePrice = effectiveSalePriceOf(sub);
       map[sub.id] = {
-        salePrice: sub.reseller_sale_price !== null ? String(sub.reseller_sale_price) : '',
+        salePrice: effectivePrice !== null ? String(effectivePrice) : '',
         name: sub.profile_name ?? '',
         phone: sub.client_phone ?? '',
         pin: sub.profile_pin ?? '',
       };
     });
     return map;
-  }, [subscriptions]);
+  }, [subscriptions, effectiveSalePriceOf]);
 
   const baseDraftsRef = useRef(baseDrafts);
   baseDraftsRef.current = baseDrafts;
@@ -524,10 +573,10 @@ const ResellerDashboard = () => {
   const draftProfitOf = useCallback(
     (sub: ResellerSubscription) => {
       const draft = drafts[sub.id];
-      const salePrice = draft ? parsePriceInput(draft.salePrice) : sub.reseller_sale_price;
+      const salePrice = draft ? parsePriceInput(draft.salePrice) : effectiveSalePriceOf(sub);
       return getResellerProfit(salePrice, costOf(sub));
     },
-    [drafts, costOf],
+    [drafts, costOf, effectiveSalePriceOf],
   );
 
   // -------------------------------------------------------------- acciones
@@ -577,7 +626,7 @@ const ResellerDashboard = () => {
 
       setSavingIds((prev) => [...prev, sub.id]);
 
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('subscriptions')
         .update({
           profile_name: draft.name.trim() || null,
@@ -585,13 +634,25 @@ const ResellerDashboard = () => {
           client_phone: trimmedPhone || null,
           reseller_sale_price: salePrice,
         })
-        .eq('id', sub.id);
+        .eq('id', sub.id)
+        .select('reseller_sale_price')
+        .maybeSingle();
 
       setSavingIds((prev) => prev.filter((id) => id !== sub.id));
 
       if (error) {
         console.error('[ResellerDashboard] Inline update error:', error);
         toast.error('No se pudo guardar los cambios.');
+        return;
+      }
+
+      // Un trigger de la base puede aceptar el UPDATE pero revertir este campo
+      // en el mismo commit (pasó con reseller_sale_price antes de la migración
+      // 20260819130000). Comparar contra lo devuelto evita mostrar "guardado"
+      // cuando en realidad no se persistió.
+      if (data && data.reseller_sale_price !== salePrice) {
+        toast.error('El precio no se guardó correctamente. Intenta de nuevo o contacta soporte.');
+        await loadDashboardData();
         return;
       }
 
