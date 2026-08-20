@@ -1394,6 +1394,7 @@ export type Database = {
           owner_id: string
           plan_type: string
           price: number
+          requires_email: boolean
           sort_order: number
           tier_name: string | null
           updated_at: string
@@ -1416,6 +1417,7 @@ export type Database = {
           owner_id?: string
           plan_type?: string
           price?: number
+          requires_email?: boolean
           sort_order?: number
           tier_name?: string | null
           updated_at?: string
@@ -1438,6 +1440,7 @@ export type Database = {
           owner_id?: string
           plan_type?: string
           price?: number
+          requires_email?: boolean
           sort_order?: number
           tier_name?: string | null
           updated_at?: string
