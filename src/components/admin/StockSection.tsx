@@ -283,17 +283,19 @@ export function StockSection() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio</label>
-                <input
+                <select
                   value={editing.service_name}
                   onChange={(e) => setEditing((p) => p && ({ ...p, service_name: e.target.value }))}
-                  list="provider-account-service-options"
                   className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-                <datalist id="provider-account-service-options">
+                >
+                  <option value="" disabled>Selecciona un servicio</option>
+                  {editing.service_name && !serviceOptions.includes(editing.service_name) && (
+                    <option value={editing.service_name}>{editing.service_name}</option>
+                  )}
                   {serviceOptions.map((s) => (
-                    <option key={s} value={s} />
+                    <option key={s} value={s}>{s}</option>
                   ))}
-                </datalist>
+                </select>
               </div>
 
               <div>
