@@ -279,6 +279,7 @@ export type Database = {
           id: string
           profile_name: string | null
           profile_pin: string | null
+          provider_account_id: string | null
           service_id: string | null
           service_name: string
           sort_order: number | null
@@ -292,6 +293,7 @@ export type Database = {
           id?: string
           profile_name?: string | null
           profile_pin?: string | null
+          provider_account_id?: string | null
           service_id?: string | null
           service_name: string
           sort_order?: number | null
@@ -305,12 +307,20 @@ export type Database = {
           id?: string
           profile_name?: string | null
           profile_pin?: string | null
+          provider_account_id?: string | null
           service_id?: string | null
           service_name?: string
           sort_order?: number | null
           subscription_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "combo_subscription_items_provider_account_id_fkey"
+            columns: ["provider_account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_accounts"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "combo_subscription_items_service_id_fkey"
             columns: ["service_id"]
@@ -1469,6 +1479,7 @@ export type Database = {
           owner_id: string
           profile_name: string | null
           profile_pin: string | null
+          provider_account_id: string | null
           receipt_url: string | null
           renewal_requested_at: string | null
           reposicion_started_at: string | null
@@ -1494,6 +1505,7 @@ export type Database = {
           owner_id?: string
           profile_name?: string | null
           profile_pin?: string | null
+          provider_account_id?: string | null
           receipt_url?: string | null
           renewal_requested_at?: string | null
           reposicion_started_at?: string | null
@@ -1519,6 +1531,7 @@ export type Database = {
           owner_id?: string
           profile_name?: string | null
           profile_pin?: string | null
+          provider_account_id?: string | null
           receipt_url?: string | null
           renewal_requested_at?: string | null
           reposicion_started_at?: string | null
@@ -1538,6 +1551,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "tenant_owners"
             referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "subscriptions_provider_account_id_fkey"
+            columns: ["provider_account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_accounts"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "subscriptions_service_id_fkey"
