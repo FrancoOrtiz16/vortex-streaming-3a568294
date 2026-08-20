@@ -140,6 +140,15 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const [activeAccountType, setActiveAccountType] = useState<string | null>(null);
   const [justAdded, setJustAdded] = useState<{ accountType: string; variantLabel: string; price: number } | null>(null);
 
+  // Cuenta Completa se registra con el correo del propio cliente (no sale
+  // del cupo compartido de perfiles), así que antes de agregarla al
+  // carrito hay que pedírselo. pendingRequestedEmail viaja hasta el
+  // próximo addVariantToCart y se limpia ahí.
+  const [pendingRequestedEmail, setPendingRequestedEmail] = useState<string | null>(null);
+  const [emailPromptVariant, setEmailPromptVariant] = useState<Product | null>(null);
+  const [emailPromptInput, setEmailPromptInput] = useState('');
+  const [emailPromptResume, setEmailPromptResume] = useState<(() => void) | null>(null);
+
   const allHaveAccountType = hasVariants && variants!.every(v => !!v.account_type);
   const accountTypes = allHaveAccountType
     ? Array.from(new Set(variants!.map(v => v.account_type as string)))
@@ -267,6 +276,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
   const addVariantToCart = (variant: Product, { silent = false }: { silent?: boolean } = {}) => {
     const durationDays = getDurationDaysFromLabel(variant.plan_type);
+    const requestedEmail = pendingRequestedEmail;
     addItem({
       id: variant.id,
       name: variant.name,
@@ -277,34 +287,72 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
       badge: variant.badge || undefined,
       duration_days: durationDays,
       cart_key: `${variant.id}-${durationDays}`,
+      email: requestedEmail || undefined,
     });
+    if (requestedEmail) setPendingRequestedEmail(null);
     if (!silent) {
       toast.success(`${variant.name} añadido al carrito`);
     }
   };
 
-  const proceedNewPurchaseModal = (variant: Product) => {
-    setSelected(variant);
-    const durationDays = getDurationDaysFromLabel(variant.plan_type);
+  // "Cuenta Completa" (cualquier account_type que no sea perfil/pantalla)
+  // se registra con el correo del cliente. Si todavía no lo tenemos, abre
+  // el modal y pausa el flujo — `resume` se vuelve a llamar apenas el
+  // cliente confirma el correo, retomando exactamente donde se cortó.
+  const ensureAccountEmail = (variant: Product, resume: () => void): boolean => {
+    const needsEmail = Boolean(variant.account_type) && !isProfileAccountType(variant.account_type as string);
+    if (!needsEmail || pendingRequestedEmail) return true;
+    setEmailPromptVariant(variant);
+    setEmailPromptInput('');
+    setEmailPromptResume(() => resume);
+    return false;
+  };
 
-    if (durationDays < 30) {
-      // Duraciones cortas requieren confirmación explícita (comportamiento existente)
-      setPlanModalOpen(false);
-      setPlanModalStep('types');
-      setActiveAccountType(null);
-      setConfirmOpen(true);
+  const handleConfirmEmailPrompt = () => {
+    const email = emailPromptInput.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error('Ingresa un correo válido');
       return;
     }
+    setPendingRequestedEmail(email);
+    setEmailPromptVariant(null);
+    const resume = emailPromptResume;
+    setEmailPromptResume(null);
+    resume?.();
+  };
 
-    addVariantToCart(variant, { silent: true });
-    const tierLabel = useTierAxis ? (variant.tier_name || '') : (variant.plan_type || '');
-    const tierInfo = getTierInfo(tierLabel, variant.description || '');
-    setJustAdded({
-      accountType: variant.account_type || variant.name,
-      variantLabel: tierLabel ? formatVariantSummary(tierLabel, tierInfo) : variant.name,
-      price: getPrice(variant.id, variant.price),
-    });
-    setPlanModalStep('added');
+  const handleCancelEmailPrompt = () => {
+    setEmailPromptVariant(null);
+    setEmailPromptResume(null);
+  };
+
+  const proceedNewPurchaseModal = (variant: Product) => {
+    const finish = () => {
+      setSelected(variant);
+      const durationDays = getDurationDaysFromLabel(variant.plan_type);
+
+      if (durationDays < 30) {
+        // Duraciones cortas requieren confirmación explícita (comportamiento existente)
+        setPlanModalOpen(false);
+        setPlanModalStep('types');
+        setActiveAccountType(null);
+        setConfirmOpen(true);
+        return;
+      }
+
+      addVariantToCart(variant, { silent: true });
+      const tierLabel = useTierAxis ? (variant.tier_name || '') : (variant.plan_type || '');
+      const tierInfo = getTierInfo(tierLabel, variant.description || '');
+      setJustAdded({
+        accountType: variant.account_type || variant.name,
+        variantLabel: tierLabel ? formatVariantSummary(tierLabel, tierInfo) : variant.name,
+        price: getPrice(variant.id, variant.price),
+      });
+      setPlanModalStep('added');
+    };
+
+    if (!ensureAccountEmail(variant, finish)) return;
+    finish();
   };
 
   const handlePickFromModal = (variant: Product) => {
@@ -343,15 +391,20 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const proceedNewPurchaseSingle = (variant: Product) => {
-    const durationDays = getDurationDaysFromLabel(variant.plan_type);
+    const finish = () => {
+      const durationDays = getDurationDaysFromLabel(variant.plan_type);
 
-    if (durationDays < 30) {
-      setSelected(variant);
-      setConfirmOpen(true);
-      return;
-    }
+      if (durationDays < 30) {
+        setSelected(variant);
+        setConfirmOpen(true);
+        return;
+      }
 
-    addVariantToCart(variant);
+      addVariantToCart(variant);
+    };
+
+    if (!ensureAccountEmail(variant, finish)) return;
+    finish();
   };
 
   const handleAdd = () => {
@@ -367,8 +420,13 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const handleConfirmContinue = () => {
-    addVariantToCart(selected);
-    setConfirmOpen(false);
+    const finish = () => {
+      addVariantToCart(selected);
+      setConfirmOpen(false);
+    };
+
+    if (!ensureAccountEmail(selected, finish)) return;
+    finish();
   };
 
   const handleChooseNewPurchase = () => {
@@ -1036,6 +1094,43 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
               <button onClick={() => setTutorialOpen(false)} className="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white font-semibold">Entendido</button>
             </div>
             <DialogClose />
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={!!emailPromptVariant} onOpenChange={(open) => { if (!open) handleCancelEmailPrompt(); }}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>¿Qué correo vas a usar?</DialogTitle>
+              <DialogDescription>
+                {emailPromptVariant?.name ?? 'Esta cuenta'} se registra a nombre del correo que nos indiques — no
+                es un perfil compartido. Vamos a crear/configurar la cuenta con ese correo.
+              </DialogDescription>
+            </DialogHeader>
+            <input
+              type="email"
+              autoFocus
+              value={emailPromptInput}
+              onChange={(e) => setEmailPromptInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmEmailPrompt(); }}
+              placeholder="tucorreo@ejemplo.com"
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-primary"
+            />
+            <DialogFooter>
+              <button
+                type="button"
+                onClick={handleCancelEmailPrompt}
+                className="px-4 py-2 rounded-md text-sm text-muted-foreground hover:bg-secondary"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmEmailPrompt}
+                className="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold"
+              >
+                Confirmar
+              </button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       </div>
