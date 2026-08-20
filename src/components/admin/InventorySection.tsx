@@ -34,6 +34,7 @@ const emptyService: EditableService = {
   tier_name: null,
   is_featured: false,
   is_upcoming: false,
+  requires_email: false,
 };
 
 export function InventorySection() {
@@ -71,7 +72,7 @@ export function InventorySection() {
   const fetchServices = async () => {
     const { data } = await supabase
       .from('services')
-      .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming')
+      .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email')
       .order('sort_order');
     setServices((data as Service[]) || []);
     setLoading(false);
@@ -106,6 +107,7 @@ export function InventorySection() {
             tier_name: editing.tier_name || null,
             is_featured: editing.is_featured ?? false,
             is_upcoming: editing.is_upcoming ?? false,
+            requires_email: editing.requires_email ?? false,
           })
           .eq('id', editing.id);
         if (error) throw error;
@@ -127,6 +129,7 @@ export function InventorySection() {
           tier_name: editing.tier_name || null,
           is_featured: editing.is_featured ?? false,
           is_upcoming: editing.is_upcoming ?? false,
+          requires_email: editing.requires_email ?? false,
         });
         if (error) throw error;
       }
@@ -393,6 +396,24 @@ export function InventorySection() {
             placeholder="Ej: Básico, Estándar, Premium"
           />
           <p className="text-[10px] text-muted-foreground mt-1">Solo si el precio de este tipo de cuenta varía por nivel en vez de por duración.</p>
+        </DrawerField>
+        <DrawerField label="" full>
+          <button
+            type="button"
+            onClick={() => setEditing(prev => prev ? { ...prev, requires_email: !prev.requires_email } : null)}
+            className={`inline-flex items-center justify-center rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
+              editing?.requires_email
+                ? 'border-blue-400/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20'
+                : 'border-border text-muted-foreground hover:bg-secondary'
+            }`}
+          >
+            {editing?.requires_email ? 'Quitar solicitud de correo al cliente' : 'Solicitar correo al cliente'}
+          </button>
+          <p className="text-[10px] text-muted-foreground mt-1">
+            Activalo si este producto se entrega por invitación a un correo específico (ej. Cuenta Completa, Perfil
+            Extra, Canva) en vez de compartir un usuario/contraseña ya existente. El checkout le va a pedir el correo
+            al cliente antes de agregarlo al carrito.
+          </p>
         </DrawerField>
       </DrawerSection>
 
