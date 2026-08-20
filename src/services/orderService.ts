@@ -1,23 +1,13 @@
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
-import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/subscriptionManager';
 
 /**
  * orderService — Lógica aislada de pagos/órdenes (Sandboxing).
  * Maneja:
  * - Aprobación/rechazo de pagos
- * - Sincronización automática de órdenes → suscripciones
  * - Gestión de suscripciones pendientes
  */
-
-function extractBaseServiceName(productName: string): string {
-  return productName
-    .replace(/\s*x\d+$/i, '')
-    .replace(/\s*[—–]\s*.+$/, '')
-    .replace(/\s*\([^)]+\)\s*$/, '')
-    .trim();
-}
 
 export interface OrderActionResult {
   ok: boolean;
@@ -25,236 +15,8 @@ export interface OrderActionResult {
   subscriptionId?: string;
 }
 
-export interface OrderData {
-  id: string;
-  user_id?: string;
-  customer_email: string;
-  product_name: string;
-  total: number;
-  status: string;
-  created_at?: string;
-  expiry_date?: string;
-}
-
 /**
- * 1. SINCRONIZACIÓN AUTOMÁTICA
- * Cuando una orden se completa, crear automáticamente una entrada en subscriptions
- */
-export async function syncOrderToSubscription(
-  order: OrderData,
-): Promise<OrderActionResult> {
-  if (!order.id) return { ok: false, error: 'Order ID requerido' };
-
-  try {
-    console.debug('[orderService] Sincronizando orden a suscripción:', order.id);
-
-    let userId = order.user_id;
-    if (!userId && order.customer_email) {
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('user_id')
-        .eq('email', order.customer_email)
-        .maybeSingle();
-
-      if (profileError) throw profileError;
-      if (profile?.user_id) {
-        userId = profile.user_id;
-      }
-    }
-
-    if (!userId) {
-      return {
-        ok: false,
-        error: 'No se pudo vincular la orden a un usuario registrado. El cliente debe registrarse primero.',
-      };
-    }
-
-    const renewalMatches = Array.from(
-      order.product_name.matchAll(/Renovación:\s*VORTEX-([A-Z0-9]{8})/gi),
-      (match) => match[1],
-    );
-
-    if (renewalMatches.length > 0) {
-      console.debug('[orderService] Orden de renovación detectada:', renewalMatches.join(', '));
-      let firstSubscriptionId: string | undefined;
-      let matchedAny = false;
-
-      for (const shortId of renewalMatches) {
-        const normalizedShortId = shortId.toLowerCase();
-        const { data: existingSubs, error: existingError } = await supabase
-          .from('subscriptions')
-          .select('id')
-          .ilike('id', `${normalizedShortId}%`)
-          .limit(1);
-
-        if (existingError) throw existingError;
-
-        if (!existingSubs || existingSubs.length === 0) {
-          console.warn('[orderService] Renovación no encontrada en subscriptions para:', shortId);
-          continue;
-        }
-
-        matchedAny = true;
-        const subscriptionId = existingSubs[0].id;
-        if (!firstSubscriptionId) firstSubscriptionId = subscriptionId;
-
-        const { data: updateResult, error: updateError } = await renewExistingSubscription(subscriptionId);
-        if (updateError) throw updateError;
-        console.debug('[orderService] Suscripción de renovación marcada como pendiente de confirmación:', subscriptionId, updateResult);
-      }
-
-      if (!matchedAny) {
-        return { ok: false, error: 'No se encontró ninguna suscripción asociada para esta renovación' };
-      }
-
-      const { error: orderError } = await supabase
-        .from('orders')
-        .update({ status: 'processing_credentials' })
-        .eq('id', order.id);
-
-      if (orderError) throw orderError;
-
-      return {
-        ok: true,
-        subscriptionId: firstSubscriptionId,
-      };
-    }
-
-    const quantityMatch = order.product_name.match(/x(\d+)/i);
-    const quantity = quantityMatch ? Number(quantityMatch[1]) : 1;
-    const baseServiceName = extractBaseServiceName(order.product_name);
-
-    const { data: serviceData, error: serviceDataError } = await supabase
-      .from('services')
-      .select('id, duration_days, category, name, plan_type')
-      .ilike('name', baseServiceName)
-      .maybeSingle();
-    if (serviceDataError) throw serviceDataError;
-
-    if (!serviceData?.id) {
-      return { ok: false, error: 'No se encontró el servicio en el catálogo para crear la suscripción.' };
-    }
-
-    const planType = serviceData.plan_type;
-    if (!planType || String(planType).trim() === '') {
-      return {
-        ok: false,
-        error: 'El servicio no tiene un Tipo de Plan configurado en el catálogo. Configúralo en el inventario antes de continuar.',
-      };
-    }
-
-    const durationDays = Object.prototype.hasOwnProperty.call(PLAN_TYPE_TO_DAYS, planType)
-      ? PLAN_TYPE_TO_DAYS[planType]
-      : null;
-    if (!durationDays || durationDays <= 0) {
-      return {
-        ok: false,
-        error: 'El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.',
-      };
-    }
-
-    if (serviceData?.category === 'Combos' && serviceData?.id) {
-      console.debug('[orderService] Combo detectado:', serviceData.name);
-
-      const { data: comboItemsData, error: comboItemsError } = await supabase
-        .from('combo_items')
-        .select('included_service_id')
-        .eq('combo_service_id', serviceData.id)
-        .order('sort_order', { ascending: true });
-      if (comboItemsError) throw comboItemsError;
-
-      const includedServiceIds = (comboItemsData || [])
-        .map((item) => item.included_service_id)
-        .filter(Boolean);
-
-      if (includedServiceIds.length === 0) {
-        return { ok: false, error: 'El combo no tiene servicios configurados en combo_items.' };
-      }
-
-      const { data: includedServices, error: includedServicesError } = await supabase
-        .from('services')
-        .select('id, name')
-        .in('id', includedServiceIds);
-      if (includedServicesError) throw includedServicesError;
-
-      const serviceById = (includedServices || []).reduce<Record<string, { id: string; name: string }>>(
-        (acc, s) => { if (s?.id) acc[s.id] = s as { id: string; name: string }; return acc; },
-        {},
-      );
-
-      for (let i = 0; i < quantity; i++) {
-        const { data: comboSub, error: comboSubError } = await createNewSubscriptionInstance({
-          userId,
-          serviceName: serviceData.name,
-          serviceId: serviceData.id,
-          status: 'pending_approval',
-          durationDays,
-        });
-        if (comboSubError) throw comboSubError;
-        if (!comboSub?.id) throw new Error('No se pudo crear la suscripción del combo');
-
-        const itemsToInsert = includedServiceIds.map((includedServiceId, index) => ({
-          subscription_id: comboSub.id,
-          service_id: includedServiceId,
-          service_name: serviceById[includedServiceId]?.name ?? '',
-          sort_order: index,
-        }));
-
-        const { error: insertError } = await supabase
-          .from('combo_subscription_items')
-          .insert(itemsToInsert);
-        if (insertError) throw insertError;
-
-        console.debug('[orderService] Combo creado:', serviceData.name, '| Items:', itemsToInsert.map(i => i.service_name).join(', '));
-      }
-
-      const { error: orderError } = await supabase
-        .from('orders')
-        .update({ status: 'processing_credentials' })
-        .eq('id', order.id);
-      if (orderError) throw orderError;
-
-      return { ok: true };
-    }
-
-    let createdCount = 0;
-
-    for (let i = 0; i < quantity; i++) {
-      const { error: createError } = await createNewSubscriptionInstance({
-        userId,
-        serviceName: serviceData?.name ?? baseServiceName,
-        serviceId: serviceData?.id,
-        status: 'pending_approval',
-        durationDays,
-      });
-      if (createError) {
-        throw createError;
-      }
-      createdCount++;
-    }
-
-    if (createdCount === 0) {
-      return { ok: false, error: 'No se pudo crear ninguna suscripción nueva' };
-    }
-
-    const { error: orderError } = await supabase
-      .from('orders')
-      .update({ status: 'processing_credentials' })
-      .eq('id', order.id);
-
-    if (orderError) throw orderError;
-
-    return {
-      ok: true,
-    };
-  } catch (err: any) {
-    console.error('[orderService.syncOrderToSubscription]', err);
-    return { ok: false, error: err?.message || 'Error sincronizando orden' };
-  }
-}
-
-/**
- * 2. APROBACIÓN DE PAGO
+ * 1. APROBACIÓN DE PAGO
  * Al aprobar en el panel de suscripciones, cambiar estado a 'active'
  * y establecer próxima fecha de renovación
  */
@@ -520,7 +282,7 @@ export async function markOrderCompletedForSubscription(
 }
 
 /**
- * 3. RECHAZO DE PAGO
+ * 2. RECHAZO DE PAGO
  * Rechazar una suscripción pendiente
  */
 export async function rejectPayment(subscriptionId: string): Promise<OrderActionResult> {
@@ -544,7 +306,7 @@ export async function rejectPayment(subscriptionId: string): Promise<OrderAction
 }
 
 /**
- * 4. OBTENER ÓRDENES PENDIENTES
+ * 3. OBTENER ÓRDENES PENDIENTES
  * Órdenes de un usuario que aún no se han procesado
  */
 export async function getPendingOrdersForUser(userId: string) {
@@ -565,7 +327,7 @@ export async function getPendingOrdersForUser(userId: string) {
 }
 
 /**
- * 5. OBTENER ÓRDENES COMPLETADAS - Para sincronización
+ * 4. OBTENER ÓRDENES COMPLETADAS - Para sincronización
  * Órdenes con estado 'completed' que aún no tienen suscripción asociada
  */
 export async function getCompletedOrdersForSync() {
