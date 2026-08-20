@@ -141,7 +141,30 @@ export function InventorySection() {
     }
   };
 
+  const getCombosUsingService = async (serviceId: string): Promise<string[]> => {
+    const { data: items, error: itemsError } = await supabase
+      .from('combo_items')
+      .select('combo_service_id')
+      .eq('included_service_id', serviceId);
+    if (itemsError || !items || items.length === 0) return [];
+
+    const comboIds = Array.from(new Set(items.map((item) => item.combo_service_id).filter(Boolean)));
+    if (comboIds.length === 0) return [];
+
+    const { data: combos } = await supabase.from('services').select('name').in('id', comboIds);
+    return (combos ?? []).map((c) => c.name);
+  };
+
   const handleDelete = async (id: string) => {
+    const comboNames = await getCombosUsingService(id);
+    if (comboNames.length > 0) {
+      const confirmed = window.confirm(
+        `Este servicio está incluido en ${comboNames.length === 1 ? 'el combo' : 'los combos'} "${comboNames.join('", "')}". `
+        + 'Si lo eliminás, ese combo quedará con un servicio inexistente. ¿Eliminar de todas formas?',
+      );
+      if (!confirmed) return;
+    }
+
     const { error } = await supabase.from('services').delete().eq('id', id);
     if (error) {
       toast.error('Error al eliminar');
@@ -152,6 +175,17 @@ export function InventorySection() {
   };
 
   const toggleAvailability = async (s: Service) => {
+    if (s.is_available) {
+      const comboNames = await getCombosUsingService(s.id);
+      if (comboNames.length > 0) {
+        const confirmed = window.confirm(
+          `Este servicio está incluido en ${comboNames.length === 1 ? 'el combo' : 'los combos'} "${comboNames.join('", "')}". `
+          + 'Si lo ocultás, ese combo puede quedar sin stock o incompleto. ¿Continuar?',
+        );
+        if (!confirmed) return;
+      }
+    }
+
     await supabase.from('services').update({ is_available: !s.is_available }).eq('id', s.id);
     fetchServices();
   };
