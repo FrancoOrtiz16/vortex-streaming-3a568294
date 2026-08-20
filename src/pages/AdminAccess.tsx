@@ -15,7 +15,6 @@
   import UserMenu from '@/components/UserMenu';
   import { UsersSection } from '@/components/admin/UsersSection';
   import { SalesSection } from '@/components/admin/SalesSection';
-  import { ProductsSection } from '@/components/admin/ProductsSection';
   import { PaymentsSection } from '@/components/admin/PaymentsSection';
   import { ProviderCostsSection } from '@/components/admin/ProviderCostsSection';
   import { StockSection } from '@/components/admin/StockSection';
@@ -166,7 +165,6 @@
                 <Route path="categories" element={<CategoriesSection />} />
                 <Route path="subscriptions" element={<ErrorBoundary><AdminSubscriptionsNew /></ErrorBoundary>} />
                 <Route path="sales" element={<SalesSection />} />
-                <Route path="products" element={<ProductsSection />} />
                 <Route path="provider-costs" element={<ProviderCostsSection />} />
                 <Route path="stock" element={<StockSection />} />
                 <Route path="reseller-pricing" element={<ResellerPricingSection />} />
