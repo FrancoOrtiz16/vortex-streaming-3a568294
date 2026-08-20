@@ -193,6 +193,29 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
     const checkStock = async () => {
       try {
+        // Los combos no tienen inventario propio: dependen del cupo de sus
+        // servicios incluidos (combo_items). get_public_stock() matchea por
+        // nombre y casi nunca reconoce el nombre de un combo, así que un
+        // combo agotado nunca se marcaba sin stock en el catálogo general.
+        if ((selected.category as string) === 'Combos') {
+          const { data, error } = await supabase.rpc('get_combo_stock');
+
+          if (!isMounted) return;
+
+          if (error) {
+            console.error('[ProductCard] Error loading get_combo_stock:', error);
+            setIsOutOfStock(false);
+            return;
+          }
+
+          const comboStock = (data ?? []).find((row) => row.combo_service_id === selected.id);
+          // Sin fila para este combo (sin combo_items, o ningún componente
+          // matcheó stock) se asume disponible en vez de bloquear la compra
+          // por falta de datos.
+          setIsOutOfStock((comboStock?.profiles_available ?? 1) <= 0);
+          return;
+        }
+
         const { data, error } = await supabase.rpc('get_public_stock');
 
         if (!isMounted) return;
@@ -240,7 +263,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     return () => {
       isMounted = false;
     };
-  }, [serviceName]);
+  }, [serviceName, selected.id, selected.category]);
 
   const addVariantToCart = (variant: Product, { silent = false }: { silent?: boolean } = {}) => {
     const durationDays = getDurationDaysFromLabel(variant.plan_type);
