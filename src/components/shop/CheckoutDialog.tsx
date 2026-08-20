@@ -324,6 +324,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             status: 'pending_approval',
             durationDays: item.product.duration_days ?? 30,
             receiptUrl: receiptUrl,
+            requestedEmail: item.product.email,
           });
           if (insertError) {
             throw new Error(`No se pudo crear la suscripción: ${insertError.message}`);

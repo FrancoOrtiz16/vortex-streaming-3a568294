@@ -29,6 +29,7 @@ export interface NewInstanceInput {
   status?: string;
   durationDays?: number;
   receiptUrl?: string | null;
+  requestedEmail?: string | null;
 }
 
 async function resolvePlanTypeForSubscription(serviceId: string | null, serviceName: string) {
@@ -91,6 +92,7 @@ export async function createNewSubscriptionInstance({
   status = 'pending_approval',
   durationDays = 30,
   receiptUrl = null,
+  requestedEmail = null,
 }: NewInstanceInput) {
   if (!userId || !serviceName) {
     return { data: null, error: { message: 'userId y serviceName requeridos' } };
@@ -152,6 +154,7 @@ export async function createNewSubscriptionInstance({
       credential_password: null,
       profile_name: null,
       profile_pin: null,
+      requested_email: requestedEmail?.trim() || null,
     }])
     .select('id, user_id, service_name, status, next_renewal, duration_days')
     .maybeSingle();
