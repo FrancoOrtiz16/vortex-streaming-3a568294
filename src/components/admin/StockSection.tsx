@@ -85,7 +85,9 @@ export function StockSection() {
       .select('name')
       .order('name', { ascending: true });
     if (!error && data) {
-      const names = Array.from(new Set((data as { name: string }[]).map((i) => i.name).filter(Boolean)));
+      const names = Array.from(
+        new Set((data as { name: string }[]).map((i) => i.name?.trim()).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b));
       setServiceOptions(names);
     }
   };
