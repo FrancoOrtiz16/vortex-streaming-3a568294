@@ -73,6 +73,17 @@ const isProfileAccountType = (type: string) => {
   return key.includes('pantalla') || key.includes('perfil');
 };
 
+// A diferencia de un perfil/pantalla compartido normal, "Cuenta Completa" y
+// "Perfil Extra" (el miembro de hogar adicional de Netflix) se registran
+// con el correo del propio cliente — Netflix manda la invitación a ese
+// correo específico. Sigue contando como perfil para el cupo compartido
+// (isProfileAccountType), pero además necesita pedir el correo.
+const needsCustomerEmail = (type: string) => {
+  const key = normalizeText(type);
+  if (key.includes('extra')) return true;
+  return !isProfileAccountType(type);
+};
+
 const getAccountTypeInfo = (type: string, fallbackDescription: string) => {
   const key = normalizeText(type);
   if (key.includes('completa')) {
@@ -300,7 +311,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   // el modal y pausa el flujo — `resume` se vuelve a llamar apenas el
   // cliente confirma el correo, retomando exactamente donde se cortó.
   const ensureAccountEmail = (variant: Product, resume: () => void): boolean => {
-    const needsEmail = Boolean(variant.account_type) && !isProfileAccountType(variant.account_type as string);
+    const needsEmail = Boolean(variant.account_type) && needsCustomerEmail(variant.account_type as string);
     if (!needsEmail || pendingRequestedEmail) return true;
     setEmailPromptVariant(variant);
     setEmailPromptInput('');
@@ -1102,8 +1113,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
             <DialogHeader>
               <DialogTitle>¿Qué correo vas a usar?</DialogTitle>
               <DialogDescription>
-                {emailPromptVariant?.name ?? 'Esta cuenta'} se registra a nombre del correo que nos indiques — no
-                es un perfil compartido. Vamos a crear/configurar la cuenta con ese correo.
+                {emailPromptVariant?.name ?? 'Esta cuenta'} necesita tu correo para configurarla — ya sea porque se
+                registra a tu nombre o porque el proveedor envía una invitación a esa dirección.
               </DialogDescription>
             </DialogHeader>
             <input
