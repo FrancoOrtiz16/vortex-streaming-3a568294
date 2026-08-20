@@ -37,6 +37,7 @@ export interface ServiceRowData {
   last_renewal: string | null;
   credential_email: string | null;
   credential_password: string | null;
+  requested_email?: string | null;
   profile_name: string | null;
   profile_pin: string | null;
   profile_display_name?: string | null;

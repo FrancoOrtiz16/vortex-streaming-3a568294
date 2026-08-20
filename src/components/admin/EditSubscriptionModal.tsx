@@ -898,6 +898,11 @@ export function EditSubscriptionModal({
         <>
           {credIssueNotice}
           <DrawerSection icon={Lock} title="Credenciales">
+            {subscription?.requested_email && (
+              <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                El cliente pidió usar este correo para la cuenta: <strong>{subscription.requested_email}</strong>
+              </div>
+            )}
             <DrawerField label="Email de acceso">
               <input className={inputClass} value={form.credential_email} onChange={e => setForm(f => ({...f, credential_email: e.target.value}))} placeholder="email@servicio.com" />
             </DrawerField>
