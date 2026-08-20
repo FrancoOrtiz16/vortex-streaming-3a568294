@@ -36,6 +36,8 @@ import {
   DialogFooter,
   DialogClose,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 export interface ActiveSubscriptionMatch {
   id: string;
@@ -196,6 +198,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const serviceName = selected.group_name || selected.name;
   const serviceStyles = getServiceStyles(serviceName);
   const matchedSubscription = activeSubsByServiceName?.get(normalizeText(serviceName));
+
+  const emailPromptAccent = emailPromptVariant
+    ? getServiceStyles(emailPromptVariant.group_name || emailPromptVariant.name).accent
+    : serviceStyles.accent;
 
   useEffect(() => {
     let isMounted = true;
@@ -1098,39 +1104,76 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         </Dialog>
 
         <Dialog open={!!emailPromptVariant} onOpenChange={(open) => { if (!open) handleCancelEmailPrompt(); }}>
-          <DialogContent className="sm:max-w-sm">
-            <DialogHeader>
-              <DialogTitle>¿Qué correo vas a usar?</DialogTitle>
-              <DialogDescription>
-                {emailPromptVariant?.name ?? 'Esta cuenta'} necesita tu correo para configurarla — ya sea porque se
-                registra a tu nombre o porque el proveedor envía una invitación a esa dirección.
-              </DialogDescription>
-            </DialogHeader>
-            <input
-              type="email"
-              autoFocus
-              value={emailPromptInput}
-              onChange={(e) => setEmailPromptInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmEmailPrompt(); }}
-              placeholder="tucorreo@ejemplo.com"
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-primary"
+          <DialogContent
+            className="border-0 sm:rounded-2xl max-w-sm p-0 overflow-hidden gap-0 flex flex-col max-h-[85vh]"
+            style={{ background: '#0d0d0f', color: '#fff' }}
+          >
+            <div
+              className="h-[3px] w-full shrink-0"
+              style={{ background: `linear-gradient(90deg, transparent, ${emailPromptAccent}, transparent)` }}
             />
-            <DialogFooter>
-              <button
-                type="button"
-                onClick={handleCancelEmailPrompt}
-                className="px-4 py-2 rounded-md text-sm text-muted-foreground hover:bg-secondary"
-              >
-                Cancelar
-              </button>
+
+            <div className="px-5 pt-5 pb-3 shrink-0">
+              <DialogTitle className="font-display font-bold text-white text-base leading-tight">
+                ¿Qué correo vas a usar?
+              </DialogTitle>
+              <DialogDescription className="text-xs text-white/50 mt-1">
+                {emailPromptVariant?.name ?? 'Este producto'} necesita tu correo para configurarlo — ya sea porque se
+                registra a tu nombre o porque se envía una invitación a esa dirección.
+              </DialogDescription>
+            </div>
+
+            <div className="px-5 pb-5 overflow-y-auto flex-1 min-h-0 flex flex-col gap-3">
+              <div>
+                <Label htmlFor="account-email-prompt" className="text-xs text-muted-foreground mb-1.5 block">
+                  Correo electrónico
+                </Label>
+                <Input
+                  id="account-email-prompt"
+                  type="email"
+                  autoFocus
+                  value={emailPromptInput}
+                  onChange={(e) => setEmailPromptInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmEmailPrompt(); }}
+                  placeholder="tucorreo@ejemplo.com"
+                />
+              </div>
+
+              <p className="text-[11px] text-amber-300/80">
+                Verifica bien tu correo: la cuenta se configura directo con esa dirección y no se puede revertir.
+              </p>
+
+              {emailPromptVariant && (
+                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between">
+                  <span className="text-xs text-white/60">{emailPromptVariant.name}</span>
+                  <span className="font-display font-bold text-sm text-white">
+                    {formatPrice(getPrice(emailPromptVariant.id, emailPromptVariant.price))}
+                  </span>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={handleConfirmEmailPrompt}
-                className="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold"
+                className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity hover:opacity-90"
+                style={{ background: emailPromptAccent }}
               >
                 Confirmar
               </button>
-            </DialogFooter>
+              <button
+                type="button"
+                onClick={handleCancelEmailPrompt}
+                className="w-full py-1.5 rounded-lg text-xs font-medium text-white/50 hover:text-white transition-colors"
+              >
+                Cancelar
+              </button>
+
+              <div className="mt-1 pt-3 border-t border-white/10 flex items-center justify-center gap-1.5 text-[11px] text-white/40">
+                Entrega manual verificada · 20-30 min
+              </div>
+            </div>
+
+            <DialogClose />
           </DialogContent>
         </Dialog>
       </div>
