@@ -1668,6 +1668,22 @@ export type Database = {
           subscription_id: string
         }[]
       }
+      get_provider_accounts_decrypted: {
+        Args: never
+        Returns: {
+          created_at: string
+          credential_email: string
+          credential_password: string
+          expiry_date: string
+          id: string
+          is_active: boolean
+          notes: string
+          provider_id: string
+          service_name: string
+          total_profiles: number
+          updated_at: string
+        }[]
+      }
       get_provider_stock: {
         Args: never
         Returns: {
@@ -1777,6 +1793,19 @@ export type Database = {
       }
       submit_service_review: {
         Args: { _comment: string; _rating: number; _service_id: string }
+        Returns: string
+      }
+      upsert_provider_account: {
+        Args: {
+          _credential_email: string
+          _credential_password: string
+          _expiry_date: string
+          _id: string
+          _notes: string
+          _provider_id: string
+          _service_name: string
+          _total_profiles: number
+        }
         Returns: string
       }
     }

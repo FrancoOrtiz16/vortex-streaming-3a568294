@@ -51,10 +51,7 @@ export function StockSection() {
 
   const fetchAccounts = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('provider_accounts')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const { data, error } = await supabase.rpc('get_provider_accounts_decrypted');
     if (error) {
       toast.error('Error cargando cuentas de proveedor');
       setAccounts([]);
@@ -219,25 +216,18 @@ export function StockSection() {
 
     setSaving(true);
     try {
-      const payload: any = {
-        service_name: editing.service_name.trim() || null,
-        credential_email: editing.credential_email.trim(),
-        credential_password: editing.credential_password || null,
-        provider_id: editing.provider_id || null,
-        expiry_date: editing.expiry_date || null,
-        notes: editing.notes || null,
-        total_profiles: editing.total_profiles || 1,
-      };
-
-      if (editing.id) {
-        const { error } = await supabase.from('provider_accounts').update(payload).eq('id', editing.id);
-        if (error) throw error;
-        toast.success('Cuenta actualizada correctamente');
-      } else {
-        const { error } = await supabase.from('provider_accounts').insert(payload);
-        if (error) throw error;
-        toast.success('Cuenta guardada correctamente');
-      }
+      const { error } = await supabase.rpc('upsert_provider_account', {
+        _id: editing.id || null,
+        _service_name: editing.service_name.trim() || null,
+        _credential_email: editing.credential_email.trim(),
+        _credential_password: editing.credential_password || null,
+        _provider_id: editing.provider_id || null,
+        _expiry_date: editing.expiry_date || null,
+        _notes: editing.notes || null,
+        _total_profiles: editing.total_profiles || 1,
+      });
+      if (error) throw error;
+      toast.success(editing.id ? 'Cuenta actualizada correctamente' : 'Cuenta guardada correctamente');
 
       await fetchAccounts();
       await fetchStock();

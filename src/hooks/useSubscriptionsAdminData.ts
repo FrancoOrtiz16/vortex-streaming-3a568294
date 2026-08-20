@@ -103,7 +103,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
           .order('created_at', { ascending: false }),
         supabase.from('profiles').select('user_id, display_name, email, phone, profile_phone'),
         supabase.from('provider_costs').select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, tipo, is_active, service_id'),
-        supabase.from('provider_accounts').select('service_name, credential_email'),
+        supabase.rpc('get_provider_accounts_decrypted'),
         supabase.from('reseller_prices').select('user_id:reseller_id, service_id, custom_price'),
       ]);
 
