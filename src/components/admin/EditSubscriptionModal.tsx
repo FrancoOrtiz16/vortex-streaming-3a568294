@@ -55,6 +55,14 @@ export function EditSubscriptionModal({
   const [clientDisplayName, setClientDisplayName] = useState<string | null>(null);
   const [reposicionStartedAt, setReposicionStartedAt] = useState<string | null>(null);
   const [credIssue, setCredIssue] = useState<null | 'rpc_error' | 'decrypt_failed'>(null);
+  const [providerAccountsPool, setProviderAccountsPool] = useState<Array<{
+    id: string;
+    service_name: string;
+    credential_email: string;
+    credential_password: string;
+    profiles_available: number;
+    force_available: boolean;
+  }>>([]);
 
   useEffect(() => {
     if (subscription) {
@@ -236,17 +244,51 @@ export function EditSubscriptionModal({
         }
       };
 
+      const fetchProviderAccountsPool = async () => {
+        try {
+          const [stockRes, decryptedRes] = await Promise.all([
+            supabase.rpc('get_provider_stock'),
+            supabase.rpc('get_provider_accounts_decrypted'),
+          ]);
+          if (stockRes.error || decryptedRes.error) {
+            console.warn('[EditSubscriptionModal] Error fetching provider accounts pool:', stockRes.error || decryptedRes.error);
+            setProviderAccountsPool([]);
+            return;
+          }
+          const stockById = new Map((stockRes.data ?? []).map((s: any) => [s.id, s]));
+          const merged = (decryptedRes.data ?? [])
+            .filter((acc: any) => acc.is_active)
+            .map((acc: any) => {
+              const stock: any = stockById.get(acc.id);
+              return {
+                id: acc.id as string,
+                service_name: acc.service_name as string,
+                credential_email: (acc.credential_email ?? '') as string,
+                credential_password: (acc.credential_password ?? '') as string,
+                profiles_available: Number(stock?.profiles_available ?? 0),
+                force_available: Boolean(acc.force_available),
+              };
+            });
+          setProviderAccountsPool(merged);
+        } catch (err) {
+          console.warn('[EditSubscriptionModal] fetchProviderAccountsPool error:', err);
+          setProviderAccountsPool([]);
+        }
+      };
+
       fetchDuration();
       fetchReposicionStart();
       fetchPhone();
       fetchComboItems();
       fetchPlanSiblings();
+      fetchProviderAccountsPool();
     } else {
       setPhone(null);
       setClientDisplayName(null);
       setReposicionStartedAt(null);
       setIsCombo(false);
       setComboItems([]);
+      setProviderAccountsPool([]);
     }
   }, [subscription]);
 
@@ -770,6 +812,63 @@ export function EditSubscriptionModal({
   const inputClass = "w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-primary transition";
   const labelClass = "text-xs text-slate-400 mb-1 block";
 
+  const normalizeServiceText = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      .trim();
+
+  const matchesProviderService = (accountServiceName: string, targetServiceName: string) => {
+    const a = normalizeServiceText(accountServiceName);
+    const b = normalizeServiceText(targetServiceName || '');
+    if (!a || !b) return false;
+    return a.includes(b) || b.includes(a);
+  };
+
+  // Selector para no tener que tipear el email/contraseña a mano: elige una
+  // cuenta de provider_accounts con cupo (Nivel 2 del manejo de stock) y
+  // autocompleta los campos de abajo con sus datos reales.
+  const renderProviderAccountPicker = (
+    targetServiceName: string,
+    onPick: (email: string, password: string) => void,
+  ) => {
+    const matches = providerAccountsPool
+      .filter((acc) => matchesProviderService(acc.service_name, targetServiceName))
+      .sort((a, b) => b.profiles_available - a.profiles_available);
+
+    if (matches.length === 0) return null;
+
+    return (
+      <DrawerField label="Elegir cuenta de proveedor (opcional)">
+        <select
+          className={inputClass}
+          defaultValue=""
+          onChange={(e) => {
+            const acc = matches.find((m) => m.id === e.target.value);
+            if (acc) onPick(acc.credential_email, acc.credential_password);
+            e.target.value = '';
+          }}
+        >
+          <option value="" disabled>
+            — Elegir de {matches.length} cuenta{matches.length !== 1 ? 's' : ''} —
+          </option>
+          {matches.map((acc) => (
+            <option key={acc.id} value={acc.id}>
+              {acc.credential_email} —{' '}
+              {acc.profiles_available > 0 || acc.force_available
+                ? `${acc.profiles_available} disponibles`
+                : 'Agotado'}
+            </option>
+          ))}
+        </select>
+        <p className="text-[10px] text-muted-foreground mt-1">
+          Completa el email y la contraseña de abajo con los datos reales de esa cuenta.
+        </p>
+      </DrawerField>
+    );
+  };
+
   const credIssueNotice = credIssue ? (
     <div className="col-span-2 rounded-xl border border-red-500/40 bg-red-500/10 p-4">
       <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-red-300">
@@ -864,6 +963,10 @@ export function EditSubscriptionModal({
           {credIssueNotice}
           {comboItems.map((item, idx) => (
             <DrawerSection key={item.id} icon={Lock} title={`Credenciales — ${item.service_name}`}>
+              {renderProviderAccountPicker(item.service_name, (email, password) => {
+                setComboItems(prev => prev.map((ci, i) =>
+                  i === idx ? { ...ci, credential_email: email, credential_password: password } : ci));
+              })}
               <DrawerField label="Email de acceso">
                 <input className={inputClass} placeholder="email@servicio.com"
                   value={item.credential_email}
@@ -903,6 +1006,9 @@ export function EditSubscriptionModal({
                 El cliente pidió usar este correo para la cuenta: <strong>{subscription.requested_email}</strong>
               </div>
             )}
+            {renderProviderAccountPicker(subscription.service_name, (email, password) => {
+              setForm(f => ({ ...f, credential_email: email, credential_password: password }));
+            })}
             <DrawerField label="Email de acceso">
               <input className={inputClass} value={form.credential_email} onChange={e => setForm(f => ({...f, credential_email: e.target.value}))} placeholder="email@servicio.com" />
             </DrawerField>
