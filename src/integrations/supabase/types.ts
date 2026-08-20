@@ -921,6 +921,7 @@ export type Database = {
           credential_email: string
           credential_password: string
           expiry_date: string | null
+          force_available: boolean
           id: string
           is_active: boolean | null
           notes: string | null
@@ -934,6 +935,7 @@ export type Database = {
           credential_email: string
           credential_password: string
           expiry_date?: string | null
+          force_available?: boolean
           id?: string
           is_active?: boolean | null
           notes?: string | null
@@ -947,6 +949,7 @@ export type Database = {
           credential_email?: string
           credential_password?: string
           expiry_date?: string | null
+          force_available?: boolean
           id?: string
           is_active?: boolean | null
           notes?: string | null
@@ -1688,6 +1691,7 @@ export type Database = {
           credential_email: string
           credential_password: string
           expiry_date: string
+          force_available: boolean
           id: string
           is_active: boolean
           notes: string
@@ -1702,6 +1706,7 @@ export type Database = {
         Returns: {
           credential_email: string
           expiry_date: string
+          force_available: boolean
           id: string
           is_active: boolean
           profiles_available: number
@@ -1813,6 +1818,7 @@ export type Database = {
           _credential_email: string
           _credential_password: string
           _expiry_date: string
+          _force_available?: boolean
           _id: string
           _notes: string
           _provider_id: string
