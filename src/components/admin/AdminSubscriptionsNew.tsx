@@ -57,11 +57,11 @@ export default function AdminSubscriptionsNew() {
 
   const rowsWithProfit = useMemo(() => {
     return data.rows.map((row) => {
-      const profileProfit = calculateSubscriptionProfit(row, data.providerCosts, data.resellerPrices, data.services);
+      const profileProfit = calculateSubscriptionProfit(row, data.providerCosts, data.resellerPrices, data.services, data.comboItems);
       const profit = profileProfit !== null ? profileProfit : (data.accountProfitBySubId[row.id] ?? null);
       return { ...row, profit };
     });
-  }, [data.rows, data.providerCosts, data.resellerPrices, data.services, data.accountProfitBySubId]);
+  }, [data.rows, data.providerCosts, data.resellerPrices, data.services, data.comboItems, data.accountProfitBySubId]);
 
   const { syncing, handleSyncOrders } = useOrderSync(data.fetchAll);
 

@@ -19,6 +19,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   const [providerCosts, setProviderCosts] = useState<Array<{ id: string; service_name: string; cost_per_account: number | null; cost_per_profile: number | null; profiles_per_account: number | null; tipo: string | null; is_active: boolean; service_id?: string | null }>>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [resellerPrices, setResellerPrices] = useState<Array<{ user_id: string; service_id: string; custom_price: number | null }>>([]);
+  const [comboItems, setComboItems] = useState<Array<{ combo_service_id: string; included_service_id: string }>>([]);
   const [accountProfitBySubId, setAccountProfitBySubId] = useState<Record<string, number>>({});
   const [decryptedEmailBySubId, setDecryptedEmailBySubId] = useState<Record<string, string>>({});
 
@@ -97,7 +98,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     try {
       setFetchError(null);
       setLoading(true);
-      const [subsRes, profilesRes, costsRes, accountsRes, resellerPricesRes] = await Promise.all([
+      const [subsRes, profilesRes, costsRes, accountsRes, resellerPricesRes, comboItemsRes] = await Promise.all([
         supabase
           .from('subscriptions')
           .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, requested_email, profile_name, profile_pin, receipt_url, service_id')
@@ -106,6 +107,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
         supabase.from('provider_costs').select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, tipo, is_active, service_id'),
         supabase.rpc('get_provider_accounts_decrypted'),
         supabase.from('reseller_prices').select('user_id:reseller_id, service_id, custom_price'),
+        supabase.from('combo_items').select('combo_service_id, included_service_id'),
       ]);
 
       if (subsRes.error) {
@@ -126,6 +128,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       setProviderCosts((costsRes.data as any[]) || []);
       setProviderAccounts((accountsRes.data as any[]) || []);
       setResellerPrices((resellerPricesRes.data as any[]) || []);
+      setComboItems((comboItemsRes.data as any[]) || []);
 
       const mapped: ServiceRowData[] = (subsRes.data || []).map((s: any) => {
         const prof = profileMap.get(s.user_id) ?? null;
@@ -303,6 +306,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     providerCosts,
     providerAccounts,
     resellerPrices,
+    comboItems,
     accountProfitBySubId,
     decryptedEmailBySubId,
     fetchAll,
