@@ -20,6 +20,7 @@ export interface Product {
   tier_name: string | null;
   is_featured: boolean;
   is_upcoming: boolean;
+  requires_email: boolean;
 }
 
 interface ServiceRow {
@@ -39,6 +40,7 @@ interface ServiceRow {
   tier_name: string | null;
   is_featured: boolean;
   is_upcoming: boolean;
+  requires_email: boolean;
 }
 
 export function useProducts() {
@@ -73,6 +75,7 @@ export function useProducts() {
           tier_name: null,
           is_featured: false,
           is_upcoming: false,
+          requires_email: false,
         }));
 
         setProducts(fallback);
@@ -84,7 +87,7 @@ export function useProducts() {
       try {
         const { data, error: supabaseError } = await supabase
           .from('services')
-          .select('id, name, description, price, category, image_url, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming')
+          .select('id, name, description, price, category, image_url, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email')
           .eq('is_available', true)
           .eq('is_upcoming', false)
           .order('sort_order', { ascending: true });
@@ -108,6 +111,7 @@ export function useProducts() {
           tier_name: item.tier_name ?? null,
           is_featured: Boolean(item.is_featured ?? false),
           is_upcoming: Boolean(item.is_upcoming ?? false),
+          requires_email: Boolean(item.requires_email ?? false),
         }));
 
         if (!isMounted) return;

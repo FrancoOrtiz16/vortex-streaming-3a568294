@@ -18,6 +18,7 @@ export interface Service {
   tier_name: string | null;
   is_featured: boolean;
   is_upcoming: boolean;
+  requires_email: boolean;
 }
 
 interface UseServicesOptions {
@@ -38,7 +39,7 @@ export function useServices(options: UseServicesOptions = {}) {
       try {
         const query = supabase
           .from('services')
-          .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming')
+          .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email')
           .order('sort_order');
 
         if (!includeUnavailable) {
