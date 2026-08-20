@@ -36,6 +36,8 @@ export function useSalesData() {
   const [providerCosts, setProviderCosts] = useState<ProviderCost[]>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [decryptedEmailById, setDecryptedEmailById] = useState<Record<string, string>>({});
+  const [serviceNameById, setServiceNameById] = useState<Record<string, string>>({});
+  const [comboItems, setComboItems] = useState<Array<{ combo_service_id: string; included_service_id: string }>>([]);
   const [resellerPriceMap, setResellerPriceMap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState('synced');
@@ -73,6 +75,7 @@ export function useSalesData() {
         { data: profilesData, error: profilesError },
         { data: accountsData, error: accountsError },
         { data: resellerPricesData, error: resellerPricesError },
+        { data: comboItemsData, error: comboItemsError },
       ] = await Promise.all([
         supabase.from('subscriptions' as any).select('id, user_id, service_name, status, next_renewal, created_at, service_id').order('created_at', { ascending: false }),
         supabase.from('services' as any).select('id, name, price'),
@@ -80,6 +83,7 @@ export function useSalesData() {
         supabase.from('profiles' as any).select('user_id, display_name, email'),
         supabase.rpc('get_provider_accounts_decrypted'),
         supabase.from('reseller_prices' as any).select('reseller_id, service_id, custom_price'),
+        supabase.from('combo_items' as any).select('combo_service_id, included_service_id'),
       ]);
 
       if (subsError) throw subsError;
@@ -88,6 +92,7 @@ export function useSalesData() {
       if (profilesError) throw profilesError;
       if (accountsError) throw accountsError;
       if (resellerPricesError) throw resellerPricesError;
+      if (comboItemsError) throw comboItemsError;
 
       if (isMountedRef.current) {
         clearTimeout(timeoutId);
@@ -150,12 +155,16 @@ export function useSalesData() {
         });
 
         const pricesById: Record<string, number> = {};
+        const namesById: Record<string, string> = {};
         type ServiceRowWithId = { id: string; name: string; price: number };
         ((servicesData as unknown as ServiceRowWithId[] | null) || []).forEach((s) => {
           if (!s?.id) return;
           pricesById[s.id] = s.price;
+          namesById[s.id] = s.name;
         });
         setServicePricesById(pricesById);
+        setServiceNameById(namesById);
+        setComboItems((comboItemsData as unknown as Array<{ combo_service_id: string; included_service_id: string }> | null) || []);
 
         const resellerMap: Record<string, number> = {};
         type ResellerPriceRow = { reseller_id: string; service_id: string; custom_price: number | null };
@@ -198,6 +207,8 @@ export function useSalesData() {
     providerCosts,
     providerAccounts,
     decryptedEmailById,
+    serviceNameById,
+    comboItems,
     resellerPriceMap,
     loading,
     syncStatus,

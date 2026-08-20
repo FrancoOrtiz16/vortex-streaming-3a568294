@@ -47,8 +47,17 @@ export function SalesSection() {
       salesData.providerAccounts,
       salesData.decryptedEmailById,
       activeSubscriptionCountByEmail,
+      salesData.comboItems,
+      salesData.serviceNameById,
     ),
-    [salesData.providerCosts, salesData.providerAccounts, salesData.decryptedEmailById, activeSubscriptionCountByEmail]
+    [
+      salesData.providerCosts,
+      salesData.providerAccounts,
+      salesData.decryptedEmailById,
+      activeSubscriptionCountByEmail,
+      salesData.comboItems,
+      salesData.serviceNameById,
+    ]
   );
 
   const providerCostTotal = useMemo(

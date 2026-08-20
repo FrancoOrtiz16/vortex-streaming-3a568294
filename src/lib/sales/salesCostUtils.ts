@@ -1,4 +1,5 @@
 import type { SalesSubscription, ProviderCost } from '@/hooks/sales/useSalesData';
+import { resolveServiceCostPerProfile, type ComboItemEntry } from '@/lib/subscriptionCostUtils';
 
 export function getProviderCost(
   subscription: SalesSubscription & { service_id?: string | null },
@@ -6,9 +7,33 @@ export function getProviderCost(
   providerAccounts: Array<{ service_name: string; credential_email: string | null }>,
   decryptedEmailById: Record<string, string>,
   activeSubscriptionCountByEmail: Record<string, number>,
+  comboItems: ComboItemEntry[] = [],
+  serviceNameById: Record<string, string> = {},
 ): number {
   const name = subscription.service_name?.toLowerCase() || '';
   const email = decryptedEmailById[(subscription as any).id] || '';
+
+  // Combo: el costo real es la suma del costo por perfil de cada servicio
+  // que lo compone, no un número aparte a mantener a mano.
+  if (subscription.service_id) {
+    const includedServiceIds = comboItems
+      .filter((ci) => ci.combo_service_id === subscription.service_id)
+      .map((ci) => ci.included_service_id);
+
+    if (includedServiceIds.length > 0) {
+      let total = 0;
+      for (const includedId of includedServiceIds) {
+        const perProfile = resolveServiceCostPerProfile(
+          includedId,
+          serviceNameById[includedId] ?? '',
+          providerCosts as any,
+        );
+        if (perProfile === null) return 0;
+        total += perProfile;
+      }
+      return total;
+    }
+  }
 
   const linkedCost = providerCosts.find(
     (c) => c.is_active && c.tipo === 'profile' && c.linked_subscription_id === (subscription as any).id
