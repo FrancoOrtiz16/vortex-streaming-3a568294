@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
 import {
   getProviderAccountResyncConfirmMessage,
   getProviderAccountResyncFeedbackMessage,
@@ -18,6 +19,7 @@ interface ProviderAccount {
   notes: string | null;
   created_at: string;
   total_profiles: number;
+  force_available: boolean;
 }
 
 interface AccountForm {
@@ -29,6 +31,7 @@ interface AccountForm {
   expiry_date?: string | null;
   notes?: string;
   total_profiles: number;
+  force_available: boolean;
 }
 
 interface ProviderStock {
@@ -37,6 +40,7 @@ interface ProviderStock {
   total_profiles: number;
   profiles_used: number;
   profiles_available: number;
+  force_available: boolean;
 }
 
 export function StockSection() {
@@ -93,7 +97,7 @@ export function StockSection() {
   }, []);
 
   const openNewAccountForm = () => {
-    setEditing({ service_name: '', credential_email: '', credential_password: '', provider_id: '', expiry_date: null, notes: '', total_profiles: 1 });
+    setEditing({ service_name: '', credential_email: '', credential_password: '', provider_id: '', expiry_date: null, notes: '', total_profiles: 1, force_available: false });
     setFormOpen(true);
   };
 
@@ -112,6 +116,7 @@ export function StockSection() {
       expiry_date: acc.expiry_date || null,
       notes: acc.notes || '',
       total_profiles: acc.total_profiles || 1,
+      force_available: acc.force_available ?? false,
     });
     setFormOpen(true);
   };
@@ -225,6 +230,7 @@ export function StockSection() {
         _expiry_date: editing.expiry_date || null,
         _notes: editing.notes || null,
         _total_profiles: editing.total_profiles || 1,
+        _force_available: editing.force_available,
       });
       if (error) throw error;
       toast.success(editing.id ? 'Cuenta actualizada correctamente' : 'Cuenta guardada correctamente');
@@ -349,6 +355,21 @@ export function StockSection() {
                 />
               </div>
 
+              <div className="sm:col-span-2 flex items-start justify-between gap-4 rounded-xl border border-border bg-secondary/40 px-3 py-3">
+                <div>
+                  <p className="text-sm font-medium">Forzar disponible</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Ignora el cupo calculado y muestra este servicio como disponible en la tienda y en los combos.
+                    Activalo cuando puedas conseguir más cupo a demanda con tu proveedor; desactivalo cuando no.
+                  </p>
+                </div>
+                <Switch
+                  checked={editing.force_available}
+                  onCheckedChange={(checked) => setEditing((p) => p && ({ ...p, force_available: checked }))}
+                  aria-label="Forzar disponible"
+                />
+              </div>
+
               <div className="sm:col-span-2">
                 <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Notas (opcional)</label>
                 <textarea
@@ -453,6 +474,15 @@ export function StockSection() {
                             {isExhausted && (
                               <span className="status-chip danger whitespace-nowrap">
                                 Agotado
+                              </span>
+                            )}
+                            {acc.force_available && (
+                              <span
+                                className="status-chip whitespace-nowrap"
+                                style={{ backgroundColor: 'rgba(59,130,246,0.15)', color: '#60a5fa' }}
+                                title="Se muestra disponible en la tienda aunque el cupo real esté agotado"
+                              >
+                                Forzado
                               </span>
                             )}
                           </div>
