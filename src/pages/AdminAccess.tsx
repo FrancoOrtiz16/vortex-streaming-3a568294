@@ -1,8 +1,10 @@
-  import { useEffect, type CSSProperties } from 'react';
+  import { useEffect, useState, type CSSProperties } from 'react';
   import { motion } from 'framer-motion';
   import { Shield, Lock, AlertTriangle, Search } from 'lucide-react';
   import { useNavigate, useLocation, Routes, Route, Navigate } from 'react-router-dom';
   import { useAuth } from '@/hooks/useAuth';
+  import { supabase } from '@/integrations/supabase/client';
+  import { MfaChallenge } from '@/components/admin/MfaChallenge';
   import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
   import { AdminSidebar } from '@/components/admin/AdminSidebar';
   import { AdminAlertsBanner } from '@/components/admin/AdminAlertsBanner';
@@ -60,6 +62,12 @@
     const location = useLocation();
     const pendingCounts = useAdminPendingCounts();
 
+    // Verificación en dos pasos: si el admin tiene un factor TOTP activo pero
+    // la sesión actual todavía no lo verificó (aal1 en vez de aal2), se pide
+    // el código antes de mostrar cualquier dato del panel.
+    const [aalChecked, setAalChecked] = useState(false);
+    const [needsMfaChallenge, setNeedsMfaChallenge] = useState(false);
+
     // If not logged in, redirect to auth
     useEffect(() => {
       if (!loading && !user) {
@@ -70,7 +78,25 @@
       }
     }, [loading, user, navigate, location.pathname, location.search]);
 
-    if (loading) {
+    useEffect(() => {
+      if (!user || !isAdmin) {
+        setAalChecked(true);
+        return;
+      }
+      let cancelled = false;
+      supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data, error }) => {
+        if (cancelled) return;
+        if (!error && data) {
+          setNeedsMfaChallenge(data.nextLevel === 'aal2' && data.currentLevel !== 'aal2');
+        }
+        setAalChecked(true);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [user, isAdmin]);
+
+    if (loading || (user && isAdmin && !aalChecked)) {
       return (
         <div className="min-h-screen flex items-center justify-center">
           <motion.div
@@ -85,6 +111,15 @@
     // Logged in but not admin → access denied
     if (user && !isAdmin) {
       return <AccessDenied />;
+    }
+
+    if (user && isAdmin && needsMfaChallenge) {
+      return (
+        <MfaChallenge
+          onVerified={() => setNeedsMfaChallenge(false)}
+          onCancel={signOut}
+        />
+      );
     }
 
     // Admin verified → show dashboard

@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
 import { AdminPushCard } from '@/components/admin/AdminPushCard';
+import { TwoFactorSection } from '@/components/admin/TwoFactorSection';
 
 export function SettingsSection() {
   const [rate, setRate] = useState('');
@@ -204,6 +205,8 @@ export function SettingsSection() {
         <Settings className="w-5 h-5 text-primary" />
         <h2 className="font-display font-bold text-xl">Ajustes</h2>
       </div>
+
+      <TwoFactorSection />
 
       <div
         className={`admin-card rounded-2xl transition-colors ${
