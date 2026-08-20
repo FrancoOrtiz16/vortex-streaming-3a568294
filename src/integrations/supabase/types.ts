@@ -1636,6 +1636,16 @@ export type Database = {
           profiles_available: number
         }[]
       }
+      get_combo_stock_breakdown: {
+        Args: never
+        Returns: {
+          combo_name: string
+          combo_service_id: string
+          included_service_id: string
+          included_service_name: string
+          profiles_available: number
+        }[]
+      }
       get_combo_items_credentials: {
         Args: { _subscription_id: string }
         Returns: {
