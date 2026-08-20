@@ -59,6 +59,31 @@ const CombosSection = () => {
     return () => { cancelled = true; };
   }, [comboProduct]);
 
+  const [isComboOutOfStock, setIsComboOutOfStock] = useState(false);
+
+  useEffect(() => {
+    if (!comboProduct) {
+      setIsComboOutOfStock(false);
+      return;
+    }
+    let cancelled = false;
+    supabase
+      .rpc('get_combo_stock')
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          console.error('[CombosSection] Error cargando get_combo_stock:', error);
+          setIsComboOutOfStock(false);
+          return;
+        }
+        const comboStock = (data ?? []).find((row) => row.combo_service_id === comboProduct.id);
+        // Si no hay fila para este combo (sin componentes matcheables en stock),
+        // se asume disponible en vez de bloquear la compra por falta de datos.
+        setIsComboOutOfStock((comboStock?.profiles_available ?? 1) <= 0);
+      });
+    return () => { cancelled = true; };
+  }, [comboProduct]);
+
   // Los servicios incluidos se resuelven contra `services` (que incluye no
   // disponibles) para que un componente agotado siga aportando su precio de
   // inventario al cálculo de ahorro, en vez de desaparecer del cálculo.
@@ -80,7 +105,7 @@ const CombosSection = () => {
   const savingsVES = convertToVES(savingsUSD);
 
   const handleAddCombo = () => {
-    if (!comboProduct) return;
+    if (!comboProduct || isComboOutOfStock) return;
 
     addItem({
       id: comboProduct.id,
@@ -153,9 +178,14 @@ const CombosSection = () => {
                       {service.name}
                     </span>
                   ))}
-                  {includedServices.length > 0 && (
+                  {includedServices.length > 0 && !isComboOutOfStock && (
                     <span className="rounded-full border border-[#5a4316] bg-[#251b0d] px-3 py-1 text-xs font-semibold text-[#f8c348] shadow-[0_0_10px_rgba(248,195,72,0.5)]">
                       Ahorras ${savingsUSD.toFixed(2)} / {formatMoney(savingsVES, 'VES')}
+                    </span>
+                  )}
+                  {isComboOutOfStock && (
+                    <span className="rounded-full border border-red-500/50 bg-red-950/40 px-3 py-1 text-xs font-semibold text-red-400">
+                      Agotado
                     </span>
                   )}
                 </div>
@@ -174,11 +204,11 @@ const CombosSection = () => {
                 <button
                   type="button"
                   onClick={handleAddCombo}
-                  disabled={!comboProduct}
+                  disabled={!comboProduct || isComboOutOfStock}
                   className="inline-flex items-center justify-center gap-2 rounded-full border border-[#6ba5fa] bg-[#06112b] px-6 py-2.5 text-sm font-semibold text-[#6ba5fa] shadow-[0_0_18px_rgba(106,165,250,0.35)] transition duration-200 hover:bg-[#0b1f48] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Añadir
-                  <ArrowRight className="w-4 h-4" />
+                  {isComboOutOfStock ? 'Agotado' : 'Añadir'}
+                  {!isComboOutOfStock && <ArrowRight className="w-4 h-4" />}
                 </button>
               </div>
             </div>

@@ -1629,6 +1629,13 @@ export type Database = {
           active_count: number
         }[]
       }
+      get_combo_stock: {
+        Args: never
+        Returns: {
+          combo_service_id: string
+          profiles_available: number
+        }[]
+      }
       get_combo_items_credentials: {
         Args: { _subscription_id: string }
         Returns: {
