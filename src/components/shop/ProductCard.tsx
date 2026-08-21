@@ -157,7 +157,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const [pendingRequestedEmail, setPendingRequestedEmail] = useState<string | null>(null);
   const [emailPromptVariant, setEmailPromptVariant] = useState<Product | null>(null);
   const [emailPromptInput, setEmailPromptInput] = useState('');
-  const [emailPromptResume, setEmailPromptResume] = useState<(() => void) | null>(null);
+  const [emailPromptResume, setEmailPromptResume] = useState<((email?: string) => void) | null>(null);
 
   const normalizeStockName = (name: string) => name.trim().toLowerCase();
   const isNameOutOfStock = (name: string) => {
@@ -319,9 +319,15 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     };
   }, [selected.id, selected.category]);
 
-  const addVariantToCart = (variant: Product, { silent = false }: { silent?: boolean } = {}) => {
+  const addVariantToCart = (variant: Product, { silent = false, email }: { silent?: boolean; email?: string } = {}) => {
     const durationDays = getDurationDaysFromLabel(variant.plan_type);
-    const requestedEmail = pendingRequestedEmail;
+    // `email` viaja explícito desde el resume del prompt (ver ensureAccountEmail
+    // más abajo): leer pendingRequestedEmail aquí en vez de recibirlo por
+    // parámetro devolvía null, porque resume() se llama en el mismo tick que
+    // el setState que actualiza pendingRequestedEmail, y este closure quedó
+    // fijado en el render anterior (antes de que el cliente escribiera su
+    // correo) — perdíamos el correo en cualquier plan de 1 mes o más.
+    const requestedEmail = email ?? pendingRequestedEmail;
     addItem({
       id: variant.id,
       name: variant.name,
@@ -344,7 +350,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   // se registra con el correo del cliente. Si todavía no lo tenemos, abre
   // el modal y pausa el flujo — `resume` se vuelve a llamar apenas el
   // cliente confirma el correo, retomando exactamente donde se cortó.
-  const ensureAccountEmail = (variant: Product, resume: () => void): boolean => {
+  const ensureAccountEmail = (variant: Product, resume: (email?: string) => void): boolean => {
     const needsEmail = Boolean(variant.requires_email);
     if (!needsEmail || pendingRequestedEmail) return true;
     setEmailPromptVariant(variant);
@@ -363,7 +369,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     setEmailPromptVariant(null);
     const resume = emailPromptResume;
     setEmailPromptResume(null);
-    resume?.();
+    // Se pasa `email` directo en vez de dejar que resume() lea
+    // pendingRequestedEmail del state: React no garantiza que el setState de
+    // arriba ya se haya aplicado cuando resume() corre en el mismo tick.
+    resume?.(email);
   };
 
   const handleCancelEmailPrompt = () => {
@@ -372,7 +381,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const proceedNewPurchaseModal = (variant: Product) => {
-    const finish = () => {
+    const finish = (email?: string) => {
       setSelected(variant);
       const durationDays = getDurationDaysFromLabel(variant.plan_type);
 
@@ -385,7 +394,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         return;
       }
 
-      addVariantToCart(variant, { silent: true });
+      addVariantToCart(variant, { silent: true, email });
       const tierLabel = useTierAxis ? (variant.tier_name || '') : (variant.plan_type || '');
       const tierInfo = getTierInfo(tierLabel, variant.description || '');
       setJustAdded({
@@ -397,7 +406,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     };
 
     if (!ensureAccountEmail(variant, finish)) return;
-    finish();
+    finish(pendingRequestedEmail ?? undefined);
   };
 
   const handlePickFromModal = (variant: Product) => {
@@ -436,7 +445,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const proceedNewPurchaseSingle = (variant: Product) => {
-    const finish = () => {
+    const finish = (email?: string) => {
       const durationDays = getDurationDaysFromLabel(variant.plan_type);
 
       if (durationDays < 30) {
@@ -445,11 +454,11 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         return;
       }
 
-      addVariantToCart(variant);
+      addVariantToCart(variant, { email });
     };
 
     if (!ensureAccountEmail(variant, finish)) return;
-    finish();
+    finish(pendingRequestedEmail ?? undefined);
   };
 
   const handleAdd = () => {
@@ -465,13 +474,13 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const handleConfirmContinue = () => {
-    const finish = () => {
-      addVariantToCart(selected);
+    const finish = (email?: string) => {
+      addVariantToCart(selected, { email });
       setConfirmOpen(false);
     };
 
     if (!ensureAccountEmail(selected, finish)) return;
-    finish();
+    finish(pendingRequestedEmail ?? undefined);
   };
 
   const handleChooseNewPurchase = () => {
