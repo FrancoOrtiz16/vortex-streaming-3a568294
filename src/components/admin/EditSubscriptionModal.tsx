@@ -456,6 +456,22 @@ export function EditSubscriptionModal({
     }
   };
 
+  const formatExpiryDateLong = (dateString: string | null | undefined) => {
+    if (!dateString) return '';
+    try {
+      const date = new Date(dateString);
+      return new Intl.DateTimeFormat('es-ES', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(date);
+    } catch {
+      return '';
+    }
+  };
+
   const normalizePhone = (rawPhone: string) => {
     const cleaned = rawPhone.replace(/[\s+\-]/g, '');
     if (cleaned.startsWith('0')) {
@@ -501,6 +517,35 @@ export function EditSubscriptionModal({
     const isFullAccount = !serviceNameLower.includes('perfil');
     const tipoServicio = isFullAccount ? 'Cuenta Completa' : 'Perfil';
     const isNetflixFullAccount = isFullAccount && serviceNameLower.includes('netflix');
+    const isCanva = serviceNameLower.includes('canva');
+
+    if (isCanva) {
+      const expiryDateLong = formatExpiryDateLong(subscription.next_renewal);
+      const message =
+        '*✅ ¡TU PEDIDO HA SIDO COMPLETADO! ✅*\n' +
+        '📦 *DETALLES DE TU PEDIDO*\n' +
+        '🛒 *Servicio:* ' + (subscription.service_name || '') + '\n' +
+        '📧 *Correo:* ' + (form.credential_email || '') + '\n' +
+        '🔑 *Contraseña:* ' + (form.credential_password || '') + '\n' +
+        '📺 *Tipo de servicio:* ' + tipoServicio + '\n' +
+        '📅 *Fecha de expiración:* ' + expiryDateLong + '\n' +
+        '🔄 *Renovable:* Sí\n' +
+        '🎉 *¡GRACIAS POR TU COMPRA!*\n' +
+        '📜 *Términos y Condiciones:*\n' +
+        'Entrar en su CORREO una vez aprobada la entrega y buscar el mensaje de invitación de Canva y darle en ‼ Únete a la clase ‼';
+
+      const encoded = encodeURIComponent(message);
+      const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+
+      const anchor = document.createElement('a');
+      anchor.href = whatsappUrl;
+      anchor.target = '_blank';
+      anchor.rel = 'noreferrer noopener';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      return;
+    }
 
     const terminosYCondiciones = isNetflixFullAccount
       ? '⚠️ La cuenta completa es únicamente para su hogar. No comparta la clave o el acceso a terceros ya que estaría incumpliendo los términos y condiciones. Si la cuenta sufre fallas o caídas por incumplir estos términos, la cuenta queda sin derecho a reembolso.'
