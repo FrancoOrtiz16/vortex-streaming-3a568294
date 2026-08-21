@@ -241,27 +241,28 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
           return;
         }
 
-        const normalizedServiceName = serviceName.toLowerCase();
+        // Matchea por el nombre exacto de la variante seleccionada, no por
+        // group_name: usar group_name aquí (ej. "Netflix") hacía que el
+        // stock de una variante ("Netflix Perfil Extra") se filtrara por
+        // substring hacia otras variantes de la misma familia ("Netflix
+        // Perfil", "Netflix Cuenta Completa Básico", etc). get_public_stock()
+        // agrupa por service_name exacto, así que la comparación debe serlo
+        // también.
+        const normalizedServiceName = selected.name.trim().toLowerCase();
         const providerStock = (data ?? []) as Array<{
           service_name?: string | null;
           profiles_available?: number | null;
         }>;
 
         const hasStock = providerStock.some((item) => {
-          const stockName = (item.service_name ?? '').toLowerCase();
+          const stockName = (item.service_name ?? '').trim().toLowerCase();
           const hasAvailableProfiles = (item.profiles_available ?? 0) > 0;
-          return hasAvailableProfiles && (
-            normalizedServiceName.includes(stockName) ||
-            stockName.includes(normalizedServiceName)
-          );
+          return hasAvailableProfiles && stockName === normalizedServiceName;
         });
 
         const hasAnyMatch = providerStock.some((item) => {
-          const stockName = (item.service_name ?? '').toLowerCase();
-          return (
-            normalizedServiceName.includes(stockName) ||
-            stockName.includes(normalizedServiceName)
-          );
+          const stockName = (item.service_name ?? '').trim().toLowerCase();
+          return stockName === normalizedServiceName;
         });
 
         setIsOutOfStock(hasAnyMatch && !hasStock);
@@ -278,7 +279,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     return () => {
       isMounted = false;
     };
-  }, [serviceName, selected.id, selected.category]);
+  }, [selected.name, selected.id, selected.category]);
 
   const addVariantToCart = (variant: Product, { silent = false }: { silent?: boolean } = {}) => {
     const durationDays = getDurationDaysFromLabel(variant.plan_type);
