@@ -130,7 +130,15 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [selected, setSelected] = useState<Product>(product);
-  const [isOutOfStock, setIsOutOfStock] = useState(false);
+  // Mapa de service_name (normalizado) -> profiles_available, para toda la
+  // familia de variantes de la tarjeta. Antes había un solo isOutOfStock
+  // calculado sólo para "selected", y se aplicaba a TODOS los tipos de
+  // cuenta (Perfil, Perfil Extra, Cuenta Completa...) por igual: si
+  // "selected" no tenía stock, todos los tipos se mostraban agotados aunque
+  // alguno tuviera cupo propio, y viceversa. Cada nombre de servicio debe
+  // resolverse contra su propio stock.
+  const [stockMap, setStockMap] = useState<Map<string, number> | null>(null);
+  const [comboProfilesAvailable, setComboProfilesAvailable] = useState<number | null>(null);
   const hasVariants = !!variants && variants.length > 1;
 
   const [ownershipModalOpen, setOwnershipModalOpen] = useState(false);
@@ -151,15 +159,37 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const [emailPromptInput, setEmailPromptInput] = useState('');
   const [emailPromptResume, setEmailPromptResume] = useState<(() => void) | null>(null);
 
+  const normalizeStockName = (name: string) => name.trim().toLowerCase();
+  const isNameOutOfStock = (name: string) => {
+    if (!stockMap) return false;
+    const key = normalizeStockName(name);
+    if (!stockMap.has(key)) return false;
+    return (stockMap.get(key) ?? 0) <= 0;
+  };
+  const isOutOfStock = (selected.category as string) === 'Combos'
+    ? comboProfilesAvailable !== null && comboProfilesAvailable <= 0
+    : isNameOutOfStock(selected.name);
+
   const allHaveAccountType = hasVariants && variants!.every(v => !!v.account_type);
   const accountTypes = allHaveAccountType
     ? Array.from(new Set(variants!.map(v => v.account_type as string)))
     : [];
+  // Cada tipo de cuenta puede ser un servicio (services.name) distinto con su
+  // propio stock (ej. "Netflix Perfil" y "Perfil Extra" son cuentas
+  // independientes aunque compartan group_name "Netflix").
+  const isTypeOutOfStock = (type: string) => {
+    if (!isProfileAccountType(type)) return false;
+    const variantsOfType = (variants ?? []).filter(v => v.account_type === type);
+    return variantsOfType.length > 0 && variantsOfType.every(v => isNameOutOfStock(v.name));
+  };
   // El stock de perfiles (get_public_stock) solo limita las cuentas compartidas
   // por perfil. Si el servicio también ofrece "Cuenta Completa", esa opción no
   // depende de ese cupo de perfiles y debe seguir comprable aunque estén agotados.
   const hasNonProfileAccountType = allHaveAccountType && accountTypes.some((t) => !isProfileAccountType(t));
-  const cardFullyOutOfStock = isOutOfStock && !hasNonProfileAccountType;
+  const allProfileTypesOutOfStock = allHaveAccountType
+    ? accountTypes.filter(isProfileAccountType).every((type) => isTypeOutOfStock(type))
+    : isOutOfStock;
+  const cardFullyOutOfStock = allProfileTypesOutOfStock && !hasNonProfileAccountType;
   const variantsForActiveType = activeAccountType
     ? variants!.filter(v => v.account_type === activeAccountType)
     : [];
@@ -167,7 +197,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
   const { isReseller, getPrice } = useResellerPrice();
   const purchasableVariants = allHaveAccountType
-    ? variants!.filter(v => !(isOutOfStock && v.account_type && isProfileAccountType(v.account_type)))
+    ? variants!.filter(v => !(v.account_type && isProfileAccountType(v.account_type) && isNameOutOfStock(v.name)))
     : [];
   const cheapestPrice = allHaveAccountType
     ? Math.min(...(purchasableVariants.length > 0 ? purchasableVariants : variants!).map(v => getPrice(v.id, v.price)))
@@ -203,83 +233,91 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     ? getServiceStyles(emailPromptVariant.group_name || emailPromptVariant.name).accent
     : serviceStyles.accent;
 
+  // get_public_stock() agrupa por service_name exacto y cubre TODAS las
+  // variantes de la tarjeta (no solo "selected"), así se puede resolver el
+  // stock de cada tipo de cuenta (Perfil, Perfil Extra, Cuenta Completa...)
+  // de forma independiente en vez de heredar el estado de una sola variante.
   useEffect(() => {
     let isMounted = true;
 
-    const checkStock = async () => {
+    const loadProviderStock = async () => {
       try {
-        // Los combos no tienen inventario propio: dependen del cupo de sus
-        // servicios incluidos (combo_items). get_public_stock() matchea por
-        // nombre y casi nunca reconoce el nombre de un combo, así que un
-        // combo agotado nunca se marcaba sin stock en el catálogo general.
-        if ((selected.category as string) === 'Combos') {
-          const { data, error } = await supabase.rpc('get_combo_stock');
-
-          if (!isMounted) return;
-
-          if (error) {
-            console.error('[ProductCard] Error loading get_combo_stock:', error);
-            setIsOutOfStock(false);
-            return;
-          }
-
-          const comboStock = (data ?? []).find((row) => row.combo_service_id === selected.id);
-          // Sin fila para este combo (sin combo_items, o ningún componente
-          // matcheó stock) se asume disponible en vez de bloquear la compra
-          // por falta de datos.
-          setIsOutOfStock((comboStock?.profiles_available ?? 1) <= 0);
-          return;
-        }
-
         const { data, error } = await supabase.rpc('get_public_stock');
 
         if (!isMounted) return;
 
         if (error) {
           console.error('[ProductCard] Error loading provider_stock:', error);
-          setIsOutOfStock(false);
+          setStockMap(new Map());
           return;
         }
 
-        // Matchea por el nombre exacto de la variante seleccionada, no por
-        // group_name: usar group_name aquí (ej. "Netflix") hacía que el
-        // stock de una variante ("Netflix Perfil Extra") se filtrara por
-        // substring hacia otras variantes de la misma familia ("Netflix
-        // Perfil", "Netflix Cuenta Completa Básico", etc). get_public_stock()
-        // agrupa por service_name exacto, así que la comparación debe serlo
-        // también.
-        const normalizedServiceName = selected.name.trim().toLowerCase();
         const providerStock = (data ?? []) as Array<{
           service_name?: string | null;
           profiles_available?: number | null;
         }>;
 
-        const hasStock = providerStock.some((item) => {
-          const stockName = (item.service_name ?? '').trim().toLowerCase();
-          const hasAvailableProfiles = (item.profiles_available ?? 0) > 0;
-          return hasAvailableProfiles && stockName === normalizedServiceName;
+        const map = new Map<string, number>();
+        providerStock.forEach((item) => {
+          const name = (item.service_name ?? '').trim().toLowerCase();
+          if (name) map.set(name, item.profiles_available ?? 0);
         });
-
-        const hasAnyMatch = providerStock.some((item) => {
-          const stockName = (item.service_name ?? '').trim().toLowerCase();
-          return stockName === normalizedServiceName;
-        });
-
-        setIsOutOfStock(hasAnyMatch && !hasStock);
+        setStockMap(map);
       } catch (err) {
         if (isMounted) {
           console.error('[ProductCard] Error checking provider_stock:', err);
-          setIsOutOfStock(false);
+          setStockMap(new Map());
         }
       }
     };
 
-    void checkStock();
+    void loadProviderStock();
 
     return () => {
       isMounted = false;
     };
-  }, [selected.name, selected.id, selected.category]);
+  }, []);
+
+  // Los combos no tienen inventario propio: dependen del cupo de sus
+  // servicios incluidos (combo_items). get_public_stock() matchea por
+  // nombre y casi nunca reconoce el nombre de un combo, así que un
+  // combo agotado nunca se marcaba sin stock en el catálogo general.
+  useEffect(() => {
+    if ((selected.category as string) !== 'Combos') return;
+
+    let isMounted = true;
+
+    const checkComboStock = async () => {
+      try {
+        const { data, error } = await supabase.rpc('get_combo_stock');
+
+        if (!isMounted) return;
+
+        if (error) {
+          console.error('[ProductCard] Error loading get_combo_stock:', error);
+          setComboProfilesAvailable(null);
+          return;
+        }
+
+        const comboStock = (data ?? []).find((row) => row.combo_service_id === selected.id);
+        // Sin fila para este combo (sin combo_items, o ningún componente
+        // matcheó stock) se asume disponible en vez de bloquear la compra
+        // por falta de datos.
+        setComboProfilesAvailable(comboStock ? (comboStock.profiles_available ?? 1) : null);
+      } catch (err) {
+        if (isMounted) {
+          console.error('[ProductCard] Error checking get_combo_stock:', err);
+          setComboProfilesAvailable(null);
+        }
+      }
+    };
+
+    void checkComboStock();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selected.id, selected.category]);
 
   const addVariantToCart = (variant: Product, { silent = false }: { silent?: boolean } = {}) => {
     const durationDays = getDurationDaysFromLabel(variant.plan_type);
@@ -363,7 +401,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const handlePickFromModal = (variant: Product) => {
-    if (isOutOfStock && variant.account_type && isProfileAccountType(variant.account_type)) return;
+    if (variant.account_type && isProfileAccountType(variant.account_type) && isNameOutOfStock(variant.name)) return;
 
     if (matchedSubscription) {
       setSelected(variant);
@@ -377,7 +415,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const handleSelectAccountType = (type: string) => {
-    if (isOutOfStock && isProfileAccountType(type)) return;
+    if (isTypeOutOfStock(type)) return;
 
     const forType = variants!.filter(v => v.account_type === type);
     if (forType.length === 1) {
@@ -575,7 +613,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
               const variantsOfType = variants!.filter(v => v.account_type === type);
               const cheapestOfType = Math.min(...variantsOfType.map(v => getPrice(v.id, v.price)));
               const hasMultiple = variantsOfType.length > 1;
-              const typeOutOfStock = isOutOfStock && isProfileAccountType(type);
+              const typeOutOfStock = isTypeOutOfStock(type);
               return (
                 <div
                   key={type}
@@ -733,7 +771,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                         const variantsOfType = variants!.filter(v => v.account_type === type);
                         const cheapestOfType = Math.min(...variantsOfType.map(v => getPrice(v.id, v.price)));
                         const info = getAccountTypeInfo(type, variantsOfType[0]?.description || '');
-                        const typeOutOfStock = isOutOfStock && isProfileAccountType(type);
+                        const typeOutOfStock = isTypeOutOfStock(type);
                         return (
                           <button
                             key={type}
