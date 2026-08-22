@@ -34,6 +34,19 @@ async function isUserAdmin(userId: string | null) {
   }
 }
 
+export async function isUserReseller(userId: string | null) {
+  if (!userId) return false;
+  try {
+    const { data, error } = await supabase.from('user_roles').select('role').eq('user_id', userId);
+    if (error) return false;
+    const roles = (data || []).map((r: any) => r.role);
+    return roles.includes('reseller');
+  } catch (err) {
+    console.error('[Subscriptions] isUserReseller error:', err);
+    return false;
+  }
+}
+
 // Simple type: only the fields that actually exist
 export interface SimpleSubscriptionPayload {
   user_id: string;
@@ -425,7 +438,8 @@ export async function createSubscriptionExpirationNotification(
           ? `🔄 Mañana vence, renueve antes de que expire.`
           : `🔄 Aproveche para renovarlo antes de que expire.`;
 
-    const cta = `💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard`;
+    const destinationPath = (await isUserReseller(userId)) ? '/reseller' : '/dashboard';
+    const cta = `💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app${destinationPath}`;
 
     const message = `${header}Hola estimado(a) *${clientName}*, queremos recordarle que su servicio de *${serviceName}* está por expirar.\n\n${accountLine}\n${accountValue}\n\n${alertLine}\n${renewalLine}\n${cta}\nSi no desea renovarlo, simplemente ignore este mensaje.\n📌 Gracias por su tiempo. 🙌`;
 

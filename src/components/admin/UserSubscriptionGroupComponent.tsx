@@ -231,6 +231,18 @@ export function UserSubscriptionGroupComponent({
                                 } catch (err) {
                                   console.error('[UserSubscriptionGroup] Error descifrando credencial:', err);
                                 }
+
+                                let isReseller = false;
+                                try {
+                                  const { data: roleRows } = await supabase
+                                    .from('user_roles')
+                                    .select('role')
+                                    .eq('user_id', group.user_id);
+                                  isReseller = (roleRows || []).some((r: any) => r.role === 'reseller');
+                                } catch (err) {
+                                  console.error('[UserSubscriptionGroup] Error consultando rol:', err);
+                                }
+                                const destinationPath = isReseller ? '/reseller' : '/dashboard';
                                 const daysLeft = sub.next_renewal
                                   ? getDaysUntilExpiry(sub.next_renewal)
                                   : null;
@@ -257,7 +269,7 @@ export function UserSubscriptionGroupComponent({
                                     + credentialLine + '\n\n'
                                     + '🚨 Su servicio vence hoy. No pierda su historial de series, peliculas y musica.\n'
                                     + '🔄 Renueve ahora mismo antes de perder el acceso.\n\n'
-                                    + '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard\n\n'
+                                    + '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app' + destinationPath + '\n\n'
                                     + '📌 Gracias por su tiempo. 🙌';
 
                                 } else if (daysLeft !== null && daysLeft === 1) {
@@ -267,7 +279,7 @@ export function UserSubscriptionGroupComponent({
                                     + credentialLine + '\n\n'
                                     + '🚨 Su servicio vencera mañana. No pierda su historial de series, peliculas y musica.\n'
                                     + '🔄 Mañana vence, renueve antes de que expire.\n\n'
-                                    + '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard\n\n'
+                                    + '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app' + destinationPath + '\n\n'
                                     + '📌 Gracias por su tiempo. 🙌';
 
                                 } else {
@@ -277,7 +289,7 @@ export function UserSubscriptionGroupComponent({
                                     + credentialLine + '\n\n'
                                     + '🚨 Su servicio vencera pronto. No pierda su historial de series, peliculas y musica.\n'
                                     + '🔄 Renueve antes de que expire.\n\n'
-                                    + '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app/dashboard\n\n'
+                                    + '💳 Renueve ahora en nuestra web: https://vortex-streaming.lovable.app' + destinationPath + '\n\n'
                                     + '📌 Gracias por su tiempo. 🙌';
                                 }
 
