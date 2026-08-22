@@ -12,7 +12,9 @@ const BannedGuard = ({ children }: BannedGuardProps) => {
 
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', background: '#030303' }} />
+      <div style={{ minHeight: '100vh', background: '#030303' }} role="status">
+        <span className="sr-only">Cargando Vortex Streaming...</span>
+      </div>
     );
   }
 

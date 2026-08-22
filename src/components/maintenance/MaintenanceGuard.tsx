@@ -11,10 +11,22 @@ const MaintenanceGuard = ({ children }: { children: ReactNode }) => {
   const { isAdmin, isReseller, loading } = useAuth();
   const { maintenance, checking } = useMaintenanceMode();
 
-  if (checking) return null;
+  if (checking) {
+    return (
+      <div style={{ minHeight: '100vh' }} role="status">
+        <span className="sr-only">Cargando Vortex Streaming...</span>
+      </div>
+    );
+  }
 
   if (maintenance) {
-    if (loading) return null;
+    if (loading) {
+      return (
+        <div style={{ minHeight: '100vh' }} role="status">
+          <span className="sr-only">Cargando Vortex Streaming...</span>
+        </div>
+      );
+    }
     if (!isAdmin && !isReseller) return <MaintenanceScreen />;
   }
 
