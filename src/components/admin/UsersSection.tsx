@@ -635,6 +635,15 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                           >
                             {hasResellerRole(p.user_id) ? 'Quitar reseller' : 'Hacer reseller'}
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleActive(p)}
+                            className={`inline-flex items-center justify-center rounded-md border px-3 py-2 text-xs font-medium transition ${
+                              p.is_active ? 'border-white/10 bg-white/5 text-white hover:bg-white/10' : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+                            }`}
+                          >
+                            {p.is_active ? 'Banear' : 'Desbanear'}
+                          </button>
                           <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium ${hasPhone ? 'bg-emerald-500/10 text-emerald-200 border border-emerald-400/15' : 'bg-red-500/10 text-red-200 border border-red-400/15'}`}>
                             <span className={`h-2 w-2 rounded-full ${hasPhone ? 'bg-emerald-400' : 'bg-red-400'}`} />
                             WhatsApp
@@ -788,6 +797,9 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
                               </DropdownMenuItem>
                               <DropdownMenuItem onSelect={() => toggleResellerRole(p)}>
                                 {hasResellerRole(p.user_id) ? 'Quitar Reseller' : 'Hacer Reseller'}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => toggleActive(p)}>
+                                {p.is_active ? '🚫 Banear usuario' : '✅ Desbanear usuario'}
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
