@@ -17,7 +17,7 @@ const BannedScreen = () => {
         <ShieldX className="w-16 h-16 text-destructive mx-auto mb-4" />
         <h1 className="font-display font-bold text-2xl mb-2">Cuenta Suspendida</h1>
         <p className="text-sm text-muted-foreground mb-6">
-          Tu cuenta ha sido desactivada por un administrador. Si crees que esto es un error, contacta al soporte técnico.
+          Tu cuenta ha sido desactivada por soporte. Si crees que esto es un error, contacta al soporte técnico.
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
           <a
