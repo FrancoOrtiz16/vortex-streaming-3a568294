@@ -7,4 +7,4 @@ Disallow: /profile
 Disallow: /cart
 Disallow: /auth
 
-Sitemap: /sitemap.xml
+Sitemap: https://vortex-streaming.lovable.app/sitemap.xml
