@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { corsHeaders } from '../_shared/cors.ts';
 import { binancePayRequest } from '../_shared/binancePay.ts';
 
 interface CreateBody {
@@ -35,6 +35,21 @@ Deno.serve(async (req) => {
     const { data: userData, error: userError } = await userClient.auth.getUser();
     if (userError || !userData?.user) return json({ error: 'Sesión inválida' }, 401);
     const user = userData.user;
+
+    const adminClient = createClient(supabaseUrl, serviceKey);
+
+    // Límite básico: máximo 5 intentos de creación de orden por minuto por
+    // usuario, antes de gastar una llamada saliente contra la API de Binance.
+    const { data: allowed, error: rateLimitError } = await adminClient.rpc('check_and_increment_rate_limit', {
+      _key: `binance-pay-create:${user.id}`,
+      _max_count: 5,
+      _window_seconds: 60,
+    });
+    if (rateLimitError) {
+      console.error('[binance-pay-create] rate limit check error:', rateLimitError.message);
+    } else if (allowed === false) {
+      return json({ error: 'Demasiados intentos. Espera un momento antes de volver a intentarlo.' }, 429);
+    }
 
     let body: CreateBody;
     try {
@@ -78,7 +93,6 @@ Deno.serve(async (req) => {
       returnUrl: typeof body?.returnUrl === 'string' ? body.returnUrl.slice(0, 300) : undefined,
     });
 
-    const adminClient = createClient(supabaseUrl, serviceKey);
     const { data: inserted, error: insertError } = await adminClient
       .from('binance_payments')
       .insert({

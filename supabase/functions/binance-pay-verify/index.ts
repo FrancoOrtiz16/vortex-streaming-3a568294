@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { corsHeaders } from '../_shared/cors.ts';
 import { queryBinanceOrder, mapBinanceStatus } from '../_shared/binancePay.ts';
 
 function json(body: unknown, status = 200) {

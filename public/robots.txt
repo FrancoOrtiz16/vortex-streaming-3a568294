@@ -1,4 +1,10 @@
 User-agent: *
 Allow: /
+Disallow: /admin-access
+Disallow: /dashboard
+Disallow: /reseller
+Disallow: /profile
+Disallow: /cart
+Disallow: /auth
 
 Sitemap: /sitemap.xml

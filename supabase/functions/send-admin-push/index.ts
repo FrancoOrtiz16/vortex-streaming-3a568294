@@ -5,14 +5,9 @@
 // antes de mandar nada, así nadie puede dispararla a mano desde la consola del navegador.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.58.0';
 import * as webpush from 'jsr:@negrel/webpush@0.3.0';
+import { corsHeaders } from '../_shared/cors.ts';
 
 declare const Deno: any;
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {

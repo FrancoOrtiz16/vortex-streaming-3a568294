@@ -214,7 +214,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       });
     if (paymentHistoryError) {
       console.error('[approvePayment] No se pudo registrar en payment_history:', paymentHistoryError);
-      toast.error('DEBUG payment_history: ' + paymentHistoryError.message);
+      toast.error('No se pudo registrar el pago en el historial: ' + paymentHistoryError.message);
     }
 
     // STEP 8 — Mark order completed

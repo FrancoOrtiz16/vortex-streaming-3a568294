@@ -1,6 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
-import { queryBinanceOrder, mapBinanceStatus } from '../_shared/binancePay.ts';
+import { corsHeaders } from '../_shared/cors.ts';
+import { queryBinanceOrder, mapBinanceStatus, verifyBinanceWebhookSignature } from '../_shared/binancePay.ts';
+
+const MAX_TIMESTAMP_SKEW_MS = 5 * 60 * 1000;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -11,9 +13,11 @@ function json(body: unknown, status = 200) {
 
 /**
  * Webhook público de Binance Pay.
- * No confiamos en el cuerpo recibido: solo tomamos el merchantTradeNo y
- * volvemos a consultar el estado directamente contra la API de Binance
- * firmando con las credenciales del comercio.
+ * No confiamos en el cuerpo recibido para decidir el estado del pago: solo
+ * tomamos el merchantTradeNo y volvemos a consultar el estado directamente
+ * contra la API de Binance firmando con las credenciales del comercio.
+ * Antes de eso, sí exigimos que la petición esté firmada por Binance para
+ * que el endpoint no quede abierto a cualquiera en internet.
  */
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -21,7 +25,29 @@ Deno.serve(async (req) => {
   }
 
   try {
+    const timestamp = req.headers.get('BinancePay-Timestamp') ?? '';
+    const nonce = req.headers.get('BinancePay-Nonce') ?? '';
+    const signature = req.headers.get('BinancePay-Signature') ?? '';
+
     const raw = await req.text();
+
+    if (!timestamp || !nonce || !signature) {
+      console.warn('[binance-pay-webhook] Petición sin cabeceras de firma');
+      return json({ returnCode: 'FAIL', returnMessage: 'Firma ausente' }, 401);
+    }
+
+    const skewMs = Math.abs(Date.now() - Number(timestamp));
+    if (!Number.isFinite(skewMs) || skewMs > MAX_TIMESTAMP_SKEW_MS) {
+      console.warn('[binance-pay-webhook] Timestamp fuera de rango:', timestamp);
+      return json({ returnCode: 'FAIL', returnMessage: 'Timestamp inválido' }, 401);
+    }
+
+    const validSignature = await verifyBinanceWebhookSignature({ timestamp, nonce, body: raw, signature });
+    if (!validSignature) {
+      console.warn('[binance-pay-webhook] Firma inválida');
+      return json({ returnCode: 'FAIL', returnMessage: 'Firma inválida' }, 401);
+    }
+
     let outer: any = {};
     try {
       outer = JSON.parse(raw || '{}');

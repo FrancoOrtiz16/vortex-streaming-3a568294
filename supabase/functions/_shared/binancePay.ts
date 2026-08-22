@@ -77,6 +77,33 @@ export async function binancePayRequest<T = any>(
   return json.data as T;
 }
 
+/** Comparación en tiempo constante para strings hex de igual longitud esperada. */
+function timingSafeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * Verifica la firma de un webhook entrante de Binance Pay.
+ * Binance firma con el mismo esquema que usamos para firmar salientes:
+ * HMAC-SHA512(secretKey, `${timestamp}\n${nonce}\n${body}\n`), hex mayúsculas.
+ * Ver: https://developers.binance.com/docs/binance-pay/api-order-notification
+ */
+export async function verifyBinanceWebhookSignature(params: {
+  timestamp: string;
+  nonce: string;
+  body: string;
+  signature: string;
+}): Promise<boolean> {
+  const { secretKey } = getBinanceCredentials();
+  const expected = await hmacSha512Hex(secretKey, `${params.timestamp}\n${params.nonce}\n${params.body}\n`);
+  return timingSafeEqualHex(expected, (params.signature ?? '').toUpperCase());
+}
+
 export interface BinanceOrderStatus {
   status: string; // INITIAL | PENDING | PAID | CANCELED | ERROR | REFUNDING | REFUNDED | EXPIRED
   transactionId?: string;
