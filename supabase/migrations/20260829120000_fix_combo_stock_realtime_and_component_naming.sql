@@ -1,18 +1,72 @@
--- get_combo_stock() y get_combo_stock_breakdown() identificaban cada
--- componente de un combo con coalesce(included.group_name, included.name)
--- en vez de con included.name. group_name existe para agrupar variantes de
--- un mismo servicio en el catálogo público (ver ProductGrid.tsx/
--- ProductCard.tsx) — es una etiqueta de presentación, no un identificador de
--- stock. Cuando un producto único (con su propio id y su propio stock en
--- provider_accounts) tiene un group_name que coincide con el de otro
--- servicio distinto (ej. "Perfil Extra" agrupado como "Netflix" en el
--- catálogo), el combo terminaba mostrando y matcheando el stock de ESE OTRO
--- servicio en vez del suyo — combo_items ya guarda el included_service_id
--- exacto, así que no hay ninguna razón para no usar el nombre propio del
--- servicio incluido.
+-- Historial de esta migración — 2026-08-29
 --
--- Este cambio no toca group_name ni el catálogo público: solo deja de usar
--- esa columna para identificar/matchear componentes de combos.
+-- Reporte original: "Stock de Combos" (ComboStockSection.tsx) no reflejaba
+-- cambios hechos en la configuración de un combo — agregar/quitar un
+-- servicio incluido desde el gestor de combos (ComboServiceManager.tsx, que
+-- escribe en combo_items) no se veía en esa pantalla ni con un refresh
+-- manual.
+--
+-- Hipótesis descartada: en un primer momento se sospechó que el stock por
+-- servicio individual (provider_accounts) no estaba bien vinculado a los
+-- productos de Inventario. Se descartó — ese vínculo ya estaba 100%
+-- verificado y funcionando.
+--
+-- Causa real #1 (UI): ComboStockSection.tsx solo pedía los datos una vez al
+-- montar el componente, sin ninguna suscripción a cambios. Se agregó un
+-- canal de Supabase Realtime sobre combo_items/provider_accounts/services
+-- para que la pantalla se refresque sola.
+--
+-- Causa real #2 (infraestructura): esa suscripción se conectaba pero nunca
+-- recibía ningún evento, porque combo_items y provider_accounts nunca se
+-- habían agregado a la publicación de Postgres `supabase_realtime` (solo
+-- public.services lo estaba, desde 20260325121913_...sql). Sin esto,
+-- Realtime no emite ningún evento para esas tablas sin importar qué
+-- suscripción exista del lado del cliente.
+--
+-- Causa real #3 (la que de verdad explicaba el síntoma reportado): al
+-- agregar un servicio nuevo a un combo (ej. "Perfil Extra") y volver a
+-- revisar "Stock de Combos", el componente aparecía etiquetado y con el
+-- stock de otro servicio (ej. "Netflix") en vez del suyo. get_combo_stock()
+-- y get_combo_stock_breakdown() identificaban cada componente de un combo
+-- con coalesce(included.group_name, included.name) en vez de con
+-- included.name. group_name existe para agrupar variantes de un mismo
+-- servicio en el catálogo público (ver ProductGrid.tsx/ProductCard.tsx) —
+-- es una etiqueta de presentación, no un identificador de stock. Cuando un
+-- producto único (con su propio id y su propio stock en provider_accounts)
+-- tiene un group_name que coincide con el de otro servicio distinto (ej.
+-- "Perfil Extra" agrupado como "Netflix" en el catálogo, algo intencional
+-- y correcto para la tienda pública), el combo terminaba mostrando y
+-- matcheando el stock de ese otro servicio — combo_items ya guarda el
+-- included_service_id exacto, así que no había ninguna razón para no usar
+-- el nombre propio del servicio incluido en vez de su group_name.
+--
+-- Este archivo reemplaza a los dos que se habían creado por separado
+-- durante la investigación (uno para la publicación de realtime, otro para
+-- el cambio de group_name → name) — se consolidan en uno solo porque son
+-- parte del mismo arreglo. Todo el contenido es idempotente (CREATE OR
+-- REPLACE / ALTER PUBLICATION con chequeo de existencia), así que correrlo
+-- de nuevo no tiene efecto si alguna parte ya se había aplicado a mano.
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename = 'combo_items'
+  ) THEN
+    EXECUTE 'ALTER PUBLICATION supabase_realtime ADD TABLE public.combo_items';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename = 'provider_accounts'
+  ) THEN
+    EXECUTE 'ALTER PUBLICATION supabase_realtime ADD TABLE public.provider_accounts';
+  END IF;
+END $$;
 
 CREATE OR REPLACE FUNCTION public.get_combo_stock()
 RETURNS TABLE(
