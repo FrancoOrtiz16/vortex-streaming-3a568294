@@ -1,0 +1,244 @@
+# Historial de migraciones
+
+Este documento reemplaza a los 83 archivos `.sql` que existían en esta
+carpeta (2026-03-23 a 2026-08-28). El esquema real vive en la base de datos
+de producción, administrada directamente vía el editor SQL de
+Supabase/Lovable — estos archivos no se aplican automáticamente ni se usan
+para reconstruir la base desde cero. Se conserva este resumen cronológico
+como referencia de qué cambió y por qué, sin mantener el código SQL de cada
+paso.
+
+Varias entradas son migraciones "documentales": no cambian nada en
+producción, solo registran en el repositorio un esquema, función o tabla
+que ya existía en la base real pero que se había creado directamente desde
+el editor SQL sin quedar versionada.
+
+---
+
+### 2026-03-23 — Migración fundacional
+Crea el enum `app_role`, la tabla `user_roles` con la función `has_role()`
+(evita recursión en RLS), `profiles` con el trigger `handle_new_user()` que
+auto-crea el perfil al registrarse, `payment_methods`, `orders`, y el
+trigger genérico `update_updated_at_column()`. Define las políticas RLS
+base (usuario ve lo propio, admin ve/gestiona todo).
+
+### 2026-03-23 — Tabla `subscriptions`
+Crea `subscriptions` (user_id, service_name, status, last_renewal,
+next_renewal) con RLS y trigger de `updated_at`.
+
+### 2026-03-25 — Tabla `services`
+Crea el catálogo `services` (precio, categoría, imagen, plan,
+disponibilidad, orden) con RLS, se agrega a `supabase_realtime`, y añade
+`expiry_date` a `orders`.
+
+### 2026-03-26 — Storage de comprobantes
+Crea el bucket público `receipts` para comprobantes de pago: cualquier
+autenticado sube, cualquiera ve, solo admins borran.
+
+### 2026-03-27 — Credenciales y `app_settings`
+Añade `credential_email`/`credential_password` a `subscriptions`, y crea
+`app_settings` (clave/valor) con la tasa de cambio inicial USD/VES (95.00).
+
+### 2026-03-31 — `orden_prioridad`
+Migración defensiva: agrega `orden_prioridad` a `products` si existe, o a
+`services` si no — reflejaba incertidumbre sobre cuál tabla era la vigente.
+
+### 2026-04-03 — `service_id` y `payment_history`
+Añade `service_id` (FK a `services`) a `subscriptions` con backfill por
+nombre; crea `payment_history` (montos, estado, comprobante, método).
+
+### 2026-05-02 — Cifrado de credenciales
+Crea `get_subscription_credentials()`/`set_subscription_credentials()` que
+cifran/descifran con `pgp_sym_encrypt` usando `private.enc_key()` —
+reemplaza el texto plano anterior.
+
+### 2026-05-02 — Endurecimiento de permisos
+Revoca el SELECT directo sobre columnas sensibles de `subscriptions` para
+usuarios normales/anon, y restringe el EXECUTE de varias funciones
+internas.
+
+### 2026-05-05 — `user_id` nullable
+Permite `user_id` nulo en `subscriptions` (clientes externos sin usuario) y
+recrea las políticas de acceso.
+
+### 2026-05-06 — `duration_days`
+Agrega `duration_days` a `subscriptions`.
+
+### 2026-05-06 — Notificaciones
+Agrega `notified_at` a `subscriptions` y crea `notifications`. Nota: esa
+tabla nunca llegó a crearse realmente en producción (migración fantasma,
+según se documentó el 2026-07-12).
+
+### 2026-05-13 — Teléfono en perfil
+Agrega `phone` a `profiles` y refresca el caché de esquema de PostgREST.
+
+### 2026-05-15 — Verificación automática
+Trigger que marca `is_verified = true` al cargar un teléfono en el perfil.
+
+### 2026-05-16 — Corrección de RLS en `subscriptions`
+Unifica las políticas de las cuatro operaciones bajo "es el propio usuario
+o es admin" (las políticas previas no estaban versionadas en el repo).
+
+### 2026-05-17 — Realtime de perfiles y pagos
+Agrega `profiles` y `payment_history` a `supabase_realtime`.
+
+### 2026-06-01 — Políticas de compra y `payment_history`
+Exige `auth.uid() = user_id` en INSERT/UPDATE de `subscriptions`; quita el
+constraint único que impedía comprar el mismo servicio dos veces; agrega
+`verificado` a `profiles` y una redeclaración de `payment_history`.
+
+### 2026-06-01 — Realtime de `app_settings`
+`REPLICA IDENTITY FULL` y alta en `supabase_realtime` para `app_settings`.
+
+### 2026-06-07 / 2026-06-09 — Duración y comprobantes
+`duration_days` en `services`; `receipt_url` en `subscriptions` con índice
+para el panel admin.
+
+### 2026-06-19 — Reseteo de contraseña
+Función admin `reset_user_password()` sobre `auth.users`.
+
+### 2026-06-20 — Stock de proveedor (v1)
+Agrega `total_profiles` a `provider_accounts` y crea la vista
+`provider_stock` (versión inicial, luego reemplazada varias veces).
+
+### 2026-07-08 — Reparto de contraseña
+`resync_provider_password()`: re-cifra y propaga la contraseña de una
+cuenta proveedor a las suscripciones vinculadas por email.
+
+### 2026-07-12 — Documentación de discrepancias
+No cambia nada funcional; deja constancia de 4 diferencias entre lo que
+decían migraciones anteriores y lo que realmente había en producción
+(comparación de emails, tabla `notifications` fantasma, CHECK inexistente
+en `payment_history`, clave de cifrado real vs. la documentada).
+
+### 2026-07-14 — Reseñas con nombre de servicio
+`get_public_reviews()` incluye `service_name` vía join.
+
+### 2026-08-02 — Hardening de seguridad
+Refuerza `reset_user_password`/`delete_user_by_id`; revoca EXECUTE público
+de varias funciones de stock/ventas; restringe `app_settings` a una
+whitelist de claves públicas para no-admins.
+
+### 2026-08-03 — Modo mantenimiento
+`is_maintenance_mode()` y la clave `maintenance_mode` en `app_settings`.
+
+### 2026-08-04 — Validación de montos
+Trigger `validate_payment_amount()`: valida server-side que el pago
+coincida (5% de tolerancia) con el precio de catálogo.
+
+### 2026-08-05 — Renovación y costos de proveedor
+`renewal_requested_at` en `subscriptions`; trigger que fuerza `owner_id` en
+`provider_costs`.
+
+### 2026-08-07 — Resellers y combos (lote grande)
+Precios por defecto de reseller (`reseller_price_defaults`), flags
+`is_featured`/`is_upcoming` en `services`, pagos Binance
+(`binance_payments`), `reseller_sale_price` en `subscriptions`, plantillas
+de WhatsApp por reseller, corrección de RLS que bloqueaba lectura de
+resellers, y corrección de `get_active_profile_counts_by_email()` (nunca
+matcheaba porque comparaba texto plano contra email cifrado).
+
+### 2026-08-08 — Gaming y correcciones de stock (lote grande)
+`get_provider_stock()` como función (reemplaza la vista);
+corrección de la vista `provider_stock` (rompía con emails legacy sin
+cifrar); renombre de categoría `gaming` → `gaming_subscription`; creación
+completa del sistema de recargas gaming (`gaming_products`,
+`gaming_topup_orders`, `gaming_provider_costs`, `gaming_reseller_prices`,
+`gaming_reseller_price_defaults`); vínculo de `payment_history` con pedidos
+gaming; identificadores flexibles (Player ID/email) por juego.
+
+### 2026-08-09 — Multi-tenant y protecciones
+Elimina la vista `provider_stock` definitivamente; trigger que impide que
+un usuario no-admin modifique campos sensibles de su propia suscripción;
+mecanismo multi-tenant (`current_tenant_owner()`/`enforce_tenant_owner()`)
+aplicado a `orders`, `profiles`, `subscriptions` y precios de reseller.
+
+### 2026-08-10 — Dos correcciones de bugs de producción
+Restaura la lectura pública de `app_settings` (se había roto el registro
+por dejar sin política a `anon`); agrega `owner_id` a `provider_costs` (el
+trigger de `20260805` asumía una columna que nunca se creó).
+
+### 2026-08-11 — Push y orden de gaming
+Extensión `pg_net` y `push_subscriptions`; `gaming_products.sort_order`
+pasa a numérico para permitir posiciones intermedias.
+
+### 2026-08-13 — Combos en el conteo de stock
+`get_provider_stock()` no contaba perfiles usados dentro de combos,
+sobreestimando disponibilidad.
+
+### 2026-08-15 — Proveedores, analítica y validación de pedidos
+Tabla maestra `providers` con propagación en cascada a `provider_costs`;
+`page_events`/`cart_snapshots` y la vista `abandoned_carts_view`
+(corregida el mismo día para excluir admins); corrección de
+`validate_order_total()` (tomaba una fila arbitraria de `services` e
+ignoraba la duración del plan, rechazando pedidos válidos).
+
+### 2026-08-16 — Dos correcciones de permisos/descifrado
+`app_settings` devolvía 401 para `anon` en vez de filtrar filas (se separó
+en dos políticas); `get_subscriptions_credentials_batch()` abortaba el lote
+completo ante un solo email legacy sin cifrar.
+
+### 2026-08-17 — `service_id` en `providers`
+La migración del 2026-08-15 no creó la columna porque la tabla ya existía
+(`CREATE TABLE IF NOT EXISTS` no-op) y el frontend ya la asumía (error 400).
+
+### 2026-08-18 — Precios de reseller y descuento
+`reseller_catalog_prices`; clave `discount_enabled` en `app_settings`.
+
+### 2026-08-19 — Combos, precio de reseller y ganancia real
+Mismo fix de conteo de combos que el 2026-08-13 pero para
+`get_active_profile_counts_by_email()`; corrección de un trigger que
+revertía `reseller_sale_price` en cada guardado; `get_combo_stock()` (stock
+de combos vía matching difuso de nombre contra `get_public_stock()`,
+mínimo entre componentes); `get_active_profile_revenue_by_email()` (ganancia
+real según el pago aprobado más reciente).
+
+### 2026-08-20 / 2026-08-21 — Documentación de tablas no versionadas
+Re-declaran `provider_accounts`, `combo_subscription_items` y `combo_items`
+(con sus funciones de credenciales) tal como ya existían en producción sin
+haber quedado nunca en el historial de migraciones.
+
+### 2026-08-22 — Cifrado de `provider_accounts`
+Cifra `credential_email`/`credential_password` (antes en texto plano);
+crea `get_provider_accounts_decrypted()` y `upsert_provider_account()` como
+RPCs para que el frontend deje de tocar la tabla directamente.
+
+### 2026-08-23 — Desglose de stock de combos
+`get_combo_stock_breakdown()`: una fila por componente de combo, para
+identificar el cuello de botella.
+
+### 2026-08-24 — Tres correcciones de sobreventa
+`get_public_stock()` no contaba uso por combos ni ventas pendientes sin
+credencial asignada; la comparación de emails no normalizaba
+mayúsculas/espacios; tras cifrar `provider_accounts` el 2026-08-22, la
+función quedó sin desencriptar antes de comparar (0 usos detectados).
+También se agrega `requested_email` a `subscriptions`.
+
+### 2026-08-25 — `force_available`
+Override manual para marcar un servicio como disponible aunque el cupo
+calculado esté en 0; se corrige un fallo de la primera versión (Postgres no
+permite cambiar columnas de un `RETURNS TABLE` con `CREATE OR REPLACE`).
+
+### 2026-08-26 — `requires_email` explícito
+Reemplaza la heurística de adivinar por nombre/`account_type` si el
+checkout debe pedir correo.
+
+### 2026-08-27 — Vínculo estructural proveedor-suscripción
+FK real `provider_account_id` en `subscriptions`/`combo_subscription_items`
+(con backfill), y reescritura de las funciones de stock para contar uso por
+esa FK en vez de comparar emails como texto.
+
+### 2026-08-28 — Documentación de cifrado, rate limiting y ajuste de combos
+Documenta el esquema `private`/`enc_key()` (no versionado); crea
+`check_and_increment_rate_limit()`; ajusta `get_combo_stock()` para
+preferir un match exacto de nombre sobre la suma de matches difusos
+(marcada en su momento para revisar antes de aplicar en producción).
+
+---
+
+**Nota de precisión**: algunas políticas y funciones mencionadas como
+"corregidas" (las RLS de `subscriptions` reescritas el 2026-05-16,
+`get_active_profile_counts_by_email()`, el trigger `validate_order_total()`)
+no tienen una migración de creación visible en este historial — existían ya
+en producción, creadas directamente desde el editor SQL, antes de que
+alguna migración posterior las corrigiera o las documentara.
