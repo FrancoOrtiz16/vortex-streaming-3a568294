@@ -71,6 +71,17 @@ export function ComboStockSection() {
 
   useEffect(() => {
     fetchAll();
+
+    const channel = supabase
+      .channel('combo-stock-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_accounts' }, fetchAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'combo_items' }, fetchAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, fetchAll)
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   return (
