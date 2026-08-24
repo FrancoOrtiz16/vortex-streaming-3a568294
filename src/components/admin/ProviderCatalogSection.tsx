@@ -13,6 +13,7 @@ interface ServiceInfo {
 interface Provider {
   id: string;
   name: string;
+  product_name: string;
   service_id: string | null;
   cost_per_account: number;
   profiles_per_account: number;
@@ -23,6 +24,7 @@ interface Provider {
 interface ProviderForm {
   id?: string;
   name: string;
+  product_name: string;
   service_id: string | null;
   cost_per_account: number;
   profiles_per_account: number;
@@ -31,6 +33,7 @@ interface ProviderForm {
 
 const emptyProvider: ProviderForm = {
   name: '',
+  product_name: '',
   service_id: null,
   cost_per_account: 0,
   profiles_per_account: 1,
@@ -98,7 +101,7 @@ export function ProviderCatalogSection() {
     setLoading(true);
     const { data, error } = await supabase
       .from('providers')
-      .select('id, name, service_id, cost_per_account, profiles_per_account, notes, is_active')
+      .select('id, name, product_name, service_id, cost_per_account, profiles_per_account, notes, is_active')
       .eq('is_active', true)
       .order('name', { ascending: true });
 
@@ -120,6 +123,7 @@ export function ProviderCatalogSection() {
     setEditingProvider({
       id: provider.id,
       name: provider.name,
+      product_name: provider.product_name,
       service_id: provider.service_id,
       cost_per_account: provider.cost_per_account,
       profiles_per_account: provider.profiles_per_account,
@@ -133,8 +137,8 @@ export function ProviderCatalogSection() {
       toast.error('El nombre del proveedor es obligatorio');
       return;
     }
-    if (!editingProvider.service_id) {
-      toast.error('Selecciona a qué servicio corresponde este proveedor');
+    if (!editingProvider.product_name.trim()) {
+      toast.error('Escribe el nombre del producto tal como lo vende el proveedor');
       return;
     }
 
@@ -142,6 +146,7 @@ export function ProviderCatalogSection() {
     try {
       const payload = {
         name: editingProvider.name.trim(),
+        product_name: editingProvider.product_name.trim(),
         service_id: editingProvider.service_id,
         cost_per_account: editingProvider.cost_per_account,
         profiles_per_account: Math.max(1, editingProvider.profiles_per_account),
@@ -201,21 +206,27 @@ export function ProviderCatalogSection() {
             <div key={provider.id} className="rounded-lg bg-secondary/50 px-4 py-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="text-sm font-medium">{service?.name || 'Sin servicio vinculado'}</div>
+                  <div className="text-sm font-medium">{provider.product_name}</div>
                   <div className="text-xs text-muted-foreground mt-0.5">Proveedor: {provider.name}</div>
                 </div>
-                <span
-                  className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium shrink-0 text-right"
-                  style={{
-                    backgroundColor: isProfile ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
-                    color: isProfile ? '#4ade80' : '#60a5fa',
-                  }}
-                >
-                  {getAccountTypeLabel(service)}
-                </span>
+                {service && (
+                  <span
+                    className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium shrink-0 text-right"
+                    style={{
+                      backgroundColor: isProfile ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
+                      color: isProfile ? '#4ade80' : '#60a5fa',
+                    }}
+                  >
+                    {getAccountTypeLabel(service)}
+                  </span>
+                )}
               </div>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                <span>Duración: {getDurationLabel(service?.duration_days)}</span>
+                {service ? (
+                  <span>Duración: {getDurationLabel(service.duration_days)}</span>
+                ) : (
+                  <span>Sin vincular a un servicio de tu catálogo</span>
+                )}
                 <span>Precio: {formatMoney(provider.cost_per_account)} / cuenta</span>
                 <span>{provider.profiles_per_account} perfiles</span>
               </div>
@@ -234,19 +245,16 @@ export function ProviderCatalogSection() {
         {editingProvider ? (
           <div className="rounded-lg border border-border p-3 grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div className="sm:col-span-2">
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio</label>
-              <select
-                value={editingProvider.service_id ?? ''}
-                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, service_id: e.target.value || null }))}
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Producto del proveedor</label>
+              <input
+                value={editingProvider.product_name}
+                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, product_name: e.target.value }))}
+                placeholder="Nombre tal como lo vende el proveedor"
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              >
-                <option value="">Selecciona el servicio (Netflix, Disney+...)</option>
-                {serviceOptions.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.name}
-                  </option>
-                ))}
-              </select>
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                No tiene que coincidir con un servicio de tu catálogo: el proveedor vende sus propios productos.
+              </p>
             </div>
             <div className="sm:col-span-2">
               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">A quién le pagas (proveedor)</label>
@@ -256,6 +264,26 @@ export function ProviderCatalogSection() {
                 placeholder="Mikrostore, cuenta directa, Adrianny..."
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                Vincular a un servicio de mi catálogo (opcional)
+              </label>
+              <select
+                value={editingProvider.service_id ?? ''}
+                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, service_id: e.target.value || null }))}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              >
+                <option value="">Sin vincular</option>
+                {serviceOptions.map((service) => (
+                  <option key={service.id} value={service.id}>
+                    {service.name}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground mt-1">
+                Solo para heredar la duración y el tipo de cuenta cuando sí corresponde a algo de tu catálogo.
+              </p>
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Costo/cuenta ($)</label>

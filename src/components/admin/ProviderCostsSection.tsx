@@ -50,6 +50,7 @@ interface ProviderCostForm {
 interface Provider {
   id: string;
   name: string;
+  product_name: string;
   service_id: string | null;
   cost_per_account: number;
   profiles_per_account: number;
@@ -273,7 +274,7 @@ export function ProviderCostsSection() {
   const fetchProviders = async () => {
     const { data, error } = await supabase
       .from('providers')
-      .select('id, name, service_id, cost_per_account, profiles_per_account, notes, is_active')
+      .select('id, name, product_name, service_id, cost_per_account, profiles_per_account, notes, is_active')
       .eq('is_active', true)
       .order('name', { ascending: true });
 
@@ -413,11 +414,10 @@ export function ProviderCostsSection() {
   const providerNameById = useMemo(() => {
     const map: Record<string, string> = {};
     providers.forEach((provider) => {
-      const serviceName = serviceOptions.find((svc) => svc.id === provider.service_id)?.name;
-      map[provider.id] = serviceName || provider.name;
+      map[provider.id] = provider.product_name || provider.name;
     });
     return map;
-  }, [providers, serviceOptions]);
+  }, [providers]);
 
   // Filas del mismo proveedor real (vinculado o por nombre de servicio) se
   // ordenan juntas para que la tabla se lea ordenada en vez de mezclada.
@@ -777,7 +777,7 @@ export function ProviderCostsSection() {
                   <option value="">Sin proveedor (costo manual)</option>
                   {providers.map((provider) => (
                     <option key={provider.id} value={provider.id}>
-                      {serviceOptions.find((svc) => svc.id === provider.service_id)?.name || 'Sin servicio'} · {provider.name}
+                      {provider.product_name} · {provider.name}
                     </option>
                   ))}
                 </select>

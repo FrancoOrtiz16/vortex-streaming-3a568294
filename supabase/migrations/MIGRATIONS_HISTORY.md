@@ -234,6 +234,13 @@ Documenta el esquema `private`/`enc_key()` (no versionado); crea
 preferir un match exacto de nombre sobre la suma de matches difusos
 (marcada en su momento para revisar antes de aplicar en producción).
 
+### 2026-08-29 — `product_name` en `providers`
+El proveedor vende sus propios productos, que no necesariamente
+corresponden a un servicio del catálogo propio. Se agrega `product_name`
+(texto libre, NOT NULL con backfill desde el servicio vinculado o el
+nombre del proveedor) y `service_id` pasa a ser puramente informativo
+(opcional, solo para heredar duración/tipo de cuenta cuando sí aplica).
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

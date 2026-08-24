@@ -1083,6 +1083,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string | null
+          product_name: string
           profiles_per_account: number
           service_id: string | null
           updated_at: string
@@ -1095,6 +1096,7 @@ export type Database = {
           name: string
           notes?: string | null
           owner_id?: string | null
+          product_name: string
           profiles_per_account?: number
           service_id?: string | null
           updated_at?: string
@@ -1107,6 +1109,7 @@ export type Database = {
           name?: string
           notes?: string | null
           owner_id?: string | null
+          product_name?: string
           profiles_per_account?: number
           service_id?: string | null
           updated_at?: string
