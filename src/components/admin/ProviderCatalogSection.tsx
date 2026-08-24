@@ -1,0 +1,314 @@
+import { useEffect, useState } from 'react';
+import { Plus, Pencil, Trash2, Save, X } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
+
+interface ServiceInfo {
+  id: string;
+  name: string;
+  account_type: string | null;
+  duration_days: number | null;
+}
+
+interface Provider {
+  id: string;
+  name: string;
+  service_id: string | null;
+  cost_per_account: number;
+  profiles_per_account: number;
+  notes: string | null;
+  is_active: boolean;
+}
+
+interface ProviderForm {
+  id?: string;
+  name: string;
+  service_id: string | null;
+  cost_per_account: number;
+  profiles_per_account: number;
+  notes: string;
+}
+
+const emptyProvider: ProviderForm = {
+  name: '',
+  service_id: null,
+  cost_per_account: 0,
+  profiles_per_account: 1,
+  notes: '',
+};
+
+const formatMoney = (value: number) => `$${value.toFixed(2)}`;
+
+const getDurationLabel = (days?: number | null): string => {
+  if (!days) return 'Sin duración definida';
+  switch (days) {
+    case 15:
+      return '15 Días';
+    case 30:
+      return '1 Mes';
+    case 90:
+      return '3 Meses';
+    case 180:
+      return '6 Meses';
+    case 365:
+      return '1 Año';
+    default:
+      return `${days} Días`;
+  }
+};
+
+// El tipo de cuenta vive como texto libre en services.account_type ("Cuenta
+// completa", "1 pantalla", "Perfil extra"...); si falta, se infiere del
+// nombre del servicio, igual que en el resto del panel admin.
+const isProfileAccountType = (service: ServiceInfo | undefined) => {
+  const key = `${service?.account_type || ''} ${service?.name || ''}`.toLowerCase();
+  return key.includes('perfil') || key.includes('pantalla');
+};
+
+// Canva (y productos similares) se venden como cuenta completa pero no
+// tienen perfil ni PIN: el acceso es solo por correo.
+const getAccountTypeLabel = (service: ServiceInfo | undefined) => {
+  if (!service) return 'Sin servicio vinculado';
+  if (isProfileAccountType(service)) return 'Perfil individual';
+  if (service.name.toLowerCase().includes('canva')) {
+    return 'Cuenta completa (por correo, sin perfil ni PIN)';
+  }
+  return 'Cuenta completa';
+};
+
+export function ProviderCatalogSection() {
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [serviceOptions, setServiceOptions] = useState<ServiceInfo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [editingProvider, setEditingProvider] = useState<ProviderForm | null>(null);
+  const [savingProvider, setSavingProvider] = useState(false);
+
+  const fetchServiceNames = async () => {
+    const { data, error } = await supabase
+      .from('services')
+      .select('id, name, account_type, duration_days')
+      .order('name', { ascending: true });
+
+    if (!error && data) {
+      setServiceOptions(data as ServiceInfo[]);
+    }
+  };
+
+  const fetchProviders = async () => {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from('providers')
+      .select('id, name, service_id, cost_per_account, profiles_per_account, notes, is_active')
+      .eq('is_active', true)
+      .order('name', { ascending: true });
+
+    if (!error && data) {
+      setProviders(data as Provider[]);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchServiceNames();
+    fetchProviders();
+  }, []);
+
+  const openNewProviderForm = () => setEditingProvider({ ...emptyProvider });
+  const closeProviderForm = () => setEditingProvider(null);
+
+  const handleEditProvider = (provider: Provider) => {
+    setEditingProvider({
+      id: provider.id,
+      name: provider.name,
+      service_id: provider.service_id,
+      cost_per_account: provider.cost_per_account,
+      profiles_per_account: provider.profiles_per_account,
+      notes: provider.notes || '',
+    });
+  };
+
+  const handleSaveProvider = async () => {
+    if (!editingProvider) return;
+    if (!editingProvider.name.trim()) {
+      toast.error('El nombre del proveedor es obligatorio');
+      return;
+    }
+    if (!editingProvider.service_id) {
+      toast.error('Selecciona a qué servicio corresponde este proveedor');
+      return;
+    }
+
+    setSavingProvider(true);
+    try {
+      const payload = {
+        name: editingProvider.name.trim(),
+        service_id: editingProvider.service_id,
+        cost_per_account: editingProvider.cost_per_account,
+        profiles_per_account: Math.max(1, editingProvider.profiles_per_account),
+        notes: editingProvider.notes || null,
+      };
+
+      if (editingProvider.id) {
+        const { error } = await supabase.from('providers').update(payload).eq('id', editingProvider.id);
+        if (error) throw error;
+        toast.success('Proveedor actualizado. Los costos vinculados se actualizan solos.');
+      } else {
+        const { error } = await supabase.from('providers').insert(payload);
+        if (error) throw error;
+        toast.success('Proveedor creado');
+      }
+
+      await fetchProviders();
+      closeProviderForm();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error al guardar el proveedor';
+      toast.error(message);
+    } finally {
+      setSavingProvider(false);
+    }
+  };
+
+  const handleDeleteProvider = async (provider: Provider) => {
+    const { error } = await supabase.from('providers').update({ is_active: false }).eq('id', provider.id);
+    if (error) {
+      toast.error('Error al eliminar el proveedor');
+      return;
+    }
+    toast.success('Proveedor eliminado');
+    fetchProviders();
+  };
+
+  return (
+    <div className="px-3 sm:px-6">
+      <div className="mb-6">
+        <h2 className="font-display font-bold text-xl">Proveedores</h2>
+        <p className="text-sm text-muted-foreground mt-1">
+          Precio real que cobra cada proveedor por producto. Cámbialo aquí una sola vez y se actualiza solo en todos los costos vinculados.
+        </p>
+      </div>
+
+      <div className="space-y-3">
+        {loading && <p className="text-xs text-muted-foreground">Cargando...</p>}
+        {!loading && providers.length === 0 && !editingProvider && (
+          <p className="text-xs text-muted-foreground">Aún no hay proveedores registrados.</p>
+        )}
+
+        {!loading && providers.map((provider) => {
+          const service = serviceOptions.find((svc) => svc.id === provider.service_id);
+          const isProfile = isProfileAccountType(service);
+
+          return (
+            <div key={provider.id} className="rounded-lg bg-secondary/50 px-4 py-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-sm font-medium">{service?.name || 'Sin servicio vinculado'}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">Proveedor: {provider.name}</div>
+                </div>
+                <span
+                  className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium shrink-0 text-right"
+                  style={{
+                    backgroundColor: isProfile ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
+                    color: isProfile ? '#4ade80' : '#60a5fa',
+                  }}
+                >
+                  {getAccountTypeLabel(service)}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                <span>Duración: {getDurationLabel(service?.duration_days)}</span>
+                <span>Precio: {formatMoney(provider.cost_per_account)} / cuenta</span>
+                <span>{provider.profiles_per_account} perfiles</span>
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <button type="button" onClick={() => handleEditProvider(provider)} className="icon-btn" title="Editar proveedor">
+                  <Pencil className="w-4 h-4" />
+                </button>
+                <button type="button" onClick={() => handleDeleteProvider(provider)} className="icon-btn danger" title="Eliminar proveedor">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+
+        {editingProvider ? (
+          <div className="rounded-lg border border-border p-3 grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div className="sm:col-span-2">
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio</label>
+              <select
+                value={editingProvider.service_id ?? ''}
+                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, service_id: e.target.value || null }))}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              >
+                <option value="">Selecciona el servicio (Netflix, Disney+...)</option>
+                {serviceOptions.map((service) => (
+                  <option key={service.id} value={service.id}>
+                    {service.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">A quién le pagas (proveedor)</label>
+              <input
+                value={editingProvider.name}
+                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, name: e.target.value }))}
+                placeholder="Mikrostore, cuenta directa, Adrianny..."
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Costo/cuenta ($)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={editingProvider.cost_per_account}
+                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, cost_per_account: parseFloat(e.target.value) || 0 }))}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Perfiles/cuenta</label>
+              <input
+                type="number"
+                min="1"
+                value={editingProvider.profiles_per_account}
+                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, profiles_per_account: Math.max(1, parseInt(e.target.value, 10) || 1) }))}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              />
+            </div>
+            <div className="sm:col-span-4 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSaveProvider}
+                disabled={savingProvider}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                <Save className="w-3.5 h-3.5" />
+                Guardar proveedor
+              </button>
+              <button
+                type="button"
+                onClick={closeProviderForm}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border text-sm text-muted-foreground hover:bg-secondary transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={openNewProviderForm}
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-dashed border-border text-xs text-muted-foreground hover:bg-secondary transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Nuevo proveedor
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

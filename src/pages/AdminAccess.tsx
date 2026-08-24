@@ -17,6 +17,7 @@
   import { SalesSection } from '@/components/admin/SalesSection';
   import { PaymentsSection } from '@/components/admin/PaymentsSection';
   import { ProviderCostsSection } from '@/components/admin/ProviderCostsSection';
+  import { ProviderCatalogSection } from '@/components/admin/ProviderCatalogSection';
   import { StockSection } from '@/components/admin/StockSection';
   import { ComboStockSection } from '@/components/admin/ComboStockSection';
   import { ResellerPricingSection } from '@/components/admin/ResellerPricingSection';
@@ -41,6 +42,7 @@
     '/admin-access/sales': { title: 'Ventas', subtitle: 'Monitorizar ingresos y pedidos', primaryAction: 'Actualizar datos' },
     '/admin-access/payments': { title: 'Pagos', subtitle: 'Configurar canales de pago', primaryAction: 'Nuevo método' },
     '/admin-access/provider-costs': { title: 'Costos de Proveedor', subtitle: 'Registra lo que pagas al proveedor por cada servicio', primaryAction: 'Nuevo costo' },
+    '/admin-access/providers': { title: 'Proveedores', subtitle: 'Qué te cobra cada proveedor por producto, con duración y tipo de cuenta', primaryAction: 'Nuevo proveedor' },
     '/admin-access/stock': { title: 'Stock', subtitle: 'Cuentas de proveedor y perfiles disponibles por servicio', primaryAction: 'Nueva cuenta' },
     '/admin-access/combo-stock': { title: 'Stock de Combos', subtitle: 'Disponibilidad de cada combo y qué servicio la está limitando', primaryAction: 'Actualizar' },
     '/admin-access/reseller-pricing': { title: 'Precios de Revendedores', subtitle: 'Ajusta un precio y aplícalo a todos los resellers a la vez', primaryAction: 'Aplicar a todos' },
@@ -168,6 +170,7 @@
                 <Route path="subscriptions" element={<ErrorBoundary><AdminSubscriptionsNew /></ErrorBoundary>} />
                 <Route path="sales" element={<SalesSection />} />
                 <Route path="provider-costs" element={<ProviderCostsSection />} />
+                <Route path="providers" element={<ProviderCatalogSection />} />
                 <Route path="stock" element={<StockSection />} />
                 <Route path="combo-stock" element={<ComboStockSection />} />
                 <Route path="reseller-pricing" element={<ResellerPricingSection />} />

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, Warehouse, Layers, Activity, ShoppingCart, type LucideIcon } from 'lucide-react';
+import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, Warehouse, Layers, Activity, ShoppingCart, Store, type LucideIcon } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -43,6 +43,7 @@ const sidebarSections: Array<{ label: string; items: SidebarNavItem[] }> = [
     items: [
       { title: 'Inventario', url: '/admin-access/inventory', icon: Boxes },
       { title: 'Categorías', url: '/admin-access/categories', icon: Tag },
+      { title: 'Proveedores', url: '/admin-access/providers', icon: Store },
       { title: 'Costos de Proveedor', url: '/admin-access/provider-costs', icon: DollarSign, badgeKey: 'inactiveProviderCosts' },
       { title: 'Stock', url: '/admin-access/stock', icon: Warehouse },
       { title: 'Stock de Combos', url: '/admin-access/combo-stock', icon: Layers },
