@@ -5,6 +5,8 @@ import { useServices } from '@/hooks/useServices';
 import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
+import { useAuth } from '@/hooks/useAuth';
+import { getUserSubscriptions } from '@/integrations/supabase/subscriptions-helpers';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -15,11 +17,18 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
+const normalizeServiceName = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+
 const CombosSection = () => {
   const { services } = useServices({ includeUnavailable: true });
   const { addItem } = useCart();
   const { convertToVES, formatMoney } = useCurrency();
   const { isReseller, getPrice } = useResellerPrice();
+  const { user } = useAuth();
 
   const featuredCombo = useMemo(
     () => services.find(
@@ -112,6 +121,30 @@ const CombosSection = () => {
   }, [comboEffectivePrice, comboProduct, getPrice, includedServices]);
   const savingsVES = convertToVES(savingsUSD);
 
+  // Si el cliente ya tiene este mismo combo activo, se le avisa antes de
+  // dejarlo comprar otro de nuevo (igual que ProductCard hace para
+  // productos sueltos vía el modal de "ya tienes esta suscripción").
+  const [activeComboSubscription, setActiveComboSubscription] = useState<{ id: string; next_renewal?: string } | null>(null);
+
+  useEffect(() => {
+    if (!user?.id || !comboProduct) {
+      setActiveComboSubscription(null);
+      return;
+    }
+    let cancelled = false;
+    getUserSubscriptions(user.id).then(({ data, error }) => {
+      if (cancelled || error || !data) return;
+      const comboKey = normalizeServiceName(comboProduct.name);
+      const match = (data as Array<{ id: string; service_name: string; status: string; next_renewal?: string }>).find(
+        (sub) => (sub.status === 'active' || sub.status === 'confirmed') && normalizeServiceName(sub.service_name || '') === comboKey,
+      );
+      setActiveComboSubscription(match ? { id: match.id, next_renewal: match.next_renewal } : null);
+    });
+    return () => { cancelled = true; };
+  }, [user?.id, comboProduct]);
+
+  const [ownershipWarningOpen, setOwnershipWarningOpen] = useState(false);
+
   // Alguno de los servicios que trae el combo puede exigir el correo del
   // cliente (services.requires_email) — igual que si se comprara suelto.
   // Sin esto, el combo se agregaba directo al carrito sin pedirlo nunca.
@@ -142,9 +175,7 @@ const CombosSection = () => {
     toast.success(`${comboProduct.name} añadido al carrito`);
   };
 
-  const handleAddCombo = () => {
-    if (!comboProduct || isComboOutOfStock) return;
-
+  const proceedAfterOwnershipCheck = () => {
     if (emailRequiredServices.length > 0) {
       setEmailPromptInput('');
       setEmailPromptOpen(true);
@@ -152,6 +183,22 @@ const CombosSection = () => {
     }
 
     addComboToCart();
+  };
+
+  const handleAddCombo = () => {
+    if (!comboProduct || isComboOutOfStock) return;
+
+    if (activeComboSubscription) {
+      setOwnershipWarningOpen(true);
+      return;
+    }
+
+    proceedAfterOwnershipCheck();
+  };
+
+  const handleConfirmBuyAnyway = () => {
+    setOwnershipWarningOpen(false);
+    proceedAfterOwnershipCheck();
   };
 
   const handleConfirmEmailPrompt = () => {
@@ -279,6 +326,36 @@ const CombosSection = () => {
           </div>
         </div>
       </div>
+
+      <Dialog open={ownershipWarningOpen} onOpenChange={(open) => { if (!open) setOwnershipWarningOpen(false); }}>
+        <DialogContent className="border-0 sm:rounded-2xl max-w-sm p-5" style={{ background: '#0d0d0f', color: '#fff' }}>
+          <DialogTitle className="font-display font-bold text-white text-base leading-tight">
+            Ya tienes este combo activo
+          </DialogTitle>
+          <DialogDescription className="text-xs text-white/50 mt-1">
+            {comboProduct?.name} ya está activo en tu cuenta
+            {activeComboSubscription?.next_renewal ? ` hasta ${new Date(activeComboSubscription.next_renewal).toLocaleDateString('es-VE')}` : ''}.
+            Si compras uno nuevo, tendrás dos suscripciones del mismo combo.
+          </DialogDescription>
+
+          <div className="mt-4 flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={handleConfirmBuyAnyway}
+              className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity hover:opacity-90 bg-[#6ba5fa]"
+            >
+              Comprar de todas formas
+            </button>
+            <button
+              type="button"
+              onClick={() => setOwnershipWarningOpen(false)}
+              className="w-full py-3 rounded-xl font-semibold text-sm text-white/70 border border-white/10 hover:bg-white/5"
+            >
+              Cancelar
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={emailPromptOpen} onOpenChange={(open) => { if (!open) setEmailPromptOpen(false); }}>
         <DialogContent className="border-0 sm:rounded-2xl max-w-sm p-5" style={{ background: '#0d0d0f', color: '#fff' }}>

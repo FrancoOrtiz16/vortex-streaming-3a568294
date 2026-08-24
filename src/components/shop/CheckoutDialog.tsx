@@ -348,7 +348,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
               const { data: serviceInfo } = await supabase
                 .from('services')
                 .select('id, category')
-                .ilike('name', item.product.name)
+                .eq('id', item.product.id)
                 .maybeSingle();
 
               if (serviceInfo?.category === 'Combos' && serviceInfo?.id) {
