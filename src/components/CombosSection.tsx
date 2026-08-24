@@ -6,6 +6,14 @@ import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { toast } from 'sonner';
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 const CombosSection = () => {
   const { services } = useServices({ includeUnavailable: true });
@@ -104,8 +112,19 @@ const CombosSection = () => {
   }, [comboEffectivePrice, comboProduct, getPrice, includedServices]);
   const savingsVES = convertToVES(savingsUSD);
 
-  const handleAddCombo = () => {
-    if (!comboProduct || isComboOutOfStock) return;
+  // Alguno de los servicios que trae el combo puede exigir el correo del
+  // cliente (services.requires_email) — igual que si se comprara suelto.
+  // Sin esto, el combo se agregaba directo al carrito sin pedirlo nunca.
+  const emailRequiredServices = useMemo(
+    () => includedServices.filter((s) => s.requires_email),
+    [includedServices],
+  );
+
+  const [emailPromptOpen, setEmailPromptOpen] = useState(false);
+  const [emailPromptInput, setEmailPromptInput] = useState('');
+
+  const addComboToCart = (email?: string) => {
+    if (!comboProduct) return;
 
     addItem({
       id: comboProduct.id,
@@ -117,9 +136,32 @@ const CombosSection = () => {
       badge: comboProduct.badge || undefined,
       duration_days: 30,
       cart_key: `${comboProduct.id}-30`,
+      email: email || undefined,
     });
 
     toast.success(`${comboProduct.name} añadido al carrito`);
+  };
+
+  const handleAddCombo = () => {
+    if (!comboProduct || isComboOutOfStock) return;
+
+    if (emailRequiredServices.length > 0) {
+      setEmailPromptInput('');
+      setEmailPromptOpen(true);
+      return;
+    }
+
+    addComboToCart();
+  };
+
+  const handleConfirmEmailPrompt = () => {
+    const email = emailPromptInput.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error('Ingresa un correo válido');
+      return;
+    }
+    setEmailPromptOpen(false);
+    addComboToCart(email);
   };
 
   return (
@@ -237,6 +279,45 @@ const CombosSection = () => {
           </div>
         </div>
       </div>
+
+      <Dialog open={emailPromptOpen} onOpenChange={(open) => { if (!open) setEmailPromptOpen(false); }}>
+        <DialogContent className="border-0 sm:rounded-2xl max-w-sm p-5" style={{ background: '#0d0d0f', color: '#fff' }}>
+          <DialogTitle className="font-display font-bold text-white text-base leading-tight">
+            ¿Qué correo vas a usar?
+          </DialogTitle>
+          <DialogDescription className="text-xs text-white/50 mt-1">
+            {emailRequiredServices.map((s) => s.name).join(' y ')} necesita tu correo para configurarlo dentro de este combo
+            — ya sea porque se registra a tu nombre o porque se envía una invitación a esa dirección.
+          </DialogDescription>
+
+          <div className="mt-3">
+            <Label htmlFor="combo-account-email-prompt" className="text-xs text-muted-foreground mb-1.5 block">
+              Correo electrónico
+            </Label>
+            <Input
+              id="combo-account-email-prompt"
+              type="email"
+              autoFocus
+              value={emailPromptInput}
+              onChange={(e) => setEmailPromptInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmEmailPrompt(); }}
+              placeholder="tucorreo@ejemplo.com"
+            />
+          </div>
+
+          <p className="mt-3 text-[11px] text-amber-300/80">
+            Verifica bien tu correo: la cuenta se configura directo con esa dirección y no se puede revertir.
+          </p>
+
+          <button
+            type="button"
+            onClick={handleConfirmEmailPrompt}
+            className="mt-4 w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity hover:opacity-90 bg-[#6ba5fa]"
+          >
+            Confirmar
+          </button>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 };

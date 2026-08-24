@@ -7,6 +7,7 @@ import { formatUTCDate } from '@/lib/trafficLightUtils';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import type { ServiceRowData } from './ServiceRow';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
+import { useServices } from '@/hooks/useServices';
 
 interface EditSubscriptionModalProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ export function EditSubscriptionModal({
   onSuccess,
 }: EditSubscriptionModalProps) {
   const { isAdmin } = useAuth();
+  const { services: catalogServices } = useServices({ includeUnavailable: true });
   const [form, setForm] = useState({
     credential_email: '',
     credential_password: '',
@@ -1006,8 +1008,21 @@ export function EditSubscriptionModal({
       {isCombo ? (
         <>
           {credIssueNotice}
-          {comboItems.map((item, idx) => (
+          {comboItems.map((item, idx) => {
+            const catalogService = catalogServices.find((s) => s.name === item.service_name);
+            const itemRequiresClientEmail = Boolean(catalogService?.requires_email);
+            return (
             <DrawerSection key={item.id} icon={Lock} title={`Credenciales — ${item.service_name}`}>
+              {itemRequiresClientEmail && subscription?.requested_email && (
+                <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                  El cliente pidió usar este correo para <strong>{item.service_name}</strong>: <strong>{subscription.requested_email}</strong>
+                </div>
+              )}
+              {itemRequiresClientEmail && !subscription?.requested_email && (
+                <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                  <strong>{item.service_name}</strong> requiere el correo del cliente y todavía no se registró ninguno.
+                </div>
+              )}
               {renderProviderAccountPicker(item.service_name, (email, password) => {
                 setComboItems(prev => prev.map((ci, i) =>
                   i === idx ? { ...ci, credential_email: email, credential_password: password } : ci));
@@ -1037,7 +1052,8 @@ export function EditSubscriptionModal({
                     i === idx ? { ...ci, profile_pin: e.target.value } : ci))} />
               </DrawerField>
             </DrawerSection>
-          ))}
+            );
+          })}
           <DrawerSection icon={CalendarClock} title="Vigencia y estado">
             {vigenciaFields}
           </DrawerSection>

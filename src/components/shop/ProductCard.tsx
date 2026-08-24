@@ -26,6 +26,7 @@ import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
 import { toast } from 'sonner';
 import { getDurationDaysFromLabel } from '@/lib/durationVariants';
 import { getServiceStyles } from '@/lib/serviceStyles';
+import { useComboEmailRequirement } from '@/hooks/useComboEmailRequirement';
 import { supabase } from '@/integrations/supabase/client';
 import {
   Dialog,
@@ -140,6 +141,13 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const [stockMap, setStockMap] = useState<Map<string, number> | null>(null);
   const [comboProfilesAvailable, setComboProfilesAvailable] = useState<number | null>(null);
   const hasVariants = !!variants && variants.length > 1;
+
+  // Si "selected" es un combo, resuelve qué servicios incluidos (combo_items)
+  // exigen el correo del cliente — un combo puede empaquetar un servicio que,
+  // comprado suelto, ya pide ese correo (services.requires_email).
+  const comboEmailRequiredServices = useComboEmailRequirement(
+    (selected.category as string) === 'Combos' ? selected.id : undefined,
+  );
 
   const [ownershipModalOpen, setOwnershipModalOpen] = useState(false);
   const [pendingVariant, setPendingVariant] = useState<{ variant: Product; source: 'single' | 'modal' } | null>(null);
@@ -351,7 +359,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   // el modal y pausa el flujo — `resume` se vuelve a llamar apenas el
   // cliente confirma el correo, retomando exactamente donde se cortó.
   const ensureAccountEmail = (variant: Product, resume: (email?: string) => void): boolean => {
-    const needsEmail = Boolean(variant.requires_email);
+    const comboNeedsEmail = (variant.category as string) === 'Combos' && variant.id === selected.id
+      && comboEmailRequiredServices.length > 0;
+    const needsEmail = Boolean(variant.requires_email) || comboNeedsEmail;
     if (!needsEmail || pendingRequestedEmail) return true;
     setEmailPromptVariant(variant);
     setEmailPromptInput('');
@@ -1166,8 +1176,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                 ¿Qué correo vas a usar?
               </DialogTitle>
               <DialogDescription className="text-xs text-white/50 mt-1">
-                {emailPromptVariant?.name ?? 'Este producto'} necesita tu correo para configurarlo — ya sea porque se
-                registra a tu nombre o porque se envía una invitación a esa dirección.
+                {(emailPromptVariant?.category as string) === 'Combos' && comboEmailRequiredServices.length > 0
+                  ? `${comboEmailRequiredServices.join(' y ')} necesita tu correo para configurarlo dentro de este combo`
+                  : `${emailPromptVariant?.name ?? 'Este producto'} necesita tu correo para configurarlo`}{' '}
+                — ya sea porque se registra a tu nombre o porque se envía una invitación a esa dirección.
               </DialogDescription>
             </div>
 

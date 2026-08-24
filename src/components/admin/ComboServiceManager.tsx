@@ -31,6 +31,7 @@ const ComboServiceManager = ({ comboServiceId, isCombo, services }: ComboService
         return {
           ...item,
           serviceName: service?.name || 'Servicio no disponible',
+          requiresEmail: Boolean(service?.requires_email),
         };
       })
       .sort((a, b) => a.sort_order - b.sort_order);
@@ -166,9 +167,14 @@ const ComboServiceManager = ({ comboServiceId, isCombo, services }: ComboService
                         key={service.id}
                         type="button"
                         onClick={() => handleAddService(service.id)}
-                        className="w-full text-left px-4 py-3 text-sm hover:bg-secondary transition-colors"
+                        className="w-full flex items-center justify-between gap-2 text-left px-4 py-3 text-sm hover:bg-secondary transition-colors"
                       >
-                        {service.name}
+                        <span>{service.name}</span>
+                        {service.requires_email && (
+                          <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-500 shrink-0">
+                            Requiere correo
+                          </span>
+                        )}
                       </button>
                     ))
                   )}
@@ -189,7 +195,14 @@ const ComboServiceManager = ({ comboServiceId, isCombo, services }: ComboService
               {comboItemsWithService.map((item) => (
                 <div key={item.id} className="flex items-center justify-between rounded-2xl border border-border bg-secondary p-3">
                   <div>
-                    <p className="text-sm font-medium text-foreground">{item.serviceName}</p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-medium text-foreground">{item.serviceName}</p>
+                      {item.requiresEmail && (
+                        <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-500">
+                          Requiere correo del cliente
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-muted-foreground">Orden: {item.sort_order}</p>
                   </div>
                   <button
