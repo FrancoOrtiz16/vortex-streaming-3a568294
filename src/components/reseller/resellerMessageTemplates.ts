@@ -57,6 +57,7 @@ export const TEMPLATE_PLACEHOLDERS_BY_TYPE: Record<ResellerMessageTemplateType, 
     { token: '{{correo}}', description: 'Correo de acceso' },
     { token: '{{perfil}}', description: 'Nombre del perfil' },
     { token: '{{fecha_renovacion}}', description: 'Fecha de vencimiento (corta)' },
+    { token: '{{fecha_renovacion_larga}}', description: 'Fecha de vencimiento (larga)' },
     { token: '{{vencimiento_texto}}', description: 'Ej. "vence hoy" / "vence en 3 días"' },
   ],
   notify_renewal_approved: [
@@ -65,6 +66,7 @@ export const TEMPLATE_PLACEHOLDERS_BY_TYPE: Record<ResellerMessageTemplateType, 
     { token: '{{correo}}', description: 'Correo de acceso' },
     { token: '{{duracion}}', description: 'Duración del plan (ej. 1 Mes)' },
     { token: '{{fecha_renovacion}}', description: 'Fecha de vencimiento (corta)' },
+    { token: '{{fecha_renovacion_larga}}', description: 'Fecha de vencimiento (larga)' },
   ],
   price_catalog: [
     { token: '{{lista_precios}}', description: 'Se reemplaza por tu lista de precios completa, agrupada por categoría' },
@@ -79,7 +81,7 @@ export const DEFAULT_TEMPLATES: Record<ResellerMessageTemplateType, string> = {
 🌀  _Su pantalla que va a usar se encuentran identificada como:_
 👤 Perfil: {{perfil}}
 ✅ _Pin:_ *{{pin}}*
-🕒_Su fecha de renovación será el dia: *{{fecha_renovacion}}*
+🕒_Su fecha de renovación será el dia: *{{fecha_renovacion_larga}}*
 -----------------------------------------
  _*TÉRMINOS Y CONDICIONES*_
  🤝🏻  _*Ten en cuenta que estás adquiriendo 1 PANTALLA, Por ende solo la puedes utilizar en 1 DISPOSITIVO en caso de dectectar 2 dispositivos se suspende el servicio perdiendo la garantía*._ ✅
@@ -90,7 +92,7 @@ export const DEFAULT_TEMPLATES: Record<ResellerMessageTemplateType, string> = {
 💖 Te recordamos con cariño que tu suscripción de *{{servicio}}* {{vencimiento_texto}}.
 
 📧 Correo: {{correo}}
-📆 Fecha de expiración: {{fecha_renovacion}}
+📆 Fecha de expiración: {{fecha_renovacion_larga}}
 👤 Perfil: {{perfil}}
 
 ¡Pero no te preocupes! La diversión no tiene por qué detenerse. 🥳🎉
@@ -106,7 +108,7 @@ Hola {{cliente}}, tu renovación se ha procesado correctamente.
 🎥 Servicio: {{servicio}}
 📧 Correo: {{correo}}
 📅 Tiempo: {{duracion}}
-📆 Nueva Exp: {{fecha_renovacion}}
+📆 Nueva Exp: {{fecha_renovacion_larga}}
 
 ✨ ¡Gracias por tu preferencia!`,
   price_catalog: `🌟 VORTEX STREAMING 🌟

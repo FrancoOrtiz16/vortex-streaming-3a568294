@@ -101,8 +101,14 @@ export const formatDateLong = (value?: string | null) => {
   if (!value) return '—';
   try {
     const parsed = parseUTCDate(value);
-    const month = new Intl.DateTimeFormat('es-ES', { month: 'long', timeZone: 'UTC' }).format(parsed);
-    return `${parsed.getUTCDate()} de ${month} de ${parsed.getUTCFullYear()}`;
+    if (Number.isNaN(parsed.getTime())) return '—';
+    return new Intl.DateTimeFormat('es-ES', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(parsed);
   } catch {
     return '—';
   }

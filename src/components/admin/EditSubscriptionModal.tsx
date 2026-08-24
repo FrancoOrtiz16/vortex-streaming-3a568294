@@ -294,16 +294,6 @@ export function EditSubscriptionModal({
     }
   }, [subscription]);
 
-  const formatRenewalExpiryDate = (dateString: string | null | undefined) => {
-    if (!dateString) return '';
-    try {
-      const date = new Date(dateString);
-      return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
-    } catch {
-      return '';
-    }
-  };
-
   const handleSave = async () => {
     const wasInReposicion = subscription?.status === 'esperando_reposicion';
     const enteringReposicion = form.status === 'esperando_reposicion' && !wasInReposicion;
@@ -448,16 +438,6 @@ export function EditSubscriptionModal({
     }
   };
 
-  const formatExpiryDate = (dateString: string | null | undefined) => {
-    if (!dateString) return '';
-    try {
-      const date = new Date(dateString);
-      return `${String(date.getUTCDate()).padStart(2, '0')}/${String(date.getUTCMonth() + 1).padStart(2, '0')}/${date.getUTCFullYear()}`;
-    } catch {
-      return '';
-    }
-  };
-
   const formatExpiryDateLong = (dateString: string | null | undefined) => {
     if (!dateString) return '';
     try {
@@ -487,10 +467,10 @@ export function EditSubscriptionModal({
       if (!phone) { toast.error('No se encontró el teléfono del cliente'); return; }
       const cleanPhone = normalizePhone(phone);
       if (!cleanPhone) { toast.error('No se encontró un teléfono válido'); return; }
-      const expiryDate = formatExpiryDate(subscription.next_renewal);
+      const expiryDate = formatExpiryDateLong(subscription.next_renewal);
       let message = '📦 INFORMACIÓN DE SU PEDIDO\n';
       message += '🛒 Combo: ' + subscription.service_name + '\n';
-      message += '📅 Expiración: ' + expiryDate + '\n\n';
+      message += '📅 Fecha de expiración: ' + expiryDate + '\n\n';
       for (const item of comboItems) {
         message += '▶️ ' + item.service_name + '\n';
         message += '📧 Correo: ' + (item.credential_email || 'Pendiente') + '\n';
@@ -553,7 +533,7 @@ export function EditSubscriptionModal({
       ? '⚠️ La cuenta completa es únicamente para su hogar. No comparta la clave o el acceso a terceros ya que estaría incumpliendo los términos y condiciones. Si la cuenta sufre fallas o caídas por incumplir estos términos, la cuenta queda sin derecho a reembolso.'
       : '⚠️ Por favor no compartir la clave de no cumplir se le ‼️suspenderá‼️ la cuenta sin derecho a reembolso, perfil extra solo permite la reproducción de un dispositivo a la vez';
 
-    const expiryDate = formatExpiryDate(subscription.next_renewal);
+    const expiryDate = formatExpiryDateLong(subscription.next_renewal);
     const message =
       '\u{1F4E6} INFORMACIÓN DE SU PEDIDO🛒\n' +
       '\u{1F6D2} Servicio: ' + (subscription.service_name || '') + '\n' +
@@ -589,10 +569,10 @@ export function EditSubscriptionModal({
       if (!phone) { toast.error('No se encontró el teléfono del cliente'); return; }
       const cleanPhone = normalizePhone(phone);
       if (!cleanPhone) { toast.error('No se encontró un teléfono válido'); return; }
-      const expiryDate = formatExpiryDate(subscription.next_renewal);
+      const expiryDate = formatExpiryDateLong(subscription.next_renewal);
       let message = '🔐 ACTUALIZACIÓN DE CREDENCIALES\n\n';
       message += '🛒 Combo: ' + subscription.service_name + '\n';
-      message += '📅 Expiración: ' + expiryDate + '\n\n';
+      message += '📅 Fecha de expiración: ' + expiryDate + '\n\n';
       for (const item of comboItems) {
         message += '▶️ ' + item.service_name + '\n';
         message += '📧 Correo: ' + (item.credential_email || 'Pendiente') + '\n';
@@ -641,7 +621,7 @@ export function EditSubscriptionModal({
         return;
       }
 
-      const expiryDate = formatExpiryDate(subscription.next_renewal);
+      const expiryDate = formatExpiryDateLong(subscription.next_renewal);
       const oldEmail = credentialChange.old_email || '';
       const newEmail = credentialChange.new_email || '';
       const credentialEmail = newEmail || form.credential_email || oldEmail;
@@ -728,7 +708,7 @@ export function EditSubscriptionModal({
       if (!cleanPhone) { toast.error('No se encontró un teléfono válido'); return; }
       const clientName = clientDisplayName || subscription.client_label || 'Cliente';
       const durationLabel = getDurationLabel(durationDays) || 'N/A';
-      const expiryDate = formatRenewalExpiryDate(subscription.next_renewal) || 'N/A';
+      const expiryDate = formatExpiryDateLong(subscription.next_renewal) || 'N/A';
       let message = '♻️ ¡RENOVACIÓN EXITOSA! ♻️\n\n';
       message += 'Hola ' + clientName + ', tu renovación se ha procesado correctamente.\n\n';
       message += '📌 DETALLE DEL COMBO:\n';
@@ -765,7 +745,7 @@ export function EditSubscriptionModal({
 
     const clientName = clientDisplayName || subscription.profile_display_name || subscription.client_label || subscription.user_id || 'Cliente';
     const durationLabel = getDurationLabel(durationDays) || 'N/A';
-    const expiryDate = formatRenewalExpiryDate(subscription.next_renewal) || 'N/A';
+    const expiryDate = formatExpiryDateLong(subscription.next_renewal) || 'N/A';
 
     const message = `♻️ ¡RENOVACIÓN EXITOSA! ♻️
 
