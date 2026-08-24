@@ -381,6 +381,11 @@ export async function createSubscriptionExpirationNotification(
     // Fetch subscription next_renewal and credential email to include in the message
     let nextRenewal: string | null = null;
     let credentialEmail: string | null = null;
+    // Un combo no guarda su credencial en `subscriptions` (esa columna queda
+    // null): cada servicio incluido tiene la suya propia en
+    // combo_subscription_items, así que hay que listarlas por separado en
+    // vez de caer en el fallback genérico de "no disponible".
+    let comboItems: Array<{ service_name: string; credential_email: string | null }> = [];
     if (subscriptionId) {
       const { data: sub, error: subError } = await supabase
         .from('subscriptions')
@@ -391,12 +396,22 @@ export async function createSubscriptionExpirationNotification(
         nextRenewal = (sub as any).next_renewal ?? null;
       }
 
-      const { data: creds, error: credsError } = await getSubscriptionCredentials(subscriptionId);
-      if (!credsError && creds && creds.length > 0) {
-        const firstCredential = creds[0] as { credential_email?: string | null } | undefined;
-        credentialEmail = firstCredential?.credential_email ?? null;
+      const { data: comboData, error: comboError } = await supabase
+        .rpc('get_combo_items_credentials', { _subscription_id: subscriptionId });
+      if (!comboError && comboData && comboData.length > 0) {
+        comboItems = comboData.map((item: any) => ({
+          service_name: item.service_name ?? '',
+          credential_email: item.credential_email ?? null,
+        }));
+      } else {
+        const { data: creds, error: credsError } = await getSubscriptionCredentials(subscriptionId);
+        if (!credsError && creds && creds.length > 0) {
+          const firstCredential = creds[0] as { credential_email?: string | null } | undefined;
+          credentialEmail = firstCredential?.credential_email ?? null;
+        }
       }
     }
+    const isCombo = comboItems.length > 0;
 
     const expiryDate = nextRenewal ? formatUTCDate(nextRenewal) : 'pronto';
 
@@ -424,9 +439,10 @@ export async function createSubscriptionExpirationNotification(
       alertLine = `🚨 *Su servicio vencerá en ${daysLeft} días.* No pierda su historial de series, películas y música.`;
     }
 
-    const accountEmail = credentialEmail || profile?.email || 'no disponible';
     const accountLine = `📧 Cuenta:`;
-    const accountValue = `🔸 ${accountEmail} | 🗓️ Exp: ${expiryDate}`;
+    const accountValue = isCombo
+      ? `${comboItems.map((item) => `🔸 ${item.service_name}: ${item.credential_email || 'Pendiente'}`).join('\n')}\n🗓️ Exp: ${expiryDate}`
+      : `🔸 ${credentialEmail || profile?.email || 'no disponible'} | 🗓️ Exp: ${expiryDate}`;
 
     const renewalLine = daysLeft < 0
       ? `🔄 Renueve ahora para recuperar su acceso.`

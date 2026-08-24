@@ -26,7 +26,7 @@ import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
 import { toast } from 'sonner';
 import { getDurationDaysFromLabel } from '@/lib/durationVariants';
 import { getServiceStyles } from '@/lib/serviceStyles';
-import { useComboEmailRequirement } from '@/hooks/useComboEmailRequirement';
+import { useComboEmailRequirementMap } from '@/hooks/useComboEmailRequirement';
 import { supabase } from '@/integrations/supabase/client';
 import {
   Dialog,
@@ -142,12 +142,16 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const [comboProfilesAvailable, setComboProfilesAvailable] = useState<number | null>(null);
   const hasVariants = !!variants && variants.length > 1;
 
-  // Si "selected" es un combo, resuelve qué servicios incluidos (combo_items)
-  // exigen el correo del cliente — un combo puede empaquetar un servicio que,
-  // comprado suelto, ya pide ese correo (services.requires_email).
-  const comboEmailRequiredServices = useComboEmailRequirement(
-    (selected.category as string) === 'Combos' ? selected.id : undefined,
-  );
+  // Si esta tarjeta es (o tiene variantes que son) un combo, resuelve por
+  // cada variante qué servicios incluidos (combo_items) exigen el correo del
+  // cliente — un combo puede empaquetar un servicio que, comprado suelto, ya
+  // pide ese correo (services.requires_email). Se indexa por id de variante
+  // (no por "selected") porque ensureAccountEmail se evalúa con la variante
+  // recién elegida, antes de que "selected" llegue a actualizarse a ella.
+  const comboVariantIds = [product, ...(variants ?? [])]
+    .filter((v) => (v.category as string) === 'Combos')
+    .map((v) => v.id);
+  const comboEmailRequirementsByVariantId = useComboEmailRequirementMap(comboVariantIds);
 
   const [ownershipModalOpen, setOwnershipModalOpen] = useState(false);
   const [pendingVariant, setPendingVariant] = useState<{ variant: Product; source: 'single' | 'modal' } | null>(null);
@@ -359,8 +363,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   // el modal y pausa el flujo — `resume` se vuelve a llamar apenas el
   // cliente confirma el correo, retomando exactamente donde se cortó.
   const ensureAccountEmail = (variant: Product, resume: (email?: string) => void): boolean => {
-    const comboNeedsEmail = (variant.category as string) === 'Combos' && variant.id === selected.id
-      && comboEmailRequiredServices.length > 0;
+    const comboNeedsEmail = (variant.category as string) === 'Combos'
+      && (comboEmailRequirementsByVariantId[variant.id]?.length ?? 0) > 0;
     const needsEmail = Boolean(variant.requires_email) || comboNeedsEmail;
     if (!needsEmail || pendingRequestedEmail) return true;
     setEmailPromptVariant(variant);
@@ -1176,9 +1180,14 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                 ¿Qué correo vas a usar?
               </DialogTitle>
               <DialogDescription className="text-xs text-white/50 mt-1">
-                {(emailPromptVariant?.category as string) === 'Combos' && comboEmailRequiredServices.length > 0
-                  ? `${comboEmailRequiredServices.join(' y ')} necesita tu correo para configurarlo dentro de este combo`
-                  : `${emailPromptVariant?.name ?? 'Este producto'} necesita tu correo para configurarlo`}{' '}
+                {(() => {
+                  const comboRequiredServices = emailPromptVariant
+                    ? comboEmailRequirementsByVariantId[emailPromptVariant.id] ?? []
+                    : [];
+                  return (emailPromptVariant?.category as string) === 'Combos' && comboRequiredServices.length > 0
+                    ? `${comboRequiredServices.join(' y ')} necesita tu correo para configurarlo dentro de este combo`
+                    : `${emailPromptVariant?.name ?? 'Este producto'} necesita tu correo para configurarlo`;
+                })()}{' '}
                 — ya sea porque se registra a tu nombre o porque se envía una invitación a esa dirección.
               </DialogDescription>
             </div>
