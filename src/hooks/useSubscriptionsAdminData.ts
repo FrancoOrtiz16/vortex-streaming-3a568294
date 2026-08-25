@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { ServiceRowData } from '@/components/admin/ServiceRow';
+import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+
+// Cada cuánto se revisan las suscripciones activas por si ya vencieron,
+// mientras el panel admin permanece abierto (no hay cron en el backend).
+const EXPIRY_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
 interface ProfileInfo {
   display_name: string | null;
@@ -26,6 +31,34 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   const isMountedRef = useRef(true);
   const profileCacheRef = useRef<Map<string, ProfileInfo>>(new Map());
   const highlightTimerRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const rowsRef = useRef<ServiceRowData[]>([]);
+
+  useEffect(() => { rowsRef.current = rows; }, [rows]);
+
+  // Pasa a "expired" las suscripciones activas cuya fecha de renovación ya
+  // quedó al menos 1 día atrás. No hay cron en el backend, así que esto se
+  // corre al cargar los datos y periódicamente mientras el panel admin
+  // esté abierto (ver EXPIRY_CHECK_INTERVAL_MS).
+  const checkAndExpireOverdue = useCallback(async (list: ServiceRowData[]) => {
+    const overdueIds = list
+      .filter((r) => (r.status === 'active' || r.status === 'confirmed') && r.next_renewal && getDaysUntilExpiry(r.next_renewal) <= -1)
+      .map((r) => r.id);
+    if (overdueIds.length === 0) return;
+
+    const { error } = await supabase
+      .from('subscriptions')
+      .update({ status: 'expired' })
+      .in('id', overdueIds);
+
+    if (error) {
+      console.error('[useSubscriptionsAdminData] Error auto-expirando suscripciones vencidas:', error);
+      return;
+    }
+
+    if (isMountedRef.current) {
+      setRows((prev) => prev.map((r) => (overdueIds.includes(r.id) ? { ...r, status: 'expired' } : r)));
+    }
+  }, []);
 
   const getProfileLabel = (profile: ProfileInfo | null, subscription: any) => {
     return profile?.display_name || profile?.email || subscription.user_id?.slice(0, 8) || 'Desconocido';
@@ -139,6 +172,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
         setRows(mapped);
         onRowsLoaded?.(mapped);
       }
+      checkAndExpireOverdue(mapped);
       const subIds = mapped.map((r) => r.id);
       if (subIds.length > 0) {
         const { data: profitData, error: profitError } = await supabase.rpc(
@@ -175,7 +209,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     } finally {
       if (isMountedRef.current) setLoading(false);
     }
-  }, [onRowsLoaded]);
+  }, [onRowsLoaded, checkAndExpireOverdue]);
 
   const fetchProfile = async (userId: string) => {
     const { data, error } = await supabase
@@ -198,6 +232,13 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     fetchAll();
     return () => { isMountedRef.current = false; };
   }, []);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      checkAndExpireOverdue(rowsRef.current);
+    }, EXPIRY_CHECK_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [checkAndExpireOverdue]);
 
   useEffect(() => {
     const channel = supabase.channel('admin-subscriptions-realtime');

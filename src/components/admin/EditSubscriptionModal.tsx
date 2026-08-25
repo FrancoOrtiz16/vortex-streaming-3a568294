@@ -685,23 +685,27 @@ export function EditSubscriptionModal({
       toast.error('No se encontró un teléfono válido');
       return;
     }
+
+    const isExpired = form.status === 'expired';
+    const header = isExpired ? '⏰ SERVICIO VENCIDO ⏰' : '🚫 SERVICIO CANCELADO 🚫';
+    const reasonLine = isExpired ? 'venció y ya no está activo.' : 'ha sido cortado por expiración.';
     let message = '';
 
     if (isCombo && comboItems.length > 0) {
-      message = '🚫 SERVICIO CANCELADO 🚫\n' +
+      message = header + '\n' +
         'Hola ' + (clientDisplayName || subscription.client_label || '') + ',\n' +
         'Su combo ' + (subscription.service_name || '').toUpperCase() + '\n' +
-        'ha sido cortado por expiración.\n\n';
+        reasonLine + '\n\n';
       comboItems.forEach((item) => {
         message += '▶️ ' + item.service_name + '\n';
         message += '📧 Cuenta: ' + (item.credential_email || '-') + '\n\n';
       });
       message += 'Para renovar, póngase en contacto con su proveedor.';
     } else {
-      message = '🚫 SERVICIO CANCELADO 🚫\n' +
+      message = header + '\n' +
         'Hola ' + (subscription.profile_name || '') + ',\n' +
         'Su servicio de ' + (subscription.service_name || '').toUpperCase() + '\n' +
-        'ha sido cortado por expiración.\n' +
+        reasonLine + '\n' +
         '📧 Cuenta: ' + (form.credential_email || '') + '\n' +
         'Para renovar, póngase en contacto con su proveedor.';
     }
@@ -967,13 +971,13 @@ export function EditSubscriptionModal({
             ⏸ Esperando Reposición
           </span>
         )}
-        {form.status === 'cancelled' && (
+        {(form.status === 'cancelled' || form.status === 'expired') && (
           <button
             type="button"
             onClick={handleNotifyCancellation}
             className="mt-3 w-full rounded-2xl bg-green-500/10 border border-green-500/20 px-4 py-2 text-sm font-semibold text-green-100 hover:bg-green-500/15 transition"
           >
-            📲 Notificar cancelación al cliente
+            {form.status === 'expired' ? '📲 Notificar vencimiento al cliente' : '📲 Notificar cancelación al cliente'}
           </button>
         )}
       </div>
