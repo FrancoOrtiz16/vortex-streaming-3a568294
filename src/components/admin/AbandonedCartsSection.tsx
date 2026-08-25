@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ShoppingCart, RefreshCw, MessageCircle, Mail } from 'lucide-react';
+import { ShoppingCart, RefreshCw, MessageCircle, Mail, X } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import type { Tables } from '@/integrations/supabase/types';
+import type { Json, Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
 import { FilterChip } from './FilterChip';
 
@@ -67,6 +67,45 @@ export function AbandonedCartsSection() {
     setRefreshing(true);
     await fetchCarts();
     setRefreshing(false);
+  };
+
+  // cart_snapshots.items es un jsonb sin id estable propio, así que se remueve
+  // por posición dentro del array que ya se está mostrando en esa fila.
+  const handleRemoveItem = async (row: AbandonedCartRow, itemIndex: number) => {
+    if (!row.id) return;
+    const items = (row.items as SnapshotItem[] | null) || [];
+    const item = items[itemIndex];
+    if (!item) return;
+
+    const confirmed = window.confirm(
+      `¿Quitar "${item.name || 'este producto'}" del carrito de ${row.display_name || row.email || 'este cliente'}?`,
+    );
+    if (!confirmed) return;
+
+    const newItems = items.filter((_, idx) => idx !== itemIndex);
+    const newSubtotal = newItems.reduce((sum, i) => sum + (i.price ?? 0) * (i.quantity ?? 1), 0);
+
+    try {
+      if (newItems.length === 0) {
+        const { error } = await supabase.from('cart_snapshots').delete().eq('id', row.id);
+        if (error) throw error;
+        setRows(prev => prev.filter(r => r.id !== row.id));
+        toast.success('Carrito eliminado (no le quedaban productos)');
+      } else {
+        const { error } = await supabase
+          .from('cart_snapshots')
+          .update({ items: newItems as unknown as Json, subtotal: newSubtotal })
+          .eq('id', row.id);
+        if (error) throw error;
+        setRows(prev =>
+          prev.map(r => (r.id === row.id ? { ...r, items: newItems as unknown as Json, subtotal: newSubtotal } : r)),
+        );
+        toast.success('Producto eliminado del carrito');
+      }
+    } catch (err) {
+      console.error('[AbandonedCartsSection] Error eliminando producto del carrito:', err);
+      toast.error('Error al eliminar el producto del carrito');
+    }
   };
 
   const now = useMemo(() => new Date(), []);
@@ -170,8 +209,19 @@ export function AbandonedCartsSection() {
                       <td data-l="Productos">
                         <ul className="space-y-0.5">
                           {items.map((item, idx) => (
-                            <li key={idx} className="text-white/80">
-                              {item.name || 'Producto'} <span className="text-muted-foreground">x{item.quantity || 1}</span>
+                            <li key={idx} className="flex items-center gap-1.5 text-white/80">
+                              <span className="truncate">
+                                {item.name || 'Producto'} <span className="text-muted-foreground">x{item.quantity || 1}</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveItem(row, idx)}
+                                className="icon-btn danger shrink-0 !h-5 !w-5"
+                                aria-label="Quitar producto del carrito"
+                                title="Quitar producto del carrito"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
                             </li>
                           ))}
                           {items.length === 0 && <li className="text-muted-foreground">—</li>}
@@ -238,7 +288,17 @@ export function AbandonedCartsSection() {
                   <div className="text-xs text-muted-foreground mb-1.5">{row.email || '—'}</div>
                   <ul className="text-xs text-white/80 space-y-0.5 mb-2">
                     {items.map((item, idx) => (
-                      <li key={idx}>{item.name || 'Producto'} x{item.quantity || 1}</li>
+                      <li key={idx} className="flex items-center gap-1.5">
+                        <span className="truncate">{item.name || 'Producto'} x{item.quantity || 1}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(row, idx)}
+                          className="icon-btn danger shrink-0 !h-5 !w-5"
+                          aria-label="Quitar producto del carrito"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </li>
                     ))}
                   </ul>
                   <div className="flex items-center justify-between">
