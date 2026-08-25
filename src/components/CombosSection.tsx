@@ -211,6 +211,10 @@ const CombosSection = () => {
     addComboToCart(email);
   };
 
+  if (!comboProduct && !upcomingCombo) {
+    return null;
+  }
+
   return (
     <section className="py-12">
       <div className="container mx-auto px-4">
@@ -237,93 +241,84 @@ const CombosSection = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-[1.45fr_0.9fr] gap-5 items-start">
-          <div
-            className="rounded-[16px] border p-5 sm:p-6 shadow-[0_20px_50px_rgba(0,0,0,0.35)]"
-            style={{
-              borderColor: '#5822b4',
-              backgroundImage: 'radial-gradient(circle at top left, rgba(82, 50, 255, 0.16), transparent 24%), radial-gradient(circle at top right, rgba(79, 70, 229, 0.08), transparent 18%), linear-gradient(180deg, rgba(16, 8, 46, 0.94) 0%, rgba(10, 4, 26, 0.85) 40%, rgba(6, 4, 22, 0.98) 100%)',
-              backgroundColor: '#04050f',
-            }}
-          >
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <div className="flex flex-wrap items-center gap-2 mb-3">
-                  <span className="text-[11px] uppercase tracking-[0.4em] text-[#8f97b3]">Combo mensual</span>
-                  <span className="inline-flex items-center rounded-full bg-[#1b2a56] px-3 py-1 text-[11px] font-semibold text-[#8dd8ff] uppercase tracking-[0.18em]">
-                    NUEVO
-                  </span>
+        <div className={`grid grid-cols-1 gap-5 items-start ${comboProduct && upcomingCombo ? 'xl:grid-cols-[1.45fr_0.9fr]' : ''}`}>
+          {comboProduct && (
+            <div
+              className="rounded-[16px] border p-5 sm:p-6 shadow-[0_20px_50px_rgba(0,0,0,0.35)]"
+              style={{
+                borderColor: '#5822b4',
+                backgroundImage: 'radial-gradient(circle at top left, rgba(82, 50, 255, 0.16), transparent 24%), radial-gradient(circle at top right, rgba(79, 70, 229, 0.08), transparent 18%), linear-gradient(180deg, rgba(16, 8, 46, 0.94) 0%, rgba(10, 4, 26, 0.85) 40%, rgba(6, 4, 22, 0.98) 100%)',
+                backgroundColor: '#04050f',
+              }}
+            >
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 mb-3">
+                    <span className="text-[11px] uppercase tracking-[0.4em] text-[#8f97b3]">Combo mensual</span>
+                    <span className="inline-flex items-center rounded-full bg-[#1b2a56] px-3 py-1 text-[11px] font-semibold text-[#8dd8ff] uppercase tracking-[0.18em]">
+                      NUEVO
+                    </span>
+                  </div>
+
+                  <h3 className="text-2xl sm:text-3xl font-semibold text-white">{comboProduct.name}</h3>
+                  <p className="mt-2 text-sm text-[#b8c0df] max-w-md">{comboProduct.description ?? 'Dos plataformas en una sola compra, con entrega en 20–30 min.'}</p>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {includedServices.map((service) => (
+                      <span
+                        key={service.id}
+                        className="rounded-full border border-[#6ba5fa] bg-[#0c1c3d] px-3 py-1 text-xs font-medium text-[#6ba5fa]"
+                      >
+                        {service.name}
+                      </span>
+                    ))}
+                    {includedServices.length > 0 && !isComboOutOfStock && (
+                      <span className="rounded-full border border-[#5a4316] bg-[#251b0d] px-3 py-1 text-xs font-semibold text-[#f8c348] shadow-[0_0_10px_rgba(248,195,72,0.5)]">
+                        Ahorras ${savingsUSD.toFixed(2)} / {formatMoney(savingsVES, 'VES')}
+                      </span>
+                    )}
+                    {isComboOutOfStock && (
+                      <span className="rounded-full border border-red-500/50 bg-red-950/40 px-3 py-1 text-xs font-semibold text-red-400">
+                        Agotado
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                <h3 className="text-2xl sm:text-3xl font-semibold text-white">{comboProduct?.name ?? 'Prime Video + Max'}</h3>
-                <p className="mt-2 text-sm text-[#b8c0df] max-w-md">{comboProduct?.description ?? 'Dos plataformas en una sola compra, con entrega en 20–30 min.'}</p>
-
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {includedServices.map((service) => (
-                    <span
-                      key={service.id}
-                      className="rounded-full border border-[#6ba5fa] bg-[#0c1c3d] px-3 py-1 text-xs font-medium text-[#6ba5fa]"
-                    >
-                      {service.name}
-                    </span>
-                  ))}
-                  {includedServices.length > 0 && !isComboOutOfStock && (
-                    <span className="rounded-full border border-[#5a4316] bg-[#251b0d] px-3 py-1 text-xs font-semibold text-[#f8c348] shadow-[0_0_10px_rgba(248,195,72,0.5)]">
-                      Ahorras ${savingsUSD.toFixed(2)} / {formatMoney(savingsVES, 'VES')}
-                    </span>
-                  )}
-                  {isComboOutOfStock && (
-                    <span className="rounded-full border border-red-500/50 bg-red-950/40 px-3 py-1 text-xs font-semibold text-red-400">
-                      Agotado
-                    </span>
-                  )}
+                <div className="flex items-center justify-between gap-4 pt-1 lg:flex-col lg:items-end lg:justify-center lg:gap-3 lg:pt-0 lg:shrink-0">
+                  <div className="lg:text-right">
+                    <div className="text-[30px] sm:text-[34px] font-semibold text-[#7dd3fc] leading-none drop-shadow-[0_0_18px_rgba(125,211,252,0.8)]">${comboPriceUSD.toFixed(2)}</div>
+                    <div className="mt-1 text-sm text-[#ddac3c] drop-shadow-[0_0_12px_rgba(221,172,60,0.75)]">{formatMoney(comboPriceVES, 'VES')}</div>
+                    {isReseller && comboEffectivePrice !== comboProduct.price && (
+                      <div className="mt-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[#a78bfa]">
+                        PRECIO RESELLER
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddCombo}
+                    disabled={isComboOutOfStock}
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-[#6ba5fa] bg-[#06112b] px-6 py-2.5 text-sm font-semibold text-[#6ba5fa] shadow-[0_0_18px_rgba(106,165,250,0.35)] transition duration-200 hover:bg-[#0b1f48] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isComboOutOfStock ? 'Agotado' : 'Añadir'}
+                    {!isComboOutOfStock && <ArrowRight className="w-4 h-4" />}
+                  </button>
                 </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-4 pt-1 lg:flex-col lg:items-end lg:justify-center lg:gap-3 lg:pt-0 lg:shrink-0">
-                <div className="lg:text-right">
-                  <div className="text-[30px] sm:text-[34px] font-semibold text-[#7dd3fc] leading-none drop-shadow-[0_0_18px_rgba(125,211,252,0.8)]">${comboPriceUSD.toFixed(2)}</div>
-                  <div className="mt-1 text-sm text-[#ddac3c] drop-shadow-[0_0_12px_rgba(221,172,60,0.75)]">{formatMoney(comboPriceVES, 'VES')}</div>
-                  {isReseller && comboProduct && comboEffectivePrice !== comboProduct.price && (
-                    <div className="mt-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[#a78bfa]">
-                      PRECIO RESELLER
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={handleAddCombo}
-                  disabled={!comboProduct || isComboOutOfStock}
-                  className="inline-flex items-center justify-center gap-2 rounded-full border border-[#6ba5fa] bg-[#06112b] px-6 py-2.5 text-sm font-semibold text-[#6ba5fa] shadow-[0_0_18px_rgba(106,165,250,0.35)] transition duration-200 hover:bg-[#0b1f48] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isComboOutOfStock ? 'Agotado' : 'Añadir'}
-                  {!isComboOutOfStock && <ArrowRight className="w-4 h-4" />}
-                </button>
               </div>
             </div>
-          </div>
+          )}
 
-          <div className="rounded-[32px] border border-[rgba(255,255,255,0.08)] bg-[#090a12] p-6 shadow-[0_20px_40px_rgba(0,0,0,0.25)]">
-            {upcomingCombo ? (
-              <>
-                <div className="text-xs uppercase tracking-[0.35em] text-[#8f97b3]">PRÓXIMAMENTE</div>
-                <h3 className="mt-4 text-xl font-semibold text-white">{upcomingCombo.name}</h3>
-                <p className="mt-3 text-sm text-[#b8c0df]">{upcomingCombo.description || 'Combo en inventario pendiente de lanzamiento.'}</p>
-                <div className="mt-6 rounded-2xl border border-[#2d3254] bg-white/5 p-4 text-sm text-[#c3caf8]">
-                  Este combo está marcado como próximamente en inventario.
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="text-xs uppercase tracking-[0.35em] text-[#8f97b3]">PRÓXIMAMENTE</div>
-                <h3 className="mt-4 text-xl font-semibold text-white">Combo Netflix + Spotify</h3>
-                <p className="mt-3 text-sm text-[#b8c0df]">Escríbenos por WhatsApp y te avisamos cuando abra el stock.</p>
-                <div className="mt-6 rounded-2xl border border-[#2d3254] bg-white/5 p-4 text-sm text-[#c3caf8]">
-                  Disponible muy pronto. Mantente atento a nuestras historias y WhatsApp.
-                </div>
-              </>
-            )}
-          </div>
+          {upcomingCombo && (
+            <div className="rounded-[32px] border border-[rgba(255,255,255,0.08)] bg-[#090a12] p-6 shadow-[0_20px_40px_rgba(0,0,0,0.25)]">
+              <div className="text-xs uppercase tracking-[0.35em] text-[#8f97b3]">PRÓXIMAMENTE</div>
+              <h3 className="mt-4 text-xl font-semibold text-white">{upcomingCombo.name}</h3>
+              <p className="mt-3 text-sm text-[#b8c0df]">{upcomingCombo.description || 'Combo en inventario pendiente de lanzamiento.'}</p>
+              <div className="mt-6 rounded-2xl border border-[#2d3254] bg-white/5 p-4 text-sm text-[#c3caf8]">
+                Este combo está marcado como próximamente en inventario.
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
