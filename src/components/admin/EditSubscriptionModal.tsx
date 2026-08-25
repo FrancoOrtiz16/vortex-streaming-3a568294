@@ -301,7 +301,11 @@ export function EditSubscriptionModal({
 
     let reposicionDaysToAdd = 0;
     if (exitingReposicion && reposicionStartedAt) {
-      const startedAt = new Date(reposicionStartedAt);
+      // Si la columna vino sin offset (timestamp sin zona horaria), el motor de JS la
+      // interpreta como hora local del navegador en vez de UTC, lo que puede desfasar
+      // el cálculo de horas transcurridas y truncar los días repuestos a 0.
+      const hasTimezone = /Z$|[+-]\d{2}:?\d{2}$/.test(reposicionStartedAt);
+      const startedAt = new Date(hasTimezone ? reposicionStartedAt : `${reposicionStartedAt}Z`);
       const now = new Date();
       const msElapsed = now.getTime() - startedAt.getTime();
       reposicionDaysToAdd = Math.max(0, Math.floor(msElapsed / (24 * 60 * 60 * 1000)));
@@ -535,7 +539,7 @@ export function EditSubscriptionModal({
 
     const expiryDate = formatExpiryDateLong(subscription.next_renewal);
     const message =
-      '\u{1F4E6} INFORMACIÓN DE SU PEDIDO🛒\n' +
+      '\u{1F4E6} INFORMACIÓN DE SU PEDIDO\n' +
       '\u{1F6D2} Servicio: ' + (subscription.service_name || '') + '\n' +
       '\u{1F4E7} Correo: ' + (form.credential_email || '') + '\n' +
       '\u{1F511} Contraseña: ' + (form.credential_password || '') + '\n' +
