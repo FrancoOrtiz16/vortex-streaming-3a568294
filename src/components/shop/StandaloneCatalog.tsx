@@ -55,6 +55,8 @@ interface Product {
   tier_name: string | null;
   is_upcoming: boolean;
   requires_email: boolean;
+  color: string | null;
+  secondary_color: string | null;
 }
 
 interface GroupedItem {
@@ -80,6 +82,8 @@ const mapServiceToProduct = (item: any): Product => ({
   tier_name: item.tier_name ?? null,
   is_upcoming: Boolean(item.is_upcoming ?? false),
   requires_email: Boolean(item.requires_email ?? false),
+  color: item.color ?? null,
+  secondary_color: item.secondary_color ?? null,
 });
 
 const normalizeServiceName = (value: string) =>
@@ -204,7 +208,7 @@ const StandaloneCatalog: React.FC = () => {
       console.debug('[StandaloneCatalog] Fetching catalog from Supabase products');
       const { data, error: supabaseError } = await supabase
         .from('services')
-        .select('id, name, price, image_url, description, category, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_upcoming, requires_email')
+        .select('id, name, price, image_url, description, category, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_upcoming, requires_email, color, secondary_color')
         .eq('is_available', true)
         .eq('is_upcoming', false)
         .order('sort_order', { ascending: true });
