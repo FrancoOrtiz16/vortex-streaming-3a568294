@@ -182,16 +182,31 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       console.debug('[approvePayment] STEP 5 OK (primera aprobación) — se preservan last_renewal/next_renewal existentes, solo se activa status');
     }
 
-    // STEP 7 — Update subscription
+    // STEP 7 — Update subscription. El filtro `.eq('status', currentSub.status)`
+    // hace el update condicional al status leído en STEP 1: si dos llamados
+    // concurrentes (doble clic, dos pestañas) pasan el guard de STEP 1.5 con
+    // el mismo status "pending_approval", solo el primero en escribir afecta
+    // una fila; el segundo no actualiza nada y por lo tanto no debe registrar
+    // un pago duplicado en payment_history.
     const { data, error } = await supabase
       .from('subscriptions')
       .update(updatePayload)
       .eq('id', subscriptionId)
+      .eq('status', currentSub.status)
       .select('user_id, service_name')
       .maybeSingle();
 
     if (error) throw error;
     if (!data) {
+      const { data: recheck } = await supabase
+        .from('subscriptions')
+        .select('status')
+        .eq('id', subscriptionId)
+        .maybeSingle();
+      if (recheck && recheck.status !== currentSub.status) {
+        console.warn('[approvePayment] STEP 7 — otra ejecución concurrente ya activó esta suscripción, se omite duplicado:', subscriptionId);
+        return { ok: true };
+      }
       console.debug('[approvePayment] STEP 7 FAIL — update devolvió vacío (posible RLS)');
       return {
         ok: false,

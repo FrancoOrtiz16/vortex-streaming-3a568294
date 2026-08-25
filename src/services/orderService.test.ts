@@ -182,4 +182,42 @@ describe('approvePayment', () => {
     expect(capturedUpdatePayload!.renewal_requested_at).toBeNull();
     expect(new Date(capturedUpdatePayload!.next_renewal as string).getTime()).toBeGreaterThan(currentExpiry.getTime());
   });
+
+  it('does not register a duplicate payment when a concurrent call already activated the subscription', async () => {
+    // Ambos llamados concurrentes leen status "pending_approval" en STEP 1 y
+    // pasan el guard de STEP 1.5. El primero en escribir gana el update
+    // condicionado por status; este test simula ser el segundo: su update
+    // (filtrado por `.eq('status', 'pending_approval')`) no afecta filas
+    // porque el otro llamado ya puso el status en "active".
+    mockSupabase = createSupabaseMock({
+      subscriptions: [
+        {
+          data: {
+            id: 'sub-1',
+            service_id: 'srv-1',
+            status: 'pending_approval',
+            created_at: new Date('2026-01-01T00:00:00.000Z').toISOString(),
+            next_renewal: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(),
+            last_renewal: null,
+            renewal_requested_at: null,
+            user_id: 'user-1',
+            custom_price: null,
+          },
+          error: null,
+        },
+        { data: null, error: null }, // STEP 7: update condicional no afecta filas
+        { data: { status: 'active' }, error: null }, // recheck: la otra llamada ya activó
+      ],
+      services: [{ data: { plan_type: '1 Mes', price: 5 }, error: null }],
+      payment_history: [{ data: null, error: null, count: 0 }],
+    });
+
+    const result = await approvePayment('sub-1');
+
+    expect(result).toEqual({ ok: true });
+    // payment_history solo debió consultarse una vez (el conteo de STEP 4);
+    // no debió insertar un pago duplicado, ni marcar la orden completada.
+    expect(mockSupabase.fromCalls.filter((t) => t === 'payment_history')).toHaveLength(1);
+    expect(mockSupabase.fromCalls).not.toContain('orders');
+  });
 });
