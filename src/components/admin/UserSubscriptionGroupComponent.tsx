@@ -101,7 +101,8 @@ export function UserSubscriptionGroupComponent({
                   const isWaitingReplacement = sub.status === 'esperando_reposicion';
                   const isFrozen = isFrozenSubscriptionStatus(sub.status);
                   const days = !isFrozen && sub.next_renewal ? getDaysUntilExpiry(sub.next_renewal) : null;
-                  const isSoon = days !== null && days <= 5;
+                  const isTerminal = sub.status === 'cancelled' || sub.status === 'expired';
+                  const isSoon = !isTerminal && days !== null && days <= 5;
                   const isPending = sub.status === 'pending_approval' || sub.status === 'procesando_credenciales';
                   const trafficClass = days !== null && days > 5
                     ? 'bg-emerald-500/15 text-emerald-100'
