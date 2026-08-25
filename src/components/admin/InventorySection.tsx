@@ -35,7 +35,12 @@ const emptyService: EditableService = {
   is_featured: false,
   is_upcoming: false,
   requires_email: false,
+  color: null,
+  secondary_color: null,
 };
+
+const DEFAULT_COLOR = '#1a6fff';
+const DEFAULT_SECONDARY_COLOR = '#0d9488';
 
 export function InventorySection() {
   const [services, setServices] = useState<Service[]>([]);
@@ -72,7 +77,7 @@ export function InventorySection() {
   const fetchServices = async () => {
     const { data } = await supabase
       .from('services')
-      .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email')
+      .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
       .order('sort_order');
     setServices((data as Service[]) || []);
     setLoading(false);
@@ -87,6 +92,10 @@ export function InventorySection() {
     if (!editing) return;
     setSaving(true);
     try {
+      const colorPayload = {
+        color: editing.color || null,
+        secondary_color: isComboCategory ? (editing.secondary_color || null) : null,
+      };
       if (editing.id) {
         const { error } = await supabase
           .from('services')
@@ -108,6 +117,7 @@ export function InventorySection() {
             is_featured: editing.is_featured ?? false,
             is_upcoming: editing.is_upcoming ?? false,
             requires_email: editing.requires_email ?? false,
+            ...colorPayload,
           })
           .eq('id', editing.id);
         if (error) throw error;
@@ -130,6 +140,7 @@ export function InventorySection() {
           is_featured: editing.is_featured ?? false,
           is_upcoming: editing.is_upcoming ?? false,
           requires_email: editing.requires_email ?? false,
+          ...colorPayload,
         });
         if (error) throw error;
       }
@@ -195,21 +206,28 @@ export function InventorySection() {
 
   const getServiceLogo = (service: Service) => {
     const name = service.name.toLowerCase();
-    if (name.includes('netflix')) return { label: 'N', color: '#e50914' };
-    if (name.includes('disney')) return { label: 'D+', color: '#0063e5' };
-    if (name.includes('max')) return { label: 'M', color: '#002be2' };
-    if (name.includes('spotify')) return { label: 'S', color: '#1db954' };
-    if (name.includes('hbo')) return { label: 'H', color: '#5822b4' };
-    if (service.category === 'gaming_subscription') {
-      const initials = service.name
-        .split(' ')
-        .map((part) => part[0] ?? '')
-        .join('')
-        .slice(0, 2)
-        .toUpperCase();
-      return { label: initials || 'G', color: '#ff6600' };
+    const label = service.category === 'gaming_subscription'
+      ? (service.name.split(' ').map((part) => part[0] ?? '').join('').slice(0, 2).toUpperCase() || 'G')
+      : service.name.slice(0, 1).toUpperCase();
+
+    if (service.color) {
+      return {
+        label,
+        background: service.secondary_color
+          ? `linear-gradient(135deg, ${service.color}, ${service.secondary_color})`
+          : service.color,
+      };
     }
-    return { label: service.name.slice(0, 1).toUpperCase(), color: '#334155' };
+
+    if (name.includes('netflix')) return { label: 'N', background: '#e50914' };
+    if (name.includes('disney')) return { label: 'D+', background: '#0063e5' };
+    if (name.includes('max')) return { label: 'M', background: '#002be2' };
+    if (name.includes('spotify')) return { label: 'S', background: '#1db954' };
+    if (name.includes('hbo')) return { label: 'H', background: '#5822b4' };
+    if (service.category === 'gaming_subscription') {
+      return { label, background: '#ff6600' };
+    }
+    return { label, background: '#334155' };
   };
 
   const filteredServices = useMemo(() => {
@@ -323,6 +341,39 @@ export function InventorySection() {
             className={inputClass}
             placeholder="Popular, Nuevo, Oferta..."
           />
+        </DrawerField>
+        <DrawerField label={isComboCategory ? 'Color 1' : 'Color'}>
+          <input
+            type="color"
+            value={editing?.color || DEFAULT_COLOR}
+            onChange={e => setEditing(prev => prev ? { ...prev, color: e.target.value } : null)}
+            className="w-full h-12 rounded-xl border border-border bg-secondary p-0"
+          />
+        </DrawerField>
+        {isComboCategory && (
+          <DrawerField label="Color 2 (combo)">
+            <input
+              type="color"
+              value={editing?.secondary_color || DEFAULT_SECONDARY_COLOR}
+              onChange={e => setEditing(prev => prev ? { ...prev, secondary_color: e.target.value } : null)}
+              className="w-full h-12 rounded-xl border border-border bg-secondary p-0"
+            />
+          </DrawerField>
+        )}
+        <DrawerField label="Vista previa del color" full>
+          <div
+            className="h-14 rounded-xl border border-border"
+            style={{
+              background: isComboCategory
+                ? `linear-gradient(135deg, ${editing?.color || DEFAULT_COLOR}, ${editing?.secondary_color || DEFAULT_SECONDARY_COLOR})`
+                : (editing?.color || DEFAULT_COLOR),
+            }}
+          />
+          <p className="text-[10px] text-muted-foreground mt-1">
+            {isComboCategory
+              ? 'Los dos colores del combo se combinan en degradado en la tienda y en el inventario.'
+              : 'Si no elegís un color, se usa el estilo automático por nombre de servicio.'}
+          </p>
         </DrawerField>
         <DrawerField label="Escala de Imagen (%)" full>
           <div className="px-3">
@@ -553,7 +604,7 @@ export function InventorySection() {
                   <td data-l="">
                     <div
                       className="flex h-10 w-10 items-center justify-center rounded-[5px] text-sm font-semibold text-white"
-                      style={{ backgroundColor: logo.color }}
+                      style={{ background: logo.background }}
                     >
                       {logo.label}
                     </div>

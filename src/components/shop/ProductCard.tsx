@@ -238,11 +238,15 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const priceText = formatPrice(displayPrice);
   const scale = (selected.image_scale ?? 100) / 100;
   const serviceName = selected.group_name || selected.name;
-  const serviceStyles = getServiceStyles(serviceName);
+  const serviceStyles = getServiceStyles(serviceName, selected.color, selected.secondary_color);
   const matchedSubscription = activeSubsByServiceName?.get(normalizeText(serviceName));
 
   const emailPromptAccent = emailPromptVariant
-    ? getServiceStyles(emailPromptVariant.group_name || emailPromptVariant.name).accent
+    ? getServiceStyles(
+        emailPromptVariant.group_name || emailPromptVariant.name,
+        emailPromptVariant.color,
+        emailPromptVariant.secondary_color,
+      ).accent
     : serviceStyles.accent;
 
   // get_public_stock() agrupa por service_name exacto y cubre TODAS las

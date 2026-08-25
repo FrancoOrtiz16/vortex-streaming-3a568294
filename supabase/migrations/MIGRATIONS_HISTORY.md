@@ -241,6 +241,15 @@ corresponden a un servicio del catálogo propio. Se agrega `product_name`
 nombre del proveedor) y `service_id` pasa a ser puramente informativo
 (opcional, solo para heredar duración/tipo de cuenta cuando sí aplica).
 
+### 2026-08-25 — Color de producto/combo en `services`
+Agrega `color` (hex, nullable, aplica a cualquier producto) y
+`secondary_color` (hex, nullable, solo se usa cuando el producto es un
+combo) a `services`, editables desde el formulario de inventario. Si
+`color` es null se mantiene el estilo automático por nombre que ya existía
+en `serviceStyles.ts`/`getServiceLogo()`; si el combo define ambos colores
+se combinan en un degradado diagonal tanto en la tienda como en el ícono
+del admin.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

@@ -1393,6 +1393,7 @@ export type Database = {
           account_type: string | null
           badge: string | null
           category: string
+          color: string | null
           created_at: string
           description: string
           duration_days: number | null
@@ -1408,6 +1409,7 @@ export type Database = {
           plan_type: string
           price: number
           requires_email: boolean
+          secondary_color: string | null
           sort_order: number
           tier_name: string | null
           updated_at: string
@@ -1416,6 +1418,7 @@ export type Database = {
           account_type?: string | null
           badge?: string | null
           category?: string
+          color?: string | null
           created_at?: string
           description?: string
           duration_days?: number | null
@@ -1431,6 +1434,7 @@ export type Database = {
           plan_type?: string
           price?: number
           requires_email?: boolean
+          secondary_color?: string | null
           sort_order?: number
           tier_name?: string | null
           updated_at?: string
@@ -1439,6 +1443,7 @@ export type Database = {
           account_type?: string | null
           badge?: string | null
           category?: string
+          color?: string | null
           created_at?: string
           description?: string
           duration_days?: number | null
@@ -1454,6 +1459,7 @@ export type Database = {
           plan_type?: string
           price?: number
           requires_email?: boolean
+          secondary_color?: string | null
           sort_order?: number
           tier_name?: string | null
           updated_at?: string

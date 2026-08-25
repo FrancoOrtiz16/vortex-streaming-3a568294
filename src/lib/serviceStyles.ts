@@ -4,7 +4,61 @@ export interface ServiceStyles {
   border: string;
 }
 
-export const getServiceStyles = (serviceName: string): ServiceStyles => {
+const hexToRgb = (hex: string) => {
+  const clean = hex.replace('#', '').trim();
+  const normalized = clean.length === 3
+    ? clean.split('').map((c) => c + c).join('')
+    : clean;
+  const value = parseInt(normalized, 16);
+  return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 };
+};
+
+const rgba = (hex: string, alpha: number) => {
+  const { r, g, b } = hexToRgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+
+const darken = (hex: string, factor: number) => {
+  const { r, g, b } = hexToRgb(hex);
+  const d = (channel: number) => Math.round(channel * factor);
+  return `rgb(${d(r)}, ${d(g)}, ${d(b)})`;
+};
+
+const isValidHex = (value: string | null | undefined): value is string =>
+  !!value && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim());
+
+// Los colores elegidos en el inventario se usan tal cual como acento, pero el
+// fondo de la tarjeta se oscurece para mantener el mismo look "oscuro con
+// tinte de color" que ya tienen las tarjetas mapeadas por nombre más abajo.
+const buildCustomStyles = (color: string, secondaryColor?: string | null): ServiceStyles => {
+  const base = darken(color, 0.16);
+  const mid = darken(color, 0.28);
+
+  if (isValidHex(secondaryColor)) {
+    const secondaryBase = darken(secondaryColor, 0.16);
+    return {
+      background: `linear-gradient(135deg, ${base} 0%, ${mid} 45%, ${secondaryBase} 100%)`,
+      accent: color,
+      border: rgba(secondaryColor, 0.35),
+    };
+  }
+
+  return {
+    background: `linear-gradient(135deg, ${base} 0%, ${mid} 50%, ${base} 100%)`,
+    accent: color,
+    border: rgba(color, 0.3),
+  };
+};
+
+export const getServiceStyles = (
+  serviceName: string,
+  color?: string | null,
+  secondaryColor?: string | null,
+): ServiceStyles => {
+  if (isValidHex(color)) {
+    return buildCustomStyles(color, secondaryColor);
+  }
+
   const key = String(serviceName || '').toLowerCase();
 
   if (key.includes('netflix')) {

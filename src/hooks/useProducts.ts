@@ -21,6 +21,8 @@ export interface Product {
   is_featured: boolean;
   is_upcoming: boolean;
   requires_email: boolean;
+  color: string | null;
+  secondary_color: string | null;
 }
 
 interface ServiceRow {
@@ -41,6 +43,8 @@ interface ServiceRow {
   is_featured: boolean;
   is_upcoming: boolean;
   requires_email: boolean;
+  color: string | null;
+  secondary_color: string | null;
 }
 
 export function useProducts() {
@@ -76,6 +80,8 @@ export function useProducts() {
           is_featured: false,
           is_upcoming: false,
           requires_email: false,
+          color: null,
+          secondary_color: null,
         }));
 
         setProducts(fallback);
@@ -87,7 +93,7 @@ export function useProducts() {
       try {
         const { data, error: supabaseError } = await supabase
           .from('services')
-          .select('id, name, description, price, category, image_url, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email')
+          .select('id, name, description, price, category, image_url, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
           .eq('is_available', true)
           .eq('is_upcoming', false)
           .order('sort_order', { ascending: true });
@@ -112,6 +118,8 @@ export function useProducts() {
           is_featured: Boolean(item.is_featured ?? false),
           is_upcoming: Boolean(item.is_upcoming ?? false),
           requires_email: Boolean(item.requires_email ?? false),
+          color: item.color ?? null,
+          secondary_color: item.secondary_color ?? null,
         }));
 
         if (!isMounted) return;
