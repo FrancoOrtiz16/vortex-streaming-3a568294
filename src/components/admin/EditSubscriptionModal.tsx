@@ -178,12 +178,18 @@ export function EditSubscriptionModal({
 
           if (error) {
             console.warn('Error fetching reposicion_started_at:', error);
+            if (subscription.status === 'esperando_reposicion') {
+              toast.error('No se pudo verificar desde cuándo está en pausa esta suscripción; si la reactivás ahora, no se repondrán días automáticamente.');
+            }
             return;
           }
 
           setReposicionStartedAt((data as any)?.reposicion_started_at ?? null);
         } catch (err) {
           console.warn('Error fetching reposicion_started_at:', err);
+          if (subscription.status === 'esperando_reposicion') {
+            toast.error('No se pudo verificar desde cuándo está en pausa esta suscripción; si la reactivás ahora, no se repondrán días automáticamente.');
+          }
         }
       };
 
@@ -308,7 +314,7 @@ export function EditSubscriptionModal({
       const startedAt = new Date(hasTimezone ? reposicionStartedAt : `${reposicionStartedAt}Z`);
       const now = new Date();
       const msElapsed = now.getTime() - startedAt.getTime();
-      reposicionDaysToAdd = Math.max(0, Math.floor(msElapsed / (24 * 60 * 60 * 1000)));
+      reposicionDaysToAdd = Math.max(0, Math.ceil(msElapsed / (24 * 60 * 60 * 1000)));
     }
 
     if (isCombo && comboItems.length > 0) {
