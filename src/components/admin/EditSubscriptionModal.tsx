@@ -680,7 +680,11 @@ export function EditSubscriptionModal({
       return;
     }
 
-    const cleanPhone = phone.replace(/[\s()+-.]/g, '');
+    const cleanPhone = normalizePhone(phone);
+    if (!cleanPhone) {
+      toast.error('No se encontró un teléfono válido');
+      return;
+    }
     let message = '';
 
     if (isCombo && comboItems.length > 0) {
