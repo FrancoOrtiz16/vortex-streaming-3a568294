@@ -204,6 +204,7 @@ export default function AdminSubscriptionsNew() {
         .sort((a, b) => (a.service_name || '').localeCompare(b.service_name || ''));
       const activeSubscriptionCount = subscriptions.filter((sub) => isActiveSubscription(sub.status)).length;
       const anyExpiringSoon = subscriptions.some((sub) => {
+        if (sub.status === 'expired' || sub.status === 'cancelled') return false;
         if (!sub.next_renewal) return false;
         const days = getDaysUntilExpiry(sub.next_renewal);
         return days !== null && days <= 5;
