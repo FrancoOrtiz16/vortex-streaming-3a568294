@@ -378,7 +378,7 @@ export function ManualSubscriptionModal({
         return;
       }
       const startDate = form.startDate || getVETDateString();
-      const approvalDate = new Date(startDate);
+      const approvalDate = new Date(`${startDate}T00:00:00-04:00`);
       const autoCalculatedExpiryDate = calculateNextRenewal({
         isFirstApproval: true,
         currentExpiry: null,
