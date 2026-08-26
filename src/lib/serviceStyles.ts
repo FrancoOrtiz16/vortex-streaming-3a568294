@@ -80,12 +80,12 @@ const ensureReadableAccent = (hex: string) => {
   return hslToHex(h, targetS, targetL);
 };
 
-// Glow "fosforescente" para el precio: un núcleo blanco pegado a la letra
-// (como en un cartel de neón) más un halo del color de acento hacia afuera,
-// para que el precio resalte incluso sobre tarjetas muy oscuras.
+// Glow "fosforescente" para el precio: un halo sutil del color de acento
+// justo detrás de la letra, sin difuminar los dígitos, para que resalte
+// incluso sobre tarjetas muy oscuras sin verse borroso.
 export const priceGlowStyle = (color: string) => ({
   color,
-  textShadow: `0 0 2px #fff, 0 0 6px #fff, 0 0 12px ${color}, 0 0 22px ${color}, 0 0 36px ${color}99`,
+  textShadow: `0 0 4px ${color}aa, 0 0 10px ${color}80`,
 });
 
 // Los colores elegidos en el inventario se usan (aclarados si hace falta) como
