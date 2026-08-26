@@ -92,6 +92,11 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
       .eq('id', id)
       .maybeSingle();
     if (!data) return null;
+    // Solo alertar cuando el pago realmente necesita revisión. Las filas que
+    // se insertan ya con status 'approved' (aprobación de renovación, orden
+    // gaming o alta manual) son registros de auditoría, no compras nuevas:
+    // el admin ya generó ese evento él mismo, así que no debe re-notificarse.
+    if (data.status !== 'pending_approval') return null;
     const [customerName, rate, serviceName] = await Promise.all([
       getCustomerName(data.user_id),
       getUsdVesRate(),
