@@ -80,11 +80,12 @@ const ensureReadableAccent = (hex: string) => {
   return hslToHex(h, targetS, targetL);
 };
 
-// Glow "fosforescente" para el precio: mismo patrón que ya usa HeroSection,
-// centralizado acá para que todas las tarjetas de producto se vean iguales.
+// Glow "fosforescente" para el precio: un núcleo blanco pegado a la letra
+// (como en un cartel de neón) más un halo del color de acento hacia afuera,
+// para que el precio resalte incluso sobre tarjetas muy oscuras.
 export const priceGlowStyle = (color: string) => ({
   color,
-  textShadow: `0 0 6px ${color}, 0 0 18px ${color}99, 0 0 32px ${color}66`,
+  textShadow: `0 0 2px #fff, 0 0 6px #fff, 0 0 12px ${color}, 0 0 22px ${color}, 0 0 36px ${color}99`,
 });
 
 // Los colores elegidos en el inventario se usan (aclarados si hace falta) como

@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useProducts, Product } from '@/hooks/useProducts';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { useCurrency } from '@/context/CurrencyContext';
-import { getServiceStyles } from '@/lib/serviceStyles';
+import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
 
 const Stat = ({ value, label }: { value: string; label: string }) => (
   <div>
@@ -48,13 +48,7 @@ const RightProduct = ({
     </div>
 
     <div className="text-right">
-      <div
-        className="font-display font-bold text-lg"
-        style={{
-          color: priceColor,
-          textShadow: `0 0 6px ${priceColor}, 0 0 18px ${priceColor}99, 0 0 32px ${priceColor}66`,
-        }}
-      >
+      <div className="font-display font-bold text-lg" style={priceGlowStyle(priceColor)}>
         {price}
       </div>
       {priceSmall && <small className="mut">{priceSmall}</small>}
