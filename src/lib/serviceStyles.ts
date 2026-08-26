@@ -27,25 +27,61 @@ const darken = (hex: string, factor: number) => {
 const isValidHex = (value: string | null | undefined): value is string =>
   !!value && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim());
 
-// Los colores elegidos en el inventario se usan tal cual como acento, pero el
-// fondo de la tarjeta se oscurece para mantener el mismo look "oscuro con
-// tinte de color" que ya tienen las tarjetas mapeadas por nombre más abajo.
+const hexToHsl = (hex: string) => {
+  const { r, g, b } = hexToRgb(hex);
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  let h = 0;
+  let s = 0;
+  const d = max - min;
+  if (d !== 0) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    switch (max) {
+      case rn: h = ((gn - bn) / d) % 6; break;
+      case gn: h = (bn - rn) / d + 2; break;
+      default: h = (rn - gn) / d + 4; break;
+    }
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return { h, s, l };
+};
+
+// El texto del precio usa este color de acento. Si el color elegido en el
+// inventario es oscuro, se aclara para que siga siendo legible sobre el
+// fondo de la tarjeta (que se genera a partir del mismo color, oscurecido).
+const ensureReadableAccent = (hex: string) => {
+  const { h, s, l } = hexToHsl(hex);
+  const targetL = Math.max(l, 0.6);
+  const targetS = Math.max(s, 0.55);
+  return `hsl(${Math.round(h)}, ${Math.round(targetS * 100)}%, ${Math.round(targetL * 100)}%)`;
+};
+
+// Los colores elegidos en el inventario se usan (aclarados si hace falta) como
+// acento, pero el fondo de la tarjeta se oscurece para mantener el mismo look
+// "oscuro con tinte de color" que ya tienen las tarjetas mapeadas por nombre
+// más abajo.
 const buildCustomStyles = (color: string, secondaryColor?: string | null): ServiceStyles => {
   const base = darken(color, 0.16);
   const mid = darken(color, 0.28);
+  const accent = ensureReadableAccent(color);
 
   if (isValidHex(secondaryColor)) {
     const secondaryBase = darken(secondaryColor, 0.16);
     return {
       background: `linear-gradient(135deg, ${base} 0%, ${mid} 45%, ${secondaryBase} 100%)`,
-      accent: color,
+      accent,
       border: rgba(secondaryColor, 0.35),
     };
   }
 
   return {
     background: `linear-gradient(135deg, ${base} 0%, ${mid} 50%, ${base} 100%)`,
-    accent: color,
+    accent,
     border: rgba(color, 0.3),
   };
 };
