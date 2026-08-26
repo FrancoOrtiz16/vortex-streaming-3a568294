@@ -21,7 +21,6 @@ const AdminAccess = lazy(() => import("./pages/AdminAccess"));
 const AuthPage = lazy(() => import("./pages/AuthPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
 const CartPage = lazy(() => import("./pages/CartPage"));
-const Catalog = lazy(() => import("./pages/Catalog"));
 const ProfilePage = lazy(() => import("./pages/Profile"));
 const ResellerDashboard = lazy(() => import("./pages/ResellerDashboard"));
 const ResellerPriceComparison = lazy(() => import("./pages/ResellerPriceComparison"));
@@ -73,11 +72,6 @@ function AppContent() {
                 <MaintenanceGuard>
                 <Routes>
                   <Route path="/" element={<Index />} />
-                  <Route path="/catalog" element={
-                    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando catálogo...</div>}>
-                      <Catalog />
-                    </Suspense>
-                  } />
                   <Route path="/auth" element={
                     <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
                       <AuthPage />

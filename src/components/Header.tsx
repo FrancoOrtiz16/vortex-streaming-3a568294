@@ -15,16 +15,13 @@ const Header = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const handleNavScroll = (targetId: string, fallbackPath?: string) => {
+  const handleNavScroll = (targetId: string) => {
     // If we're already on the homepage, try to scroll to the element
     if (location.pathname === '/') {
       const el = document.getElementById(targetId);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return;
       }
-      // If element not found, optionally navigate to fallback
-      if (fallbackPath) navigate(fallbackPath);
       return;
     }
 
@@ -49,7 +46,7 @@ const Header = () => {
           <Link to="/">
             <button className="on">Inicio</button>
           </Link>
-          <button onClick={() => handleNavScroll('catalogo', '/catalog')}>Catálogo</button>
+          <button onClick={() => handleNavScroll('catalogo')}>Catálogo</button>
           <button onClick={() => handleNavScroll('how-it-works')}>
             Cómo funciona
           </button>
