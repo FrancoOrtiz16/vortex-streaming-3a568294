@@ -31,6 +31,8 @@ const ComboServiceManager = ({ comboServiceId, isCombo, services }: ComboService
         return {
           ...item,
           serviceName: service?.name || 'Servicio no disponible',
+          planType: service?.plan_type,
+          price: service?.price,
           requiresEmail: Boolean(service?.requires_email),
         };
       })
@@ -169,7 +171,12 @@ const ComboServiceManager = ({ comboServiceId, isCombo, services }: ComboService
                         onClick={() => handleAddService(service.id)}
                         className="w-full flex items-center justify-between gap-2 text-left px-4 py-3 text-sm hover:bg-secondary transition-colors"
                       >
-                        <span>{service.name}</span>
+                        <span>
+                          {service.name}
+                          {service.plan_type && (
+                            <span className="text-muted-foreground"> · {service.plan_type} · ${service.price.toFixed(2)}</span>
+                          )}
+                        </span>
                         {service.requires_email && (
                           <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-500 shrink-0">
                             Requiere correo
@@ -196,7 +203,12 @@ const ComboServiceManager = ({ comboServiceId, isCombo, services }: ComboService
                 <div key={item.id} className="flex items-center justify-between rounded-2xl border border-border bg-secondary p-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium text-foreground">{item.serviceName}</p>
+                      <p className="text-sm font-medium text-foreground">
+                        {item.serviceName}
+                        {item.planType && (
+                          <span className="text-muted-foreground font-normal"> · {item.planType} · ${item.price?.toFixed(2)}</span>
+                        )}
+                      </p>
                       {item.requiresEmail && (
                         <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-500">
                           Requiere correo del cliente

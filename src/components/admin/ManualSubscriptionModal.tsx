@@ -558,7 +558,7 @@ export function ManualSubscriptionModal({
             <SelectContent className="z-[60]">
               {services.map((svc) => (
                 <SelectItem key={svc.id} value={svc.id}>
-                  {svc.name} {svc.plan_type ? `· ${svc.plan_type}` : ''}
+                  {svc.name} {svc.plan_type ? `· ${svc.plan_type}` : ''} · ${svc.price.toFixed(2)}
                 </SelectItem>
               ))}
             </SelectContent>

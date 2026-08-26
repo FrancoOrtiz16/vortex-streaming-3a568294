@@ -147,7 +147,7 @@ export function ProviderCostsSection() {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [tipoFilter, setTipoFilter] = useState<'all' | 'profile' | 'account'>('all');
-  const [serviceOptions, setServiceOptions] = useState<Array<{ id: string; name: string }>>([]);
+  const [serviceOptions, setServiceOptions] = useState<Array<{ id: string; name: string; plan_type?: string }>>([]);
   const [servicePricesById, setServicePricesById] = useState<Record<string, number>>({});
   const [servicePricesByName, setServicePricesByName] = useState<Record<string, number>>({});
   const [resellerPriceDefaults, setResellerPriceDefaults] = useState<ResellerPriceOverrideRow[]>([]);
@@ -243,12 +243,12 @@ export function ProviderCostsSection() {
   const fetchServiceNames = async () => {
     const { data, error } = await supabase
       .from('services')
-      .select('id, name, price')
+      .select('id, name, price, plan_type')
       .order('name', { ascending: true });
 
     if (!error && data) {
-      const services = (data as Array<{ id: string; name: string; price?: number }> ) || [];
-      setServiceOptions(services.map((s) => ({ id: s.id, name: s.name })));
+      const services = (data as Array<{ id: string; name: string; price?: number; plan_type?: string }> ) || [];
+      setServiceOptions(services.map((s) => ({ id: s.id, name: s.name, plan_type: s.plan_type })));
       const byId: Record<string, number> = {};
       const byName: Record<string, number> = {};
       services.forEach((s) => {
@@ -724,7 +724,7 @@ export function ProviderCostsSection() {
                     <option value="">Selecciona un servicio</option>
                     {serviceOptions.map((service) => (
                       <option key={service.id} value={service.id}>
-                        {service.name}
+                        {service.name}{service.plan_type ? ` · ${service.plan_type}` : ''}
                       </option>
                     ))}
                   </select>
