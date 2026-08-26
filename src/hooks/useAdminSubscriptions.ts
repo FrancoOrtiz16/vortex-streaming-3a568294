@@ -37,7 +37,7 @@ export const useAdminSubscriptions = (searchTerm: string = '', filterStatus: str
       // Filtro de búsqueda por cliente o servicio
       // Lookup de perfiles aparte para evitar joins no soportados
       const userIds = Array.from(new Set((data || []).map((s: any) => s.user_id).filter(Boolean)));
-      let profilesMap: Record<string, { email: string | null; display_name: string | null }> = {};
+      const profilesMap: Record<string, { email: string | null; display_name: string | null }> = {};
       if (userIds.length) {
         const { data: pData } = await supabase
           .from('profiles')

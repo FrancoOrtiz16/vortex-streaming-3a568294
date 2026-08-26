@@ -146,7 +146,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     // En primera aprobación, la fecha ya fue calculada y guardada por
     // createNewSubscriptionInstance al crear la suscripción. Recalcularla
     // aquí causaba una doble suma de días. No tocar fechas en compras nuevas.
-    let updatePayload: Record<string, any> = { status: 'active' };
+    const updatePayload: Record<string, any> = { status: 'active' };
 
     if (!isFirstApproval) {
       const nextRenewDate = calculateNextRenewal({
