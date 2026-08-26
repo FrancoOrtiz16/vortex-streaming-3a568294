@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   Plus,
   Pencil,
@@ -8,6 +8,9 @@ import {
   ToggleLeft,
   CheckCircle2,
   Search,
+  Info,
+  MoreHorizontal,
+  BarChart2,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -86,7 +89,26 @@ const emptyCost: ProviderCostForm = {
   provider_id: null,
 };
 
-const formatMoney = (value: number) => `$${value.toFixed(2)}`;
+const moneyFormatter = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const formatMoney = (value: number) => moneyFormatter.format(value);
+const formatGain = (value: number) => `${value > 0 ? '+' : ''}${formatMoney(value)}`;
+
+const gainPillStyle = (profit: number): CSSProperties => ({
+  display: 'inline-flex',
+  alignItems: 'center',
+  padding: '4px 10px',
+  borderRadius: 8,
+  fontWeight: 700,
+  fontSize: 13,
+  background: profit > 0 ? 'rgba(34,197,94,0.14)' : profit < 0 ? 'rgba(239,68,68,0.16)' : 'rgba(96,165,250,0.14)',
+  color: profit > 0 ? '#4ade80' : profit < 0 ? '#f87171' : '#60a5fa',
+  border: profit < 0 ? '0.5px solid rgba(239,68,68,0.4)' : '0.5px solid transparent',
+});
 
 // Costo real, perfiles activos/libres y ganancia por perfil: una sola
 // definición usada por la tabla de escritorio, las tarjetas móviles y
@@ -921,16 +943,51 @@ export function ProviderCostsSection() {
             <table className="w-full table-auto">
               <thead>
                 <tr>
+                  <th colSpan={2} style={{ fontSize: 9.5, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.28)', fontWeight: 700, padding: '6px 14px 4px', textTransform: 'uppercase' }}>
+                    Identidad
+                  </th>
+                  <th
+                    colSpan={3}
+                    className="hidden md:table-cell"
+                    style={{ fontSize: 9.5, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.28)', fontWeight: 700, padding: '6px 14px 4px', textTransform: 'uppercase', borderLeft: '1px solid rgba(255,255,255,0.12)' }}
+                  >
+                    Capacidad
+                  </th>
+                  <th
+                    colSpan={4}
+                    className="hidden md:table-cell"
+                    style={{ fontSize: 9.5, letterSpacing: '0.16em', color: 'rgba(74,222,128,0.55)', fontWeight: 700, padding: '6px 14px 4px', textTransform: 'uppercase', borderLeft: '1px solid rgba(255,255,255,0.12)', borderBottom: '2px solid rgba(34,197,94,0.28)' }}
+                  >
+                    Economía
+                  </th>
+                  <th className="hidden md:table-cell" style={{ borderLeft: '1px solid rgba(255,255,255,0.12)' }} />
+                  <th />
+                </tr>
+                <tr>
                   <th>Servicio</th>
                   <th>Tipo</th>
-                  <th>Costo/Cuenta</th>
-                  <th className="hidden md:table-cell">Perfiles</th>
-                  <th className="hidden md:table-cell">Perfiles activos</th>
-                  <th className="hidden md:table-cell">Perfiles libres</th>
-                  <th className="hidden md:table-cell">Costo real/perfil</th>
-                  <th className="hidden md:table-cell">Costo/Perfil</th>
+                  <th className="hidden md:table-cell text-center" style={{ borderLeft: '1px solid rgba(255,255,255,0.12)' }}>Perfiles</th>
+                  <th className="hidden md:table-cell text-center">Activos</th>
+                  <th className="hidden md:table-cell text-center">Libres</th>
+                  <th className="hidden md:table-cell" style={{ borderLeft: '1px solid rgba(255,255,255,0.12)' }}>Costo/Cuenta</th>
+                  <th className="hidden md:table-cell">
+                    <span className="inline-flex items-center gap-1">
+                      Costo real/perfil
+                      <span title="Calculado a partir de los perfiles activos reales de la cuenta">
+                        <Info className="w-2.5 h-2.5 opacity-45" />
+                      </span>
+                    </span>
+                  </th>
+                  <th className="hidden md:table-cell">
+                    <span className="inline-flex items-center gap-1">
+                      Costo/Perfil
+                      <span title="Valor cargado manualmente al registrar el costo">
+                        <Info className="w-2.5 h-2.5 opacity-45" />
+                      </span>
+                    </span>
+                  </th>
                   <th className="hidden md:table-cell">Ganancia/perfil</th>
-                  <th className="hidden md:table-cell">Notas</th>
+                  <th className="hidden md:table-cell" style={{ borderLeft: '1px solid rgba(255,255,255,0.12)' }}>Notas</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
@@ -981,14 +1038,45 @@ export function ProviderCostsSection() {
                           </span>
                         )}
                       </td>
-                      <td className="text-emerald-400 font-semibold tnum" data-l="Costo/Cuenta">{formatMoney(cost.cost_per_account)}</td>
-                      <td className="hidden md:table-cell text-center" data-l="Perfiles">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</td>
-                      <td className="hidden md:table-cell text-center" data-l="Perfiles activos">{econ.active}</td>
-                      <td className="hidden md:table-cell text-center" data-l="Perfiles libres">{econ.free}</td>
-                      <td className="hidden md:table-cell text-sky-400 font-semibold tnum" data-l="Costo real/perfil">{econ.realCostPerProfile === null ? '—' : formatMoney(econ.realCostPerProfile)}</td>
-                      <td className="hidden md:table-cell text-sky-400 font-semibold tnum" data-l="Costo/Perfil">{formatMoney(cost.cost_per_profile)}</td>
+                      {cost.tipo === 'profile' ? (
+                        <td colSpan={3} className="hidden md:table-cell text-center italic text-[11.5px]" style={{ color: 'var(--admin-text-hint, rgba(255,255,255,0.25))', borderLeft: '1px solid rgba(255,255,255,0.12)' }} data-l="Perfiles">
+                          No aplica &middot; costo fijo por perfil
+                        </td>
+                      ) : (
+                        <>
+                          <td className="hidden md:table-cell text-center tnum" style={{ borderLeft: '1px solid rgba(255,255,255,0.12)' }} data-l="Perfiles">{cost.profiles_per_account}</td>
+                          <td className="hidden md:table-cell text-center tnum" data-l="Perfiles activos">{econ.active}</td>
+                          <td className="hidden md:table-cell text-center tnum" data-l="Perfiles libres">{econ.free}</td>
+                        </>
+                      )}
+                      <td className="hidden md:table-cell tnum" style={{ borderLeft: '1px solid rgba(255,255,255,0.12)' }} data-l="Costo/Cuenta">
+                        {cost.tipo === 'profile' ? (
+                          <span style={{ color: 'var(--admin-text-hint, rgba(255,255,255,0.25))' }}>&mdash;</span>
+                        ) : (
+                          <span className="text-emerald-400 font-semibold">{formatMoney(cost.cost_per_account)}</span>
+                        )}
+                      </td>
+                      <td className="hidden md:table-cell tnum" data-l="Costo real/perfil">
+                        {econ.realCostPerProfile === null ? (
+                          <span style={{ color: 'var(--admin-text-hint, rgba(255,255,255,0.25))' }}>&mdash;</span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 font-semibold text-sky-400">
+                            <BarChart2 className="w-2.5 h-2.5 opacity-80" />
+                            {formatMoney(econ.realCostPerProfile)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="hidden md:table-cell tnum" data-l="Costo/Perfil">
+                        <span
+                          className="inline-flex items-center gap-1 text-[rgba(255,255,255,0.55)]"
+                          style={{ borderBottom: '1px dashed rgba(255,255,255,0.25)', paddingBottom: 1 }}
+                        >
+                          <Pencil className="w-2.5 h-2.5 opacity-55" />
+                          {formatMoney(cost.cost_per_profile)}
+                        </span>
+                      </td>
                       <td className="hidden md:table-cell" data-l="Ganancia/perfil">
-                        <div className={`font-semibold tnum ${econ.profit > 0 ? 'text-green-400' : econ.profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(econ.profit)}</div>
+                        <span className="tnum" style={gainPillStyle(econ.profit)}>{formatGain(econ.profit)}</span>
                         {cost.tipo !== 'profile' && (
                           <div className="text-[11px] text-muted-foreground mt-1">{econ.active} activos / {econ.free} libres</div>
                         )}
@@ -998,7 +1086,16 @@ export function ProviderCostsSection() {
                           </div>
                         )}
                       </td>
-                      <td className="hidden md:table-cell max-w-[220px] truncate text-muted-foreground" data-l="Notas">{cost.notes || '—'}</td>
+                      <td className="hidden md:table-cell text-muted-foreground" style={{ borderLeft: '1px solid rgba(255,255,255,0.12)' }} data-l="Notas">
+                        {cost.notes ? (
+                          <span className="inline-flex items-center gap-1.5 max-w-[220px]">
+                            <span className="truncate">{cost.notes}</span>
+                            {cost.notes.length > 28 && <MoreHorizontal className="w-3 h-3 opacity-50 shrink-0" />}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
                       <td data-l="">
                         <div className="acts flex items-center gap-2 justify-end">
                           <button
@@ -1080,37 +1177,56 @@ export function ProviderCostsSection() {
                   )}
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                  <div className="rounded-lg bg-secondary/50 p-2">
-                    <div className="text-[11px] text-muted-foreground">Costo/Cuenta</div>
-                    <div className="font-semibold text-emerald-400">{formatMoney(cost.cost_per_account)}</div>
+                {cost.tipo === 'profile' ? (
+                  <div className="mt-3 rounded-lg bg-secondary/50 p-2 text-center italic text-[11.5px]" style={{ color: 'var(--admin-text-hint, rgba(255,255,255,0.4))' }}>
+                    No aplica &middot; costo fijo por perfil
                   </div>
-                  <div className="rounded-lg bg-secondary/50 p-2">
-                    <div className="text-[11px] text-muted-foreground">Perfiles</div>
-                    <div className="font-semibold">{cost.tipo === 'profile' ? '—' : cost.profiles_per_account}</div>
+                ) : (
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                    <div className="rounded-lg bg-secondary/50 p-2">
+                      <div className="text-[11px] text-muted-foreground">Costo/Cuenta</div>
+                      <div className="font-semibold text-emerald-400">{formatMoney(cost.cost_per_account)}</div>
+                    </div>
+                    <div className="rounded-lg bg-secondary/50 p-2">
+                      <div className="text-[11px] text-muted-foreground">Perfiles</div>
+                      <div className="font-semibold">{cost.profiles_per_account}</div>
+                    </div>
+                    <div className="rounded-lg bg-secondary/50 p-2">
+                      <div className="text-[11px] text-muted-foreground">Perfiles Activos</div>
+                      <div className="font-semibold">{active}</div>
+                    </div>
+                    <div className="rounded-lg bg-secondary/50 p-2">
+                      <div className="text-[11px] text-muted-foreground">Perfiles Libres</div>
+                      <div className="font-semibold">{freeProfiles}</div>
+                    </div>
                   </div>
-                  <div className="rounded-lg bg-secondary/50 p-2">
-                    <div className="text-[11px] text-muted-foreground">Perfiles Activos</div>
-                    <div className="font-semibold">{active}</div>
-                  </div>
-                  <div className="rounded-lg bg-secondary/50 p-2">
-                    <div className="text-[11px] text-muted-foreground">Perfiles Libres</div>
-                    <div className="font-semibold">{freeProfiles}</div>
-                  </div>
-                </div>
+                )}
 
                 <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
                   <div className="rounded-lg bg-secondary/40 p-2">
                     <div className="text-[11px] text-muted-foreground">Costo real/perfil</div>
-                    <div className="font-semibold text-sky-400">{realCost === null ? '—' : formatMoney(realCost)}</div>
+                    <div className="font-semibold text-sky-400 inline-flex items-center gap-1">
+                      {realCost === null ? '—' : (
+                        <>
+                          <BarChart2 className="w-2.5 h-2.5 opacity-80" />
+                          {formatMoney(realCost)}
+                        </>
+                      )}
+                    </div>
                   </div>
                   <div className="rounded-lg bg-secondary/40 p-2">
                     <div className="text-[11px] text-muted-foreground">Costo/perfil</div>
-                    <div className="font-semibold text-sky-400">{formatMoney(cost.cost_per_profile)}</div>
+                    <div
+                      className="font-semibold text-[rgba(255,255,255,0.55)] inline-flex items-center gap-1"
+                      style={{ borderBottom: '1px dashed rgba(255,255,255,0.25)', paddingBottom: 1 }}
+                    >
+                      <Pencil className="w-2.5 h-2.5 opacity-55" />
+                      {formatMoney(cost.cost_per_profile)}
+                    </div>
                   </div>
                   <div className="rounded-lg bg-secondary/40 p-2">
                     <div className="text-[11px] text-muted-foreground">Ganancia/perfil</div>
-                    <div className={`font-semibold ${profit > 0 ? 'text-green-400' : profit < 0 ? 'text-red-400' : 'text-sky-400'}`}>{formatMoney(profit)}</div>
+                    <span style={{ ...gainPillStyle(profit), fontSize: 12, padding: '3px 8px' }}>{formatGain(profit)}</span>
                     {cost.tipo !== 'profile' && pricedCount > 0 && (
                       <div className="text-[10px] text-muted-foreground mt-0.5">
                         {pricedCount} real{estimatedCount > 0 ? ` · ${estimatedCount} est.` : ''}
@@ -1119,8 +1235,9 @@ export function ProviderCostsSection() {
                   </div>
                 </div>
 
-                <div className="mt-3 flex items-center gap-2">
+                <div className="mt-3 flex items-center gap-1.5">
                   <div className="text-xs text-muted-foreground line-clamp-1">{cost.notes || '—'}</div>
+                  {cost.notes && cost.notes.length > 28 && <MoreHorizontal className="w-3 h-3 opacity-50 shrink-0" />}
                 </div>
 
                 <div className="mt-3 flex items-center justify-end gap-2">
