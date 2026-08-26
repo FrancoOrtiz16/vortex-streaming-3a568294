@@ -62,8 +62,11 @@ Estas dos combinadas explican por qué el sitemap solo tiene 3 URLs (`/`, `/cata
 ## Pendiente (no corregido en esta pasada)
 
 1. **(Mayor esfuerzo) Rutas por producto + SSR/prerendering**: para indexar cada servicio individualmente y que las previsualizaciones de redes sociales muestren contenido específico por página, se necesita una URL propia por producto y algún mecanismo de renderizado en servidor o prerendering estático — esto es un cambio de arquitectura, no un fix puntual.
-   - **Corrección importante de contexto**: el catálogo real (`StandaloneCatalog`) vive embebido en la home (`/`, sección `#catalogo` vía `CatalogVault`). La ruta `/catalog` renderiza el mismo componente por separado, pero el botón "Catálogo" del header (`src/components/Header.tsx:18-32,52`) navega a `/` con scroll a `#catalogo` — `/catalog` casi nunca se usa en la práctica (solo como fallback improbable). Es decir: **`/catalog` es una ruta duplicada/secundaria, no la ubicación canónica del catálogo.** Cualquier futura URL por producto debería colgar de `/` (o de un prefijo nuevo tipo `/producto/:slug`), no de `/catalog`. Pendiente de decidir con el usuario qué hacer con la ruta `/catalog` (¿eliminarla, dejarla como alias, o quitarla del sitemap ya que duplica contenido de la home?).
 2. Deuda técnica general (270 `any`, warnings de `exhaustive-deps`) — no relacionada a indexación, se dejó fuera de esta pasada.
+
+### ~~Ruta duplicada `/catalog`~~ ✅ resuelto
+
+El catálogo real (`StandaloneCatalog`) vivía embebido en la home (`/`, sección `#catalogo` vía `CatalogVault`). La ruta `/catalog` renderizaba el mismo componente por separado, pero el botón "Catálogo" del header ya navegaba a `/` con scroll a `#catalogo` — `/catalog` casi nunca se usaba en la práctica. Se eliminó la ruta, la página, el fallback en `Header.tsx` y la entrada del sitemap, para no tener dos URLs indexables con el mismo contenido.
 
 ## Verificación realizada
 
