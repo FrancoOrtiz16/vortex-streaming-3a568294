@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Gamepad2, Loader2, ShoppingCart } from 'lucide-react';
 import { useGamingProducts, type GamingProduct } from '@/hooks/useGamingProducts';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
-import { getServiceStyles } from '@/lib/serviceStyles';
+import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import GamingTopupDialog from './GamingTopupDialog';
 
 const formatPrice = (value: number) =>
@@ -99,7 +99,7 @@ const GamingTopupGrid = () => {
                   <span className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.5)]">
                     Desde
                   </span>
-                  <span className="font-display font-bold text-xl sm:text-2xl" style={{ color: serviceStyles.accent }}>
+                  <span className="font-display font-bold text-xl sm:text-2xl" style={priceGlowStyle(serviceStyles.accent)}>
                     {formatPrice(cheapest)}
                   </span>
                 </div>

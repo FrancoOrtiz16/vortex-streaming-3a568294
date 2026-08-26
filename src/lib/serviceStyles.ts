@@ -51,15 +51,41 @@ const hexToHsl = (hex: string) => {
   return { h, s, l };
 };
 
+const hslToHex = (h: number, s: number, l: number) => {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (h < 60) { r = c; g = x; b = 0; }
+  else if (h < 120) { r = x; g = c; b = 0; }
+  else if (h < 180) { r = 0; g = c; b = x; }
+  else if (h < 240) { r = 0; g = x; b = c; }
+  else if (h < 300) { r = x; g = 0; b = c; }
+  else { r = c; g = 0; b = x; }
+  const toHex = (v: number) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+};
+
 // El texto del precio usa este color de acento. Si el color elegido en el
 // inventario es oscuro, se aclara para que siga siendo legible sobre el
 // fondo de la tarjeta (que se genera a partir del mismo color, oscurecido).
+// Se devuelve en hex porque el resto del código arma variantes con alfa
+// concatenando dígitos hex (ej. `${accent}66`) para glows y overlays.
 const ensureReadableAccent = (hex: string) => {
   const { h, s, l } = hexToHsl(hex);
   const targetL = Math.max(l, 0.6);
   const targetS = Math.max(s, 0.55);
-  return `hsl(${Math.round(h)}, ${Math.round(targetS * 100)}%, ${Math.round(targetL * 100)}%)`;
+  return hslToHex(h, targetS, targetL);
 };
+
+// Glow "fosforescente" para el precio: mismo patrón que ya usa HeroSection,
+// centralizado acá para que todas las tarjetas de producto se vean iguales.
+export const priceGlowStyle = (color: string) => ({
+  color,
+  textShadow: `0 0 6px ${color}, 0 0 18px ${color}99, 0 0 32px ${color}66`,
+});
 
 // Los colores elegidos en el inventario se usan (aclarados si hace falta) como
 // acento, pero el fondo de la tarjeta se oscurece para mantener el mismo look

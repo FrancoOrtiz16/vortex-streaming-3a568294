@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
-import { getServiceStyles } from '@/lib/serviceStyles';
+import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import { toast } from 'sonner';
 import type { GamingProduct } from '@/hooks/useGamingProducts';
 import type { GamingGroup } from './GamingTopupGrid';
@@ -213,7 +213,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                           )}
                         </div>
                         <div className="flex flex-col items-end shrink-0">
-                          <span className="font-display font-bold text-sm leading-tight" style={{ color: serviceStyles.accent }}>
+                          <span className="font-display font-bold text-sm leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
                             {formatPrice(price)}
                           </span>
                           <span className="text-[9px] text-white/35">{bsPrice(price)}</span>

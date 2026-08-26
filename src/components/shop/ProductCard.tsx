@@ -25,7 +25,7 @@ import { useResponsive } from '@/hooks/useResponsive';
 import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
 import { toast } from 'sonner';
 import { getDurationDaysFromLabel } from '@/lib/durationVariants';
-import { getServiceStyles } from '@/lib/serviceStyles';
+import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import { useComboEmailRequirementMap } from '@/hooks/useComboEmailRequirement';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -653,7 +653,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                       Agotado
                     </span>
                   ) : (
-                    <span className="text-[0.6875rem] sm:text-xs font-medium" style={{ color: serviceStyles.accent }}>
+                    <span className="text-[0.6875rem] sm:text-xs font-medium" style={priceGlowStyle(serviceStyles.accent)}>
                       {hasMultiple ? `Desde ${formatPrice(cheapestOfType)}` : formatPrice(cheapestOfType)}
                     </span>
                   )}
@@ -695,13 +695,13 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
             <span className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.5)]">
               Desde
             </span>
-            <span className="font-display font-bold text-xl sm:text-2xl" style={{ color: serviceStyles.accent }}>
+            <span className="font-display font-bold text-xl sm:text-2xl" style={priceGlowStyle(serviceStyles.accent)}>
               {formatPrice(cheapestPrice!)}
             </span>
           </div>
         ) : (
           <div className="font-display font-bold text-2xl sm:text-2.5xl md:text-3xl mb-2 sm:mb-4">
-            <span style={{ color: serviceStyles.accent }}>{priceText}</span>
+            <span style={priceGlowStyle(serviceStyles.accent)}>{priceText}</span>
           </div>
         )}
 
@@ -833,7 +833,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                               {!typeOutOfStock && (
                                 <div className="flex flex-col items-end shrink-0">
                                   <span className="text-[9px] uppercase tracking-wide text-white/40">Desde</span>
-                                  <span className="font-display font-bold text-lg leading-tight" style={{ color: serviceStyles.accent }}>
+                                  <span className="font-display font-bold text-lg leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
                                     {formatPrice(cheapestOfType)}
                                   </span>
                                   <span className="text-[10px] text-white/35">{bsPrice(cheapestOfType)}</span>
@@ -909,7 +909,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                                 )}
                               </div>
                               <div className="flex flex-col items-end shrink-0">
-                                <span className="font-display font-bold text-lg leading-tight" style={{ color: serviceStyles.accent }}>
+                                <span className="font-display font-bold text-lg leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
                                   {formatPrice(price)}
                                 </span>
                                 <span className="text-[10px] text-white/35">{bsPrice(price)}</span>
