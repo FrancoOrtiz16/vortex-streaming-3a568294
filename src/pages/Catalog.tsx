@@ -1,8 +1,15 @@
 import { Suspense } from 'react';
 import StandaloneCatalog from '@/components/shop/StandaloneCatalog';
 import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
+import { useSEO } from '@/hooks/useSEO';
 
 const Catalog = () => {
+  useSEO({
+    title: 'Catálogo de Streaming y Gaming | Vortex Streaming',
+    description: 'Explora todo el catálogo: Netflix, Disney+, Max, Spotify, combos y recargas de juegos como Free Fire y PUBG. Precios en dólares y bolívares, entrega inmediata.',
+    path: '/catalog',
+  });
+
   return (
     <EmergencyErrorBoundary level="page">
       <div

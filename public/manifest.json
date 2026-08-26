@@ -1,7 +1,7 @@
 {
   "name": "Vortex Streaming",
   "short_name": "Vortex",
-  "description": "Panel administrativo de Vortex Streaming",
+  "description": "Cuentas de streaming premium y recargas de juegos al mejor precio, con entrega inmediata.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

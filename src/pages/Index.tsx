@@ -1,5 +1,6 @@
 import { Suspense, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useSEO } from '@/hooks/useSEO';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
 import CatalogVault from '@/components/catalog/CatalogVault';
@@ -12,6 +13,12 @@ import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
 
 const Index = () => {
   const location = useLocation();
+
+  useSEO({
+    title: 'Vortex Streaming | Cuentas de Streaming Accesibles y Seguras',
+    description: 'Compra pantallas de Netflix, Disney+, Max, Spotify y más al mejor precio. Cuentas de streaming premium, seguras y con entrega inmediata.',
+    path: '/',
+  });
 
   useEffect(() => {
     const scrollTo = (location.state as any)?.scrollTo as string | undefined;

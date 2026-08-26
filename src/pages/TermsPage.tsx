@@ -1,10 +1,17 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useTermsText } from '@/hooks/useTermsText';
+import { useSEO } from '@/hooks/useSEO';
 import logo from '@/assets/vortex-logo.png';
 
 const TermsPage = () => {
   const { termsText, loading } = useTermsText();
+
+  useSEO({
+    title: 'Términos y Condiciones | Vortex Streaming',
+    description: 'Conoce los términos y condiciones de uso de Vortex Streaming para la compra de cuentas de streaming y recargas de juegos.',
+    path: '/terminos',
+  });
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-10 relative">
