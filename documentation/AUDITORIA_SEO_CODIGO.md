@@ -43,7 +43,7 @@ Estas dos combinadas explican por qué el sitemap solo tiene 3 URLs (`/`, `/cata
 - ~~Favicon no declarado explícitamente~~ ✅ corregido: se agregaron `<link rel="icon">` para `favicon.ico`/`favicon-32.png`/`favicon-16.png` en `index.html`.
 - ~~`manifest.json` con descripción de "Panel administrativo"~~ ✅ corregido: ahora describe la tienda pública.
 - ~~`og:locale es_ES`~~ ✅ corregido a `es_VE`.
-- Imágenes `og:image`/`twitter:image` (`index.html`) apuntan a dominios de terceros (`storage.googleapis.com/gpt-engineer-file-uploads/...`, `pub-...r2.dev`) — responden 200 hoy, pero es infraestructura ajena al proyecto y frágil a largo plazo. **No corregido**: requiere subir una imagen propia a un hosting del proyecto (ver sección "Pendiente" abajo).
+- ~~Imágenes `og:image`/`twitter:image` en dominios de terceros~~ ✅ corregido: se generó `public/og-image.png` (1200×630, con el logo y branding reales del sitio, renderizado con Playwright a partir de un template HTML con los colores/tipografía exactos del proyecto) y se actualizaron `og:image`, `twitter:image` y el campo `image` del JSON-LD para apuntar a `https://vortex-streaming.lovable.app/og-image.png`. Se agregaron también `og:image:width`/`og:image:height`.
 - Alt text vacío (`alt=""`) en imágenes dentro de modales de compra (`src/components/shop/ProductCard.tsx:745,957,1090`, `GamingTopupDialog.tsx:148,328`) — aceptable ahí porque el nombre va como texto adyacente, no se tocó.
 - 270 usos de `any` en TypeScript — deuda técnica de tipado, no bugs activos, fuera de alcance de esta auditoría de indexación.
 - 9 bloques `catch {}` vacíos alrededor de `localStorage` (`UpdateNotificationBanner.tsx`, `ProviderCostsSection.tsx`) — intencionales (proteger contra quota excedida / modo privado), no problemáticos.
@@ -61,9 +61,9 @@ Estas dos combinadas explican por qué el sitemap solo tiene 3 URLs (`/`, `/cata
 
 ## Pendiente (no corregido en esta pasada)
 
-1. **Imagen propia para `og:image`/`twitter:image`**: subir una imagen del proyecto (a Supabase Storage o `public/`) en vez de depender de URLs de `storage.googleapis.com`/`r2.dev` ajenas al proyecto.
-2. **(Mayor esfuerzo) Rutas por producto + SSR/prerendering**: para indexar cada servicio individualmente (ej. `/catalog/netflix-premium`) y que las previsualizaciones de redes sociales muestren contenido específico por página, se necesita una URL propia por producto y algún mecanismo de renderizado en servidor o prerendering estático — esto es un cambio de arquitectura, no un fix puntual. Avisar si se quiere planear esto como proyecto aparte.
-3. Deuda técnica general (270 `any`, warnings de `exhaustive-deps`) — no relacionada a indexación, se dejó fuera de esta pasada.
+1. **(Mayor esfuerzo) Rutas por producto + SSR/prerendering**: para indexar cada servicio individualmente y que las previsualizaciones de redes sociales muestren contenido específico por página, se necesita una URL propia por producto y algún mecanismo de renderizado en servidor o prerendering estático — esto es un cambio de arquitectura, no un fix puntual.
+   - **Corrección importante de contexto**: el catálogo real (`StandaloneCatalog`) vive embebido en la home (`/`, sección `#catalogo` vía `CatalogVault`). La ruta `/catalog` renderiza el mismo componente por separado, pero el botón "Catálogo" del header (`src/components/Header.tsx:18-32,52`) navega a `/` con scroll a `#catalogo` — `/catalog` casi nunca se usa en la práctica (solo como fallback improbable). Es decir: **`/catalog` es una ruta duplicada/secundaria, no la ubicación canónica del catálogo.** Cualquier futura URL por producto debería colgar de `/` (o de un prefijo nuevo tipo `/producto/:slug`), no de `/catalog`. Pendiente de decidir con el usuario qué hacer con la ruta `/catalog` (¿eliminarla, dejarla como alias, o quitarla del sitemap ya que duplica contenido de la home?).
+2. Deuda técnica general (270 `any`, warnings de `exhaustive-deps`) — no relacionada a indexación, se dejó fuera de esta pasada.
 
 ## Verificación realizada
 
