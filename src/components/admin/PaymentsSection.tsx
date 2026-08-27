@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Bitcoin, CreditCard, Plus, Save, Trash2, X, Pencil, Smartphone, ArrowUp, ArrowDown, Power } from 'lucide-react';
+import { Bitcoin, CreditCard, Plus, Trash2, Pencil, Smartphone, ArrowUp, ArrowDown, Power } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
+import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 
 type PaymentMethod = Tables<'payment_methods'>;
 
@@ -146,32 +147,29 @@ export function PaymentsSection() {
         />
       </div>
 
-      {editing && (
-        <motion.div
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: 'auto' }}
-          className="glass rounded-xl p-5 mb-6"
-        >
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-display font-semibold text-sm">
-              {editing.id ? 'Editar Método' : 'Nuevo Método de Pago'}
-            </h3>
-            <button type="button" onClick={() => setEditing(null)} className="p-1 rounded-lg hover:bg-secondary">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Nombre</label>
+      <AdminDrawer
+        open={!!editing}
+        onOpenChange={(next) => { if (!next) setEditing(null); }}
+        title={editing?.id ? 'Editar Método' : 'Nuevo Método de Pago'}
+        context={editing?.method_name || undefined}
+        footer={
+          <>
+            <button type="button" onClick={handleSave} className="admin-btn primary">Guardar</button>
+            <button type="button" onClick={() => setEditing(null)} className="admin-btn">Cancelar</button>
+          </>
+        }
+      >
+        {editing && (
+          <DrawerSection icon={CreditCard} title="Datos del método">
+            <DrawerField label="Nombre">
               <input
                 value={editing.method_name || ''}
                 onChange={e => setEditing(prev => ({ ...prev, method_name: e.target.value }))}
                 placeholder="Ej: Zelle Principal"
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Tipo</label>
+            </DrawerField>
+            <DrawerField label="Tipo">
               <select
                 value={editing.method_type || 'Zelle'}
                 onChange={e => setEditing(prev => ({ ...prev, method_type: e.target.value }))}
@@ -179,22 +177,16 @@ export function PaymentsSection() {
               >
                 {methodTypes.map(t => <option key={t} value={t}>{t}</option>)}
               </select>
-            </div>
-            <div className="md:col-span-2">
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                Datos de Cuenta (número, email, dirección)
-              </label>
+            </DrawerField>
+            <DrawerField label="Datos de Cuenta (número, email, dirección)" full>
               <input
                 value={editing.account_info || ''}
                 onChange={e => setEditing(prev => ({ ...prev, account_info: e.target.value }))}
                 placeholder="correo@zelle.com o número de cuenta"
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
-            </div>
-            <div className="md:col-span-2">
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                Instrucciones de Pago
-              </label>
+            </DrawerField>
+            <DrawerField label="Instrucciones de Pago" full>
               <textarea
                 value={editing.instructions || ''}
                 onChange={e => setEditing(prev => ({ ...prev, instructions: e.target.value }))}
@@ -202,34 +194,25 @@ export function PaymentsSection() {
                 placeholder="Instrucciones que verá el cliente al momento de pagar..."
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors resize-none"
               />
-            </div>
-            <div className="md:col-span-2 flex items-center justify-between rounded-xl bg-secondary px-3 py-2 border border-border">
-              <div>
-                <p className="text-xs font-medium">Método activo</p>
+            </DrawerField>
+            <DrawerField label="Método activo" full>
+              <div className="flex items-center justify-between rounded-xl bg-secondary px-3 py-2 border border-border">
                 <p className="text-[11px] text-muted-foreground">Si está apagado, el cliente no lo verá al pagar.</p>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={editing.is_active ?? true}
+                  aria-label="Activar método de pago"
+                  onClick={() => setEditing(prev => ({ ...prev, is_active: !(prev?.is_active ?? true) }))}
+                  className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${(editing.is_active ?? true) ? 'bg-emerald-500' : 'bg-muted'}`}
+                >
+                  <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${(editing.is_active ?? true) ? 'translate-x-5' : ''}`} />
+                </button>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={editing.is_active ?? true}
-                aria-label="Activar método de pago"
-                onClick={() => setEditing(prev => ({ ...prev, is_active: !(prev?.is_active ?? true) }))}
-                className={`relative w-11 h-6 rounded-full transition-colors ${(editing.is_active ?? true) ? 'bg-emerald-500' : 'bg-muted'}`}
-              >
-                <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${(editing.is_active ?? true) ? 'translate-x-5' : ''}`} />
-              </button>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleSave}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl gradient-neon text-primary-foreground text-xs font-semibold"
-          >
-            <Save className="w-3.5 h-3.5" />
-            Guardar
-          </button>
-        </motion.div>
-      )}
+            </DrawerField>
+          </DrawerSection>
+        )}
+      </AdminDrawer>
 
       <div className="space-y-2">
         {loading ? (

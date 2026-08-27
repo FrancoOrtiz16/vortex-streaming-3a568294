@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Save, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, Tag } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
+import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 
 type Category = Tables<'categories'>;
 
@@ -167,70 +168,49 @@ export function CategoriesSection() {
         </button>
       </div>
 
-      {editing && (
-        <div className="glass rounded-3xl p-5 mb-6">
-          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-4">
-            <div>
-              <h3 className="font-display font-semibold text-sm">
-                {editing.id ? 'Editar categoría' : 'Nueva categoría'}
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1">Define el nombre, color y orden de la categoría.</p>
-            </div>
-            <button type="button" onClick={handleCancel} className="p-2 rounded-xl bg-secondary hover:bg-secondary/80 transition-colors">
-              <X className="w-4 h-4" />
+      <AdminDrawer
+        open={!!editing}
+        onOpenChange={(next) => { if (!next) handleCancel(); }}
+        title={editing?.id ? 'Editar categoría' : 'Nueva categoría'}
+        context={editing?.name || undefined}
+        footer={
+          <>
+            <button type="button" onClick={handleSave} disabled={saving} className="admin-btn primary">
+              {saving ? 'Guardando...' : 'Guardar categoría'}
             </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <label className="space-y-2 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">Nombre</span>
+            <button type="button" onClick={handleCancel} className="admin-btn">Cancelar</button>
+          </>
+        }
+      >
+        {editing && (
+          <DrawerSection icon={Tag} title="Datos de la categoría">
+            <DrawerField label="Nombre" full>
               <input
                 value={editing.name}
                 onChange={(event) => setEditing((prev) => prev ? { ...prev, name: event.target.value } : null)}
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                 placeholder="Por ejemplo: Streaming"
               />
-            </label>
-            <label className="space-y-2 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">Color</span>
+            </DrawerField>
+            <DrawerField label="Color">
               <input
                 type="color"
                 value={editing.color}
                 onChange={(event) => setEditing((prev) => prev ? { ...prev, color: event.target.value } : null)}
-                className="w-full h-12 rounded-xl border border-border bg-secondary p-0"
+                className="w-full h-10 rounded-xl border border-border bg-secondary p-0"
               />
-            </label>
-            <label className="space-y-2 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">Orden</span>
+            </DrawerField>
+            <DrawerField label="Orden">
               <input
                 type="number"
                 value={editing.sort_order ?? 0}
                 onChange={(event) => setEditing((prev) => prev ? { ...prev, sort_order: Number(event.target.value) } : null)}
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
-            </label>
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
-            >
-              <Save className="w-4 h-4" />
-              Guardar categoría
-            </button>
-            <button
-              type="button"
-              onClick={handleCancel}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-secondary text-sm text-muted-foreground hover:bg-secondary/80 transition-colors"
-            >
-              Cancelar
-            </button>
-          </div>
-        </div>
-      )}
+            </DrawerField>
+          </DrawerSection>
+        )}
+      </AdminDrawer>
 
       <div className="admin-table-card">
         <table>

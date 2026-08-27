@@ -3,18 +3,20 @@ import {
   Plus,
   Pencil,
   Trash2,
-  Save,
-  X,
   ToggleLeft,
   CheckCircle2,
   Search,
   Info,
   MoreHorizontal,
   BarChart2,
+  Layers,
+  DollarSign,
+  FileText,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { MetricTile } from './MetricTile';
+import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { FilterChip } from './FilterChip';
 import { mergeResellerPriceRows, applyResellerPriceEntry, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
 
@@ -698,170 +700,157 @@ export function ProviderCostsSection() {
         <MetricTile label="Costo promedio por perfil" value={formatMoney(kpiStats.avg)} color="var(--admin-red)" />
       </div>
 
-      {formOpen && (
-        <div className="mb-6 glass rounded-xl p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="font-display font-semibold text-sm">
-                {editing?.id ? 'Editar costo' : 'Nuevo costo de proveedor'}
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Completa los datos para registrar el costo del proveedor.
-              </p>
-            </div>
-            <button type="button" onClick={closeForm} className="p-2 rounded-lg hover:bg-secondary transition-colors">
-              <X className="w-4 h-4" />
+      <AdminDrawer
+        open={formOpen}
+        onOpenChange={(next) => { if (!next) closeForm(); }}
+        title={editing?.id ? 'Editar costo' : 'Nuevo costo de proveedor'}
+        context={editing?.service_name || undefined}
+        footer={
+          <>
+            <button type="button" onClick={handleSave} disabled={saving} className="admin-btn primary">
+              {saving ? 'Guardando...' : 'Guardar'}
             </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-            <div className="md:col-span-3">
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio</label>
-              <input
-                value={editing?.service_name ?? ''}
-                onChange={(e) =>
-                  setEditing((prev) => prev && ({ ...prev, service_name: e.target.value }))
-                }
-                placeholder="Nombre del servicio"
-                list="provider-cost-service-options"
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              />
-              <datalist id="provider-cost-service-options">
-                {serviceOptions.map((service) => (
-                  <option key={service.id} value={service.name} />
-                ))}
-              </datalist>
-            </div>
-            {editing?.tipo === 'profile' && (
-              <>
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio vinculado</label>
+            <button type="button" onClick={closeForm} className="admin-btn">Cancelar</button>
+          </>
+        }
+      >
+        {editing && (
+          <>
+            <DrawerSection icon={Layers} title="Servicio y tipo">
+              <DrawerField label="Servicio" full>
+                <input
+                  value={editing.service_name ?? ''}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, service_name: e.target.value }))
+                  }
+                  placeholder="Nombre del servicio"
+                  list="provider-cost-service-options"
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                />
+                <datalist id="provider-cost-service-options">
+                  {serviceOptions.map((service) => (
+                    <option key={service.id} value={service.name} />
+                  ))}
+                </datalist>
+              </DrawerField>
+              <DrawerField label="Tipo de costo">
+                <select
+                  value={editing.tipo ?? 'account'}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, tipo: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                >
+                  <option value="account">Cuenta completa (divido en perfiles)</option>
+                  <option value="profile">Perfil directo (pago por perfil)</option>
+                </select>
+              </DrawerField>
+              {editing.tipo === 'account' && (
+                <DrawerField label="Vincular a proveedor (opcional)">
                   <select
-                    value={editing.service_id ?? ''}
-                    onChange={(e) =>
-                      setEditing((prev) => prev && ({ ...prev, service_id: e.target.value || null }))
-                    }
+                    value={editing.provider_id ?? ''}
+                    onChange={(e) => handleSelectProvider(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                   >
-                    <option value="">Selecciona un servicio</option>
-                    {serviceOptions.map((service) => (
-                      <option key={service.id} value={service.id}>
-                        {service.name}{service.plan_type ? ` · ${service.plan_type}` : ''}
+                    <option value="">Sin proveedor (costo manual)</option>
+                    {providers.map((provider) => (
+                      <option key={provider.id} value={provider.id}>
+                        {provider.product_name} · {provider.name}
                       </option>
                     ))}
                   </select>
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                    ID del servicio (opcional — vincula a una suscripción específica)
-                  </label>
+                  {editing.provider_id && (
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Se actualiza automáticamente si cambia el precio del proveedor.
+                    </p>
+                  )}
+                </DrawerField>
+              )}
+              {editing.tipo === 'profile' && (
+                <>
+                  <DrawerField label="Servicio vinculado">
+                    <select
+                      value={editing.service_id ?? ''}
+                      onChange={(e) =>
+                        setEditing((prev) => prev && ({ ...prev, service_id: e.target.value || null }))
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                    >
+                      <option value="">Selecciona un servicio</option>
+                      {serviceOptions.map((service) => (
+                        <option key={service.id} value={service.id}>
+                          {service.name}{service.plan_type ? ` · ${service.plan_type}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </DrawerField>
+                  <DrawerField label="ID del servicio (opcional — vincula a una suscripción específica)">
+                    <input
+                      value={subscriptionCodeInput}
+                      onChange={(e) => setSubscriptionCodeInput(e.target.value)}
+                      placeholder="VORTEX-XXXXXXXX"
+                      className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                    />
+                    {resolvingCode && (
+                      <p className="text-xs text-muted-foreground mt-1">Buscando...</p>
+                    )}
+                    {resolvedSubscriptionLabel && (
+                      <p className="text-xs text-emerald-400 mt-1">✓ {resolvedSubscriptionLabel}</p>
+                    )}
+                    {codeError && (
+                      <p className="text-xs text-red-400 mt-1">{codeError}</p>
+                    )}
+                  </DrawerField>
+                </>
+              )}
+            </DrawerSection>
+
+            <DrawerSection icon={DollarSign} title="Costos y precios">
+              <DrawerField label="Costo por cuenta al proveedor ($)">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  readOnly={!!editing.provider_id}
+                  value={editing.cost_per_account ?? 0}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, cost_per_account: parseFloat(e.target.value) || 0 }))
+                  }
+                  className={`w-full px-3 py-2 rounded-xl text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors ${editing.provider_id ? 'bg-background/70 cursor-not-allowed' : 'bg-secondary'}`}
+                />
+              </DrawerField>
+              {editing.tipo !== 'profile' && (
+                <DrawerField label="Perfiles por cuenta">
                   <input
-                    value={subscriptionCodeInput}
-                    onChange={(e) => setSubscriptionCodeInput(e.target.value)}
-                    placeholder="VORTEX-XXXXXXXX"
+                    type="number"
+                    min="1"
+                    readOnly={!!editing.provider_id}
+                    value={editing.profiles_per_account ?? 1}
+                    onChange={(e) =>
+                      setEditing((prev) => prev && ({ ...prev, profiles_per_account: Math.max(1, parseInt(e.target.value, 10) || 1) }))
+                    }
+                    className={`w-full px-3 py-2 rounded-xl text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors ${editing.provider_id ? 'bg-background/70 cursor-not-allowed' : 'bg-secondary'}`}
+                  />
+                </DrawerField>
+              )}
+              {editing.tipo === 'account' && (
+                <DrawerField label="Correo de la cuenta">
+                  <input
+                    type="email"
+                    placeholder="cuenta@ejemplo.com"
+                    value={editing.account_email ?? ''}
+                    onChange={(e) => setEditing((prev) => prev && ({ ...prev, account_email: e.target.value }))}
                     className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                   />
-                  {resolvingCode && (
-                    <p className="text-xs text-muted-foreground mt-1">Buscando...</p>
-                  )}
-                  {resolvedSubscriptionLabel && (
-                    <p className="text-xs text-emerald-400 mt-1">✓ {resolvedSubscriptionLabel}</p>
-                  )}
-                  {codeError && (
-                    <p className="text-xs text-red-400 mt-1">{codeError}</p>
-                  )}
-                </div>
-              </>
-            )}
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Tipo de costo</label>
-              <select
-                value={editing?.tipo ?? 'account'}
-                onChange={(e) =>
-                  setEditing((prev) => prev && ({ ...prev, tipo: e.target.value }))
-                }
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              >
-                <option value="account">Cuenta completa (divido en perfiles)</option>
-                <option value="profile">Perfil directo (pago por perfil)</option>
-              </select>
-            </div>
-            {editing?.tipo === 'account' && (
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                  Vincular a proveedor (opcional)
-                </label>
-                <select
-                  value={editing.provider_id ?? ''}
-                  onChange={(e) => handleSelectProvider(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                >
-                  <option value="">Sin proveedor (costo manual)</option>
-                  {providers.map((provider) => (
-                    <option key={provider.id} value={provider.id}>
-                      {provider.product_name} · {provider.name}
-                    </option>
-                  ))}
-                </select>
-                {editing.provider_id && (
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Se actualiza automáticamente si cambia el precio del proveedor.
-                  </p>
-                )}
-              </div>
-            )}
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                Costo por cuenta al proveedor ($)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                readOnly={!!editing?.provider_id}
-                value={editing?.cost_per_account ?? 0}
-                onChange={(e) =>
-                  setEditing((prev) => prev && ({ ...prev, cost_per_account: parseFloat(e.target.value) || 0 }))
-                }
-                className={`w-full px-3 py-2 rounded-xl text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors ${editing?.provider_id ? 'bg-background/70 cursor-not-allowed' : 'bg-secondary'}`}
-              />
-            </div>
-            {editing?.tipo !== 'profile' && (
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Perfiles por cuenta</label>
-              <input
-                type="number"
-                min="1"
-                readOnly={!!editing?.provider_id}
-                value={editing?.profiles_per_account ?? 1}
-                onChange={(e) =>
-                  setEditing((prev) => prev && ({ ...prev, profiles_per_account: Math.max(1, parseInt(e.target.value, 10) || 1) }))
-                }
-                className={`w-full px-3 py-2 rounded-xl text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors ${editing?.provider_id ? 'bg-background/70 cursor-not-allowed' : 'bg-secondary'}`}
-              />
-            </div>
-            )}
-            {editing?.tipo === 'account' && (
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Correo de la cuenta</label>
-                <input
-                  type="email"
-                  placeholder="cuenta@ejemplo.com"
-                  value={editing?.account_email ?? ''}
-                  onChange={(e) => setEditing((prev) => prev && ({ ...prev, account_email: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                />
-              </div>
-            )}
-            {editing?.tipo === 'account' && (
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Precio de venta por perfil ($)</label>
+                </DrawerField>
+              )}
+              <DrawerField label="Precio de venta por perfil ($)">
                 <input
                   type="number"
                   step="0.01"
                   min="0"
                   placeholder="0.00"
-                  value={editing?.sale_price_per_profile ?? 0}
+                  value={editing.sale_price_per_profile ?? 0}
                   onChange={(e) => {
                     setSalePriceTouched(true);
                     setEditing((prev) => prev && ({ ...prev, sale_price_per_profile: parseFloat(e.target.value) || 0 }));
@@ -871,71 +860,32 @@ export function ProviderCostsSection() {
                 <p className="text-xs text-muted-foreground mt-1">
                   Autocompletado con el precio reseller del servicio. Puedes ajustarlo si hace falta.
                 </p>
-              </div>
-            )}
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Costo real por perfil ($)</label>
-              <input
-                type="text"
-                readOnly
-                value={formatMoney(previewCostPerProfile)}
-                className="w-full px-3 py-2 rounded-xl bg-background/70 text-sm border border-border text-foreground cursor-not-allowed"
-              />
-            </div>
-            {editing?.tipo === 'profile' && (
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Precio de venta por perfil ($)</label>
+              </DrawerField>
+              <DrawerField label="Costo real por perfil ($)">
                 <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  value={editing?.sale_price_per_profile ?? 0}
-                  onChange={(e) => {
-                    setSalePriceTouched(true);
-                    setEditing((prev) => prev && ({ ...prev, sale_price_per_profile: parseFloat(e.target.value) || 0 }));
-                  }}
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                  type="text"
+                  readOnly
+                  value={formatMoney(previewCostPerProfile)}
+                  className="w-full px-3 py-2 rounded-xl bg-background/70 text-sm border border-border text-foreground cursor-not-allowed"
                 />
-                <p className="text-xs text-muted-foreground mt-1">
-                  Autocompletado con el precio reseller del servicio. Puedes ajustarlo si hace falta.
-                </p>
-              </div>
-            )}
-            <div className="md:col-span-3">
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Notas</label>
-              <textarea
-                rows={3}
-                value={editing?.notes ?? ''}
-                onChange={(e) =>
-                  setEditing((prev) => prev && ({ ...prev, notes: e.target.value }))
-                }
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors resize-none"
-              />
-            </div>
-          </div>
+              </DrawerField>
+            </DrawerSection>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
-            >
-              <Save className="w-3.5 h-3.5" />
-              Guardar
-            </button>
-            <button
-              type="button"
-              onClick={closeForm}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border text-sm text-muted-foreground hover:bg-secondary transition-colors"
-            >
-              <X className="w-3.5 h-3.5" />
-              Cancelar
-            </button>
-          </div>
-        </div>
-      )}
+            <DrawerSection icon={FileText} title="Notas">
+              <DrawerField label="" full>
+                <textarea
+                  rows={3}
+                  value={editing.notes ?? ''}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, notes: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors resize-none"
+                />
+              </DrawerField>
+            </DrawerSection>
+          </>
+        )}
+      </AdminDrawer>
 
       <div className="hidden sm:block overflow-x-auto">
         <div className="min-w-[720px]">

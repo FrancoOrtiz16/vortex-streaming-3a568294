@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send } from 'lucide-react';
+import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send, KeyRound } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
+import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import {
   getProviderAccountResyncConfirmMessage,
   getProviderAccountResyncFeedbackMessage,
@@ -290,146 +290,117 @@ export function StockSection() {
         </button>
       </div>
 
-      <motion.div
-        initial={{ opacity: 0, height: 0 }}
-        animate={{ opacity: formOpen ? 1 : 0, height: formOpen ? 'auto' : 0 }}
-        className={`${formOpen ? 'mb-6' : 'overflow-hidden'} glass rounded-xl p-5`}
-      >
-        {formOpen && editing && (
+      <AdminDrawer
+        open={formOpen}
+        onOpenChange={(next) => { if (!next) closeForm(); }}
+        title={editing?.id ? 'Editar cuenta' : 'Nueva cuenta'}
+        context={editing?.service_name || undefined}
+        footer={
           <>
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h4 className="font-medium text-sm">{editing.id ? 'Editar cuenta' : 'Nueva cuenta'}</h4>
-                <p className="text-xs text-muted-foreground mt-1">Completa los datos de la cuenta del proveedor.</p>
-              </div>
-              <button type="button" onClick={closeForm} className="p-2 rounded-lg hover:bg-secondary transition-colors">
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
+            <button type="button" onClick={handleSave} disabled={saving} className="admin-btn primary">
+              {saving ? 'Guardando...' : 'Guardar'}
+            </button>
+            <button type="button" onClick={closeForm} className="admin-btn">Cancelar</button>
+          </>
+        }
+      >
+        {editing && (
+          <DrawerSection icon={KeyRound} title="Datos de la cuenta">
+            <DrawerField label="Servicio">
+              <select
+                value={editing.service_name}
+                onChange={(e) => setEditing((p) => p && ({ ...p, service_name: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                <option value="" disabled>Selecciona un servicio</option>
+                {editing.service_name && !serviceOptions.includes(editing.service_name) && (
+                  <option value={editing.service_name}>{editing.service_name}</option>
+                )}
+                {serviceOptions.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </DrawerField>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Servicio</label>
-                <select
-                  value={editing.service_name}
-                  onChange={(e) => setEditing((p) => p && ({ ...p, service_name: e.target.value }))}
+            <DrawerField label="Correo de la cuenta">
+              <input
+                type="email"
+                value={editing.credential_email}
+                onChange={(e) => setEditing((p) => p && ({ ...p, credential_email: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </DrawerField>
+
+            <DrawerField label="Contraseña de la cuenta">
+              <div className="flex items-center gap-2">
+                <input
+                  type={showPasswordId === editing.id ? 'text' : 'password'}
+                  value={editing.credential_password}
+                  onChange={(e) => setEditing((p) => p && ({ ...p, credential_password: e.target.value }))}
                   className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasswordId((s) => (s === editing.id ? null : editing.id))}
+                  className="icon-btn"
                 >
-                  <option value="" disabled>Selecciona un servicio</option>
-                  {editing.service_name && !serviceOptions.includes(editing.service_name) && (
-                    <option value={editing.service_name}>{editing.service_name}</option>
-                  )}
-                  {serviceOptions.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
+                  {showPasswordId === editing.id ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
+            </DrawerField>
 
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Correo de la cuenta</label>
-                <input
-                  type="email"
-                  value={editing.credential_email}
-                  onChange={(e) => setEditing((p) => p && ({ ...p, credential_email: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
+            <DrawerField label="ID del proveedor (opcional)">
+              <input
+                value={editing.provider_id}
+                onChange={(e) => setEditing((p) => p && ({ ...p, provider_id: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </DrawerField>
 
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Contraseña de la cuenta</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type={showPasswordId === editing.id ? 'text' : 'password'}
-                    value={editing.credential_password}
-                    onChange={(e) => setEditing((p) => p && ({ ...p, credential_password: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPasswordId((s) => (s === editing.id ? null : editing.id))}
-                    className="icon-btn"
-                  >
-                    {showPasswordId === editing.id ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
+            <DrawerField label="Fecha de vencimiento">
+              <input
+                type="date"
+                value={editing.expiry_date ?? ''}
+                onChange={(e) => setEditing((p) => p && ({ ...p, expiry_date: e.target.value || null }))}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </DrawerField>
 
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">ID del proveedor (opcional)</label>
-                <input
-                  value={editing.provider_id}
-                  onChange={(e) => setEditing((p) => p && ({ ...p, provider_id: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
+            <DrawerField label="Perfiles totales">
+              <input
+                type="number"
+                min="1"
+                value={editing.total_profiles || 1}
+                onChange={(e) => setEditing((p) => p && ({ ...p, total_profiles: parseInt(e.target.value) || 1 }))}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </DrawerField>
 
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Fecha de vencimiento</label>
-                <input
-                  type="date"
-                  value={editing.expiry_date ?? ''}
-                  onChange={(e) => setEditing((p) => p && ({ ...p, expiry_date: e.target.value || null }))}
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Perfiles totales</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={editing.total_profiles || 1}
-                  onChange={(e) => setEditing((p) => p && ({ ...p, total_profiles: parseInt(e.target.value) || 1 }))}
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
-
-              <div className="sm:col-span-2 flex items-start justify-between gap-4 rounded-xl border border-border bg-secondary/40 px-3 py-3">
-                <div>
-                  <p className="text-sm font-medium">Forzar disponible</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Ignora el cupo calculado y muestra este servicio como disponible en la tienda y en los combos.
-                    Activalo cuando puedas conseguir más cupo a demanda con tu proveedor; desactivalo cuando no.
-                  </p>
-                </div>
+            <DrawerField label="Forzar disponible" full>
+              <div className="flex items-start justify-between gap-4 rounded-xl border border-border bg-secondary/40 px-3 py-3">
+                <p className="text-xs text-muted-foreground">
+                  Ignora el cupo calculado y muestra este servicio como disponible en la tienda y en los combos.
+                  Activalo cuando puedas conseguir más cupo a demanda con tu proveedor; desactivalo cuando no.
+                </p>
                 <Switch
                   checked={editing.force_available}
                   onCheckedChange={(checked) => setEditing((p) => p && ({ ...p, force_available: checked }))}
                   aria-label="Forzar disponible"
                 />
               </div>
+            </DrawerField>
 
-              <div className="sm:col-span-2">
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Notas (opcional)</label>
-                <textarea
-                  rows={3}
-                  value={editing.notes}
-                  onChange={(e) => setEditing((p) => p && ({ ...p, notes: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary resize-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={saving}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
-              >
-                Guardar
-              </button>
-              <button
-                type="button"
-                onClick={closeForm}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border text-sm text-muted-foreground hover:bg-secondary transition-colors"
-              >
-                Cancelar
-              </button>
-            </div>
-          </>
+            <DrawerField label="Notas (opcional)" full>
+              <textarea
+                rows={3}
+                value={editing.notes}
+                onChange={(e) => setEditing((p) => p && ({ ...p, notes: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+              />
+            </DrawerField>
+          </DrawerSection>
         )}
-      </motion.div>
+      </AdminDrawer>
 
       <div className="hidden sm:block overflow-x-auto overflow-y-auto max-h-[70vh]">
         <div className="min-w-[1050px]">

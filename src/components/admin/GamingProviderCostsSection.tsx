@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Pencil, Trash2, Save, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, Gamepad2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
+import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 
 type GamingProviderCost = Tables<'gaming_provider_costs'>;
 type GamingProduct = Tables<'gaming_products'>;
@@ -156,18 +157,22 @@ export function GamingProviderCostsSection() {
         <MetricTile label="Costo unitario activo" value={`$${totalMonthlyCost.toFixed(2)}`} color="var(--admin-red)" />
       </div>
 
-      {editing && (
-        <div className="glass rounded-3xl p-5 mb-6">
-          <div className="flex items-start justify-between gap-4 mb-4">
-            <h3 className="font-display font-semibold text-sm">{editing.id ? 'Editar costo' : 'Nuevo costo'}</h3>
-            <button type="button" onClick={handleCancel} className="p-2 rounded-xl bg-secondary hover:bg-secondary/80 transition-colors">
-              <X className="w-4 h-4" />
+      <AdminDrawer
+        open={!!editing}
+        onOpenChange={(next) => { if (!next) handleCancel(); }}
+        title={editing?.id ? 'Editar costo' : 'Nuevo costo'}
+        footer={
+          <>
+            <button type="button" onClick={() => handleSave()} disabled={saving} className="admin-btn primary">
+              {saving ? 'Guardando...' : 'Guardar'}
             </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <label className="space-y-2 text-sm md:col-span-2">
-              <span className="text-xs font-medium text-muted-foreground">Producto</span>
+            <button type="button" onClick={handleCancel} className="admin-btn">Cancelar</button>
+          </>
+        }
+      >
+        {editing && (
+          <DrawerSection icon={Gamepad2} title="Datos del costo">
+            <DrawerField label="Producto" full>
               <select
                 value={editing.gaming_product_id}
                 onChange={(e) => setEditing((prev) => prev ? { ...prev, gaming_product_id: e.target.value } : null)}
@@ -177,9 +182,8 @@ export function GamingProviderCostsSection() {
                   <option key={p.id} value={p.id}>{p.game_name} - {p.package_name}</option>
                 ))}
               </select>
-            </label>
-            <label className="space-y-2 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">Costo por unidad (USD)</span>
+            </DrawerField>
+            <DrawerField label="Costo por unidad (USD)">
               <input
                 type="number"
                 step="0.01"
@@ -187,47 +191,29 @@ export function GamingProviderCostsSection() {
                 onChange={(e) => setEditing((prev) => prev ? { ...prev, cost_per_unit: parseFloat(e.target.value) || 0 } : null)}
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
-            </label>
-            <label className="space-y-2 text-sm md:col-span-2">
-              <span className="text-xs font-medium text-muted-foreground">Notas (opcional)</span>
+            </DrawerField>
+            <DrawerField label="Activo">
+              <label className="flex items-center gap-2 text-sm h-[38px]">
+                <input
+                  type="checkbox"
+                  checked={editing.is_active ?? true}
+                  onChange={(e) => setEditing((prev) => prev ? { ...prev, is_active: e.target.checked } : null)}
+                  className="rounded border-border"
+                />
+                <span className="text-xs text-muted-foreground">Costo activo</span>
+              </label>
+            </DrawerField>
+            <DrawerField label="Notas (opcional)" full>
               <input
                 value={editing.notes ?? ''}
                 onChange={(e) => setEditing((prev) => prev ? { ...prev, notes: e.target.value || null } : null)}
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                 placeholder="Ej. Proveedor: MidasBuy"
               />
-            </label>
-            <label className="flex items-center gap-2 text-sm pt-6">
-              <input
-                type="checkbox"
-                checked={editing.is_active ?? true}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, is_active: e.target.checked } : null)}
-                className="rounded border-border"
-              />
-              <span className="text-xs font-medium text-muted-foreground">Activo</span>
-            </label>
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={() => handleSave()}
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
-            >
-              <Save className="w-4 h-4" />
-              Guardar
-            </button>
-            <button
-              type="button"
-              onClick={handleCancel}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-secondary text-sm text-muted-foreground hover:bg-secondary/80 transition-colors"
-            >
-              Cancelar
-            </button>
-          </div>
-        </div>
-      )}
+            </DrawerField>
+          </DrawerSection>
+        )}
+      </AdminDrawer>
 
       <div className="admin-table-card">
         <table>

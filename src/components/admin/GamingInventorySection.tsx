@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Save, X, Gamepad2, ChevronDown, Search } from 'lucide-react';
+import { Plus, Pencil, Trash2, Gamepad2, ChevronDown, Search, Image, IdCard, Eye } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
 import { Slider } from '@/components/ui/slider';
+import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 
 type GamingProduct = Tables<'gaming_products'>;
 
@@ -224,214 +225,177 @@ export function GamingInventorySection() {
         />
       </div>
 
-      {editing && (
-        <div className="glass rounded-3xl p-5 mb-6">
-          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-5 pb-4 border-b border-border">
-            <div>
-              <h3 className="font-display font-semibold text-sm">
-                {editing.id ? 'Editar denominación' : 'Nueva denominación'}
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1">Define el juego, paquete, precio y qué dato pedirle al cliente.</p>
-            </div>
-            <button type="button" onClick={handleCancel} className="p-2 rounded-xl bg-secondary hover:bg-secondary/80 transition-colors shrink-0">
-              <X className="w-4 h-4" />
+      <AdminDrawer
+        open={!!editing}
+        onOpenChange={(next) => { if (!next) handleCancel(); }}
+        title={editing?.id ? 'Editar denominación' : 'Nueva denominación'}
+        context={editing?.game_name ? `${editing.game_name}${editing.package_name ? ` — ${editing.package_name}` : ''}` : undefined}
+        footer={
+          <>
+            <button type="button" onClick={handleSave} disabled={saving} className="admin-btn primary">
+              {saving ? 'Guardando...' : 'Guardar'}
             </button>
-          </div>
+            <button type="button" onClick={handleCancel} className="admin-btn">Cancelar</button>
+          </>
+        }
+      >
+        {editing && (
+          <>
+            <DrawerSection icon={Gamepad2} title="Datos del producto">
+              <DrawerField label="Juego">
+                <input
+                  value={editing.game_name}
+                  onChange={(e) => setEditing((prev) => prev ? { ...prev, game_name: e.target.value } : null)}
+                  className={inputClass}
+                  placeholder="Ej. Free Fire"
+                />
+              </DrawerField>
+              <DrawerField label="Paquete">
+                <input
+                  value={editing.package_name}
+                  onChange={(e) => setEditing((prev) => prev ? { ...prev, package_name: e.target.value } : null)}
+                  className={inputClass}
+                  placeholder="Ej. 100 Diamantes"
+                />
+              </DrawerField>
+              <DrawerField label="Precio (USD)">
+                <input
+                  type="number"
+                  step="0.01"
+                  value={editing.price}
+                  onChange={(e) => setEditing((prev) => prev ? { ...prev, price: parseFloat(e.target.value) || 0 } : null)}
+                  className={inputClass}
+                />
+              </DrawerField>
+              <DrawerField label="Orden dentro del juego">
+                <input
+                  type="number"
+                  step="0.01"
+                  value={editing.sort_order ?? 0}
+                  onChange={(e) => setEditing((prev) => prev ? { ...prev, sort_order: parseFloat(e.target.value) || 0 } : null)}
+                  className={inputClass}
+                />
+              </DrawerField>
+            </DrawerSection>
 
-          <div className="space-y-6">
-            <section>
-              <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70 mb-3">
-                Datos del producto
-              </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <label className="space-y-2 text-sm">
-                  <span className="text-xs font-medium text-muted-foreground">Juego</span>
-                  <input
-                    value={editing.game_name}
-                    onChange={(e) => setEditing((prev) => prev ? { ...prev, game_name: e.target.value } : null)}
-                    className={inputClass}
-                    placeholder="Ej. Free Fire"
+            <DrawerSection icon={Image} title="Apariencia en la tienda">
+              <DrawerField label="URL del logo del juego" full>
+                <input
+                  value={editing.image_url ?? ''}
+                  onChange={(e) => setEditing((prev) => prev ? { ...prev, image_url: e.target.value || null } : null)}
+                  className={inputClass}
+                  placeholder="https://..."
+                />
+                <span className="text-[11px] text-muted-foreground block mt-1">
+                  Usa el mismo logo en todas las denominaciones de {editing.game_name || 'este juego'}.
+                </span>
+              </DrawerField>
+              <DrawerField label="Tamaño del logo (%)" full>
+                <div className="px-1">
+                  <Slider
+                    value={[editing.image_scale ?? 100]}
+                    onValueChange={(value) => {
+                      const newScale = value[0];
+                      setEditing((prev) => (prev ? { ...prev, image_scale: newScale } : null));
+                      if (editing.id) {
+                        void updateImageScale(editing.id, newScale);
+                      }
+                    }}
+                    min={50}
+                    max={200}
+                    step={5}
+                    className="w-full"
                   />
-                </label>
-                <label className="space-y-2 text-sm">
-                  <span className="text-xs font-medium text-muted-foreground">Paquete</span>
-                  <input
-                    value={editing.package_name}
-                    onChange={(e) => setEditing((prev) => prev ? { ...prev, package_name: e.target.value } : null)}
-                    className={inputClass}
-                    placeholder="Ej. 100 Diamantes"
-                  />
-                </label>
-                <label className="space-y-2 text-sm">
-                  <span className="text-xs font-medium text-muted-foreground">Precio (USD)</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={editing.price}
-                    onChange={(e) => setEditing((prev) => prev ? { ...prev, price: parseFloat(e.target.value) || 0 } : null)}
-                    className={inputClass}
-                  />
-                </label>
-                <label className="space-y-2 text-sm">
-                  <span className="text-xs font-medium text-muted-foreground">Orden dentro del juego</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={editing.sort_order ?? 0}
-                    onChange={(e) => setEditing((prev) => prev ? { ...prev, sort_order: parseFloat(e.target.value) || 0 } : null)}
-                    className={inputClass}
-                  />
-                </label>
-              </div>
-            </section>
-
-            <section>
-              <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70 mb-3">
-                Apariencia en la tienda
-              </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="space-y-2 text-sm">
-                  <span className="text-xs font-medium text-muted-foreground">URL del logo del juego</span>
-                  <input
-                    value={editing.image_url ?? ''}
-                    onChange={(e) => setEditing((prev) => prev ? { ...prev, image_url: e.target.value || null } : null)}
-                    className={inputClass}
-                    placeholder="https://..."
-                  />
-                  <span className="text-[11px] text-muted-foreground block">
-                    Usa el mismo logo en todas las denominaciones de {editing.game_name || 'este juego'}.
-                  </span>
-                </label>
-                <label className="space-y-2 text-sm sm:col-span-2">
-                  <span className="text-xs font-medium text-muted-foreground">Tamaño del logo (%)</span>
-                  <div className="px-3">
-                    <Slider
-                      value={[editing.image_scale ?? 100]}
-                      onValueChange={(value) => {
-                        const newScale = value[0];
-                        setEditing((prev) => (prev ? { ...prev, image_scale: newScale } : null));
-                        if (editing.id) {
-                          void updateImageScale(editing.id, newScale);
-                        }
-                      }}
-                      min={50}
-                      max={200}
-                      step={5}
-                      className="w-full"
-                    />
-                    <div className="flex justify-between text-xs text-muted-foreground mt-1">
-                      <span>50%</span>
-                      <span className="font-medium">{editing.image_scale ?? 100}%</span>
-                      <span>200%</span>
-                    </div>
+                  <div className="flex justify-between text-xs text-muted-foreground mt-1">
+                    <span>50%</span>
+                    <span className="font-medium">{editing.image_scale ?? 100}%</span>
+                    <span>200%</span>
                   </div>
-                  <span className="text-[11px] text-muted-foreground block">
-                    Agranda o achica el logo tal como se ve en la tienda (tarjeta y diálogo de recarga).
-                  </span>
-                </label>
-                <label className="space-y-2 text-sm">
-                  <span className="text-xs font-medium text-muted-foreground">Insignia (opcional)</span>
-                  <input
-                    value={editing.badge ?? ''}
-                    onChange={(e) => setEditing((prev) => prev ? { ...prev, badge: e.target.value || null } : null)}
-                    className={inputClass}
-                    placeholder="Ej. Popular"
-                  />
-                </label>
-              </div>
-            </section>
+                </div>
+                <span className="text-[11px] text-muted-foreground block mt-1">
+                  Agranda o achica el logo tal como se ve en la tienda (tarjeta y diálogo de recarga).
+                </span>
+              </DrawerField>
+              <DrawerField label="Insignia (opcional)" full>
+                <input
+                  value={editing.badge ?? ''}
+                  onChange={(e) => setEditing((prev) => prev ? { ...prev, badge: e.target.value || null } : null)}
+                  className={inputClass}
+                  placeholder="Ej. Popular"
+                />
+              </DrawerField>
+            </DrawerSection>
 
-            <section>
-              <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70 mb-3">
-                Datos que debe ingresar el cliente
-              </h4>
-              <div className="space-y-2.5">
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-border bg-secondary/30 p-3">
-                  <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+            <DrawerSection icon={IdCard} title="Datos que debe ingresar el cliente">
+              <DrawerField label="" full>
+                <div className="space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-border bg-secondary/30 p-3">
+                    <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editing.requires_player_id ?? true}
+                        onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_player_id: e.target.checked } : null)}
+                        className="rounded border-border shrink-0"
+                      />
+                      <span className="text-sm font-medium">Player ID / UID</span>
+                    </label>
+                    <input
+                      value={editing.player_id_label}
+                      onChange={(e) => setEditing((prev) => prev ? { ...prev, player_id_label: e.target.value } : null)}
+                      disabled={!editing.requires_player_id}
+                      className={`${inputClass} sm:w-48 shrink-0`}
+                      placeholder="Etiqueta a mostrar"
+                    />
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-border bg-secondary/30 p-3">
+                    <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editing.requires_server_id ?? false}
+                        onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_server_id: e.target.checked } : null)}
+                        className="rounded border-border shrink-0"
+                      />
+                      <span className="text-sm font-medium">ID de servidor / zona</span>
+                    </label>
+                    <input
+                      value={editing.server_id_label}
+                      onChange={(e) => setEditing((prev) => prev ? { ...prev, server_id_label: e.target.value } : null)}
+                      disabled={!editing.requires_server_id}
+                      className={`${inputClass} sm:w-48 shrink-0`}
+                      placeholder="Ej. Zone ID"
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-2.5 rounded-xl border border-border bg-secondary/30 p-3 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={editing.requires_player_id ?? true}
-                      onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_player_id: e.target.checked } : null)}
+                      checked={editing.requires_email ?? false}
+                      onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_email: e.target.checked } : null)}
                       className="rounded border-border shrink-0"
                     />
-                    <span className="text-sm font-medium">Player ID / UID</span>
+                    <span className="text-sm font-medium">Correo electrónico</span>
                   </label>
-                  <input
-                    value={editing.player_id_label}
-                    onChange={(e) => setEditing((prev) => prev ? { ...prev, player_id_label: e.target.value } : null)}
-                    disabled={!editing.requires_player_id}
-                    className={`${inputClass} sm:w-48 shrink-0`}
-                    placeholder="Etiqueta a mostrar"
-                  />
                 </div>
+              </DrawerField>
+            </DrawerSection>
 
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-border bg-secondary/30 p-3">
-                  <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={editing.requires_server_id ?? false}
-                      onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_server_id: e.target.checked } : null)}
-                      className="rounded border-border shrink-0"
-                    />
-                    <span className="text-sm font-medium">ID de servidor / zona</span>
-                  </label>
-                  <input
-                    value={editing.server_id_label}
-                    onChange={(e) => setEditing((prev) => prev ? { ...prev, server_id_label: e.target.value } : null)}
-                    disabled={!editing.requires_server_id}
-                    className={`${inputClass} sm:w-48 shrink-0`}
-                    placeholder="Ej. Zone ID"
-                  />
-                </div>
-
-                <label className="flex items-center gap-2.5 rounded-xl border border-border bg-secondary/30 p-3 cursor-pointer">
+            <DrawerSection icon={Eye} title="Visibilidad">
+              <DrawerField label="" full>
+                <label className="flex items-center gap-2.5 rounded-xl border border-border bg-secondary/30 p-3 cursor-pointer w-fit">
                   <input
                     type="checkbox"
-                    checked={editing.requires_email ?? false}
-                    onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_email: e.target.checked } : null)}
+                    checked={editing.is_available ?? true}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, is_available: e.target.checked } : null)}
                     className="rounded border-border shrink-0"
                   />
-                  <span className="text-sm font-medium">Correo electrónico</span>
+                  <span className="text-sm font-medium">Disponible en la tienda</span>
                 </label>
-              </div>
-            </section>
-
-            <section>
-              <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70 mb-3">
-                Visibilidad
-              </h4>
-              <label className="flex items-center gap-2.5 rounded-xl border border-border bg-secondary/30 p-3 cursor-pointer w-fit">
-                <input
-                  type="checkbox"
-                  checked={editing.is_available ?? true}
-                  onChange={(e) => setEditing((prev) => prev ? { ...prev, is_available: e.target.checked } : null)}
-                  className="rounded border-border shrink-0"
-                />
-                <span className="text-sm font-medium">Disponible en la tienda</span>
-              </label>
-            </section>
-          </div>
-
-          <div className="mt-6 pt-4 border-t border-border flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
-            >
-              <Save className="w-4 h-4" />
-              Guardar
-            </button>
-            <button
-              type="button"
-              onClick={handleCancel}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-secondary text-sm text-muted-foreground hover:bg-secondary/80 transition-colors"
-            >
-              Cancelar
-            </button>
-          </div>
-        </div>
-      )}
+              </DrawerField>
+            </DrawerSection>
+          </>
+        )}
+      </AdminDrawer>
 
       <div className="relative mb-4">
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
