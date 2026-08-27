@@ -8,6 +8,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { createVortexCode } from '@/lib/subscriptionManager';
+import { resolveLegitimateGamingUnitPrice } from '@/lib/gamingPricing';
 
 async function isUserAdmin(userId: string | null) {
   if (!userId) return false;
@@ -71,6 +72,23 @@ export async function createGamingTopupOrder({
       const phone = await fetchProfileWhatsAppPhone(currentUserId);
       if (!phone) {
         return { data: null, error: { message: 'Para procesar la compra añade tu número de WhatsApp en el perfil.' } };
+      }
+    }
+
+    // El precio llega calculado en el navegador (carrito) — se verifica
+    // contra el catálogo antes de aceptar el pedido, para que un precio
+    // manipulado en el cliente nunca llegue a crear una orden.
+    if (!admin) {
+      const { price: legitimatePrice, error: priceError } = await resolveLegitimateGamingUnitPrice(
+        currentUserId,
+        gamingProductId
+      );
+      const claimedPrice = customPrice ?? unitPrice;
+      if (legitimatePrice === null || Math.abs(claimedPrice - legitimatePrice) > 0.01) {
+        console.error('[gamingTopupManager] Precio de recarga no coincide con el catálogo:', {
+          claimedPrice, legitimatePrice, priceError,
+        });
+        return { data: null, error: { message: 'El precio de este producto cambió. Actualiza la página e intenta de nuevo.' } };
       }
     }
   } catch (err: any) {

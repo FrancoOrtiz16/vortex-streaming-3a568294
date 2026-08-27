@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { resolveLegitimateGamingUnitPrice } from '@/lib/gamingPricing';
 
 /**
  * gamingOrderService — Aprobación/rechazo/entrega de pedidos de recarga gaming.
@@ -18,7 +19,7 @@ export async function approveGamingOrder(orderId: string): Promise<GamingOrderAc
   try {
     const { data: order, error: fetchError } = await supabase
       .from('gaming_topup_orders')
-      .select('id, user_id, status, unit_price, custom_price, quantity, receipt_url')
+      .select('id, user_id, status, unit_price, custom_price, quantity, receipt_url, gaming_product_id')
       .eq('id', orderId)
       .maybeSingle();
 
@@ -30,6 +31,28 @@ export async function approveGamingOrder(orderId: string): Promise<GamingOrderAc
       return { ok: true };
     }
 
+    const { price: legitimateUnitPrice, error: priceError } = await resolveLegitimateGamingUnitPrice(
+      order.user_id,
+      order.gaming_product_id
+    );
+    if (legitimateUnitPrice === null) {
+      return { ok: false, error: priceError || 'No se pudo verificar el precio del pedido' };
+    }
+
+    // El precio no coincide con lo que el catálogo (o el precio de reseller
+    // asignado a este usuario) dice que debería costar: no se aprueba solo,
+    // hace falta revisión manual (podría ser un pedido manipulado).
+    const claimedUnitPrice = order.custom_price ?? order.unit_price;
+    if (Math.abs(claimedUnitPrice - legitimateUnitPrice) > 0.01) {
+      console.warn(
+        `[gamingOrderService] Precio del pedido ${orderId} no coincide con el catálogo (pedido: ${claimedUnitPrice}, real: ${legitimateUnitPrice}).`
+      );
+      return {
+        ok: false,
+        error: `El precio del pedido ($${claimedUnitPrice.toFixed(2)}) no coincide con el precio real del catálogo ($${legitimateUnitPrice.toFixed(2)}). Rechazá el pedido o revisalo manualmente antes de continuar.`,
+      };
+    }
+
     const { error: updateError } = await supabase
       .from('gaming_topup_orders')
       .update({ status: 'processing' })
@@ -37,7 +60,7 @@ export async function approveGamingOrder(orderId: string): Promise<GamingOrderAc
 
     if (updateError) throw updateError;
 
-    const amount = (order.custom_price ?? order.unit_price) * order.quantity;
+    const amount = legitimateUnitPrice * order.quantity;
     const { error: paymentHistoryError } = await supabase
       .from('payment_history')
       .insert({
