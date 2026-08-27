@@ -100,6 +100,17 @@ const moneyFormatter = new Intl.NumberFormat('en-US', {
 const formatMoney = (value: number) => moneyFormatter.format(value);
 const formatGain = (value: number) => `${value > 0 ? '+' : ''}${formatMoney(value)}`;
 
+// Nombre del cliente dueño de una suscripción (no el correo de la cuenta del
+// servicio, que es de la credencial compartida, no del comprador).
+async function resolveClientDisplayName(userId: string): Promise<string | null> {
+  const { data } = await supabase
+    .from('profiles')
+    .select('display_name, email')
+    .eq('user_id', userId)
+    .maybeSingle();
+  return data?.display_name || data?.email || null;
+}
+
 const gainPillStyle = (profit: number): CSSProperties => ({
   display: 'inline-flex',
   alignItems: 'center',
@@ -238,7 +249,13 @@ export function ProviderCostsSection() {
         setEditing((prev) => prev && ({ ...prev, linked_subscription_id: null }));
       } else {
         const match = data[0];
-        setResolvedSubscriptionLabel(`${match.service_name} — ${match.credential_email || match.profile_name || 'sin datos'}`);
+        const { data: subRow } = await supabase
+          .from('subscriptions')
+          .select('user_id')
+          .eq('id', match.id)
+          .maybeSingle();
+        const clientName = subRow?.user_id ? await resolveClientDisplayName(subRow.user_id) : null;
+        setResolvedSubscriptionLabel(`${match.service_name} — ${clientName || match.profile_name || 'sin datos'}`);
         setCodeError(null);
         setEditing((prev) => prev && ({ ...prev, linked_subscription_id: match.id }));
       }
@@ -603,16 +620,13 @@ export function ProviderCostsSection() {
       setSubscriptionCodeInput(code);
       supabase
         .from('subscriptions')
-        .select('service_name, profile_name')
+        .select('service_name, profile_name, user_id')
         .eq('id', cost.linked_subscription_id)
         .single()
         .then(async ({ data }) => {
           if (data) {
-            const { data: credData } = await supabase.rpc('get_subscription_credentials', {
-              _subscription_id: cost.linked_subscription_id,
-            });
-            const credRow = Array.isArray(credData) ? credData[0] : credData;
-            setResolvedSubscriptionLabel(`${data.service_name} — ${credRow?.credential_email || data.profile_name || 'sin datos'}`);
+            const clientName = data.user_id ? await resolveClientDisplayName(data.user_id) : null;
+            setResolvedSubscriptionLabel(`${data.service_name} — ${clientName || data.profile_name || 'sin datos'}`);
           }
         });
     } else {
