@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
-import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone } from '@/lib/profilePhone';
+import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone, COUNTRY_CODES } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
@@ -17,19 +17,6 @@ import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
 
 /** Pestaña virtual: las recargas gaming viven en gaming_products, no en `services`/`categories`. */
 const GAMING_TOPUPS_TAB = '__gaming_topups__';
-
-const COUNTRY_CODES = [
-  { code: '+58', flag: '🇻🇪', label: 'Venezuela' },
-  { code: '+57', flag: '🇨🇴', label: 'Colombia' },
-  { code: '+51', flag: '🇵🇪', label: 'Perú' },
-  { code: '+56', flag: '🇨🇱', label: 'Chile' },
-  { code: '+54', flag: '🇦🇷', label: 'Argentina' },
-  { code: '+593', flag: '🇪🇨', label: 'Ecuador' },
-  { code: '+52', flag: '🇲🇽', label: 'México' },
-  { code: '+34', flag: '🇪🇸', label: 'España' },
-  { code: '+1', flag: '🇺🇸', label: 'Estados Unidos' },
-  { code: '+507', flag: '🇵🇦', label: 'Panamá' },
-];
 
 interface Category {
   id: string;
@@ -122,7 +109,6 @@ const StandaloneCatalog: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState('');
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
-  const [profileCreatedAt, setProfileCreatedAt] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [, setTick] = useState(0);
   const [displayName, setDisplayName] = useState('');
@@ -346,27 +332,23 @@ const StandaloneCatalog: React.FC = () => {
       try {
         const { data } = await supabase
           .from('profiles')
-          .select('created_at, display_name, email')
+          .select('display_name, email')
           .eq('user_id', user.id)
           .limit(1)
           .single();
 
         const phone = await fetchProfileWhatsAppPhone(user.id);
         setProfilePhone(phone);
-        setProfileCreatedAt(data?.created_at || null);
         setDisplayName(data?.display_name || '');
         setPhoneDigits('');
 
         const shouldPromptName = !data?.display_name || isLikelyEmailDerived(data.display_name);
         setShouldAskName(shouldPromptName);
 
-        if (!phone && data?.created_at) {
-          const created = new Date(data.created_at).getTime();
-          const now = Date.now();
-          const tenMinutes = 10 * 60 * 1000;
-          if (now - created <= tenMinutes) {
-            setShowWhatsAppModal(true);
-          }
+        // Sin ventana de tiempo: mientras el perfil no tenga WhatsApp cargado,
+        // el aviso se muestra siempre que el catálogo se carga.
+        if (!phone) {
+          setShowWhatsAppModal(true);
         }
       } catch (err) {
         console.warn('[StandaloneCatalog] Error loading profile', err);

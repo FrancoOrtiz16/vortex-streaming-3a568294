@@ -12,6 +12,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/subscriptionManager';
 import { createGamingTopupOrder } from '@/lib/gamingTopupManager';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
+import { WhatsAppRequiredModal } from './WhatsAppRequiredModal';
 import PaymentMethods, { PaymentMethod as PMType } from './PaymentMethods';
 import PaymentDetailsCard from './PaymentDetailsCard';
 import { canSubmitCheckout, getCheckoutActionLabel } from './checkoutFlow';
@@ -104,6 +105,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [phoneLoading, setPhoneLoading] = useState(false);
+  const [showWhatsAppGate, setShowWhatsAppGate] = useState(false);
   const isBinancePay = isBinancePayMethod(selectedMethod);
   const {
     amount: totalConvertedAmount,
@@ -241,6 +243,13 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     if (!user || !user.id) {
       toast.error('Debes iniciar sesión para confirmar tu compra');
       navigate('/auth', { state: { from: '/cart' } });
+      return;
+    }
+
+    // Sin WhatsApp cargado no se puede confirmar: se pide antes de seguir.
+    if (!phoneLoading && !hasPhone) {
+      isSubmittingRef.current = false;
+      setShowWhatsAppGate(true);
       return;
     }
 
@@ -633,6 +642,7 @@ ${comprobante}`;
   const activeStepIndex = selectedMethod ? 1 : 0;
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         suppressHydrationWarning
@@ -864,12 +874,18 @@ ${comprobante}`;
               </button>
             )}
             {selectedMethod && !hasPhone && !phoneLoading && (
-              <div className="mt-2 text-xs text-amber-300 text-center">El contacto del perfil no está disponible en este momento, pero puedes continuar con el pago igualmente.</div>
+              <div className="mt-2 text-xs text-amber-300 text-center">Necesitas agregar tu WhatsApp para poder confirmar el pago.</div>
             )}
           </>
         )}
       </DialogContent>
     </Dialog>
+    <WhatsAppRequiredModal
+      open={showWhatsAppGate}
+      onOpenChange={setShowWhatsAppGate}
+      onSaved={(phone) => setProfilePhone(phone)}
+    />
+    </>
   );
 };
 

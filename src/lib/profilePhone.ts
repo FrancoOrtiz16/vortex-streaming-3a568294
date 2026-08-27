@@ -1,5 +1,18 @@
 import { supabase } from '@/integrations/supabase/client';
 
+export const COUNTRY_CODES = [
+  { code: '+58', flag: '🇻🇪', label: 'Venezuela' },
+  { code: '+57', flag: '🇨🇴', label: 'Colombia' },
+  { code: '+51', flag: '🇵🇪', label: 'Perú' },
+  { code: '+56', flag: '🇨🇱', label: 'Chile' },
+  { code: '+54', flag: '🇦🇷', label: 'Argentina' },
+  { code: '+593', flag: '🇪🇨', label: 'Ecuador' },
+  { code: '+52', flag: '🇲🇽', label: 'México' },
+  { code: '+34', flag: '🇪🇸', label: 'España' },
+  { code: '+1', flag: '🇺🇸', label: 'Estados Unidos' },
+  { code: '+507', flag: '🇵🇦', label: 'Panamá' },
+];
+
 function isSchemaCacheMissingColumnError(error: any) {
   if (!error) return false;
   const message = String(error.message || error.msg || error.messageText || '');
