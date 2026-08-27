@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus, Pencil, Trash2, Save, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -116,8 +116,27 @@ export function ProviderCatalogSection() {
     fetchProviders();
   }, []);
 
-  const openNewProviderForm = () => setEditingProvider({ ...emptyProvider });
+  const openNewProviderForm = (prefillName?: string) =>
+    setEditingProvider({ ...emptyProvider, name: prefillName ?? '' });
   const closeProviderForm = () => setEditingProvider(null);
+
+  // Agrupa por proveedor (mismo `name`) para que la UI muestre "un proveedor
+  // con varios productos" en vez de tarjetas sueltas sin relación visual.
+  const providerGroups = useMemo(() => {
+    const groups = new Map<string, Provider[]>();
+    providers.forEach((provider) => {
+      const key = provider.name.trim();
+      const list = groups.get(key) ?? [];
+      list.push(provider);
+      groups.set(key, list);
+    });
+    return Array.from(groups.entries()).map(([name, items]) => ({ name, items }));
+  }, [providers]);
+
+  const providerNames = useMemo(
+    () => Array.from(new Set(providers.map((p) => p.name.trim()).filter(Boolean))),
+    [providers]
+  );
 
   const handleEditProvider = (provider: Provider) => {
     setEditingProvider({
@@ -198,49 +217,65 @@ export function ProviderCatalogSection() {
           <p className="text-xs text-muted-foreground">Aún no hay proveedores registrados.</p>
         )}
 
-        {!loading && providers.map((provider) => {
-          const service = serviceOptions.find((svc) => svc.id === provider.service_id);
-          const isProfile = isProfileAccountType(service);
-
-          return (
-            <div key={provider.id} className="rounded-lg bg-secondary/50 px-4 py-3">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="text-sm font-medium">{provider.product_name}</div>
-                  <div className="text-xs text-muted-foreground mt-0.5">Proveedor: {provider.name}</div>
-                </div>
-                {service && (
-                  <span
-                    className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium shrink-0 text-right"
-                    style={{
-                      backgroundColor: isProfile ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
-                      color: isProfile ? '#4ade80' : '#60a5fa',
-                    }}
-                  >
-                    {getAccountTypeLabel(service)}
-                  </span>
-                )}
+        {!loading && providerGroups.map((group) => (
+          <div key={group.name} className="rounded-xl border border-border/60 p-3">
+            <div className="flex items-center justify-between gap-3 mb-2 px-1">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Proveedor: {group.name} <span className="normal-case font-normal">({group.items.length} producto{group.items.length === 1 ? '' : 's'})</span>
               </div>
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                {service ? (
-                  <span>Duración: {getDurationLabel(service.duration_days)}</span>
-                ) : (
-                  <span>Sin vincular a un servicio de tu catálogo</span>
-                )}
-                <span>Precio: {formatMoney(provider.cost_per_account)} / cuenta</span>
-                <span>{provider.profiles_per_account} perfiles</span>
-              </div>
-              <div className="mt-3 flex items-center gap-2">
-                <button type="button" onClick={() => handleEditProvider(provider)} className="icon-btn" title="Editar proveedor">
-                  <Pencil className="w-4 h-4" />
-                </button>
-                <button type="button" onClick={() => handleDeleteProvider(provider)} className="icon-btn danger" title="Eliminar proveedor">
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => openNewProviderForm(group.name)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-dashed border-border text-[11px] text-muted-foreground hover:bg-secondary transition-colors shrink-0"
+              >
+                <Plus className="w-3 h-3" />
+                Agregar producto
+              </button>
             </div>
-          );
-        })}
+            <div className="space-y-2">
+              {group.items.map((provider) => {
+                const service = serviceOptions.find((svc) => svc.id === provider.service_id);
+                const isProfile = isProfileAccountType(service);
+
+                return (
+                  <div key={provider.id} className="rounded-lg bg-secondary/50 px-4 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="text-sm font-medium">{provider.product_name}</div>
+                      {service && (
+                        <span
+                          className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium shrink-0 text-right"
+                          style={{
+                            backgroundColor: isProfile ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
+                            color: isProfile ? '#4ade80' : '#60a5fa',
+                          }}
+                        >
+                          {getAccountTypeLabel(service)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      {service ? (
+                        <span>Duración: {getDurationLabel(service.duration_days)}</span>
+                      ) : (
+                        <span>Sin vincular a un servicio de tu catálogo</span>
+                      )}
+                      <span>Precio: {formatMoney(provider.cost_per_account)} / cuenta</span>
+                      <span>{provider.profiles_per_account} perfiles</span>
+                    </div>
+                    <div className="mt-3 flex items-center gap-2">
+                      <button type="button" onClick={() => handleEditProvider(provider)} className="icon-btn" title="Editar proveedor">
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button type="button" onClick={() => handleDeleteProvider(provider)} className="icon-btn danger" title="Eliminar proveedor">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
 
         {editingProvider ? (
           <div className="rounded-lg border border-border p-3 grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -262,8 +297,17 @@ export function ProviderCatalogSection() {
                 value={editingProvider.name}
                 onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, name: e.target.value }))}
                 placeholder="Mikrostore, cuenta directa, Adrianny..."
+                list="provider-catalog-name-options"
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
+              <datalist id="provider-catalog-name-options">
+                {providerNames.map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
+              <p className="text-xs text-muted-foreground mt-1">
+                Elegí un proveedor existente de la lista para agrupar este producto con sus otros productos.
+              </p>
             </div>
             <div className="sm:col-span-2">
               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
@@ -329,7 +373,7 @@ export function ProviderCatalogSection() {
         ) : (
           <button
             type="button"
-            onClick={openNewProviderForm}
+            onClick={() => openNewProviderForm()}
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-dashed border-border text-xs text-muted-foreground hover:bg-secondary transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
