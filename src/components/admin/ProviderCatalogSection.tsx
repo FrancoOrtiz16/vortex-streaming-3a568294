@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Package } from 'lucide-react';
+import { Plus, Pencil, Trash2, Package, ChevronDown } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
@@ -85,6 +85,7 @@ export function ProviderCatalogSection() {
   const [serviceOptions, setServiceOptions] = useState<ServiceInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingProvider, setEditingProvider] = useState<ProviderForm | null>(null);
+  const [expandedProviders, setExpandedProviders] = useState<Set<string>>(new Set());
   const [savingProvider, setSavingProvider] = useState(false);
 
   const fetchServiceNames = async () => {
@@ -120,6 +121,15 @@ export function ProviderCatalogSection() {
   const openNewProviderForm = (prefillName?: string) =>
     setEditingProvider({ ...emptyProvider, name: prefillName ?? '' });
   const closeProviderForm = () => setEditingProvider(null);
+
+  const toggleExpanded = (name: string) => {
+    setExpandedProviders((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
 
   // Agrupa por proveedor (mismo `name`) para que la UI muestre "un proveedor
   // con varios productos" en vez de tarjetas sueltas sin relación visual.
@@ -218,12 +228,21 @@ export function ProviderCatalogSection() {
           <p className="text-xs text-muted-foreground">Aún no hay proveedores registrados.</p>
         )}
 
-        {!loading && providerGroups.map((group) => (
+        {!loading && providerGroups.map((group) => {
+          const isExpanded = expandedProviders.has(group.name);
+          return (
           <div key={group.name} className="rounded-xl border border-border/60 p-3">
-            <div className="flex items-center justify-between gap-3 mb-2 px-1">
-              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Proveedor: {group.name} <span className="normal-case font-normal">({group.items.length} producto{group.items.length === 1 ? '' : 's'})</span>
-              </div>
+            <div className="flex items-center justify-between gap-3 px-1">
+              <button
+                type="button"
+                onClick={() => toggleExpanded(group.name)}
+                className="flex items-center gap-2 flex-1 min-w-0 text-left py-1"
+              >
+                <ChevronDown className={`w-3.5 h-3.5 text-muted-foreground shrink-0 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground truncate">
+                  Proveedor: {group.name} <span className="normal-case font-normal">({group.items.length} producto{group.items.length === 1 ? '' : 's'})</span>
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => openNewProviderForm(group.name)}
@@ -233,7 +252,8 @@ export function ProviderCatalogSection() {
                 Agregar producto
               </button>
             </div>
-            <div className="space-y-2">
+            {isExpanded && (
+            <div className="space-y-2 mt-2">
               {group.items.map((provider) => {
                 const service = serviceOptions.find((svc) => svc.id === provider.service_id);
                 const isProfile = isProfileAccountType(service);
@@ -275,8 +295,10 @@ export function ProviderCatalogSection() {
                 );
               })}
             </div>
+            )}
           </div>
-        ))}
+          );
+        })}
 
         <button
           type="button"
