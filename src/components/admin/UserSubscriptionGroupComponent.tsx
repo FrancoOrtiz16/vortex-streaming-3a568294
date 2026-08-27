@@ -139,10 +139,16 @@ export function UserSubscriptionGroupComponent({
                               </span>
                             )}
                           </div>
-                          {typeof sub.profit === 'number' && (
+                          {typeof sub.profit === 'number' ? (
                             <span className={`text-xs font-semibold ${sub.profit > 0 ? 'text-emerald-400' : 'text-destructive'}`}>
                               Ganancia: {sub.profit > 0 ? '+' : sub.profit < 0 ? '-' : ''}${Math.abs(sub.profit).toFixed(2)}
                             </span>
+                          ) : (
+                            !isTerminal && !isPending && sub.service_id && (
+                              <span className="text-xs font-medium text-muted-foreground/60">
+                                Ganancia: sin clasificar
+                              </span>
+                            )
                           )}
                         </div>
                       </td>

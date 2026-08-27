@@ -14,7 +14,7 @@ interface RecentSubscriptionsTableProps {
   subscriptions: RecentSubscription[];
   profileMap: Map<string, string>;
   getSubscriptionValue: (subscription: RecentSubscription) => number;
-  getProviderCost: (subscription: RecentSubscription) => number;
+  getProviderCost: (subscription: RecentSubscription) => number | null;
 }
 
 function getInitials(name: string) {
@@ -61,7 +61,7 @@ export function RecentSubscriptionsTable({
         {subscriptions.map((subscription) => {
           const price = getSubscriptionValue(subscription);
           const cost = getProviderCost(subscription);
-          const profit = price - cost;
+          const profit = cost !== null ? price - cost : null;
           const clientName = profileMap.get(subscription.user_id)
             || subscription.user_id.slice(0, 8).toUpperCase();
           const style = getServiceStyles(subscription.service_name);
@@ -85,7 +85,11 @@ export function RecentSubscriptionsTable({
               </div>
               <div className="flex-shrink-0 text-right">
                 <p className="tnum text-xs font-medium text-[#7fa8f0]">${price.toFixed(2)}</p>
-                <p className="tnum text-[10px] text-emerald-400/70 mt-0.5">ganancia ${profit.toFixed(2)}</p>
+                {profit !== null ? (
+                  <p className="tnum text-[10px] text-emerald-400/70 mt-0.5">ganancia ${profit.toFixed(2)}</p>
+                ) : (
+                  <p className="text-[10px] text-muted-foreground/50 mt-0.5">Sin clasificar</p>
+                )}
               </div>
             </div>
           );

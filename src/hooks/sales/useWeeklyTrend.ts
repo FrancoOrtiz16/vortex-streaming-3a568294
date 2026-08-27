@@ -13,7 +13,7 @@ const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 export function useWeeklyTrend(
   subscriptions: SalesSubscription[],
   getSubscriptionValue: (subscription: SalesSubscription & { service_id?: string | null }) => number,
-  getProviderCost: (subscription: SalesSubscription & { service_id?: string | null }) => number,
+  getProviderCost: (subscription: SalesSubscription & { service_id?: string | null }) => number | null,
 ) {
   const weeklyChartData = useMemo<WeeklyTrendPoint[]>(() => {
     const now = new Date();
@@ -31,7 +31,9 @@ export function useWeeklyTrend(
       if (created < weekStart || created >= weekEnd) return;
       const dayLabel = DAYS[(created.getDay() + 6) % 7];
       dayBuckets[dayLabel].ventas += getSubscriptionValue(sub as any);
-      dayBuckets[dayLabel].costos += getProviderCost(sub as any);
+      // Ventas sin costo clasificado no suman al total de costos del día —
+      // sumar 0 tiene el mismo efecto que excluirlas, pero de forma explícita.
+      dayBuckets[dayLabel].costos += getProviderCost(sub as any) ?? 0;
     });
 
     return DAYS.map((day) => ({

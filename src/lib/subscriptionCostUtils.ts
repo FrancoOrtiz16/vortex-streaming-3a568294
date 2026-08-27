@@ -9,7 +9,59 @@ export interface ProviderCostEntry {
   tipo: string | null;
   is_active: boolean;
   service_id?: string | null;
-  credential_email?: string | null;
+  account_email?: string | null;
+  linked_subscription_id?: string | null;
+}
+
+export interface ClassifiedCost {
+  costPerProfile: number;
+  source: 'profile-linked' | 'profile-generic' | 'account';
+}
+
+// Fuente única de "¿esta suscripción puntual tiene un costo real clasificado?".
+// Nunca hace matching difuso por nombre de servicio: eso mezclaba el costo de
+// ventas y servicios distintos y hacía que una venta nueva, sin cuenta ni
+// costo propio asignado todavía, mostrara una ganancia inventada.
+export function classifySubscriptionCost(
+  subscriptionId: string,
+  serviceId: string | null | undefined,
+  resolvedAccountEmail: string | null | undefined,
+  providerCosts: ProviderCostEntry[],
+): ClassifiedCost | null {
+  const linked = providerCosts.find(
+    (cost) => cost.is_active && cost.tipo === 'profile' && cost.linked_subscription_id === subscriptionId
+  );
+  if (linked && linked.cost_per_profile != null) {
+    return { costPerProfile: Number(linked.cost_per_profile), source: 'profile-linked' };
+  }
+
+  if (serviceId) {
+    const generic = providerCosts.find(
+      (cost) =>
+        cost.is_active &&
+        cost.tipo === 'profile' &&
+        cost.service_id === serviceId &&
+        !cost.linked_subscription_id
+    );
+    if (generic && generic.cost_per_profile != null) {
+      return { costPerProfile: Number(generic.cost_per_profile), source: 'profile-generic' };
+    }
+  }
+
+  const email = resolvedAccountEmail?.trim().toLowerCase();
+  if (email) {
+    const account = providerCosts.find(
+      (cost) =>
+        cost.is_active &&
+        cost.tipo === 'account' &&
+        cost.account_email?.trim().toLowerCase() === email
+    );
+    if (account && account.cost_per_profile != null) {
+      return { costPerProfile: Number(account.cost_per_profile), source: 'account' };
+    }
+  }
+
+  return null;
 }
 
 export interface ProviderAccountEntry {
@@ -127,6 +179,7 @@ export function calculateSubscriptionProfit(
   resellerPrices: ResellerPriceEntry[],
   services: ServiceCatalogEntry[],
   comboItems: ComboItemEntry[] = [],
+  resolvedAccountEmail?: string | null,
 ): number | null {
   if (!subscription.service_id) return null;
 
@@ -152,15 +205,21 @@ export function calculateSubscriptionProfit(
     }
     costPerProfile = total;
   } else {
-    const providerCost = providerCosts.find(
-      (cost) =>
-        cost.is_active &&
-        cost.tipo === 'profile' &&
-        cost.service_id === subscription.service_id
+    const classified = classifySubscriptionCost(
+      subscription.id,
+      subscription.service_id,
+      resolvedAccountEmail,
+      providerCosts
     );
+    if (!classified) return null;
+    costPerProfile = classified.costPerProfile;
+  }
 
-    if (!providerCost || providerCost.cost_per_profile == null) return null;
-    costPerProfile = Number(providerCost.cost_per_profile) || 0;
+  // Precio realmente cobrado por esta venta puntual: el congelado al momento
+  // de la venta (custom_price) es más preciso que la tarifa de reseller
+  // vigente hoy, que puede haber cambiado desde entonces.
+  if (subscription.custom_price != null) {
+    return Number(subscription.custom_price) - costPerProfile;
   }
 
   const resellerPrice = resellerPrices.find(

@@ -48,6 +48,7 @@ export interface ServiceRowData {
   profile_phone?: string | null;
   service_id?: string | null;
   profit?: number | null;
+  custom_price?: number | null;
   client_label: string;
   order_id?: string | null;
 }

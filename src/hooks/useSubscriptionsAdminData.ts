@@ -21,11 +21,10 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [services, setServices] = useState<Array<{ id: string; name: string; price: number; plan_type: string | null; category: string | null }>>([]);
-  const [providerCosts, setProviderCosts] = useState<Array<{ id: string; service_name: string; cost_per_account: number | null; cost_per_profile: number | null; profiles_per_account: number | null; tipo: string | null; is_active: boolean; service_id?: string | null }>>([]);
+  const [providerCosts, setProviderCosts] = useState<Array<{ id: string; service_name: string; cost_per_account: number | null; cost_per_profile: number | null; profiles_per_account: number | null; tipo: string | null; is_active: boolean; service_id?: string | null; account_email?: string | null; linked_subscription_id?: string | null }>>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [resellerPrices, setResellerPrices] = useState<Array<{ user_id: string; service_id: string; custom_price: number | null }>>([]);
   const [comboItems, setComboItems] = useState<Array<{ combo_service_id: string; included_service_id: string }>>([]);
-  const [accountProfitBySubId, setAccountProfitBySubId] = useState<Record<string, number>>({});
   const [decryptedEmailBySubId, setDecryptedEmailBySubId] = useState<Record<string, string>>({});
 
   const isMountedRef = useRef(true);
@@ -122,6 +121,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       profile_display_name: prof?.display_name ?? null,
       profile_email: prof?.email ?? null,
       service_id: subscription.service_id ?? null,
+      custom_price: subscription.custom_price ?? null,
       client_label: getProfileLabel(prof, subscription),
       order_id: null,
     };
@@ -134,10 +134,10 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       const [subsRes, profilesRes, costsRes, accountsRes, resellerPricesRes, comboItemsRes] = await Promise.all([
         supabase
           .from('subscriptions')
-          .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, requested_email, profile_name, profile_pin, receipt_url, service_id')
+          .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, requested_email, profile_name, profile_pin, receipt_url, service_id, custom_price')
           .order('created_at', { ascending: false }),
         supabase.from('profiles').select('user_id, display_name, email, phone, profile_phone'),
-        supabase.from('provider_costs').select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, tipo, is_active, service_id'),
+        supabase.from('provider_costs').select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, tipo, is_active, service_id, account_email, linked_subscription_id'),
         supabase.rpc('get_provider_accounts_decrypted'),
         supabase.from('reseller_prices').select('user_id:reseller_id, service_id, custom_price'),
         supabase.from('combo_items').select('combo_service_id, included_service_id'),
@@ -175,18 +175,6 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       checkAndExpireOverdue(mapped);
       const subIds = mapped.map((r) => r.id);
       if (subIds.length > 0) {
-        const { data: profitData, error: profitError } = await supabase.rpc(
-          'get_subscription_profit_batch',
-          { p_subscription_ids: subIds }
-        );
-        if (!profitError && profitData) {
-          const profitMap: Record<string, number> = {};
-          (profitData as { subscription_id: string; ganancia: number | null }[]).forEach((row) => {
-            if (row.ganancia !== null) profitMap[row.subscription_id] = Number(row.ganancia);
-          });
-          if (isMountedRef.current) setAccountProfitBySubId(profitMap);
-        }
-
         const { data: credsData, error: credsError } = await supabase.rpc(
           'get_subscriptions_credentials_batch',
           { _subscription_ids: subIds }
@@ -348,7 +336,6 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     providerAccounts,
     resellerPrices,
     comboItems,
-    accountProfitBySubId,
     decryptedEmailBySubId,
     fetchAll,
   };

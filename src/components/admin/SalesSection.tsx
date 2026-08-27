@@ -17,7 +17,7 @@ import { useMonthlyMetrics, getPeriodRange } from '@/hooks/sales/useMonthlyMetri
 import { useWeeklyTrend } from '@/hooks/sales/useWeeklyTrend';
 import { RecentSubscriptionsTable } from './sales/RecentSubscriptionsTable';
 import type { SalesSubscription } from '@/hooks/sales/useSalesData';
-import { getProviderCost as getProviderCostUtil, buildActiveSubscriptionCountByEmail } from '@/lib/sales/salesCostUtils';
+import { getProviderCost as getProviderCostUtil } from '@/lib/sales/salesCostUtils';
 import { getSubscriptionValue as getSubscriptionValueUtil } from '@/lib/sales/salesRevenueUtils';
 import { getServiceStyles } from '@/lib/serviceStyles';
 import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
@@ -35,26 +35,17 @@ export function SalesSection() {
   const { convertToVES } = useCurrency();
   const [exporting, setExporting] = useState(false);
 
-  const activeSubscriptionCountByEmail = useMemo(
-    () => buildActiveSubscriptionCountByEmail(salesData.subscriptions, salesData.decryptedEmailById),
-    [salesData.subscriptions, salesData.decryptedEmailById]
-  );
-
   const getProviderCost = useCallback(
-    (subscription: SalesSubscription & { service_id?: string | null }): number => getProviderCostUtil(
+    (subscription: SalesSubscription & { service_id?: string | null }): number | null => getProviderCostUtil(
       subscription,
       salesData.providerCosts,
-      salesData.providerAccounts,
       salesData.decryptedEmailById,
-      activeSubscriptionCountByEmail,
       salesData.comboItems,
       salesData.serviceNameById,
     ),
     [
       salesData.providerCosts,
-      salesData.providerAccounts,
       salesData.decryptedEmailById,
-      activeSubscriptionCountByEmail,
       salesData.comboItems,
       salesData.serviceNameById,
     ]
@@ -142,14 +133,17 @@ export function SalesSection() {
     periodSubs.forEach((sub) => {
       const price = getSubscriptionValue(sub as any);
       const cost = getProviderCost(sub as any);
-      const profit = price - cost;
 
       if (!map[sub.service_name]) {
         map[sub.service_name] = { count: 0, revenue: 0, profit: 0 };
       }
       map[sub.service_name].count += 1;
       map[sub.service_name].revenue += price;
-      map[sub.service_name].profit += profit;
+      // Ventas sin costo clasificado no suman a la ganancia — sumar 0 la
+      // inflaría como si el costo real fuera cero en vez de desconocido.
+      if (cost !== null) {
+        map[sub.service_name].profit += price - cost;
+      }
     });
 
     return Object.entries(map)
