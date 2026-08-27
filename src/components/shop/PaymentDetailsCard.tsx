@@ -1,12 +1,7 @@
 import { Copy, CheckCircle2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-
-interface PaymentDetail {
-  label: string;
-  value: string;
-  icon?: string;
-}
+import { parsePaymentDetails } from '@/lib/paymentDetailsParser';
 
 interface PaymentDetailsCardProps {
   methodName: string;
@@ -17,108 +12,6 @@ interface PaymentDetailsCardProps {
   onChangeMethod?: () => void;
 }
 
-/**
- * Parsea el account_info y extrae los detalles de Pago Móvil en filas separadas.
- * Prioriza Cédula, Teléfono y Banco, pero conserva otros datos si existen.
- */
-function parsePaymentDetails(accountInfo: string): PaymentDetail[] {
-  const rawFields = accountInfo
-    .split(/\n|,/) // soporta líneas y comas como separadores
-    .map((field) => field.trim())
-    .filter(Boolean);
-
-  const patterns = {
-    phone: /^(?:\+?\d{1,3}[-.\s]?)?\d{7,14}$/, 
-    cedula: /^[VE]\.?\s?\d{1,3}\.?\d{1,3}\.\d{3,4}$/i,
-    account: /^\d{10,20}$/, 
-    email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-  };
-
-  const normalized: Record<string, PaymentDetail | undefined> = {};
-  const generic: PaymentDetail[] = [];
-
-  rawFields.forEach((field) => {
-    const normalizedField = field.replace(/\s+/g, ' ').trim();
-    if (!normalizedField) return;
-
-    const [keyRaw, ...rest] = normalizedField.split(':');
-    const labelCandidate = keyRaw.trim();
-    const valueCandidate = rest.length > 0 ? rest.join(':').trim() : normalizedField;
-    const lower = normalizedField.toLowerCase();
-
-    const trySet = (key: string, label: string, value: string) => {
-      if (!normalized[key]) {
-        normalized[key] = {
-          label,
-          value: value.trim(),
-        };
-      }
-    };
-
-    if (/\b(cedula|cédula|rif|identidad)\b/i.test(lower)) {
-      trySet('cedula', 'Cédula', valueCandidate || labelCandidate);
-      return;
-    }
-
-    if (/\b(teléfono|telefono|phone|whatsapp|celular|movil)\b/i.test(lower)) {
-      trySet('phone', 'Teléfono', valueCandidate || labelCandidate);
-      return;
-    }
-
-    if (/\b(banco|bank)\b/i.test(lower)) {
-      trySet('bank', 'Banco', valueCandidate || labelCandidate);
-      return;
-    }
-
-    if (/\b(titular|nombre|propietario)\b/i.test(lower)) {
-      trySet('holder', 'Titular', valueCandidate || labelCandidate);
-      return;
-    }
-
-    if (/\b(correo|email|mail)\b/i.test(lower)) {
-      trySet('email', 'Correo', valueCandidate || labelCandidate);
-      return;
-    }
-
-    // El formato de un email es inconfundible, así que se detecta siempre.
-    // Cédula/Teléfono/Cuenta son solo números y sí pueden confundirse con
-    // valores sueltos como "Pay ID" o "Usuario", por eso solo se adivinan
-    // por forma cuando no vienen con un "Label: valor" explícito.
-    if (patterns.email.test(valueCandidate) && !normalized.email) {
-      trySet('email', 'Email', valueCandidate);
-      return;
-    }
-
-    if (rest.length === 0) {
-      if (patterns.cedula.test(valueCandidate) && !normalized.cedula) {
-        trySet('cedula', 'Cédula', valueCandidate);
-        return;
-      }
-
-      if (patterns.phone.test(valueCandidate) && !normalized.phone) {
-        trySet('phone', 'Teléfono', valueCandidate);
-        return;
-      }
-
-      if (patterns.account.test(valueCandidate) && !normalized.account) {
-        trySet('account', 'Número de Cuenta', valueCandidate);
-        return;
-      }
-    }
-
-    generic.push({
-      label: labelCandidate === valueCandidate ? 'Detalle' : labelCandidate,
-      value: valueCandidate,
-    });
-  });
-
-  const orderedKeys = ['phone', 'cedula', 'bank', 'email', 'holder', 'account'];
-  const details: PaymentDetail[] = orderedKeys
-    .map((key) => normalized[key])
-    .filter(Boolean) as PaymentDetail[];
-
-  return [...details, ...generic];
-}
 const PaymentDetailsCard = ({
   methodName,
   methodType,

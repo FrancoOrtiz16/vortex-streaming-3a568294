@@ -6,6 +6,11 @@ import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
+import {
+  serializePaymentDetails,
+  deserializePaymentDetails,
+  type StructuredPaymentFields,
+} from '@/lib/paymentDetailsParser';
 
 type PaymentMethod = Tables<'payment_methods'>;
 
@@ -29,6 +34,7 @@ export function PaymentsSection() {
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Partial<PaymentMethod> | null>(null);
+  const [detailFields, setDetailFields] = useState<StructuredPaymentFields>({});
 
   const fetchMethods = async () => {
     const { data, error } = await supabase
@@ -44,8 +50,9 @@ export function PaymentsSection() {
 
   const handleSave = async () => {
     if (!editing) return;
-    if (!editing.method_name || !editing.method_type || !editing.account_info) {
-      toast.error('Completa todos los campos obligatorios');
+    const accountInfo = serializePaymentDetails(detailFields);
+    if (!editing.method_name || !editing.method_type || !accountInfo) {
+      toast.error('Completa el nombre, el tipo y al menos un dato de cuenta');
       return;
     }
 
@@ -55,7 +62,7 @@ export function PaymentsSection() {
         .update({
           method_name: editing.method_name,
           method_type: editing.method_type,
-          account_info: editing.account_info,
+          account_info: accountInfo,
           instructions: editing.instructions,
           is_active: editing.is_active ?? true,
         })
@@ -65,7 +72,7 @@ export function PaymentsSection() {
       const { error } = await supabase.from('payment_methods').insert({
         method_name: editing.method_name!,
         method_type: editing.method_type!,
-        account_info: editing.account_info!,
+        account_info: accountInfo,
         instructions: editing.instructions,
         is_active: editing.is_active ?? true,
         sort_order: methods.length,
@@ -75,6 +82,7 @@ export function PaymentsSection() {
 
     toast.success('Método de pago guardado');
     setEditing(null);
+    setDetailFields({});
     fetchMethods();
   };
 
@@ -127,7 +135,10 @@ export function PaymentsSection() {
         </div>
         <button
           type="button"
-          onClick={() => setEditing({ method_name: '', method_type: 'Zelle', account_info: '', instructions: '', is_active: true })}
+          onClick={() => {
+            setEditing({ method_name: '', method_type: 'Zelle', account_info: '', instructions: '', is_active: true });
+            setDetailFields({});
+          }}
           className="w-full md:w-auto flex items-center justify-center md:justify-start gap-1.5 px-3 py-2 rounded-xl gradient-neon text-primary-foreground text-xs font-semibold"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -149,17 +160,18 @@ export function PaymentsSection() {
 
       <AdminDrawer
         open={!!editing}
-        onOpenChange={(next) => { if (!next) setEditing(null); }}
+        onOpenChange={(next) => { if (!next) { setEditing(null); setDetailFields({}); } }}
         title={editing?.id ? 'Editar Método' : 'Nuevo Método de Pago'}
         context={editing?.method_name || undefined}
         footer={
           <>
             <button type="button" onClick={handleSave} className="admin-btn primary">Guardar</button>
-            <button type="button" onClick={() => setEditing(null)} className="admin-btn">Cancelar</button>
+            <button type="button" onClick={() => { setEditing(null); setDetailFields({}); }} className="admin-btn">Cancelar</button>
           </>
         }
       >
         {editing && (
+          <>
           <DrawerSection icon={CreditCard} title="Datos del método">
             <DrawerField label="Nombre">
               <input
@@ -178,14 +190,72 @@ export function PaymentsSection() {
                 {methodTypes.map(t => <option key={t} value={t}>{t}</option>)}
               </select>
             </DrawerField>
-            <DrawerField label="Datos de Cuenta (número, email, dirección)" full>
+          </DrawerSection>
+
+          <DrawerSection icon={CreditCard} title="Datos de cuenta">
+            <DrawerField label="Titular">
               <input
-                value={editing.account_info || ''}
-                onChange={e => setEditing(prev => ({ ...prev, account_info: e.target.value }))}
-                placeholder="correo@zelle.com o número de cuenta"
+                value={detailFields.holder || ''}
+                onChange={e => setDetailFields(prev => ({ ...prev, holder: e.target.value }))}
+                placeholder="Nombre del titular"
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
             </DrawerField>
+            <DrawerField label="Cédula / RIF">
+              <input
+                value={detailFields.cedula || ''}
+                onChange={e => setDetailFields(prev => ({ ...prev, cedula: e.target.value }))}
+                placeholder="V-12345678"
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              />
+            </DrawerField>
+            <DrawerField label="Teléfono (si aplica)">
+              <input
+                value={detailFields.phone || ''}
+                onChange={e => setDetailFields(prev => ({ ...prev, phone: e.target.value }))}
+                placeholder="04121234567"
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              />
+            </DrawerField>
+            <DrawerField label="Banco (si aplica)">
+              <input
+                value={detailFields.bank || ''}
+                onChange={e => setDetailFields(prev => ({ ...prev, bank: e.target.value }))}
+                placeholder="Banesco"
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              />
+            </DrawerField>
+            <DrawerField label="Número de cuenta (si aplica)">
+              <input
+                value={detailFields.account || ''}
+                onChange={e => setDetailFields(prev => ({ ...prev, account: e.target.value }))}
+                placeholder="0102-1234-5600-1234-5678"
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              />
+            </DrawerField>
+            <DrawerField label="Correo (si aplica)">
+              <input
+                value={detailFields.email || ''}
+                onChange={e => setDetailFields(prev => ({ ...prev, email: e.target.value }))}
+                placeholder="correo@zelle.com"
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              />
+            </DrawerField>
+            <DrawerField label="Otros datos (opcional)" full>
+              <textarea
+                value={detailFields.extra || ''}
+                onChange={e => setDetailFields(prev => ({ ...prev, extra: e.target.value }))}
+                rows={2}
+                placeholder="Cualquier otro dato que el cliente deba ver, uno por línea"
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors resize-none"
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Completá solo los campos que apliquen a este método — cada uno se le muestra al cliente por separado, con su propio botón de copiar.
+              </p>
+            </DrawerField>
+          </DrawerSection>
+
+          <DrawerSection icon={CreditCard} title="Otros ajustes">
             <DrawerField label="Instrucciones de Pago" full>
               <textarea
                 value={editing.instructions || ''}
@@ -211,6 +281,7 @@ export function PaymentsSection() {
               </div>
             </DrawerField>
           </DrawerSection>
+          </>
         )}
       </AdminDrawer>
 
@@ -276,7 +347,10 @@ export function PaymentsSection() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setEditing(m)}
+                    onClick={() => {
+                      setEditing(m);
+                      setDetailFields(deserializePaymentDetails(m.account_info || ''));
+                    }}
                     title="Editar método"
                     aria-label={`Editar ${m.method_name}`}
                     className="icon-btn"
