@@ -43,6 +43,31 @@ interface ProviderStock {
   force_available: boolean;
 }
 
+// Métricas de stock derivadas de una cuenta + su fila de provider_stock:
+// una sola definición usada por la tabla de escritorio y las tarjetas
+// móviles, para que ambas vistas muestren siempre los mismos números.
+function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock | undefined) {
+  const linked = stockData?.profiles_used || 0;
+  const profilesUsed = stockData?.profiles_used ?? 0;
+  const totalProfiles = stockData?.total_profiles ?? acc.total_profiles ?? 1;
+  const profilesAvailable = stockData?.profiles_available ?? (totalProfiles - profilesUsed);
+  const isExhausted = profilesAvailable <= 0;
+  const progressPercent = totalProfiles > 0 ? (profilesUsed / totalProfiles) * 100 : 0;
+  const barColor = progressPercent >= 90
+    ? 'var(--admin-red)'
+    : progressPercent >= 60
+    ? 'var(--admin-amber)'
+    : 'var(--admin-green)';
+  const expiryDisplay = acc.expiry_date
+    ? (() => {
+        const d = new Date(acc.expiry_date as string);
+        return `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()}`;
+      })()
+    : '—';
+
+  return { linked, profilesUsed, totalProfiles, profilesAvailable, isExhausted, progressPercent, barColor, expiryDisplay };
+}
+
 export function StockSection() {
   const [accounts, setAccounts] = useState<ProviderAccount[]>([]);
   const [stock, setStock] = useState<Record<string, ProviderStock>>({});
@@ -406,7 +431,7 @@ export function StockSection() {
         )}
       </motion.div>
 
-      <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
+      <div className="hidden sm:block overflow-x-auto overflow-y-auto max-h-[70vh]">
         <div className="min-w-[1050px]">
           <div className="admin-table-card">
             <table className="w-full table-auto">
@@ -433,25 +458,8 @@ export function StockSection() {
                   </tr>
                 ) : (
                   accounts.map((acc) => {
+                    const { linked, profilesUsed, totalProfiles, isExhausted, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
                     const sem = semaforo(acc.expiry_date);
-                    const linked = stock[acc.credential_email]?.profiles_used || 0;
-                    const stockData = stock[acc.credential_email];
-                    const profilesUsed = stockData?.profiles_used ?? 0;
-                    const totalProfiles = stockData?.total_profiles ?? acc.total_profiles ?? 1;
-                    const profilesAvailable = stockData?.profiles_available ?? (totalProfiles - profilesUsed);
-                    const isExhausted = profilesAvailable <= 0;
-                    const progressPercent = totalProfiles > 0 ? (profilesUsed / totalProfiles) * 100 : 0;
-                    const barColor = progressPercent >= 90
-                      ? 'var(--admin-red)'
-                      : progressPercent >= 60
-                      ? 'var(--admin-amber)'
-                      : 'var(--admin-green)';
-                    const expiryDisplay = acc.expiry_date
-                      ? (() => {
-                          const d = new Date(acc.expiry_date);
-                          return `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()}`;
-                        })()
-                      : '—';
 
                     return (
                       <tr key={acc.id} className="">
@@ -535,6 +543,92 @@ export function StockSection() {
             </table>
           </div>
         </div>
+      </div>
+
+      <div className="space-y-3 sm:hidden">
+        {loading ? (
+          <div className="admin-card p-4 text-center text-sm text-muted-foreground">Cargando...</div>
+        ) : accounts.length === 0 ? (
+          <div className="admin-card p-4 text-center text-sm text-muted-foreground">No hay cuentas registradas.</div>
+        ) : (
+          accounts.map((acc) => {
+            const { linked, profilesUsed, totalProfiles, isExhausted, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
+            const sem = semaforo(acc.expiry_date);
+
+            return (
+              <div key={acc.id} className="admin-card p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm leading-5 truncate">{acc.service_name}</div>
+                    <div className="text-xs text-muted-foreground mt-0.5 truncate">{acc.credential_email}</div>
+                  </div>
+                  <span className={`status-chip shrink-0 ${sem.color === 'green' ? 'success' : sem.color === 'amber' ? 'warning' : sem.color === 'red' ? 'danger' : 'neutral'}`}>
+                    {sem.label}
+                  </span>
+                </div>
+
+                <div className="mt-3">
+                  <div className="relative h-1.5 bg-secondary rounded-full overflow-hidden mb-1">
+                    <div
+                      className="h-full transition-all"
+                      style={{ width: `${Math.min(progressPercent, 100)}%`, backgroundColor: barColor }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="tnum">{profilesUsed}/{totalProfiles} perfiles &middot; {linked} vinculados</span>
+                    <div className="flex items-center gap-1.5">
+                      {isExhausted && <span className="status-chip danger whitespace-nowrap">Agotado</span>}
+                      {acc.force_available && (
+                        <span
+                          className="status-chip whitespace-nowrap"
+                          style={{ backgroundColor: 'rgba(59,130,246,0.15)', color: '#60a5fa' }}
+                          title="Se muestra disponible en la tienda aunque el cupo real esté agotado"
+                        >
+                          Forzado
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                  <div className="rounded-lg bg-secondary/50 p-2">
+                    <div className="text-[11px] text-muted-foreground">Contraseña</div>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="font-semibold truncate">{showPasswordId === acc.id ? acc.credential_password : '••••••••'}</span>
+                      <button type="button" onClick={() => handleCopy(acc.credential_password)} className="icon-btn shrink-0" title="Copiar contraseña">
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                      <button type="button" onClick={() => setShowPasswordId((s) => (s === acc.id ? null : acc.id))} className="icon-btn shrink-0" title="Mostrar/ocultar">
+                        {showPasswordId === acc.id ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-secondary/50 p-2">
+                    <div className="text-[11px] text-muted-foreground">Vencimiento</div>
+                    <div className="font-semibold mt-0.5">{expiryDisplay}</div>
+                  </div>
+                </div>
+
+                {acc.provider_id && (
+                  <div className="mt-2 text-xs text-muted-foreground truncate">ID Proveedor: {acc.provider_id}</div>
+                )}
+
+                <div className="mt-3 flex items-center justify-end gap-2">
+                  <button type="button" onClick={() => handleResyncPassword(acc)} className="icon-btn" title="Repartir contraseña ahora">
+                    <Send className="w-4 h-4" />
+                  </button>
+                  <button type="button" onClick={() => handleEdit(acc)} className="icon-btn" title="Editar cuenta">
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button type="button" onClick={() => handleDelete(acc.id)} className="icon-btn danger" title="Eliminar cuenta">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
     </div>
   );
