@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Save, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, Package } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 
 interface ServiceInfo {
   id: string;
@@ -277,10 +278,33 @@ export function ProviderCatalogSection() {
           </div>
         ))}
 
-        {editingProvider ? (
-          <div className="rounded-lg border border-border p-3 grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div className="sm:col-span-2">
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Producto del proveedor</label>
+        <button
+          type="button"
+          onClick={() => openNewProviderForm()}
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-dashed border-border text-xs text-muted-foreground hover:bg-secondary transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Nuevo proveedor
+        </button>
+      </div>
+
+      <AdminDrawer
+        open={!!editingProvider}
+        onOpenChange={(next) => { if (!next) closeProviderForm(); }}
+        title={editingProvider?.id ? 'Editar proveedor' : 'Nuevo proveedor'}
+        context={editingProvider?.name ? `Proveedor: ${editingProvider.name}` : undefined}
+        footer={
+          <>
+            <button type="button" onClick={handleSaveProvider} disabled={savingProvider} className="admin-btn primary">
+              {savingProvider ? 'Guardando...' : 'Guardar proveedor'}
+            </button>
+            <button type="button" onClick={closeProviderForm} className="admin-btn">Cancelar</button>
+          </>
+        }
+      >
+        {editingProvider && (
+          <DrawerSection icon={Package} title="Datos del producto">
+            <DrawerField label="Producto del proveedor" full>
               <input
                 value={editingProvider.product_name}
                 onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, product_name: e.target.value }))}
@@ -290,9 +314,8 @@ export function ProviderCatalogSection() {
               <p className="text-xs text-muted-foreground mt-1">
                 No tiene que coincidir con un servicio de tu catálogo: el proveedor vende sus propios productos.
               </p>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">A quién le pagas (proveedor)</label>
+            </DrawerField>
+            <DrawerField label="A quién le pagas (proveedor)" full>
               <input
                 value={editingProvider.name}
                 onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, name: e.target.value }))}
@@ -308,11 +331,8 @@ export function ProviderCatalogSection() {
               <p className="text-xs text-muted-foreground mt-1">
                 Elegí un proveedor existente de la lista para agrupar este producto con sus otros productos.
               </p>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                Vincular a un servicio de mi catálogo (opcional)
-              </label>
+            </DrawerField>
+            <DrawerField label="Vincular a un servicio de mi catálogo (opcional)" full>
               <select
                 value={editingProvider.service_id ?? ''}
                 onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, service_id: e.target.value || null }))}
@@ -328,9 +348,8 @@ export function ProviderCatalogSection() {
               <p className="text-xs text-muted-foreground mt-1">
                 Solo para heredar la duración y el tipo de cuenta cuando sí corresponde a algo de tu catálogo.
               </p>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Costo/cuenta ($)</label>
+            </DrawerField>
+            <DrawerField label="Costo/cuenta ($)">
               <input
                 type="number"
                 step="0.01"
@@ -339,9 +358,8 @@ export function ProviderCatalogSection() {
                 onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, cost_per_account: parseFloat(e.target.value) || 0 }))}
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Perfiles/cuenta</label>
+            </DrawerField>
+            <DrawerField label="Perfiles/cuenta">
               <input
                 type="number"
                 min="1"
@@ -349,38 +367,10 @@ export function ProviderCatalogSection() {
                 onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, profiles_per_account: Math.max(1, parseInt(e.target.value, 10) || 1) }))}
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
-            </div>
-            <div className="sm:col-span-4 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleSaveProvider}
-                disabled={savingProvider}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
-              >
-                <Save className="w-3.5 h-3.5" />
-                Guardar proveedor
-              </button>
-              <button
-                type="button"
-                onClick={closeProviderForm}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border text-sm text-muted-foreground hover:bg-secondary transition-colors"
-              >
-                <X className="w-3.5 h-3.5" />
-                Cancelar
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => openNewProviderForm()}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-dashed border-border text-xs text-muted-foreground hover:bg-secondary transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Nuevo proveedor
-          </button>
+            </DrawerField>
+          </DrawerSection>
         )}
-      </div>
+      </AdminDrawer>
     </div>
   );
 }
