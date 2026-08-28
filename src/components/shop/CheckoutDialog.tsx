@@ -125,6 +125,13 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         setReceiptPreview(persisted.receiptUrl);
         setCurrency(persisted.currency);
       } else {
+        // Sin estado persistido (recién cerrado y limpiado, o primera vez):
+        // el diálogo nunca se desmonta, así que si no se resetean acá estos
+        // campos quedan con el valor de la sesión anterior en memoria.
+        setSelectedMethod(null);
+        setReceiptFile(null);
+        setReceiptPreview(null);
+        setReceiptUrl(null);
         setCurrency('USD');
       }
     };
