@@ -53,17 +53,17 @@ const UserMenu = () => {
           <User className="w-5 h-5 text-white" />
         </Link>
         {showLoginHint && (
-          <div className="absolute right-0 top-full mt-2 z-50 w-56 rounded-xl border border-primary/30 bg-[#0d0d1a] shadow-xl p-3 animate-in fade-in slide-in-from-top-1">
+          <div className="absolute right-0 top-full mt-2 z-50 w-72 rounded-xl border border-primary/30 bg-[#0d0d1a] shadow-xl p-4 animate-in fade-in slide-in-from-top-1">
             <div className="absolute -top-1.5 right-3 w-3 h-3 bg-[#0d0d1a] border-t border-l border-primary/30 rotate-45" />
             <button
               type="button"
               onClick={dismissLoginHint}
               aria-label="Cerrar aviso"
-              className="absolute top-1.5 right-1.5 text-muted-foreground hover:text-foreground transition-colors"
+              className="absolute top-2 right-2 text-muted-foreground hover:text-foreground transition-colors"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
-            <p className="text-xs text-foreground pr-4 leading-relaxed">
+            <p className="text-sm text-foreground pr-5 leading-relaxed">
               👋 ¿Nuevo por aquí? <span className="font-semibold">Inicia sesión o regístrate</span> aquí.
             </p>
           </div>
