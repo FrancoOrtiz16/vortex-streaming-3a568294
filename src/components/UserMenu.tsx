@@ -64,7 +64,7 @@ const UserMenu = () => {
               <X className="w-3.5 h-3.5" />
             </button>
             <p className="text-xs text-foreground pr-4 leading-relaxed">
-              👋 ¿Nuevo por aquí? <span className="font-semibold text-primary">Inicia sesión o regístrate</span> aquí.
+              👋 ¿Nuevo por aquí? <span className="font-semibold">Inicia sesión o regístrate</span> aquí.
             </p>
           </div>
         )}
