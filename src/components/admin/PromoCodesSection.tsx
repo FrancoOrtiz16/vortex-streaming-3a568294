@@ -169,6 +169,10 @@ export function PromoCodesSection() {
       toast.error('Ingresa un máximo de usos válido');
       return;
     }
+    if (editing.uses_count !== undefined && editing.uses_count !== null && editing.uses_count < 0) {
+      toast.error('Los usos ya utilizados no pueden ser negativos');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -185,9 +189,13 @@ export function PromoCodesSection() {
         if (error) throw error;
         toast.success('Código creado');
       } else {
+        // uses_count se puede corregir manualmente (ej. revertir un canje
+        // fraudulento o dar usos extra) — esto NO borra ni crea filas en
+        // promo_code_redemptions, solo ajusta el contador del código.
         const payload = {
           reward_percentage: editing.reward_percentage ?? 0,
           max_uses: editing.max_uses,
+          uses_count: editing.uses_count ?? 0,
           is_active: editing.is_active ?? true,
         };
         const { error } = await (supabase.from('promo_codes' as any) as any).update(payload).eq('id', editing.id);
@@ -354,12 +362,22 @@ export function PromoCodesSection() {
                 onChange={(e) => setEditing((prev) => prev ? { ...prev, max_uses: parseInt(e.target.value, 10) || 1 } : null)}
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
-              {!isCreatingNew && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  {editing.uses_count ?? 0} de {editing.max_uses ?? 0} usos
-                </p>
-              )}
             </DrawerField>
+
+            {!isCreatingNew && (
+              <DrawerField label="Usos ya utilizados">
+                <input
+                  type="number"
+                  min={0}
+                  value={editing.uses_count ?? 0}
+                  onChange={(e) => setEditing((prev) => prev ? { ...prev, uses_count: Math.max(0, parseInt(e.target.value, 10) || 0) } : null)}
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Ajuste manual del contador — no borra ni crea canjes registrados.
+                </p>
+              </DrawerField>
+            )}
 
             <DrawerField label="Activo">
               <label className="flex items-center gap-2 text-sm h-[38px]">
