@@ -132,6 +132,13 @@ declare
   v_is_reseller boolean;
   v_already_used boolean;
 begin
+  -- Solo el propio usuario autenticado puede consultar su elegibilidad — sin
+  -- esto, cualquiera podría pasar el id de otra persona y sondear si ya usó
+  -- un código dado (información que no le corresponde).
+  if p_customer_user_id <> auth.uid() then
+    raise exception 'UNAUTHORIZED' using errcode = '42501';
+  end if;
+
   select * into v_code from promo_codes where upper(code) = upper(trim(p_code));
 
   if v_code is null then
@@ -187,6 +194,23 @@ declare
   v_discount numeric;
   v_cap numeric;
 begin
+  -- Sin este chequeo, cualquier usuario autenticado podría llamar esta
+  -- función directamente (es security definer, con execute otorgado a
+  -- "authenticated") pasando el id de OTRA persona como "cliente", canjeando
+  -- un código a su nombre sin su conocimiento y sin que haya pasado por el
+  -- checkout.
+  if p_customer_user_id <> auth.uid() then
+    raise exception 'UNAUTHORIZED' using errcode = '42501';
+  end if;
+
+  -- Igual de importante: la orden debe ser una compra real de este mismo
+  -- usuario — si no, cualquiera podría reusar una orden vieja (o cualquier
+  -- id de orden existente) para canjear un código sin haber pagado el
+  -- descuento correspondiente.
+  if not exists (select 1 from orders where id = p_order_id and user_id = auth.uid()) then
+    raise exception 'ORDER_NOT_FOUND_FOR_USER' using errcode = 'P0001';
+  end if;
+
   select * into v_code from promo_codes where upper(code) = upper(trim(p_code)) for update;
 
   if v_code is null or not v_code.is_active or v_code.uses_count >= v_code.max_uses
@@ -232,6 +256,13 @@ returns numeric
 language plpgsql security definer set search_path = public as $$
 declare v_pct numeric;
 begin
+  -- Solo el propio dueño del saldo puede consumirlo — sin esto, cualquier
+  -- usuario autenticado podría resetear a 0 el crédito acumulado de
+  -- cualquier otra persona con solo conocer su user_id.
+  if p_user_id <> auth.uid() then
+    raise exception 'UNAUTHORIZED' using errcode = '42501';
+  end if;
+
   select pending_discount_percentage into v_pct from profiles where user_id = p_user_id for update;
   if v_pct is null or v_pct <= 0 then return 0; end if;
   update profiles set pending_discount_percentage = 0, pending_discount_updated_at = now()
