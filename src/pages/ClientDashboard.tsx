@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, ElementType } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Package, Clock, CheckCircle, RefreshCw, Eye, EyeOff, Loader2, AlertCircle, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Package, Clock, CheckCircle, RefreshCw, Eye, EyeOff, Loader2, AlertCircle, ChevronDown, Gift } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CredentialService from '@/components/services/CredentialService';
@@ -15,6 +15,7 @@ import { ExpiryBadge } from '@/components/ExpiryBadge';
 import { useCart } from '@/hooks/useCart';
 import { CartProduct } from '@/store/cartStore';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+import { getOwnerPendingDiscount } from '@/lib/promoCodes';
 
 interface Subscription {
   id: string;
@@ -180,6 +181,7 @@ const ClientDashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
+  const [pendingDiscount, setPendingDiscount] = useState(0);
   const [subs, setSubs] = useState<Subscription[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -363,6 +365,22 @@ const ClientDashboard = () => {
       }
     };
     loadPhone();
+  }, [user?.id]);
+
+  useEffect(() => {
+    // % de descuento acumulado como dueño de un código promocional (se
+    // acredita solo cuando alguien más usa su código) — se aplica automático
+    // en la próxima compra, este apartado es solo para poder verlo antes.
+    const loadPendingDiscount = async () => {
+      if (!user?.id) return;
+      try {
+        const pct = await getOwnerPendingDiscount(user.id);
+        setPendingDiscount(pct);
+      } catch (err) {
+        console.warn('[ClientDashboard] Error fetching pending discount', err);
+      }
+    };
+    loadPendingDiscount();
   }, [user?.id]);
 
   const normalizeServicePrefix = (name: string) => {
@@ -679,6 +697,22 @@ const ClientDashboard = () => {
               )}
             </div>
           </div>
+
+          {pendingDiscount > 0 && (
+            <div className="mb-8 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] px-4 py-3 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-emerald-500/15 flex items-center justify-center shrink-0">
+                <Gift className="w-4 h-4 text-emerald-400" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-emerald-300">
+                  {pendingDiscount}% de descuento acumulado
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Por referidos que usaron tu código. Se aplica automático en tu próxima compra.
+                </p>
+              </div>
+            </div>
+          )}
 
           {attentionList.length > 0 && (
             <div className="mb-8">
