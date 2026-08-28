@@ -8,6 +8,8 @@ interface RecentSubscription {
   created_at: string;
   status: string;
   service_id?: string | null;
+  discount_percentage?: number | null;
+  promo_code_id?: string | null;
 }
 
 interface RecentSubscriptionsTableProps {
@@ -15,6 +17,8 @@ interface RecentSubscriptionsTableProps {
   profileMap: Map<string, string>;
   getSubscriptionValue: (subscription: RecentSubscription) => number;
   getProviderCost: (subscription: RecentSubscription) => number | null;
+  /** promo_code_id → código (para mostrar qué código promocional se usó, si aplica). */
+  promoCodeTextById?: Record<string, string>;
 }
 
 function getInitials(name: string) {
@@ -42,6 +46,7 @@ export function RecentSubscriptionsTable({
   profileMap,
   getSubscriptionValue,
   getProviderCost,
+  promoCodeTextById,
 }: RecentSubscriptionsTableProps) {
   return (
     <div className="rounded-2xl bg-[#101216] border border-white/[0.04] p-3 sm:p-4">
@@ -78,7 +83,17 @@ export function RecentSubscriptionsTable({
                 {getInitials(subscription.service_name)}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-xs text-white font-medium truncate">{subscription.service_name}</p>
+                <p className="text-xs text-white font-medium truncate flex items-center gap-1.5">
+                  <span className="truncate">{subscription.service_name}</span>
+                  {subscription.promo_code_id && (
+                    <span
+                      title={promoCodeTextById?.[subscription.promo_code_id] ? `Código: ${promoCodeTextById[subscription.promo_code_id]}` : undefined}
+                      className="shrink-0 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/30 px-1.5 py-[1px] text-[9px] font-semibold uppercase text-fuchsia-200"
+                    >
+                      🎁{typeof subscription.discount_percentage === 'number' ? ` ${subscription.discount_percentage}%` : ''}
+                    </span>
+                  )}
+                </p>
                 <p className="text-[11px] text-muted-foreground truncate">
                   {clientName} · {formatRelativeTime(subscription.created_at)}
                 </p>

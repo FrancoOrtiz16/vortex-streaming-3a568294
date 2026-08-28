@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { ServiceRowData } from '@/components/admin/ServiceRow';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+import { getPromoCodeTextsByIds } from '@/lib/promoCodes';
 
 // Cada cuánto se revisan las suscripciones activas por si ya vencieron,
 // mientras el panel admin permanece abierto (no hay cron en el backend).
@@ -26,6 +27,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   const [resellerPrices, setResellerPrices] = useState<Array<{ user_id: string; service_id: string; custom_price: number | null }>>([]);
   const [comboItems, setComboItems] = useState<Array<{ combo_service_id: string; included_service_id: string }>>([]);
   const [decryptedEmailBySubId, setDecryptedEmailBySubId] = useState<Record<string, string>>({});
+  const [promoCodeTextById, setPromoCodeTextById] = useState<Record<string, string>>({});
 
   const isMountedRef = useRef(true);
   const profileCacheRef = useRef<Map<string, ProfileInfo>>(new Map());
@@ -122,6 +124,8 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       profile_email: prof?.email ?? null,
       service_id: subscription.service_id ?? null,
       custom_price: subscription.custom_price ?? null,
+      discount_percentage: subscription.discount_percentage ?? null,
+      promo_code_id: subscription.promo_code_id ?? null,
       client_label: getProfileLabel(prof, subscription),
       order_id: null,
     };
@@ -132,9 +136,9 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       setFetchError(null);
       setLoading(true);
       const [subsRes, profilesRes, costsRes, accountsRes, resellerPricesRes, comboItemsRes] = await Promise.all([
-        supabase
-          .from('subscriptions')
-          .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, requested_email, profile_name, profile_pin, receipt_url, service_id, custom_price')
+        (supabase
+          .from('subscriptions') as any)
+          .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, requested_email, profile_name, profile_pin, receipt_url, service_id, custom_price, discount_percentage, promo_code_id')
           .order('created_at', { ascending: false }),
         supabase.from('profiles').select('user_id, display_name, email, phone, profile_phone'),
         supabase.from('provider_costs').select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, tipo, is_active, service_id, account_email, linked_subscription_id'),
@@ -173,6 +177,13 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
         onRowsLoaded?.(mapped);
       }
       checkAndExpireOverdue(mapped);
+
+      const promoIds = mapped.map((r) => r.promo_code_id).filter((id): id is string => Boolean(id));
+      if (promoIds.length > 0) {
+        getPromoCodeTextsByIds(promoIds).then((map) => {
+          if (isMountedRef.current) setPromoCodeTextById((prev) => ({ ...prev, ...map }));
+        });
+      }
       const subIds = mapped.map((r) => r.id);
       if (subIds.length > 0) {
         const { data: credsData, error: credsError } = await supabase.rpc(
@@ -242,6 +253,11 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
           highlightRow(row.id);
           toast.success('Nueva suscripción recibida');
         }
+        if (row.promo_code_id) {
+          getPromoCodeTextsByIds([row.promo_code_id]).then((map) => {
+            if (isMountedRef.current) setPromoCodeTextById((prev) => ({ ...prev, ...map }));
+          });
+        }
         return;
       }
 
@@ -258,6 +274,11 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
           });
           highlightRow(row.id);
           toast.success('Suscripción actualizada en tiempo real');
+        }
+        if (row.promo_code_id) {
+          getPromoCodeTextsByIds([row.promo_code_id]).then((map) => {
+            if (isMountedRef.current) setPromoCodeTextById((prev) => ({ ...prev, ...map }));
+          });
         }
         return;
       }
@@ -337,6 +358,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     resellerPrices,
     comboItems,
     decryptedEmailBySubId,
+    promoCodeTextById,
     fetchAll,
   };
 }

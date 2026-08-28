@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { getPromoCodeTextsByIds } from '@/lib/promoCodes';
 
 export interface SalesSubscription {
   id: string;
@@ -10,6 +11,8 @@ export interface SalesSubscription {
   created_at: string;
   proxima_fecha?: string;
   service_id?: string | null;
+  discount_percentage?: number | null;
+  promo_code_id?: string | null;
 }
 
 export interface ServicePrice {
@@ -39,6 +42,7 @@ export function useSalesData() {
   const [serviceNameById, setServiceNameById] = useState<Record<string, string>>({});
   const [comboItems, setComboItems] = useState<Array<{ combo_service_id: string; included_service_id: string }>>([]);
   const [resellerPriceMap, setResellerPriceMap] = useState<Record<string, number>>({});
+  const [promoCodeTextById, setPromoCodeTextById] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState('synced');
 
@@ -77,7 +81,7 @@ export function useSalesData() {
         { data: resellerPricesData, error: resellerPricesError },
         { data: comboItemsData, error: comboItemsError },
       ] = await Promise.all([
-        supabase.from('subscriptions' as any).select('id, user_id, service_name, status, next_renewal, created_at, service_id').order('created_at', { ascending: false }),
+        supabase.from('subscriptions' as any).select('id, user_id, service_name, status, next_renewal, created_at, service_id, discount_percentage, promo_code_id').order('created_at', { ascending: false }),
         supabase.from('services' as any).select('id, name, price'),
         supabase.from('provider_costs' as any).select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id'),
         supabase.from('profiles' as any).select('user_id, display_name, email'),
@@ -105,6 +109,8 @@ export function useSalesData() {
           created_at: string;
           next_renewal?: string;
           service_id?: string | null;
+          discount_percentage?: number | null;
+          promo_code_id?: string | null;
         };
 
         const mapped = (subsData as unknown as SubscriptionRow[] | null)?.map((s) => ({
@@ -115,8 +121,17 @@ export function useSalesData() {
           created_at: s.created_at,
           proxima_fecha: s.next_renewal,
           service_id: s.service_id,
+          discount_percentage: s.discount_percentage ?? null,
+          promo_code_id: s.promo_code_id ?? null,
         })) || [];
         setSubscriptions(mapped);
+
+        const promoIds = mapped.map((s) => s.promo_code_id).filter((id): id is string => Boolean(id));
+        if (promoIds.length > 0) {
+          getPromoCodeTextsByIds(promoIds).then((map) => {
+            if (isMountedRef.current) setPromoCodeTextById((prev) => ({ ...prev, ...map }));
+          });
+        }
 
         const subscriptionIds = mapped.map((s) => s.id).filter(Boolean);
         if (subscriptionIds.length > 0) {
@@ -210,6 +225,7 @@ export function useSalesData() {
     serviceNameById,
     comboItems,
     resellerPriceMap,
+    promoCodeTextById,
     loading,
     syncStatus,
     markUpdated,

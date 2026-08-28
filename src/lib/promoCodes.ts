@@ -109,3 +109,23 @@ export async function consumeOwnerPendingDiscount(userId: string): Promise<numbe
   }
   return Number(data) || 0;
 }
+
+/**
+ * Resuelve `promo_code_id → código` en batch, para mostrar en pantallas de
+ * admin (Suscripciones, Ventas, Pedidos Gaming) qué código se usó en cada
+ * compra sin tener que consultar uno por uno.
+ */
+export async function getPromoCodeTextsByIds(ids: (string | null | undefined)[]): Promise<Record<string, string>> {
+  const uniqueIds = Array.from(new Set(ids.filter((id): id is string => Boolean(id))));
+  if (uniqueIds.length === 0) return {};
+
+  const { data, error } = await (supabase.from('promo_codes' as any) as any)
+    .select('id, code')
+    .in('id', uniqueIds);
+
+  if (error || !data) return {};
+
+  const map: Record<string, string> = {};
+  (data as { id: string; code: string }[]).forEach((row) => { map[row.id] = row.code; });
+  return map;
+}

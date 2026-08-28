@@ -371,6 +371,7 @@ export function SalesSection() {
           profileMap={salesData.profileMap}
           getSubscriptionValue={getSubscriptionValue}
           getProviderCost={getProviderCost}
+          promoCodeTextById={salesData.promoCodeTextById}
         />
       </div>
     </div>

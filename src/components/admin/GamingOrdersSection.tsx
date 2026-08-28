@@ -8,8 +8,14 @@ import { FilterChip } from './FilterChip';
 import { CredentialField } from './CredentialField';
 import { ReceiptPreviewModal } from './ReceiptPreviewModal';
 import { resolveReceiptPublicUrl } from './receiptPreviewUtils';
+import { getPromoCodeTextsByIds } from '@/lib/promoCodes';
 
-type GamingTopupOrder = Tables<'gaming_topup_orders'>;
+// discount_percentage/promo_code_id son columnas nuevas (supabase/promo_codes_setup.sql),
+// aún no reflejadas en los tipos generados de Supabase.
+type GamingTopupOrder = Tables<'gaming_topup_orders'> & {
+  discount_percentage?: number | null;
+  promo_code_id?: string | null;
+};
 
 const STATUS_TABS: { value: string; label: string }[] = [
   { value: 'pending_approval', label: 'Pendientes' },
@@ -39,6 +45,7 @@ export function GamingOrdersSection() {
   const [deletingReceipt, setDeletingReceipt] = useState(false);
   const [currentReceiptOrderId, setCurrentReceiptOrderId] = useState<string | null>(null);
   const [rawReceiptUrl, setRawReceiptUrl] = useState<string | null>(null);
+  const [promoCodeTextById, setPromoCodeTextById] = useState<Record<string, string>>({});
 
   const fetchOrders = async () => {
     const { data, error } = await supabase
@@ -53,7 +60,13 @@ export function GamingOrdersSection() {
       return;
     }
 
-    setOrders((data as GamingTopupOrder[]) || []);
+    const rows = (data as GamingTopupOrder[]) || [];
+    setOrders(rows);
+
+    const promoIds = rows.map((o) => o.promo_code_id).filter((id): id is string => Boolean(id));
+    if (promoIds.length > 0) {
+      getPromoCodeTextsByIds(promoIds).then((map) => setPromoCodeTextById((prev) => ({ ...prev, ...map })));
+    }
   };
 
   useEffect(() => {
@@ -238,6 +251,15 @@ export function GamingOrdersSection() {
                       {order.status}
                     </span>
                     {order.order_code && <span className="text-xs text-slate-400">{order.order_code}</span>}
+                    {order.promo_code_id && (
+                      <span
+                        title={promoCodeTextById[order.promo_code_id] ? `Código: ${promoCodeTextById[order.promo_code_id]}` : undefined}
+                        className="rounded-full bg-fuchsia-500/15 border border-fuchsia-400/30 px-2 py-0.5 text-[9px] font-semibold uppercase text-fuchsia-200"
+                      >
+                        🎁 {promoCodeTextById[order.promo_code_id] || 'Código promo'}
+                        {typeof order.discount_percentage === 'number' ? ` (${order.discount_percentage}%)` : ''}
+                      </span>
+                    )}
                   </div>
                   <div className="mt-2 flex flex-col gap-1.5 text-sm">
                     {order.quantity > 1 && (

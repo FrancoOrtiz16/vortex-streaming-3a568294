@@ -416,6 +416,7 @@ export default function AdminSubscriptionsNew() {
             onApprovePayment={handleApprovePayment}
             isAdmin={isAdmin}
             approvingSubIds={approvingSubIds}
+            promoCodeTextById={data.promoCodeTextById}
           />
         ))}
         {groupedUsers.length === 0 && (

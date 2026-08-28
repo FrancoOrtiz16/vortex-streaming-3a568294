@@ -26,6 +26,8 @@ interface UserSubscriptionGroupProps {
   onApprovePayment: (subId: string) => void;
   isAdmin: boolean;
   approvingSubIds?: Set<string>;
+  /** promo_code_id → código (para mostrar qué código promocional se usó, si aplica). */
+  promoCodeTextById?: Record<string, string>;
 }
 
 export function UserSubscriptionGroupComponent({
@@ -40,6 +42,7 @@ export function UserSubscriptionGroupComponent({
   onApprovePayment,
   isAdmin,
   approvingSubIds,
+  promoCodeTextById,
 }: UserSubscriptionGroupProps) {
   const avatarPalette = ['#2F6FED', '#8B5CF6', '#EF4444', '#F59E0B', '#22C55E'];
   const avatarSeed = `${group.user_id || ''}${group.display_name || ''}`;
@@ -136,6 +139,15 @@ export function UserSubscriptionGroupComponent({
                                 className="rounded-[4px] border border-white/10 bg-slate-800/40 px-[5px] py-[1px] text-[10px] font-mono text-slate-400"
                               >
                                 {sub.service_id.slice(0, 8)}...
+                              </span>
+                            )}
+                            {sub.promo_code_id && (
+                              <span
+                                title={promoCodeTextById?.[sub.promo_code_id] ? `Código: ${promoCodeTextById[sub.promo_code_id]}` : undefined}
+                                className="rounded-full bg-fuchsia-500/15 border border-fuchsia-400/30 px-2 py-0.5 text-[9px] font-semibold uppercase text-fuchsia-200"
+                              >
+                                🎁 {promoCodeTextById?.[sub.promo_code_id] || 'Código promo'}
+                                {typeof sub.discount_percentage === 'number' ? ` (${sub.discount_percentage}%)` : ''}
                               </span>
                             )}
                           </div>
