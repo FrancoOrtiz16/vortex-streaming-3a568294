@@ -3,6 +3,11 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 
 const SESSION_SHOWN_KEY = 'vortex_notif_shown_session';
+// Pasado este tiempo desde que se envió, un push deja de mostrarse — sin esto,
+// un visitante nuevo (deslogueado, incógnito, dispositivo nuevo) ve como
+// "recién enviado" un aviso de hace semanas, porque nunca tuvo la clave de
+// localStorage que marca ese timestamp puntual como ya visto.
+const PUSH_EXPIRATION_MS = 5 * 60 * 60 * 1000;
 
 interface PushPayload {
   message: string;
@@ -31,6 +36,7 @@ export default function UpdateNotificationBanner() {
   const showNotification = (payload: PushPayload) => {
     if (isAdmin) return;
     if (!payload?.timestamp) return;
+    if (Date.now() - payload.timestamp > PUSH_EXPIRATION_MS) return;
 
     const isSpecific = payload.target_user_id != null;
     if (isSpecific) {
