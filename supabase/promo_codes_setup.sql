@@ -9,12 +9,16 @@
 -- este proyecto desde la migración fundacional para chequear roles sin
 -- causar recursión en RLS (ver MIGRATIONS_HISTORY.md) — en vez de reinventar
 -- el chequeo con un exists() inline sobre user_roles.
+--
+-- Idempotente: se puede volver a correr completo sin error aunque una
+-- corrida anterior haya quedado a medias (create table/add column/policy
+-- llevan sus respectivos guards).
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
 -- 1. promo_codes — un código, un dueño (referente)
 -- ----------------------------------------------------------------------------
-create table public.promo_codes (
+create table if not exists public.promo_codes (
   id                    uuid primary key default gen_random_uuid(),
   code                  text not null unique,
   owner_user_id         uuid not null references auth.users(id),
@@ -27,10 +31,10 @@ create table public.promo_codes (
   updated_at            timestamptz not null default now()
 );
 
-create unique index promo_codes_code_upper_idx on public.promo_codes (upper(code));
-create index promo_codes_owner_idx on public.promo_codes (owner_user_id);
+create unique index if not exists promo_codes_code_upper_idx on public.promo_codes (upper(code));
+create index if not exists promo_codes_owner_idx on public.promo_codes (owner_user_id);
 
-create trigger set_updated_at
+create or replace trigger set_updated_at
   before update on public.promo_codes
   for each row execute function public.update_updated_at_column();
 
@@ -38,7 +42,7 @@ create trigger set_updated_at
 -- 2. promo_code_redemptions — un canje por (código, cliente); también es el
 --    historial de auditoría de qué orden usó qué código.
 -- ----------------------------------------------------------------------------
-create table public.promo_code_redemptions (
+create table if not exists public.promo_code_redemptions (
   id                                uuid primary key default gen_random_uuid(),
   promo_code_id                     uuid not null references public.promo_codes(id),
   customer_user_id                  uuid not null references auth.users(id),
@@ -49,14 +53,14 @@ create table public.promo_code_redemptions (
   unique (promo_code_id, customer_user_id)
 );
 
-create index promo_code_redemptions_customer_idx on public.promo_code_redemptions (customer_user_id);
+create index if not exists promo_code_redemptions_customer_idx on public.promo_code_redemptions (customer_user_id);
 
 -- ----------------------------------------------------------------------------
 -- 3. profiles — saldo acumulado del dueño del código
 -- ----------------------------------------------------------------------------
 alter table public.profiles
-  add column pending_discount_percentage numeric(5,2) not null default 0,
-  add column pending_discount_updated_at timestamptz;
+  add column if not exists pending_discount_percentage numeric(5,2) not null default 0,
+  add column if not exists pending_discount_updated_at timestamptz;
 
 -- Nadie debería escribir este saldo directo desde el cliente: solo lo tocan
 -- las funciones SECURITY DEFINER de más abajo (que igual ignoran RLS/grants
@@ -69,22 +73,22 @@ revoke update (pending_discount_percentage, pending_discount_updated_at)
 --    en cada tabla de pedido/pago (no se reutiliza el campo `notes` libre).
 -- ----------------------------------------------------------------------------
 alter table public.orders
-  add column promo_code_id                    uuid references public.promo_codes(id),
-  add column promo_discount_percentage        numeric(5,2),
-  add column owner_credit_consumed_percentage numeric(5,2);
+  add column if not exists promo_code_id                    uuid references public.promo_codes(id),
+  add column if not exists promo_discount_percentage        numeric(5,2),
+  add column if not exists owner_credit_consumed_percentage numeric(5,2);
 
 alter table public.payment_history
-  add column promo_code_id                    uuid references public.promo_codes(id),
-  add column promo_discount_percentage        numeric(5,2),
-  add column owner_credit_consumed_percentage numeric(5,2);
+  add column if not exists promo_code_id                    uuid references public.promo_codes(id),
+  add column if not exists promo_discount_percentage        numeric(5,2),
+  add column if not exists owner_credit_consumed_percentage numeric(5,2);
 
 alter table public.gaming_topup_orders
-  add column discount_percentage numeric(5,2),
-  add column promo_code_id       uuid references public.promo_codes(id);
+  add column if not exists discount_percentage numeric(5,2),
+  add column if not exists promo_code_id       uuid references public.promo_codes(id);
 
 alter table public.subscriptions
-  add column discount_percentage numeric(5,2),
-  add column promo_code_id       uuid references public.promo_codes(id);
+  add column if not exists discount_percentage numeric(5,2),
+  add column if not exists promo_code_id       uuid references public.promo_codes(id);
 
 -- ----------------------------------------------------------------------------
 -- 5. Tope global de acumulación (app_settings, reutiliza la tabla existente)
@@ -100,9 +104,11 @@ on conflict (key) do nothing;
 alter table public.promo_codes enable row level security;
 alter table public.promo_code_redemptions enable row level security;
 
+drop policy if exists "admin_full_access_promo_codes" on public.promo_codes;
 create policy "admin_full_access_promo_codes" on public.promo_codes
   for all using (public.has_role(_user_id => auth.uid(), _role => 'admin'));
 
+drop policy if exists "admin_full_access_promo_redemptions" on public.promo_code_redemptions;
 create policy "admin_full_access_promo_redemptions" on public.promo_code_redemptions
   for all using (public.has_role(_user_id => auth.uid(), _role => 'admin'));
 
@@ -147,8 +153,8 @@ begin
   end if;
 
   select exists(
-    select 1 from promo_code_redemptions
-    where promo_code_id = v_code.id and customer_user_id = p_customer_user_id
+    select 1 from promo_code_redemptions pcr
+    where pcr.promo_code_id = v_code.id and pcr.customer_user_id = p_customer_user_id
   ) into v_already_used;
   if v_already_used then
     return query select false, 'already_used', v_code.id, null::numeric; return;
