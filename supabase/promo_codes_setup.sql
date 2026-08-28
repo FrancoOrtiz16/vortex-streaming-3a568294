@@ -168,7 +168,7 @@ begin
   end if;
 
   return query select true, null::text, v_code.id,
-    (case when p_cart_item_count <= 1 then 30 else 20 end)::numeric;
+    (case when p_cart_item_count <= 1 then 20 else 30 end)::numeric;
 end;
 $$;
 
@@ -222,7 +222,7 @@ begin
     raise exception 'PROMO_CODE_RESELLER_INELIGIBLE' using errcode = 'P0001';
   end if;
 
-  v_discount := case when p_cart_item_count <= 1 then 30 else 20 end;
+  v_discount := case when p_cart_item_count <= 1 then 20 else 30 end;
 
   -- El unique(promo_code_id, customer_user_id) es la garantía real de
   -- "una vez por cliente"; si ya existe, este insert falla y la excepción

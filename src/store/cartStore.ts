@@ -55,7 +55,7 @@ export interface CartDiscountSettings {
 let discountSettings: CartDiscountSettings = { appliesToResellers: true, minItems: 2, percentage: 10 };
 
 /**
- * Descuento por código promocional (30%/20% según cantidad, calculado en
+ * Descuento por código promocional (20%/30% según cantidad, calculado en
  * vivo) o por crédito acumulado del dueño de un código (% fijo). Cuando hay
  * uno activo, REEMPLAZA el descuento por cantidad de arriba en vez de
  * sumarse — nunca aplican los dos al mismo tiempo.
@@ -339,7 +339,7 @@ export function getCartDiscount() {
   // precio configurado, ver Parte 4 del plan de códigos promocionales).
   if (promoOverride && !currentUserIsReseller) {
     if (promoOverride.type === 'code') {
-      const pct = getCartCount() <= 1 ? 30 : 20;
+      const pct = getCartCount() <= 1 ? 20 : 30;
       return subtotal * (pct / 100);
     }
     return subtotal * (promoOverride.percentage / 100);
