@@ -1,4 +1,5 @@
-import { User, ShoppingCart, LayoutDashboard, LogOut, Shield, Store, BadgePercent } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { User, ShoppingCart, LayoutDashboard, LogOut, Shield, Store, BadgePercent, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -9,9 +10,31 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
+const LOGIN_HINT_DISMISSED_KEY = 'vortex_login_hint_dismissed';
+
 const UserMenu = () => {
   const { user, isAdmin, isReseller, signOut } = useAuth();
   const navigate = useNavigate();
+  const [showLoginHint, setShowLoginHint] = useState(false);
+
+  useEffect(() => {
+    if (user) return;
+    try {
+      if (localStorage.getItem(LOGIN_HINT_DISMISSED_KEY)) return;
+    } catch {
+      // localStorage no disponible (ej. modo privado estricto): mostrar igual, sin recordar el cierre.
+    }
+    setShowLoginHint(true);
+  }, [user]);
+
+  const dismissLoginHint = () => {
+    setShowLoginHint(false);
+    try {
+      localStorage.setItem(LOGIN_HINT_DISMISSED_KEY, '1');
+    } catch {
+      // no-op
+    }
+  };
 
   const handleSignOut = async () => {
     await signOut();
@@ -20,13 +43,32 @@ const UserMenu = () => {
 
   if (!user) {
     return (
-      <Link
-        to="/auth"
-        aria-label="Iniciar sesión"
-        className="p-2 rounded-lg hover:bg-secondary transition-colors"
-      >
-        <User className="w-5 h-5" />
-      </Link>
+      <div className="relative">
+        <Link
+          to="/auth"
+          aria-label="Iniciar sesión"
+          onClick={dismissLoginHint}
+          className="p-2 rounded-lg hover:bg-secondary transition-colors block"
+        >
+          <User className="w-5 h-5 text-white" />
+        </Link>
+        {showLoginHint && (
+          <div className="absolute right-0 top-full mt-2 z-50 w-56 rounded-xl border border-primary/30 bg-[#0d0d1a] shadow-xl p-3 animate-in fade-in slide-in-from-top-1">
+            <div className="absolute -top-1.5 right-3 w-3 h-3 bg-[#0d0d1a] border-t border-l border-primary/30 rotate-45" />
+            <button
+              type="button"
+              onClick={dismissLoginHint}
+              aria-label="Cerrar aviso"
+              className="absolute top-1.5 right-1.5 text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+            <p className="text-xs text-foreground pr-4 leading-relaxed">
+              👋 ¿Nuevo por aquí? <span className="font-semibold text-primary">Inicia sesión o regístrate</span> aquí.
+            </p>
+          </div>
+        )}
+      </div>
     );
   }
 
