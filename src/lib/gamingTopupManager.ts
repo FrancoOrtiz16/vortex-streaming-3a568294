@@ -34,6 +34,10 @@ export interface NewGamingTopupOrderInput {
   unitPrice: number;
   customPrice?: number | null;
   receiptUrl?: string | null;
+  /** % de descuento por código promocional o crédito acumulado del dueño de un código. */
+  expectedDiscountPercentage?: number | null;
+  /** Código promocional usado en esta compra, si aplica — solo para auditoría. */
+  promoCodeId?: string | null;
 }
 
 export async function createGamingTopupOrder({
@@ -47,6 +51,8 @@ export async function createGamingTopupOrder({
   unitPrice,
   customPrice = null,
   receiptUrl = null,
+  expectedDiscountPercentage = null,
+  promoCodeId = null,
 }: NewGamingTopupOrderInput) {
   if (!userId || !gamingProductId || !productName) {
     return { data: null, error: { message: 'userId, gamingProductId y productName son requeridos' } };
@@ -81,7 +87,8 @@ export async function createGamingTopupOrder({
     if (!admin) {
       const { price: legitimatePrice, error: priceError } = await resolveLegitimateGamingUnitPrice(
         currentUserId,
-        gamingProductId
+        gamingProductId,
+        expectedDiscountPercentage
       );
       const claimedPrice = customPrice ?? unitPrice;
       if (legitimatePrice === null || Math.abs(claimedPrice - legitimatePrice) > 0.01) {
@@ -111,7 +118,11 @@ export async function createGamingTopupOrder({
       status: 'pending_approval',
       receipt_url: receiptUrl,
       order_code: createVortexCode(productName),
-    }])
+      // Columnas nuevas (supabase/promo_codes_setup.sql), aún no reflejadas
+      // en los tipos generados de Supabase.
+      discount_percentage: expectedDiscountPercentage,
+      promo_code_id: promoCodeId,
+    } as any])
     .select('id, user_id, product_name, player_id, server_id, email, quantity, status, order_code')
     .maybeSingle();
 

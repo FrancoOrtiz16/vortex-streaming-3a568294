@@ -12,7 +12,11 @@ import { supabase } from '@/integrations/supabase/client';
  */
 export async function resolveLegitimateGamingUnitPrice(
   userId: string,
-  gamingProductId: string | null
+  gamingProductId: string | null,
+  /** % de descuento por código promocional o crédito acumulado (ver src/lib/promoCodes.ts).
+   *  Solo se aplica a clientes normales — un reseller nunca lo recibe, sin importar
+   *  lo que mande el llamador, porque esa rama retorna antes de llegar acá. */
+  discountPercentage?: number | null,
 ): Promise<{ price: number | null; error?: string }> {
   if (!gamingProductId) return { price: null, error: 'El pedido no tiene un producto de catálogo asociado' };
 
@@ -33,7 +37,10 @@ export async function resolveLegitimateGamingUnitPrice(
     .select('role')
     .eq('user_id', userId);
   const isReseller = (rolesData || []).some((r: { role: string }) => r.role === 'reseller');
-  if (!isReseller) return { price: regularPrice };
+  if (!isReseller) {
+    const pct = discountPercentage && discountPercentage > 0 ? discountPercentage : 0;
+    return { price: regularPrice * (1 - pct / 100) };
+  }
 
   const { data: priceRow } = await supabase
     .from('gaming_reseller_prices')

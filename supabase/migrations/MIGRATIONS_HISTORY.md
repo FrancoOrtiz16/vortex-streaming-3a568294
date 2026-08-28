@@ -250,6 +250,24 @@ en `serviceStyles.ts`/`getServiceLogo()`; si el combo define ambos colores
 se combinan en un degradado diagonal tanto en la tienda como en el ícono
 del admin.
 
+### 2026-08-28 — Códigos promocionales/referidos
+Crea `promo_codes` (código, dueño, % de recompensa, usos máx/actuales,
+activo) y `promo_code_redemptions` (un canje por código+cliente, con
+`unique(promo_code_id, customer_user_id)` que impone "una vez por cliente").
+Agrega `pending_discount_percentage`/`pending_discount_updated_at` a
+`profiles` (saldo acumulado del dueño de un código). Agrega columnas de
+auditoría (`promo_code_id`, `discount_percentage`, y en `orders`/
+`payment_history` también `owner_credit_consumed_percentage`) a `orders`,
+`payment_history`, `gaming_topup_orders` y `subscriptions`. Agrega el ajuste
+`promo_max_accumulated_percentage` a `app_settings` (tope del saldo
+acumulable, default 50). Toda la mutación pasa por tres funciones
+`SECURITY DEFINER`: `preview_promo_code()` (solo lectura, valida sin gastar
+usos), `redeem_promo_code()` (atómica: incrementa usos, registra el canje y
+acredita al dueño respetando el tope) y `consume_pending_discount()` (lee y
+resetea a 0 el saldo del dueño). El SQL completo vive en
+`supabase/promo_codes_setup.sql` para correr manualmente en el editor SQL de
+Supabase — no se aplica solo.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

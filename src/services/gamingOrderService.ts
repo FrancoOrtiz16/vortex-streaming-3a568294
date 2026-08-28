@@ -17,11 +17,11 @@ export async function approveGamingOrder(orderId: string): Promise<GamingOrderAc
   if (!orderId) return { ok: false, error: 'orderId requerido' };
 
   try {
-    const { data: order, error: fetchError } = await supabase
-      .from('gaming_topup_orders')
-      .select('id, user_id, status, unit_price, custom_price, quantity, receipt_url, gaming_product_id')
+    const { data: order, error: fetchError } = await (supabase
+      .from('gaming_topup_orders') as any)
+      .select('id, user_id, status, unit_price, custom_price, quantity, receipt_url, gaming_product_id, discount_percentage')
       .eq('id', orderId)
-      .maybeSingle();
+      .maybeSingle() as { data: Record<string, any> | null; error: any };
 
     if (fetchError) throw fetchError;
     if (!order) return { ok: false, error: 'Pedido no encontrado' };
@@ -31,9 +31,14 @@ export async function approveGamingOrder(orderId: string): Promise<GamingOrderAc
       return { ok: true };
     }
 
+    // El descuento (si hubo código promocional/crédito acumulado) ya quedó
+    // guardado en la fila al crear el pedido — se reutiliza el mismo valor
+    // acá en vez de confiar en algo que llegue del cliente en este momento,
+    // así la aprobación nunca puede divergir de lo que se creó.
     const { price: legitimateUnitPrice, error: priceError } = await resolveLegitimateGamingUnitPrice(
       order.user_id,
-      order.gaming_product_id
+      order.gaming_product_id,
+      order.discount_percentage ?? null
     );
     if (legitimateUnitPrice === null) {
       return { ok: false, error: priceError || 'No se pudo verificar el precio del pedido' };

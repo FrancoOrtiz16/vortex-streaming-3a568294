@@ -25,6 +25,13 @@ import { useCurrency } from '@/context/CurrencyContext';
 import { getWhatsAppUrl } from '@/lib/whatsapp';
 import { formatDurationLabel } from '@/lib/durationVariants';
 import useResellerPrice from '@/hooks/useResellerPrice';
+import {
+  previewPromoCode,
+  redeemPromoCode,
+  getOwnerPendingDiscount,
+  consumeOwnerPendingDiscount,
+  PROMO_REASON_MESSAGES,
+} from '@/lib/promoCodes';
 
 const CHECKOUT_SESSION_KEY = 'vortex_checkout_session_state_v1';
 
@@ -92,7 +99,7 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user } = useAuth();
-  const { items, total, clear, refreshPrices } = useCart();
+  const { items, count, total, clear, refreshPrices, setPromoOverride } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
   const navigate = useNavigate();
@@ -106,6 +113,10 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [phoneLoading, setPhoneLoading] = useState(false);
   const [showWhatsAppGate, setShowWhatsAppGate] = useState(false);
+  const [ownerPendingDiscount, setOwnerPendingDiscount] = useState(0);
+  const [promoCodeInput, setPromoCodeInput] = useState('');
+  const [promoChecking, setPromoChecking] = useState(false);
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; codeId: string; discountPercentage: number } | null>(null);
   const isBinancePay = isBinancePayMethod(selectedMethod);
   const {
     amount: totalConvertedAmount,
@@ -186,8 +197,14 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     if (!open) {
       clearPersistedCheckoutState();
       isSubmittingRef.current = false;
+      // El código/crédito aplicado es de un solo intento de checkout — no se
+      // persiste entre aperturas (los códigos son de un solo uso por cliente).
+      setPromoOverride(null);
+      setPromoCodeInput('');
+      setAppliedPromo(null);
+      setPromoChecking(false);
     }
-  }, [open]);
+  }, [open, setPromoOverride]);
 
   useEffect(() => {
     // Cargar teléfono del perfil cuando se abre el dialog
@@ -206,6 +223,51 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     };
     loadPhone();
   }, [open, user]);
+
+  useEffect(() => {
+    // Crédito acumulado del dueño de un código promocional: se aplica solo y
+    // automático en su próxima compra, sin que tenga que escribir nada. Solo
+    // aplica a clientes normales — un reseller ya compra a su propio precio.
+    if (!open || !user || isReseller) {
+      setOwnerPendingDiscount(0);
+      return;
+    }
+    let active = true;
+    getOwnerPendingDiscount(user.id).then((pct) => {
+      if (!active) return;
+      setOwnerPendingDiscount(pct);
+      if (pct > 0) setPromoOverride({ type: 'owner_credit', percentage: pct });
+    });
+    return () => { active = false; };
+  }, [open, user, isReseller, setPromoOverride]);
+
+  const handleApplyPromo = async () => {
+    const code = promoCodeInput.trim();
+    if (!code || !user) return;
+    setPromoChecking(true);
+    try {
+      const result = await previewPromoCode(code, user.id, count);
+      if ('error' in result) {
+        toast.error(result.error);
+        return;
+      }
+      if (!result.valid || !result.promoCodeId || result.discountPercentage === null) {
+        toast.error(PROMO_REASON_MESSAGES[result.reason ?? ''] || 'Código inválido');
+        return;
+      }
+      setAppliedPromo({ code, codeId: result.promoCodeId, discountPercentage: result.discountPercentage });
+      setPromoOverride({ type: 'code', codeId: result.promoCodeId });
+      toast.success(`Código aplicado: ${result.discountPercentage}% de descuento`);
+    } finally {
+      setPromoChecking(false);
+    }
+  };
+
+  const handleRemovePromo = () => {
+    setAppliedPromo(null);
+    setPromoCodeInput('');
+    setPromoOverride(null);
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -309,6 +371,14 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         : total;
       const orderNotes = isReseller ? `reseller_price:${Number(orderTotal.toFixed(2))}` : undefined;
 
+      // Código promocional o crédito acumulado del dueño de un código: nunca
+      // para resellers (ya compran a su propio precio configurado).
+      const effectiveDiscountPercentage = isReseller
+        ? null
+        : appliedPromo
+          ? appliedPromo.discountPercentage
+          : (ownerPendingDiscount > 0 ? ownerPendingDiscount : null);
+
       const productNames = items
         .map(i => i.product.renewal
           ? `${i.product.name} (Renovación: ${i.product.unique_service_id || i.product.subscription_id}) x${i.quantity}`
@@ -323,11 +393,16 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         status: 'pending',
         notes: orderNotes,
       } as any;
-      const { error: orderErr } = await supabase.from('orders').insert(orderPayload);
+      const { data: orderData, error: orderErr } = await supabase
+        .from('orders')
+        .insert(orderPayload)
+        .select('id')
+        .maybeSingle();
 
       if (orderErr) {
         throw new Error(`Order error: ${orderErr.message}`);
       }
+      const createdOrderId: string | null = (orderData as { id: string } | null)?.id ?? null;
       console.debug('[Checkout] Order created');
 
       // Step 2: Procesar cada item del carrito.
@@ -351,6 +426,11 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             durationDays: item.product.duration_days ?? 30,
             receiptUrl: receiptUrl,
             requestedEmail: item.product.email,
+            customPrice: effectiveDiscountPercentage !== null
+              ? Number((item.product.price * (1 - effectiveDiscountPercentage / 100)).toFixed(2))
+              : null,
+            discountPercentage: effectiveDiscountPercentage,
+            promoCodeId: appliedPromo?.codeId ?? null,
           });
           if (insertError) {
             throw new Error(`No se pudo crear la suscripción: ${insertError.message}`);
@@ -431,7 +511,12 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             serverId: item.product.server_id,
             email: item.product.email,
             unitPrice: item.product.price,
+            customPrice: effectiveDiscountPercentage !== null
+              ? Number((item.product.price * (1 - effectiveDiscountPercentage / 100)).toFixed(2))
+              : null,
             receiptUrl,
+            expectedDiscountPercentage: effectiveDiscountPercentage,
+            promoCodeId: appliedPromo?.codeId ?? null,
           });
           if (gamingInsertError) {
             throw new Error(`No se pudo crear el pedido de recarga: ${gamingInsertError.message}`);
@@ -439,6 +524,41 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
           if (gamingOrderData?.id) {
             createdGamingOrderIds.push(gamingOrderData.id);
           }
+        }
+      }
+
+      // Canje del código promocional o consumo del crédito acumulado: se hace
+      // SOLO acá, después de que las suscripciones/pedidos ya se crearon con
+      // éxito, para no gastar un uso (ni el crédito del dueño) en una compra
+      // que nunca llegó a completarse.
+      let promoAuditCodeId: string | null = null;
+      let promoAuditDiscountPercentage: number | null = null;
+      let ownerCreditConsumedPercentage: number | null = null;
+
+      if (!isReseller && appliedPromo && createdOrderId) {
+        const redeemResult = await redeemPromoCode(appliedPromo.code, user.id, createdOrderId, count);
+        if ('error' in redeemResult) {
+          console.warn('[Checkout] No se pudo registrar el canje del código promocional:', redeemResult.error);
+        } else {
+          promoAuditCodeId = redeemResult.promoCodeId;
+          promoAuditDiscountPercentage = redeemResult.discountPercentage;
+        }
+      } else if (!isReseller && ownerPendingDiscount > 0) {
+        const consumed = await consumeOwnerPendingDiscount(user.id);
+        if (consumed > 0) ownerCreditConsumedPercentage = consumed;
+      }
+
+      if (createdOrderId && (promoAuditCodeId || promoAuditDiscountPercentage !== null || ownerCreditConsumedPercentage !== null)) {
+        const { error: promoUpdateErr } = await supabase
+          .from('orders')
+          .update({
+            promo_code_id: promoAuditCodeId,
+            promo_discount_percentage: promoAuditDiscountPercentage,
+            owner_credit_consumed_percentage: ownerCreditConsumedPercentage,
+          } as any)
+          .eq('id', createdOrderId);
+        if (promoUpdateErr) {
+          console.warn('[Checkout] No se pudo guardar la auditoría de promoción en la orden:', promoUpdateErr.message);
         }
       }
 
@@ -459,6 +579,11 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
 
         // Create a payment history entry for each subscription/gaming order.
         // If none were created (e.g., renewals only), create a single entry.
+        const promoAuditFields = {
+          promo_code_id: promoAuditCodeId,
+          promo_discount_percentage: promoAuditDiscountPercentage,
+          owner_credit_consumed_percentage: ownerCreditConsumedPercentage,
+        };
         const paymentHistoryEntries = [
           ...createdSubscriptionIds.map(subId => ({
             subscription_id: subId,
@@ -468,6 +593,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             method: selectedMethod?.method_name || null,
             notes: paymentHistoryNotes,
             status: 'pending_approval',
+            ...promoAuditFields,
           })),
           ...createdGamingOrderIds.map(orderId => ({
             gaming_order_id: orderId,
@@ -477,6 +603,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             method: selectedMethod?.method_name || null,
             notes: paymentHistoryNotes,
             status: 'pending_approval',
+            ...promoAuditFields,
           })),
         ];
 
@@ -489,10 +616,11 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             method: selectedMethod?.method_name || null,
             notes: paymentHistoryNotes,
             status: 'pending_approval',
-          });
+            ...promoAuditFields,
+          } as any);
         }
 
-        const { error: phErr } = await supabase.from('payment_history').insert(paymentHistoryEntries);
+        const { error: phErr } = await supabase.from('payment_history').insert(paymentHistoryEntries as any);
         if (phErr) console.warn('[Checkout] payment_history insert warning:', phErr.message);
       } catch (phErr) {
         console.warn('[Checkout] payment_history insert failed:', phErr);
@@ -729,6 +857,46 @@ ${comprobante}`;
                 );
               })}
             </div>
+
+            {!isReseller && (
+              <div className="rounded-xl border border-border bg-secondary/30 p-3">
+                {ownerPendingDiscount > 0 ? (
+                  <p className="text-xs text-emerald-300">
+                    🎁 Tienes un {ownerPendingDiscount}% de descuento acumulado — se aplicará automáticamente en esta compra.
+                  </p>
+                ) : appliedPromo ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-emerald-300">
+                      ✓ Código "{appliedPromo.code}" aplicado: {appliedPromo.discountPercentage}% de descuento
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleRemovePromo}
+                      className="shrink-0 text-xs text-muted-foreground underline hover:text-foreground"
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={promoCodeInput}
+                      onChange={(e) => setPromoCodeInput(e.target.value)}
+                      placeholder="¿Tienes un código promocional?"
+                      className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-secondary text-xs border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleApplyPromo}
+                      disabled={!promoCodeInput.trim() || promoChecking}
+                      className="shrink-0 px-3 py-2 rounded-lg bg-secondary/70 hover:bg-secondary text-xs font-semibold border border-border disabled:opacity-50 transition-colors"
+                    >
+                      {promoChecking ? 'Verificando...' : 'Aplicar'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {!selectedMethod ? (
               <div className="space-y-4">

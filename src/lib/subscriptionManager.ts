@@ -30,6 +30,12 @@ export interface NewInstanceInput {
   durationDays?: number;
   receiptUrl?: string | null;
   requestedEmail?: string | null;
+  /** Precio realmente cobrado en esta compra (ya con descuento aplicado), para auditoría. */
+  customPrice?: number | null;
+  /** % de descuento por código promocional o crédito acumulado del dueño de un código. */
+  discountPercentage?: number | null;
+  /** Código promocional usado en esta compra, si aplica — solo para auditoría. */
+  promoCodeId?: string | null;
 }
 
 async function resolvePlanTypeForSubscription(serviceId: string | null, serviceName: string) {
@@ -93,6 +99,9 @@ export async function createNewSubscriptionInstance({
   durationDays = 30,
   receiptUrl = null,
   requestedEmail = null,
+  customPrice = null,
+  discountPercentage = null,
+  promoCodeId = null,
 }: NewInstanceInput) {
   if (!userId || !serviceName) {
     return { data: null, error: { message: 'userId y serviceName requeridos' } };
@@ -142,7 +151,7 @@ export async function createNewSubscriptionInstance({
 
   const { data, error } = await supabase
     .from('subscriptions')
-    .insert([{ 
+    .insert([{
       user_id: currentUserId as string,
       service_name: serviceName,
       service_id: serviceId ?? null,
@@ -155,7 +164,13 @@ export async function createNewSubscriptionInstance({
       profile_name: null,
       profile_pin: null,
       requested_email: requestedEmail?.trim() || null,
-    }])
+      // Precio cobrado y auditoría de descuento por código promocional —
+      // columnas nuevas (supabase/promo_codes_setup.sql), aún no reflejadas
+      // en los tipos generados de Supabase.
+      custom_price: customPrice,
+      discount_percentage: discountPercentage,
+      promo_code_id: promoCodeId,
+    } as any])
     .select('id, user_id, service_name, status, next_renewal, duration_days')
     .maybeSingle();
 

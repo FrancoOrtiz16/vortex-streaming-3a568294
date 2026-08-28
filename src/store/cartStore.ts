@@ -54,6 +54,27 @@ export interface CartDiscountSettings {
 // incluyendo resellers), hasta que se cargue la configuración real.
 let discountSettings: CartDiscountSettings = { appliesToResellers: true, minItems: 2, percentage: 10 };
 
+/**
+ * Descuento por código promocional (30%/20% según cantidad, calculado en
+ * vivo) o por crédito acumulado del dueño de un código (% fijo). Cuando hay
+ * uno activo, REEMPLAZA el descuento por cantidad de arriba en vez de
+ * sumarse — nunca aplican los dos al mismo tiempo.
+ */
+export type PromoOverride =
+  | { type: 'code'; codeId: string }
+  | { type: 'owner_credit'; percentage: number };
+
+let promoOverride: PromoOverride | null = null;
+
+export function setPromoOverride(override: PromoOverride | null) {
+  promoOverride = override;
+  notify();
+}
+
+export function getPromoOverride() {
+  return promoOverride;
+}
+
 async function loadDiscountSettings() {
   const { data } = await supabase
     .from('app_settings' as any)
@@ -123,6 +144,12 @@ function syncCartSnapshotToServer() {
 }
 
 export function initCartForUser(userId: string | null, isAdmin = false, isReseller = false) {
+  // Un código/crédito aplicado es específico de la sesión de este usuario —
+  // si cambia el usuario logueado en la misma pestaña, no debe arrastrarse.
+  if (userId !== currentUserId) {
+    promoOverride = null;
+  }
+
   currentUserId = userId;
   currentUserIsAdmin = isAdmin;
   currentUserIsReseller = isReseller;
@@ -232,6 +259,7 @@ export function setCartItemQuantity(key: string, quantity: number) {
 
 export function clearCart() {
   cartItems = [];
+  promoOverride = null;
   persistCart();
   notify();
 }
@@ -303,11 +331,24 @@ export function getCartSubtotal() {
 }
 
 export function getCartDiscount() {
+  const subtotal = getCartSubtotal();
+
+  // Un código promocional o el crédito acumulado del dueño reemplazan el
+  // descuento por cantidad de abajo — nunca se suman los dos. Ambos son
+  // exclusivos de clientes normales (los resellers ya compran a su propio
+  // precio configurado, ver Parte 4 del plan de códigos promocionales).
+  if (promoOverride && !currentUserIsReseller) {
+    if (promoOverride.type === 'code') {
+      const pct = getCartCount() <= 1 ? 30 : 20;
+      return subtotal * (pct / 100);
+    }
+    return subtotal * (promoOverride.percentage / 100);
+  }
+
   // El descuento por cantidad siempre aplica a clientes normales; a un
   // reseller solo si el admin lo habilitó explícitamente (ya compra a su
   // propio precio configurado, así que por defecto no debería sumarse).
   if (currentUserIsReseller && !discountSettings.appliesToResellers) return 0;
-  const subtotal = getCartSubtotal();
   const totalItems = getCartCount();
   return totalItems >= discountSettings.minItems ? subtotal * (discountSettings.percentage / 100) : 0;
 }
