@@ -81,6 +81,24 @@ export async function approveGamingOrder(orderId: string): Promise<GamingOrderAc
       console.error('[approveGamingOrder] No se pudo registrar en payment_history:', paymentHistoryError);
     }
 
+    // Cada compra aprobada (recarga o gift card) genera su propia fila en
+    // Costos Proveedor Gaming, lista para que el admin cargue ahí mismo lo
+    // que le costó comprarla en la plataforma del proveedor.
+    if (order.gaming_product_id) {
+      const { error: costError } = await supabase
+        .from('gaming_provider_costs')
+        .insert({
+          gaming_product_id: order.gaming_product_id,
+          linked_order_id: orderId,
+          cost_per_unit: 0,
+          is_active: true,
+        });
+
+      if (costError) {
+        console.error('[approveGamingOrder] No se pudo registrar en gaming_provider_costs:', costError);
+      }
+    }
+
     return { ok: true };
   } catch (err: any) {
     console.error('[gamingOrderService.approveGamingOrder]', err);

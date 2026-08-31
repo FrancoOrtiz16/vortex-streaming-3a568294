@@ -5,9 +5,13 @@ import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
+import { FilterChip } from './FilterChip';
 
 type GamingProviderCost = Tables<'gaming_provider_costs'>;
 type GamingProduct = Tables<'gaming_products'>;
+type GamingTopupOrder = Tables<'gaming_topup_orders'>;
+
+const formatUsd = (value: number) => `$${value.toFixed(2)}`;
 
 const emptyCost: Omit<GamingProviderCost, 'id' | 'created_at' | 'updated_at' | 'owner_id' | 'linked_order_id'> = {
   gaming_product_id: '',
@@ -19,15 +23,24 @@ const emptyCost: Omit<GamingProviderCost, 'id' | 'created_at' | 'updated_at' | '
 export function GamingProviderCostsSection() {
   const [costs, setCosts] = useState<GamingProviderCost[]>([]);
   const [products, setProducts] = useState<GamingProduct[]>([]);
+  const [orders, setOrders] = useState<GamingTopupOrder[]>([]);
   const [editing, setEditing] = useState<GamingProviderCost | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'purchase' | 'generic'>('all');
   const originalCostRef = useRef<Record<string, number>>({});
 
   const fetchData = async () => {
-    const [{ data: costsData, error: costsError }, { data: productsData, error: productsError }] = await Promise.all([
+    const [
+      { data: costsData, error: costsError },
+      { data: productsData, error: productsError },
+      { data: ordersData, error: ordersError },
+    ] = await Promise.all([
       supabase.from('gaming_provider_costs').select('*').order('created_at', { ascending: false }),
       supabase.from('gaming_products').select('*').order('game_name', { ascending: true }),
+      supabase
+        .from('gaming_topup_orders')
+        .select('id, order_code, product_name, unit_price, custom_price, quantity, status'),
     ]);
 
     if (costsError) {
@@ -39,6 +52,10 @@ export function GamingProviderCostsSection() {
 
     if (!productsError) {
       setProducts((productsData as GamingProduct[]) || []);
+    }
+
+    if (!ordersError) {
+      setOrders((ordersData as GamingTopupOrder[]) || []);
     }
   };
 
@@ -56,6 +73,31 @@ export function GamingProviderCostsSection() {
     products.forEach((p) => map.set(p.id, p));
     return map;
   }, [products]);
+
+  const orderById = useMemo(() => {
+    const map = new Map<string, GamingTopupOrder>();
+    orders.forEach((o) => map.set(o.id, o));
+    return map;
+  }, [orders]);
+
+  const filteredCosts = useMemo(() => {
+    if (sourceFilter === 'all') return costs;
+    return costs.filter((c) =>
+      sourceFilter === 'purchase' ? Boolean(c.linked_order_id) : !c.linked_order_id
+    );
+  }, [costs, sourceFilter]);
+
+  const purchaseCostsCount = useMemo(() => costs.filter((c) => c.linked_order_id).length, [costs]);
+  const genericCostsCount = costs.length - purchaseCostsCount;
+
+  const totalProfit = useMemo(() => {
+    return costs.reduce((sum, cost) => {
+      const order = cost.linked_order_id ? orderById.get(cost.linked_order_id) : undefined;
+      if (!order) return sum;
+      const salePrice = (order.custom_price ?? order.unit_price) * order.quantity;
+      return sum + (salePrice - Number(cost.cost_per_unit));
+    }, 0);
+  }, [costs, orderById]);
 
   const startCreate = () => {
     setEditing({ ...emptyCost, gaming_product_id: products[0]?.id ?? '' } as GamingProviderCost);
@@ -154,7 +196,21 @@ export function GamingProviderCostsSection() {
       </div>
 
       <div className="kpis">
-        <MetricTile label="Costo unitario activo" value={`$${totalMonthlyCost.toFixed(2)}`} color="var(--admin-red)" />
+        <MetricTile label="Costo total activo" value={formatUsd(totalMonthlyCost)} color="var(--admin-red)" />
+        <MetricTile label="Ganancia de compras registradas" value={formatUsd(totalProfit)} color={totalProfit >= 0 ? 'var(--admin-green)' : 'var(--admin-red)'} />
+        <MetricTile label="Compras pendientes de costear" value={costs.filter((c) => c.linked_order_id && Number(c.cost_per_unit) === 0).length} hint={costs.filter((c) => c.linked_order_id && Number(c.cost_per_unit) === 0).length > 0 ? 'Cárgales el costo real' : undefined} critical={costs.some((c) => c.linked_order_id && Number(c.cost_per_unit) === 0)} />
+      </div>
+
+      <div className="flex flex-wrap gap-2 mb-4">
+        <FilterChip active={sourceFilter === 'all'} onClick={() => setSourceFilter('all')}>
+          Todo ({costs.length})
+        </FilterChip>
+        <FilterChip active={sourceFilter === 'purchase'} onClick={() => setSourceFilter('purchase')}>
+          Por compra ({purchaseCostsCount})
+        </FilterChip>
+        <FilterChip active={sourceFilter === 'generic'} onClick={() => setSourceFilter('generic')}>
+          Genéricos ({genericCostsCount})
+        </FilterChip>
       </div>
 
       <AdminDrawer
@@ -220,8 +276,10 @@ export function GamingProviderCostsSection() {
           <thead>
             <tr>
               <th>Producto</th>
+              <th>Pedido</th>
+              <th>Precio venta</th>
               <th>Costo</th>
-              <th>Ganancia/unidad</th>
+              <th>Ganancia</th>
               <th>Activo</th>
               <th>Acciones</th>
             </tr>
@@ -229,20 +287,30 @@ export function GamingProviderCostsSection() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={7} data-l="" className="px-4 py-8 text-center text-muted-foreground">
                   Cargando...
                 </td>
               </tr>
-            ) : costs.length === 0 ? (
+            ) : filteredCosts.length === 0 ? (
               <tr>
-                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
-                  No hay costos configurados aún.
+                <td colSpan={7} data-l="" className="px-4 py-8 text-center text-muted-foreground">
+                  {sourceFilter === 'purchase'
+                    ? 'Todavía no se aprobó ninguna compra gaming.'
+                    : sourceFilter === 'generic'
+                      ? 'No hay costos genéricos configurados aún.'
+                      : 'No hay costos configurados aún.'}
                 </td>
               </tr>
             ) : (
-              costs.map((cost) => {
+              filteredCosts.map((cost) => {
                 const product = productById.get(cost.gaming_product_id);
-                const profit = product ? Number(product.price) - Number(cost.cost_per_unit) : null;
+                const order = cost.linked_order_id ? orderById.get(cost.linked_order_id) : undefined;
+                const salePrice = order ? (order.custom_price ?? order.unit_price) * order.quantity : null;
+                const profit = salePrice !== null
+                  ? salePrice - Number(cost.cost_per_unit)
+                  : product
+                    ? Number(product.price) - Number(cost.cost_per_unit)
+                    : null;
                 const profitColor =
                   profit === null || profit === 0
                     ? 'rgba(255,255,255,0.6)'
@@ -253,7 +321,18 @@ export function GamingProviderCostsSection() {
                   <tr key={cost.id}>
                     <td data-l="Producto" className="tname">
                       {product ? `${product.game_name} - ${product.package_name}` : 'Producto eliminado'}
+                      {product?.category === 'gift_card' && (
+                        <span className="status-chip" style={{ marginLeft: 8, background: 'rgba(217,70,239,0.15)', color: '#e879f9', border: '1px solid rgba(217,70,239,0.3)' }}>
+                          🎁 Gift Card
+                        </span>
+                      )}
                       {cost.notes && <div className="text-xs text-slate-400 font-normal">{cost.notes}</div>}
+                    </td>
+                    <td data-l="Pedido">
+                      {order?.order_code ?? (cost.linked_order_id ? 'Pedido eliminado' : <span className="text-slate-500">Genérico</span>)}
+                    </td>
+                    <td data-l="Precio venta" className="tnum">
+                      {salePrice !== null ? formatUsd(salePrice) : '—'}
                     </td>
                     <td data-l="Costo">
                       <input
@@ -266,8 +345,8 @@ export function GamingProviderCostsSection() {
                         className="inl tnum"
                       />
                     </td>
-                    <td data-l="Ganancia/unidad" className="tnum" style={{ color: profitColor }}>
-                      {profit !== null ? `$${profit.toFixed(2)}` : '—'}
+                    <td data-l="Ganancia" className="tnum" style={{ color: profitColor }}>
+                      {profit !== null ? formatUsd(profit) : '—'}
                     </td>
                     <td data-l="Activo">
                       <span className={`status-chip ${cost.is_active ? 'success' : 'neutral'}`}>
