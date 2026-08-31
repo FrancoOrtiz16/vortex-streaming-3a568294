@@ -35,6 +35,7 @@ import {
   isValidWhatsAppFormat,
   normalizeWhatsAppPhone,
   parsePriceInput,
+  type ComboCredentialItem,
   type ResellerFilter,
   type ResellerSubscription,
 } from '@/components/reseller/resellerUtils';
@@ -114,6 +115,7 @@ const ResellerDashboard = () => {
   const [resellerPriceByService, setResellerPriceByService] = useState<Record<string, number>>({});
   const [catalogSalePriceByService, setCatalogSalePriceByService] = useState<Record<string, number>>({});
   const [pendingChanges, setPendingChanges] = useState<Record<string, PendingCredentialChange>>({});
+  const [comboItemsBySubId, setComboItemsBySubId] = useState<Record<string, ComboCredentialItem[]>>({});
   const [displayName, setDisplayName] = useState<string>('');
   const [isReseller, setIsReseller] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -152,6 +154,7 @@ const ResellerDashboard = () => {
       setIsReseller(false);
       setSubscriptions([]);
       setPendingChanges({});
+      setComboItemsBySubId({});
       setLoading(false);
       return;
     }
@@ -164,6 +167,7 @@ const ResellerDashboard = () => {
     if (!resellerRole) {
       setSubscriptions([]);
       setPendingChanges({});
+      setComboItemsBySubId({});
       setLoading(false);
       return;
     }
@@ -204,6 +208,27 @@ const ResellerDashboard = () => {
     }
 
     setSubscriptions(subscriptionsData);
+
+    // Credenciales de combo: un combo no guarda su credencial en
+    // subscriptions.credential_email (queda null) — cada servicio incluido
+    // tiene la suya propia en combo_subscription_items. Mismo patrón que
+    // ClientDashboard.tsx para el cliente final.
+    if (subscriptionIds.length > 0) {
+      const comboResults = await Promise.all(
+        subscriptionIds.map((subId) => supabase.rpc('get_combo_items_credentials', { _subscription_id: subId })),
+      );
+
+      const comboMap: Record<string, ComboCredentialItem[]> = {};
+      comboResults.forEach((result, index) => {
+        const items = (result.data as ComboCredentialItem[] | null) || [];
+        if (items.length > 0) {
+          comboMap[subscriptionIds[index]] = items;
+        }
+      });
+      setComboItemsBySubId(comboMap);
+    } else {
+      setComboItemsBySubId({});
+    }
 
     // Cambios de credenciales aún no notificados al cliente.
     if (subscriptionIds.length > 0) {
@@ -743,11 +768,16 @@ const ResellerDashboard = () => {
 
       const pendingChange = pendingChanges[sub.id];
       const daysRemaining = daysLeftFor(sub);
-      const context = buildTemplateContext(sub, daysRemaining, {
-        email: pendingChange?.credential_email ?? sub.credential_email,
-        password: pendingChange?.credential_password ?? sub.credential_password,
-        nextRenewal: pendingChange?.next_renewal ?? sub.next_renewal,
-      });
+      const context = buildTemplateContext(
+        sub,
+        daysRemaining,
+        {
+          email: pendingChange?.credential_email ?? sub.credential_email,
+          password: pendingChange?.credential_password ?? sub.credential_password,
+          nextRenewal: pendingChange?.next_renewal ?? sub.next_renewal,
+        },
+        comboItemsBySubId[sub.id],
+      );
 
       const message = renderMessageTemplate(templates[type], context);
       const encodedMessage = encodeURIComponent(message);
@@ -768,7 +798,7 @@ const ResellerDashboard = () => {
         }
       }
     },
-    [pendingChanges, templates],
+    [pendingChanges, templates, comboItemsBySubId],
   );
 
   const handleQuickContact = useCallback((sub: ResellerSubscription) => {
@@ -912,6 +942,7 @@ const ResellerDashboard = () => {
                 savingIds={savingIds}
                 renewingId={renewingId}
                 credentialUpdatedIds={credentialUpdatedIds}
+                comboItemsBySubId={comboItemsBySubId}
                 costOf={costOf}
                 profitOf={profitOf}
                 draftProfitOf={draftProfitOf}

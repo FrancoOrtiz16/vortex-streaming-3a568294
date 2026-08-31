@@ -1,4 +1,4 @@
-import { formatDate, formatDateLong, type ResellerSubscription } from './resellerUtils';
+import { formatDate, formatDateLong, type ComboCredentialItem, type ResellerSubscription } from './resellerUtils';
 
 export type ResellerMessageTemplateType =
   | 'send_credentials'
@@ -153,11 +153,19 @@ export const buildTemplateContext = (
   sub: ResellerSubscription,
   daysRemaining: number | null,
   overrides?: { email?: string | null; password?: string | null; nextRenewal?: string | null },
+  /** Si la suscripción es un combo, cada servicio tiene su propia credencial (no hay una sola {{correo}}/{{contrasena}}). */
+  comboItems?: ComboCredentialItem[],
 ): Record<string, string> => {
   const profileName = sub.profile_name || 'Cliente';
-  const email = overrides?.email ?? sub.credential_email ?? '-';
-  const password = overrides?.password ?? sub.credential_password ?? '-';
   const nextRenewal = overrides?.nextRenewal ?? sub.next_renewal ?? null;
+  const isCombo = Boolean(comboItems && comboItems.length > 0);
+
+  const email = isCombo
+    ? comboItems!.map((item) => `🔸 ${item.service_name}: ${item.credential_email || 'Sin correo'}`).join('\n')
+    : overrides?.email ?? sub.credential_email ?? '-';
+  const password = isCombo
+    ? comboItems!.map((item) => `🔸 ${item.service_name}: ${item.credential_password || 'Sin contraseña'}`).join('\n')
+    : overrides?.password ?? sub.credential_password ?? '-';
 
   return {
     cliente: profileName,

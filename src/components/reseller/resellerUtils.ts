@@ -20,6 +20,16 @@ export type ResellerSubscription = {
   reseller_sale_price: number | null;
 };
 
+/** Credencial de un servicio dentro de un combo (ver combo_subscription_items / get_combo_items_credentials). */
+export type ComboCredentialItem = {
+  id: string;
+  service_name: string;
+  credential_email: string | null;
+  credential_password: string | null;
+  profile_name: string | null;
+  profile_pin: string | null;
+};
+
 export type ResellerFilter = 'all' | 'dueSoon' | 'pending' | 'expired' | 'cancelled';
 
 /** Estados que la plataforma considera una suscripción viva. */
