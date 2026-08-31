@@ -148,6 +148,7 @@ export function GamingInventorySection() {
       };
       const payloadWithCategory = { ...payload, category: editing.category === 'gift_card' ? 'gift_card' : 'topup' };
 
+      let savedId: string | null = editing.id ?? null;
       if (editing.id) {
         let { error } = await supabase.from('gaming_products').update(payloadWithCategory).eq('id', editing.id);
         // La columna `category` puede no existir todavía si la migración de
@@ -157,15 +158,45 @@ export function GamingInventorySection() {
           ({ error } = await supabase.from('gaming_products').update(payload).eq('id', editing.id));
         }
         if (error) throw error;
-        toast.success('Producto actualizado');
       } else {
-        let { error } = await supabase.from('gaming_products').insert(payloadWithCategory);
+        let { data: inserted, error } = await supabase.from('gaming_products').insert(payloadWithCategory).select('id').maybeSingle();
         if (error && isSchemaCacheMissingColumnError(error)) {
-          ({ error } = await supabase.from('gaming_products').insert(payload));
+          ({ data: inserted, error } = await supabase.from('gaming_products').insert(payload).select('id').maybeSingle());
         }
         if (error) throw error;
-        toast.success('Producto creado');
+        savedId = inserted?.id ?? null;
       }
+
+      // Los "datos requeridos" y la categoría normalmente son iguales para
+      // todas las denominaciones de un mismo juego — se replican en las
+      // demás para no tener que repetir la edición en cada una.
+      const siblingsPayload = {
+        requires_player_id: payload.requires_player_id,
+        player_id_label: payload.player_id_label,
+        requires_server_id: payload.requires_server_id,
+        server_id_label: payload.server_id_label,
+        requires_email: payload.requires_email,
+      };
+      const siblingsPayloadWithCategory = { ...siblingsPayload, category: payloadWithCategory.category };
+      let siblingsQuery = supabase.from('gaming_products').update(siblingsPayloadWithCategory).eq('game_name', payload.game_name);
+      if (savedId) siblingsQuery = siblingsQuery.neq('id', savedId);
+      let { error: syncError } = await siblingsQuery;
+      if (syncError && isSchemaCacheMissingColumnError(syncError)) {
+        let fallbackQuery = supabase.from('gaming_products').update(siblingsPayload).eq('game_name', payload.game_name);
+        if (savedId) fallbackQuery = fallbackQuery.neq('id', savedId);
+        ({ error: syncError } = await fallbackQuery);
+      }
+      if (syncError) {
+        console.warn('[GamingInventorySection] No se pudo sincronizar con las demás denominaciones del juego:', syncError);
+      }
+
+      const siblingCount = products.filter((p) => p.game_name === payload.game_name && p.id !== savedId).length;
+      const baseMessage = editing.id ? 'Producto actualizado' : 'Producto creado';
+      toast.success(
+        !syncError && siblingCount > 0
+          ? `${baseMessage} y sincronizado con ${siblingCount} denominaci${siblingCount === 1 ? 'ón' : 'ones'} más de ${payload.game_name}`
+          : baseMessage
+      );
 
       await fetchProducts();
       setExpandedGames((prev) => new Set(prev).add(payload.game_name));
