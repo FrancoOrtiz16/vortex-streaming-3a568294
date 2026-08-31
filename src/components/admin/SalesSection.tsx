@@ -15,6 +15,7 @@ import { useCurrency } from '@/context/CurrencyContext';
 import { useSalesData } from '@/hooks/sales/useSalesData';
 import { useMonthlyMetrics, getPeriodRange } from '@/hooks/sales/useMonthlyMetrics';
 import { useWeeklyTrend } from '@/hooks/sales/useWeeklyTrend';
+import { useGamingSalesData } from '@/hooks/sales/useGamingSalesData';
 import { RecentSubscriptionsTable } from './sales/RecentSubscriptionsTable';
 import type { SalesSubscription } from '@/hooks/sales/useSalesData';
 import { getProviderCost as getProviderCostUtil } from '@/lib/sales/salesCostUtils';
@@ -75,6 +76,16 @@ export function SalesSection() {
 
   const monthlyMetrics = useMonthlyMetrics(salesData.subscriptions, getSubscriptionValue, providerCostTotal);
   const weeklyTrend = useWeeklyTrend(salesData.subscriptions, getSubscriptionValue, getProviderCost);
+  const gamingSales = useGamingSalesData();
+
+  // Ganancia real de TODO el negocio: streaming (suscripciones activas) +
+  // gaming (recargas y gift cards con pago aprobado). El streaming es un
+  // snapshot recurrente y gaming es acumulado histórico, pero para el dueño
+  // del negocio lo que importa acá es un solo número de ganancia real total.
+  const totalRevenue = monthlyMetrics.periodMetrics.revenue + gamingSales.revenue;
+  const totalProviderCost = monthlyMetrics.periodMetrics.providerCost + gamingSales.cost;
+  const totalProfit = totalRevenue - totalProviderCost;
+  const totalMargin = totalRevenue === 0 ? 0 : (totalProfit / totalRevenue) * 100;
 
   useEffect(() => {
     const channel = supabase.channel('subscriptions-changes');
@@ -159,18 +170,18 @@ export function SalesSection() {
   }, [salesData.subscriptions]);
 
   const costSharePercent = useMemo(() => {
-    if (monthlyMetrics.periodMetrics.revenue <= 0) return 0;
-    return Math.min(100, Math.max(0, (monthlyMetrics.periodMetrics.providerCost / monthlyMetrics.periodMetrics.revenue) * 100));
-  }, [monthlyMetrics.periodMetrics]);
+    if (totalRevenue <= 0) return 0;
+    return Math.min(100, Math.max(0, (totalProviderCost / totalRevenue) * 100));
+  }, [totalProviderCost, totalRevenue]);
 
   const profitSharePercent = useMemo(() => {
-    if (monthlyMetrics.periodMetrics.revenue <= 0) return 0;
+    if (totalRevenue <= 0) return 0;
     return Math.max(0, 100 - costSharePercent);
-  }, [costSharePercent, monthlyMetrics.periodMetrics.revenue]);
+  }, [costSharePercent, totalRevenue]);
 
   const revenueInBs = useMemo(
-    () => convertToVES(monthlyMetrics.periodMetrics.revenue),
-    [convertToVES, monthlyMetrics.periodMetrics.revenue]
+    () => convertToVES(totalRevenue),
+    [convertToVES, totalRevenue]
   );
 
   const handleExportExcel = useCallback(async () => {
@@ -207,7 +218,7 @@ export function SalesSection() {
         <div>
           <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground/50 mb-1">General</p>
           <h2 className="font-display font-bold text-2xl">Ventas</h2>
-          <p className="text-sm text-muted-foreground mt-1">Ingresos, costos y margen de las suscripciones activas.</p>
+          <p className="text-sm text-muted-foreground mt-1">Ingresos, costos y margen de todo el negocio: suscripciones activas + recargas y gift cards gaming.</p>
           <p className="text-[11px] text-muted-foreground/50 mt-2">
             El mes seleccionado solo afecta el Top 3 de servicios y la exportación a Excel.
           </p>
@@ -241,23 +252,23 @@ export function SalesSection() {
         <div className="grid grid-cols-3 gap-2 sm:gap-0 sm:grid-cols-[1fr_20px_1fr_20px_1fr]">
           <MetricTile
             label="Ingresos brutos"
-            value={`$${monthlyMetrics.periodMetrics.revenue.toFixed(2)}`}
+            value={`$${totalRevenue.toFixed(2)}`}
             color="#60A5FA"
-            hint={`${revenueInBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs.`}
+            hint={`${revenueInBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs. · $${gamingSales.revenue.toFixed(2)} de gaming`}
           />
           <div className="hidden sm:flex items-center justify-center font-display text-white/40 text-lg">−</div>
           <MetricTile
             label="Costos de proveedor"
-            value={`$${monthlyMetrics.periodMetrics.providerCost.toFixed(2)}`}
+            value={`$${totalProviderCost.toFixed(2)}`}
             color="#F87171"
-            hint={`${activeProviderCostsCount} servicios activos`}
+            hint={`${activeProviderCostsCount} servicios activos · $${gamingSales.cost.toFixed(2)} de gaming`}
           />
           <div className="hidden sm:flex items-center justify-center font-display text-white/40 text-lg">=</div>
           <MetricTile
             label="Ganancia real"
-            value={`$${monthlyMetrics.periodMetrics.profit.toFixed(2)}`}
+            value={`$${totalProfit.toFixed(2)}`}
             color="#4ADE80"
-            hint={`Margen ${monthlyMetrics.periodMetrics.margin.toFixed(0)}%`}
+            hint={`Margen ${totalMargin.toFixed(0)}% · todo el negocio`}
           />
         </div>
 
