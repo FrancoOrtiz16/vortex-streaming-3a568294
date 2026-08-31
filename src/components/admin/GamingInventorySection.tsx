@@ -7,6 +7,7 @@ import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { MetricTile } from './MetricTile';
 import { Slider } from '@/components/ui/slider';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
+import { FilterChip } from './FilterChip';
 
 type GamingProduct = Tables<'gaming_products'>;
 
@@ -37,12 +38,21 @@ const formatPrice = (value: number) => `$${Number(value).toFixed(2)}`;
 const hasPriceLoaded = (product: Pick<GamingProduct, 'price'>) =>
   product.price !== null && product.price !== undefined && Number(product.price) > 0;
 
+const getGroupCategory = (items: GamingProduct[]) => (items[0]?.category === 'gift_card' ? 'gift_card' : 'topup');
+
+const CATEGORY_TABS: { value: 'all' | 'topup' | 'gift_card'; label: string }[] = [
+  { value: 'all', label: 'Todo' },
+  { value: 'topup', label: 'Recargas Gaming' },
+  { value: 'gift_card', label: 'Gift Card' },
+];
+
 export function GamingInventorySection() {
   const [products, setProducts] = useState<GamingProduct[]>([]);
   const [editing, setEditing] = useState<GamingProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'topup' | 'gift_card'>('all');
   const [expandedGames, setExpandedGames] = useState<Set<string>>(new Set());
 
   const fetchProducts = async () => {
@@ -86,17 +96,25 @@ export function GamingInventorySection() {
   );
   const visibleCount = useMemo(() => products.filter((p) => p.is_available).length, [products]);
 
+  const groupedByCategory = useMemo(
+    () => (categoryFilter === 'all' ? grouped : grouped.filter(([, items]) => getGroupCategory(items) === categoryFilter)),
+    [grouped, categoryFilter]
+  );
+
+  const topupGamesCount = useMemo(() => grouped.filter(([, items]) => getGroupCategory(items) === 'topup').length, [grouped]);
+  const giftCardGamesCount = useMemo(() => grouped.filter(([, items]) => getGroupCategory(items) === 'gift_card').length, [grouped]);
+
   const filteredGroups = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return grouped;
-    return grouped
+    if (!query) return groupedByCategory;
+    return groupedByCategory
       .map(([gameName, items]) => {
         if (gameName.toLowerCase().includes(query)) return [gameName, items] as const;
         const matches = items.filter((i) => i.package_name.toLowerCase().includes(query));
         return matches.length > 0 ? ([gameName, matches] as const) : null;
       })
       .filter((entry): entry is [string, GamingProduct[]] => entry !== null);
-  }, [grouped, search]);
+  }, [groupedByCategory, search]);
 
   const toggleExpanded = (gameName: string) => {
     setExpandedGames((prev) => {
@@ -479,6 +497,17 @@ export function GamingInventorySection() {
         )}
       </AdminDrawer>
 
+      <div className="flex flex-wrap gap-2 mb-4">
+        {CATEGORY_TABS.map((tab) => {
+          const count = tab.value === 'all' ? grouped.length : tab.value === 'topup' ? topupGamesCount : giftCardGamesCount;
+          return (
+            <FilterChip key={tab.value} active={categoryFilter === tab.value} onClick={() => setCategoryFilter(tab.value)}>
+              {tab.label} ({count})
+            </FilterChip>
+          );
+        })}
+      </div>
+
       <div className="relative mb-4">
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
         <input
@@ -494,7 +523,13 @@ export function GamingInventorySection() {
           <div className="p-6 text-sm text-muted-foreground">Cargando catálogo...</div>
         ) : filteredGroups.length === 0 ? (
           <div className="p-6 text-sm text-muted-foreground text-center rounded-3xl border border-border bg-secondary/30">
-            {search ? 'Ningún juego o paquete coincide con la búsqueda.' : 'No hay productos de recarga configurados aún.'}
+            {search
+              ? 'Ningún juego o paquete coincide con la búsqueda.'
+              : categoryFilter === 'gift_card'
+                ? 'No hay gift cards configuradas aún.'
+                : categoryFilter === 'topup'
+                  ? 'No hay recargas configuradas aún.'
+                  : 'No hay productos de recarga configurados aún.'}
           </div>
         ) : (
           filteredGroups.map(([gameName, items]) => {
