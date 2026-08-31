@@ -1,4 +1,4 @@
-import { Check, X, PackageCheck, MessageCircle, Gift } from 'lucide-react';
+import { Check, X, PackageCheck, MessageCircle, Gift, Trash2 } from 'lucide-react';
 import type { Tables } from '@/integrations/supabase/types';
 import { CredentialField } from './CredentialField';
 
@@ -38,6 +38,7 @@ interface GamingOrderCardProps {
   onDeliver: (order: GamingTopupOrder) => void;
   onNotify: (order: GamingTopupOrder) => void;
   onOpenReceipt: (order: GamingTopupOrder) => void;
+  onDelete: (order: GamingTopupOrder) => void;
 }
 
 export function GamingOrderCard({
@@ -50,6 +51,7 @@ export function GamingOrderCard({
   onDeliver,
   onNotify,
   onOpenReceipt,
+  onDelete,
 }: GamingOrderCardProps) {
   const isGiftCard = order.category === 'gift_card';
   const hasClientData = Boolean(order.player_id || order.server_id || order.email || order.quantity > 1);
@@ -158,6 +160,15 @@ export function GamingOrderCard({
               <MessageCircle className="w-3.5 h-3.5" /> Notificar por WhatsApp
             </button>
           )}
+          <button
+            type="button"
+            disabled={actingId === order.id}
+            onClick={() => onDelete(order)}
+            title="Eliminar pedido (por ejemplo, si fue una prueba)"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/10 text-slate-400 text-xs font-semibold hover:border-destructive hover:text-destructive transition-colors disabled:opacity-50 ml-auto"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
     </div>

@@ -123,6 +123,42 @@ export async function rejectGamingOrder(orderId: string): Promise<GamingOrderAct
   }
 }
 
+export async function deleteGamingOrder(orderId: string): Promise<GamingOrderActionResult> {
+  if (!orderId) return { ok: false, error: 'orderId requerido' };
+
+  try {
+    // Se borran primero las filas que referencian al pedido (costo de
+    // proveedor ligado y su historial de pago) para no chocar con la FK,
+    // sin depender de si la base tiene configurado ON DELETE CASCADE.
+    const { error: costsError } = await supabase
+      .from('gaming_provider_costs')
+      .delete()
+      .eq('linked_order_id', orderId);
+    if (costsError) {
+      console.error('[deleteGamingOrder] No se pudo borrar el costo ligado:', costsError);
+    }
+
+    const { error: paymentHistoryError } = await supabase
+      .from('payment_history')
+      .delete()
+      .eq('gaming_order_id', orderId);
+    if (paymentHistoryError) {
+      console.error('[deleteGamingOrder] No se pudo borrar el historial de pago:', paymentHistoryError);
+    }
+
+    const { error } = await supabase
+      .from('gaming_topup_orders')
+      .delete()
+      .eq('id', orderId);
+
+    if (error) throw error;
+    return { ok: true };
+  } catch (err: any) {
+    console.error('[gamingOrderService.deleteGamingOrder]', err);
+    return { ok: false, error: err?.message || 'Error eliminando el pedido' };
+  }
+}
+
 export async function markGamingOrderDelivered(
   orderId: string,
   adminNotes?: string,

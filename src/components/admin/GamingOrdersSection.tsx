@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { approveGamingOrder, rejectGamingOrder, markGamingOrderDelivered } from '@/services/gamingOrderService';
+import { approveGamingOrder, rejectGamingOrder, markGamingOrderDelivered, deleteGamingOrder } from '@/services/gamingOrderService';
 import { notifyGamingOrderByWhatsApp } from '@/lib/gamingOrderWhatsapp';
 import { FilterChip } from './FilterChip';
 import { GamingOrderCard, type GamingTopupOrder } from './GamingOrderCard';
@@ -219,6 +219,22 @@ export function GamingOrdersSection() {
     setDeliverSaving(false);
   };
 
+  const handleDelete = async (order: GamingTopupOrder) => {
+    const confirmed = window.confirm(
+      `¿Eliminar el pedido ${order.order_code || order.id}? Esta acción no se puede deshacer.`
+    );
+    if (!confirmed) return;
+    setActingId(order.id);
+    const result = await deleteGamingOrder(order.id);
+    if (!result.ok) {
+      toast.error(result.error || 'No se pudo eliminar el pedido');
+    } else {
+      toast.success('Pedido eliminado');
+      await fetchOrders();
+    }
+    setActingId(null);
+  };
+
   const handleNotify = async (order: GamingTopupOrder, opts?: { silent?: boolean }) => {
     setNotifyingId(order.id);
     const result = await notifyGamingOrderByWhatsApp(order);
@@ -386,6 +402,7 @@ export function GamingOrdersSection() {
                         onDeliver={handleDeliver}
                         onNotify={handleNotify}
                         onOpenReceipt={openReceiptModal}
+                        onDelete={handleDelete}
                       />
                     ))}
                   </div>

@@ -40,23 +40,53 @@ export function GamingProviderCostsSection() {
       supabase.from('gaming_products').select('*').order('game_name', { ascending: true }),
       supabase
         .from('gaming_topup_orders')
-        .select('id, order_code, product_name, unit_price, custom_price, quantity, status'),
+        .select('id, order_code, product_name, unit_price, custom_price, quantity, status, gaming_product_id'),
     ]);
 
     if (costsError) {
       toast.error('Error cargando costos de proveedor gaming');
       setCosts([]);
-    } else {
-      setCosts((costsData as GamingProviderCost[]) || []);
+      return;
     }
+
+    let finalCosts = (costsData as GamingProviderCost[]) || [];
+    const finalOrders = ordersError ? [] : ((ordersData as GamingTopupOrder[]) || []);
 
     if (!productsError) {
       setProducts((productsData as GamingProduct[]) || []);
     }
 
-    if (!ordersError) {
-      setOrders((ordersData as GamingTopupOrder[]) || []);
+    // Compras ya aprobadas/entregadas que todavía no tienen ningún costo
+    // ligado — por ejemplo, pedidos de antes de que esto se generara
+    // automáticamente al aprobar (ver approveGamingOrder). Se crean acá
+    // mismo para que nunca falte cargarles el costo real.
+    const costedOrderIds = new Set(finalCosts.map((c) => c.linked_order_id).filter(Boolean));
+    const missingCostOrders = finalOrders.filter(
+      (o) => (o.status === 'processing' || o.status === 'delivered') && o.gaming_product_id && !costedOrderIds.has(o.id)
+    );
+
+    if (missingCostOrders.length > 0) {
+      const { data: backfilled, error: backfillError } = await supabase
+        .from('gaming_provider_costs')
+        .insert(
+          missingCostOrders.map((o) => ({
+            gaming_product_id: o.gaming_product_id as string,
+            linked_order_id: o.id,
+            cost_per_unit: 0,
+            is_active: true,
+          }))
+        )
+        .select('*');
+
+      if (backfillError) {
+        console.error('[GamingProviderCostsSection] Error sincronizando compras sin costo:', backfillError);
+      } else if (backfilled) {
+        finalCosts = [...(backfilled as GamingProviderCost[]), ...finalCosts];
+      }
     }
+
+    setCosts(finalCosts);
+    setOrders(finalOrders);
   };
 
   useEffect(() => {
