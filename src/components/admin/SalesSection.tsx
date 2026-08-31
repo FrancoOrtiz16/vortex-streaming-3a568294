@@ -14,7 +14,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useCurrency } from '@/context/CurrencyContext';
 import { useSalesData } from '@/hooks/sales/useSalesData';
 import { useMonthlyMetrics, getPeriodRange } from '@/hooks/sales/useMonthlyMetrics';
-import { useWeeklyTrend } from '@/hooks/sales/useWeeklyTrend';
+import { useWeeklyTrend, DAYS, getCurrentWeekRange, getWeekDayLabel } from '@/hooks/sales/useWeeklyTrend';
 import { useGamingSalesData } from '@/hooks/sales/useGamingSalesData';
 import { RecentSubscriptionsTable } from './sales/RecentSubscriptionsTable';
 import type { SalesSubscription } from '@/hooks/sales/useSalesData';
@@ -86,6 +86,28 @@ export function SalesSection() {
   const totalProviderCost = monthlyMetrics.periodMetrics.providerCost + gamingSales.cost;
   const totalProfit = totalRevenue - totalProviderCost;
   const totalMargin = totalRevenue === 0 ? 0 : (totalProfit / totalRevenue) * 100;
+
+  // Suma las ventas gaming (por fecha del pedido) a la tendencia semanal de
+  // streaming, para que la gráfica también refleje todo el negocio.
+  const combinedWeeklyChartData = useMemo(() => {
+    const { weekStart, weekEnd } = getCurrentWeekRange();
+    const gamingByDay: Record<string, { ventas: number; costos: number }> = {};
+    DAYS.forEach((day) => { gamingByDay[day] = { ventas: 0, costos: 0 }; });
+
+    gamingSales.entries.forEach((entry) => {
+      const created = new Date(entry.created_at);
+      if (created < weekStart || created >= weekEnd) return;
+      const dayLabel = getWeekDayLabel(created);
+      gamingByDay[dayLabel].ventas += entry.revenue;
+      gamingByDay[dayLabel].costos += entry.cost;
+    });
+
+    return weeklyTrend.weeklyChartData.map((point) => {
+      const ventas = point.ventas + Math.round(gamingByDay[point.day].ventas);
+      const costos = point.costos + Math.round(gamingByDay[point.day].costos);
+      return { ...point, ventas, costos, ganancia: ventas - costos };
+    });
+  }, [weeklyTrend.weeklyChartData, gamingSales.entries]);
 
   useEffect(() => {
     const channel = supabase.channel('subscriptions-changes');
@@ -287,10 +309,10 @@ export function SalesSection() {
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr] mt-4">
         <div className="rounded-2xl bg-[#101216] border border-white/[0.04] p-3 sm:p-4 h-full flex flex-col">
           <h3 className="font-display font-semibold text-sm">Tendencia — última semana</h3>
-          <p className="text-[11px] text-muted-foreground/60 mb-3 sm:mb-4">Ingresos contra costo de proveedor</p>
+          <p className="text-[11px] text-muted-foreground/60 mb-3 sm:mb-4">Ingresos contra costo de proveedor · streaming + gaming</p>
           <div className="flex-1 min-h-[220px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={weeklyTrend.weeklyChartData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }} barGap={4}>
+              <BarChart data={combinedWeeklyChartData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }} barGap={4}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" />
                 <XAxis
                   dataKey="day"

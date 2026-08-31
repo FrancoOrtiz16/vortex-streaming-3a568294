@@ -17,11 +17,18 @@ interface GamingOrderRow {
   unit_price: number;
   custom_price: number | null;
   quantity: number;
+  created_at: string;
 }
 
 interface GamingCostRow {
   linked_order_id: string | null;
   cost_per_unit: number;
+}
+
+export interface GamingSalesEntry {
+  created_at: string;
+  revenue: number;
+  cost: number;
 }
 
 export interface GamingSalesTotals {
@@ -30,6 +37,8 @@ export interface GamingSalesTotals {
   profit: number;
   ordersCount: number;
   costedOrdersCount: number;
+  /** Una entrada por pedido, para poder ubicarlas por fecha (ej. tendencia semanal). */
+  entries: GamingSalesEntry[];
   loading: boolean;
 }
 
@@ -45,7 +54,7 @@ export function useGamingSalesData(): GamingSalesTotals {
       const [{ data: ordersData, error: ordersError }, { data: costsData, error: costsError }] = await Promise.all([
         supabase
           .from('gaming_topup_orders')
-          .select('id, unit_price, custom_price, quantity')
+          .select('id, unit_price, custom_price, quantity, created_at')
           .in('status', ['processing', 'delivered']),
         supabase
           .from('gaming_provider_costs')
@@ -84,11 +93,14 @@ export function useGamingSalesData(): GamingSalesTotals {
 
     let cost = 0;
     let costedOrdersCount = 0;
-    orders.forEach((o) => {
+    const entries: GamingSalesEntry[] = orders.map((o) => {
+      const orderRevenue = (o.custom_price ?? o.unit_price) * o.quantity;
       const orderCost = costByOrderId.get(o.id);
-      if (orderCost === undefined) return;
-      cost += orderCost;
-      if (orderCost > 0) costedOrdersCount += 1;
+      if (orderCost !== undefined) {
+        cost += orderCost;
+        if (orderCost > 0) costedOrdersCount += 1;
+      }
+      return { created_at: o.created_at, revenue: orderRevenue, cost: orderCost ?? 0 };
     });
 
     return {
@@ -97,6 +109,7 @@ export function useGamingSalesData(): GamingSalesTotals {
       profit: revenue - cost,
       ordersCount: orders.length,
       costedOrdersCount,
+      entries,
       loading,
     };
   }, [orders, costs, loading]);
