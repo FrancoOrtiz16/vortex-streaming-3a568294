@@ -73,6 +73,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
 
   const handleConfirm = () => {
     if (!selected) return;
+    const isGiftCard = selected.category === 'gift_card';
     const trimmedPlayerId = playerId.trim();
     const trimmedServerId = serverId.trim();
     const trimmedEmail = email.trim();
@@ -85,7 +86,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
       toast.error(`Ingresa tu ${selected.server_id_label}`);
       return;
     }
-    if (selected.requires_email && !EMAIL_REGEX.test(trimmedEmail)) {
+    if (!isGiftCard && selected.requires_email && !EMAIL_REGEX.test(trimmedEmail)) {
       toast.error('Ingresa un correo electrónico válido');
       return;
     }
@@ -105,7 +106,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
       gaming_category: selected.category,
       player_id: selected.requires_player_id ? trimmedPlayerId : undefined,
       server_id: selected.requires_server_id ? trimmedServerId : undefined,
-      email: selected.requires_email ? trimmedEmail : undefined,
+      email: !isGiftCard && selected.requires_email ? trimmedEmail : undefined,
       cart_key: `${selected.id}:${trimmedPlayerId}:${trimmedServerId}:${trimmedEmail}`,
     });
 
@@ -266,7 +267,12 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                   </div>
                 )}
 
-                {selected.requires_email && (
+                {selected.category === 'gift_card' ? (
+                  <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3 text-xs text-emerald-200/90 flex items-start gap-2">
+                    <span className="text-base leading-none">📲</span>
+                    <span>Recibirás los datos de tu gift card por WhatsApp apenas la entreguemos, no hace falta que dejes tu correo.</span>
+                  </div>
+                ) : selected.requires_email && (
                   <div>
                     <Label htmlFor="gaming-email" className="text-xs text-muted-foreground mb-1.5 block">
                       Correo electrónico

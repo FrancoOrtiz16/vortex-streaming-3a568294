@@ -60,7 +60,9 @@ export async function createGamingTopupOrder({
   if (!userId || !gamingProductId || !productName) {
     return { data: null, error: { message: 'userId, gamingProductId y productName son requeridos' } };
   }
-  if (!playerId?.trim() && !email?.trim()) {
+  // Las gift cards no necesitan Player ID ni correo: se identifican por el
+  // usuario autenticado y sus datos se entregan por WhatsApp al perfil.
+  if (category !== 'gift_card' && !playerId?.trim() && !email?.trim()) {
     return { data: null, error: { message: 'Se requiere al menos un identificador (Player ID o correo electrónico)' } };
   }
 
