@@ -1,23 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, X, PackageCheck, Loader2, MessageCircle, Gift } from 'lucide-react';
+import { ChevronDown, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import type { Tables } from '@/integrations/supabase/types';
 import { approveGamingOrder, rejectGamingOrder, markGamingOrderDelivered } from '@/services/gamingOrderService';
 import { notifyGamingOrderByWhatsApp } from '@/lib/gamingOrderWhatsapp';
 import { FilterChip } from './FilterChip';
-import { CredentialField } from './CredentialField';
+import { GamingOrderCard, type GamingTopupOrder } from './GamingOrderCard';
 import { ReceiptPreviewModal } from './ReceiptPreviewModal';
 import { DeliverGiftCardModal } from './DeliverGiftCardModal';
 import { resolveReceiptPublicUrl } from './receiptPreviewUtils';
 import { getPromoCodeTextsByIds } from '@/lib/promoCodes';
-
-// discount_percentage/promo_code_id son columnas nuevas (supabase/promo_codes_setup.sql),
-// aún no reflejadas en los tipos generados de Supabase.
-type GamingTopupOrder = Tables<'gaming_topup_orders'> & {
-  discount_percentage?: number | null;
-  promo_code_id?: string | null;
-};
 
 const STATUS_TABS: { value: string; label: string }[] = [
   { value: 'pending_approval', label: 'Pendientes' },
@@ -26,26 +18,32 @@ const STATUS_TABS: { value: string; label: string }[] = [
   { value: 'rejected', label: 'Rechazados' },
 ];
 
-const STATUS_STYLES: Record<string, string> = {
-  pending_approval: 'bg-amber-500/20 text-amber-400',
-  processing: 'bg-blue-500/20 text-blue-400',
-  delivered: 'bg-emerald-500/20 text-emerald-400',
-  rejected: 'bg-red-500/20 text-red-400',
-};
+interface OrderUserProfile {
+  display_name: string | null;
+  email: string | null;
+}
 
-const STATUS_ACCENT: Record<string, string> = {
-  pending_approval: '#f59e0b',
-  processing: '#3b82f6',
-  delivered: '#10b981',
-  rejected: '#ef4444',
-};
+interface OrderUserGroup {
+  user_id: string;
+  display_name: string;
+  email: string | null;
+  initials: string;
+  orders: GamingTopupOrder[];
+}
 
-const STATUS_LABELS: Record<string, string> = {
-  pending_approval: 'Pendiente',
-  processing: 'En proceso',
-  delivered: 'Entregado',
-  rejected: 'Rechazado',
-};
+const AVATAR_PALETTE = ['#2F6FED', '#8B5CF6', '#EF4444', '#F59E0B', '#22C55E'];
+
+function getInitials(label: string) {
+  const words = label.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'US';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+}
+
+function getAvatarColor(seed: string) {
+  const index = Array.from(seed).reduce((sum, char) => sum + char.charCodeAt(0), 0) % AVATAR_PALETTE.length;
+  return AVATAR_PALETTE[index];
+}
 
 export function GamingOrdersSection() {
   const [orders, setOrders] = useState<GamingTopupOrder[]>([]);
@@ -65,6 +63,8 @@ export function GamingOrdersSection() {
   const [deliverModalOrder, setDeliverModalOrder] = useState<GamingTopupOrder | null>(null);
   const [deliverSaving, setDeliverSaving] = useState(false);
   const [notifyingId, setNotifyingId] = useState<string | null>(null);
+  const [profilesByUserId, setProfilesByUserId] = useState<Record<string, OrderUserProfile>>({});
+  const [expandedUsers, setExpandedUsers] = useState<Record<string, boolean>>({});
 
   const fetchOrders = async () => {
     const { data, error } = await supabase
@@ -85,6 +85,23 @@ export function GamingOrdersSection() {
     const promoIds = rows.map((o) => o.promo_code_id).filter((id): id is string => Boolean(id));
     if (promoIds.length > 0) {
       getPromoCodeTextsByIds(promoIds).then((map) => setPromoCodeTextById((prev) => ({ ...prev, ...map })));
+    }
+
+    // Para agrupar los pedidos por cliente (mismo formato que Suscripciones):
+    // se necesita el nombre/correo de perfil, no el correo cargado en el pedido.
+    const userIds = Array.from(new Set(rows.map((o) => o.user_id).filter(Boolean)));
+    if (userIds.length > 0) {
+      const { data: profilesData, error: profilesError } = await supabase
+        .from('profiles')
+        .select('user_id, display_name, email')
+        .in('user_id', userIds);
+      if (!profilesError) {
+        const map: Record<string, OrderUserProfile> = {};
+        (profilesData || []).forEach((p) => {
+          map[p.user_id] = { display_name: p.display_name, email: p.email };
+        });
+        setProfilesByUserId(map);
+      }
     }
   };
 
@@ -112,6 +129,36 @@ export function GamingOrdersSection() {
     () => orders.filter((o) => o.status === statusFilter),
     [orders, statusFilter],
   );
+
+  const groupedOrders = useMemo(() => {
+    const groups: OrderUserGroup[] = [];
+    const indexByUserId = new Map<string, number>();
+
+    filtered.forEach((order) => {
+      const existingIndex = indexByUserId.get(order.user_id);
+      if (existingIndex !== undefined) {
+        groups[existingIndex].orders.push(order);
+        return;
+      }
+
+      const profile = profilesByUserId[order.user_id];
+      const displayName = profile?.display_name || profile?.email || order.email || `Cliente ${order.user_id.slice(0, 8)}`;
+      indexByUserId.set(order.user_id, groups.length);
+      groups.push({
+        user_id: order.user_id,
+        display_name: displayName,
+        email: profile?.email ?? null,
+        initials: getInitials(displayName),
+        orders: [order],
+      });
+    });
+
+    return groups;
+  }, [filtered, profilesByUserId]);
+
+  const toggleUserExpanded = (userId: string) => {
+    setExpandedUsers((prev) => ({ ...prev, [userId]: !prev[userId] }));
+  };
 
   const handleApprove = async (order: GamingTopupOrder) => {
     setActingId(order.id);
@@ -286,123 +333,63 @@ export function GamingOrdersSection() {
         <div className="flex justify-center py-16">
           <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
         </div>
-      ) : filtered.length === 0 ? (
+      ) : groupedOrders.length === 0 ? (
         <div className="rounded-3xl border border-border bg-secondary/40 p-8 text-center text-sm text-muted-foreground">
           No hay pedidos en este estado.
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map((order) => {
-            const isGiftCard = order.category === 'gift_card';
-            const hasClientData = Boolean(order.player_id || order.server_id || order.email || order.quantity > 1);
-
+          {groupedOrders.map((group) => {
+            const isOpen = Boolean(expandedUsers[group.user_id]);
             return (
-              <div
-                key={order.id}
-                className="rounded-2xl border border-border bg-secondary/40 overflow-hidden border-l-4"
-                style={{ borderLeftColor: STATUS_ACCENT[order.status] ?? 'transparent' }}
-              >
-                <div className="p-4">
-                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                    <div className="min-w-0 space-y-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-display font-semibold text-white text-[15px]">{order.product_name}</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${STATUS_STYLES[order.status] ?? ''}`}>
-                          {STATUS_LABELS[order.status] ?? order.status}
-                        </span>
-                        {isGiftCard && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/30 px-2 py-0.5 text-[9px] font-semibold uppercase text-fuchsia-200">
-                            <Gift className="w-2.5 h-2.5" /> Gift Card
-                          </span>
-                        )}
-                        {order.promo_code_id && (
-                          <span
-                            title={promoCodeTextById[order.promo_code_id] ? `Código: ${promoCodeTextById[order.promo_code_id]}` : undefined}
-                            className="rounded-full bg-fuchsia-500/15 border border-fuchsia-400/30 px-2 py-0.5 text-[9px] font-semibold uppercase text-fuchsia-200"
-                          >
-                            🎁 {promoCodeTextById[order.promo_code_id] || 'Código promo'}
-                            {typeof order.discount_percentage === 'number' ? ` (${order.discount_percentage}%)` : ''}
-                          </span>
-                        )}
-                      </div>
-                      {order.order_code && <CredentialField label="Código" value={order.order_code} />}
+              <div key={group.user_id} className="rounded-3xl border border-border bg-secondary/40">
+                <button
+                  type="button"
+                  onClick={() => toggleUserExpanded(group.user_id)}
+                  className="w-full flex flex-col gap-3 px-4 py-4 sm:px-5 sm:flex-row sm:items-center sm:justify-between text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className="flex h-11 w-11 items-center justify-center rounded-full text-sm font-semibold text-white shrink-0"
+                      style={{ backgroundColor: getAvatarColor(`${group.user_id}${group.display_name}`) }}
+                    >
+                      {group.initials}
                     </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-white truncate">{group.display_name}</p>
+                      <p className="text-xs text-slate-400 truncate">{group.email || 'Correo no disponible'}</p>
+                    </div>
+                  </div>
 
-                    <span className="font-display font-bold text-lg text-white shrink-0">
-                      ${((order.custom_price ?? order.unit_price) * order.quantity).toFixed(2)}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="rounded-full bg-white/5 px-3 py-1 text-xs text-slate-300">
+                      {group.orders.length} pedido{group.orders.length === 1 ? '' : 's'}
+                    </span>
+                    <span className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-white">
+                      {isOpen ? 'Ocultar' : 'Ver pedidos'}
+                      <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                     </span>
                   </div>
+                </button>
 
-                  {hasClientData && (
-                    <div className="mt-3 rounded-xl border border-white/5 bg-black/20 p-3 space-y-1.5">
-                      <p className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">Datos del cliente</p>
-                      {order.quantity > 1 && <span className="block text-slate-400 text-sm">Cantidad: x{order.quantity}</span>}
-                      {order.player_id && <CredentialField label="ID del jugador" value={order.player_id} />}
-                      {order.server_id && <CredentialField label="ID del servidor" value={order.server_id} />}
-                      {order.email && <CredentialField label="Correo" value={order.email} />}
-                    </div>
-                  )}
-
-                  {order.gift_card_data && (
-                    <div className="mt-3 rounded-xl border border-fuchsia-400/20 bg-fuchsia-500/5 p-3 space-y-1.5">
-                      <p className="text-[10px] uppercase tracking-wide text-fuchsia-300 font-semibold">Datos de la gift card entregada</p>
-                      <CredentialField value={order.gift_card_data} />
-                    </div>
-                  )}
-
-                  {order.receipt_url && (
-                    <button
-                      type="button"
-                      onClick={() => openReceiptModal(order)}
-                      className="inline-block mt-2 text-xs text-primary underline text-left"
-                    >
-                      Ver comprobante
-                    </button>
-                  )}
-
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {order.status === 'pending_approval' && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={actingId === order.id}
-                          onClick={() => handleApprove(order)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors disabled:opacity-50"
-                        >
-                          <Check className="w-3.5 h-3.5" /> Aprobar pago
-                        </button>
-                        <button
-                          type="button"
-                          disabled={actingId === order.id}
-                          onClick={() => handleReject(order)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-destructive text-destructive text-xs font-semibold hover:bg-destructive/10 transition-colors disabled:opacity-50"
-                        >
-                          <X className="w-3.5 h-3.5" /> Rechazar
-                        </button>
-                      </>
-                    )}
-                    {order.status === 'processing' && (
-                      <button
-                        type="button"
-                        disabled={actingId === order.id}
-                        onClick={() => handleDeliver(order)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
-                      >
-                        <PackageCheck className="w-3.5 h-3.5" /> {isGiftCard ? 'Cargar datos y entregar' : 'Marcar como entregado'}
-                      </button>
-                    )}
-                    {order.status === 'delivered' && (
-                      <button
-                        type="button"
-                        disabled={notifyingId === order.id}
-                        onClick={() => handleNotify(order)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white text-xs font-semibold transition-colors disabled:opacity-50"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" /> Notificar por WhatsApp
-                      </button>
-                    )}
+                {isOpen && (
+                  <div className="space-y-3 px-4 pb-4 sm:px-5">
+                    {group.orders.map((order) => (
+                      <GamingOrderCard
+                        key={order.id}
+                        order={order}
+                        promoCodeTextById={promoCodeTextById}
+                        actingId={actingId}
+                        notifyingId={notifyingId}
+                        onApprove={handleApprove}
+                        onReject={handleReject}
+                        onDeliver={handleDeliver}
+                        onNotify={handleNotify}
+                        onOpenReceipt={openReceiptModal}
+                      />
+                    ))}
                   </div>
-                </div>
+                )}
               </div>
             );
           })}
