@@ -17,6 +17,8 @@ import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
 
 /** Pestaña virtual: las recargas gaming viven en gaming_products, no en `services`/`categories`. */
 const GAMING_TOPUPS_TAB = '__gaming_topups__';
+/** Pestaña virtual: gift cards también viven en gaming_products, filtradas por category = 'gift_card'. */
+const GIFT_CARDS_TAB = '__gift_cards_tab__';
 
 interface Category {
   id: string;
@@ -363,7 +365,7 @@ const StandaloneCatalog: React.FC = () => {
   useEffect(() => {
     if (!catParam) return;
     const validNames = categories.map((c) => c.name);
-    if (catParam === 'all' || catParam === GAMING_TOPUPS_TAB || validNames.includes(catParam)) {
+    if (catParam === 'all' || catParam === GAMING_TOPUPS_TAB || catParam === GIFT_CARDS_TAB || validNames.includes(catParam)) {
       setCategory(catParam);
     }
   }, [catParam, categories]);
@@ -506,9 +508,13 @@ const StandaloneCatalog: React.FC = () => {
       color: categoryItem.color || '#64748b',
     })),
     { label: 'Recargas Gaming', value: GAMING_TOPUPS_TAB, color: '#22c55e' },
+    { label: 'Gift Cards', value: GIFT_CARDS_TAB, color: '#d946ef' },
   ];
 
   const isGamingTopupsTab = category === GAMING_TOPUPS_TAB;
+  const isGiftCardsTab = category === GIFT_CARDS_TAB;
+  const gamingTopupProducts = useMemo(() => gamingProducts.filter((p) => p.category !== 'gift_card'), [gamingProducts]);
+  const giftCardProducts = useMemo(() => gamingProducts.filter((p) => p.category === 'gift_card'), [gamingProducts]);
 
   const ProductCardSkeleton = () => (
     <div className="rounded-2xl p-4 border border-border bg-secondary/50 overflow-hidden">
@@ -649,8 +655,10 @@ const StandaloneCatalog: React.FC = () => {
                 </h1>
                 <p className="mt-4 text-sm text-slate-300">
                   {isGamingTopupsTab
-                    ? gamingProducts.length
-                    : filtered.length + (category === 'all' ? gamingProducts.length : 0)} productos disponibles · stock verificado hoy
+                    ? gamingTopupProducts.length
+                    : isGiftCardsTab
+                      ? giftCardProducts.length
+                      : filtered.length + (category === 'all' ? gamingProducts.length : 0)} productos disponibles · stock verificado hoy
                 </p>
               </div>
 
@@ -708,7 +716,9 @@ const StandaloneCatalog: React.FC = () => {
           </div>
 
           {isGamingTopupsTab ? (
-            <GamingTopupGrid />
+            <GamingTopupGrid category="topup" />
+          ) : isGiftCardsTab ? (
+            <GamingTopupGrid category="gift_card" />
           ) : (
             <>
               {error && grouped.length > 0 && (
@@ -788,10 +798,17 @@ const StandaloneCatalog: React.FC = () => {
                 </div>
                 )}
 
-                {category === 'all' && gamingProducts.length > 0 && (
+                {category === 'all' && gamingTopupProducts.length > 0 && (
                   <>
                     <CategoryDivider label="Recargas Gaming" color="#22c55e" />
-                    <GamingTopupGrid />
+                    <GamingTopupGrid category="topup" />
+                  </>
+                )}
+
+                {category === 'all' && giftCardProducts.length > 0 && (
+                  <>
+                    <CategoryDivider label="Gift Cards" color="#d946ef" />
+                    <GamingTopupGrid category="gift_card" />
                   </>
                 )}
                 </>

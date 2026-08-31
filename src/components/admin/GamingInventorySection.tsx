@@ -3,6 +3,7 @@ import { Plus, Pencil, Trash2, Gamepad2, ChevronDown, Search, Image, IdCard, Eye
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
+import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { MetricTile } from './MetricTile';
 import { Slider } from '@/components/ui/slider';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
@@ -14,6 +15,7 @@ const emptyProduct: Omit<GamingProduct, 'id' | 'created_at' | 'updated_at' | 'ow
   package_name: '',
   denomination_amount: null,
   price: 0,
+  category: 'topup',
   requires_player_id: true,
   player_id_label: 'Player ID',
   requires_server_id: false,
@@ -141,13 +143,23 @@ export function GamingInventorySection() {
         is_available: editing.is_available ?? true,
         is_featured: editing.is_featured ?? false,
       };
+      const payloadWithCategory = { ...payload, category: editing.category === 'gift_card' ? 'gift_card' : 'topup' };
 
       if (editing.id) {
-        const { error } = await supabase.from('gaming_products').update(payload).eq('id', editing.id);
+        let { error } = await supabase.from('gaming_products').update(payloadWithCategory).eq('id', editing.id);
+        // La columna `category` puede no existir todavía si la migración de
+        // supabase/migrations/MIGRATIONS_HISTORY.md no se corrió a mano —
+        // se reintenta sin ella para no bloquear la edición del resto del producto.
+        if (error && isSchemaCacheMissingColumnError(error)) {
+          ({ error } = await supabase.from('gaming_products').update(payload).eq('id', editing.id));
+        }
         if (error) throw error;
         toast.success('Producto actualizado');
       } else {
-        const { error } = await supabase.from('gaming_products').insert(payload);
+        let { error } = await supabase.from('gaming_products').insert(payloadWithCategory);
+        if (error && isSchemaCacheMissingColumnError(error)) {
+          ({ error } = await supabase.from('gaming_products').insert(payload));
+        }
         if (error) throw error;
         toast.success('Producto creado');
       }
@@ -275,6 +287,35 @@ export function GamingInventorySection() {
                   onChange={(e) => setEditing((prev) => prev ? { ...prev, sort_order: parseFloat(e.target.value) || 0 } : null)}
                   className={inputClass}
                 />
+              </DrawerField>
+              <DrawerField label="Categoría" full>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditing((prev) => prev ? { ...prev, category: 'topup' } : null)}
+                    className={`px-3 py-2 rounded-xl text-sm font-semibold border transition-colors ${
+                      (editing.category ?? 'topup') === 'topup'
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-secondary/30 border-border text-muted-foreground hover:bg-secondary/50'
+                    }`}
+                  >
+                    Recarga
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditing((prev) => prev ? { ...prev, category: 'gift_card' } : null)}
+                    className={`px-3 py-2 rounded-xl text-sm font-semibold border transition-colors ${
+                      editing.category === 'gift_card'
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-secondary/30 border-border text-muted-foreground hover:bg-secondary/50'
+                    }`}
+                  >
+                    Gift Card
+                  </button>
+                </div>
+                <span className="text-[11px] text-muted-foreground block mt-1">
+                  Las gift cards aparecen en la tienda en su propia pestaña "Gift Cards", separada de las recargas.
+                </span>
               </DrawerField>
             </DrawerSection>
 
@@ -469,7 +510,14 @@ export function GamingInventorySection() {
                           const missingPrice = !hasPriceLoaded(item);
                           return (
                             <tr key={item.id}>
-                              <td data-l="Paquete" className="tname">{item.package_name}</td>
+                              <td data-l="Paquete" className="tname">
+                                {item.package_name}
+                                {item.category === 'gift_card' && (
+                                  <span className="status-chip" style={{ marginLeft: 8, background: 'rgba(217,70,239,0.15)', color: '#e879f9', border: '1px solid rgba(217,70,239,0.3)' }}>
+                                    🎁 Gift Card
+                                  </span>
+                                )}
+                              </td>
                               <td data-l="Datos requeridos">
                                 {[
                                   item.requires_player_id ? item.player_id_label : null,

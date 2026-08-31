@@ -105,7 +105,11 @@ export async function rejectGamingOrder(orderId: string): Promise<GamingOrderAct
   }
 }
 
-export async function markGamingOrderDelivered(orderId: string, adminNotes?: string): Promise<GamingOrderActionResult> {
+export async function markGamingOrderDelivered(
+  orderId: string,
+  adminNotes?: string,
+  giftCardData?: string,
+): Promise<GamingOrderActionResult> {
   if (!orderId) return { ok: false, error: 'orderId requerido' };
 
   try {
@@ -118,6 +122,7 @@ export async function markGamingOrderDelivered(orderId: string, adminNotes?: str
         delivered_at: new Date().toISOString(),
         delivered_by: userData?.user?.id ?? null,
         admin_notes: adminNotes ?? null,
+        ...(giftCardData !== undefined ? { gift_card_data: giftCardData || null } : {}),
       })
       .eq('id', orderId);
 

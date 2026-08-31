@@ -510,6 +510,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             playerId: item.product.player_id,
             serverId: item.product.server_id,
             email: item.product.email,
+            category: item.product.gaming_category,
             unitPrice: item.product.price,
             customPrice: effectiveDiscountPercentage !== null
               ? Number((item.product.price * (1 - effectiveDiscountPercentage / 100)).toFixed(2))

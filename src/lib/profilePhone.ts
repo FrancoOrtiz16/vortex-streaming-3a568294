@@ -13,13 +13,23 @@ export const COUNTRY_CODES = [
   { code: '+507', flag: '🇵🇦', label: 'Panamá' },
 ];
 
-function isSchemaCacheMissingColumnError(error: any) {
+/**
+ * Detecta que una columna todavía no existe en la base real — cubre tanto el
+ * error de PostgREST al insertar/actualizar (PGRST204, "no encontrada en el
+ * schema cache") como el error crudo de Postgres al hacer select de una
+ * columna inexistente (42703, "column ... does not exist"). Útil mientras
+ * una migración nueva está escrita en el código pero aún no se corrió a mano
+ * en el editor SQL de Supabase (ver MIGRATIONS_HISTORY.md).
+ */
+export function isSchemaCacheMissingColumnError(error: any) {
   if (!error) return false;
   const message = String(error.message || error.msg || error.messageText || '');
   return (
     message.includes('Could not find the') ||
     message.includes('schema cache') ||
-    message.includes('PGRST204')
+    message.includes('PGRST204') ||
+    error.code === '42703' ||
+    message.includes('does not exist')
   );
 }
 

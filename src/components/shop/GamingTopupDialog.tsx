@@ -102,6 +102,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
       badge: selected.badge || undefined,
       product_type: 'gaming_topup',
       gaming_product_id: selected.id,
+      gaming_category: selected.category,
       player_id: selected.requires_player_id ? trimmedPlayerId : undefined,
       server_id: selected.requires_server_id ? trimmedServerId : undefined,
       email: selected.requires_email ? trimmedEmail : undefined,

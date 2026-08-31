@@ -6,7 +6,7 @@
  * externo, sin credenciales ni vigencia.
  */
 import { supabase } from '@/integrations/supabase/client';
-import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
+import { fetchProfileWhatsAppPhone, isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { createVortexCode } from '@/lib/subscriptionManager';
 import { resolveLegitimateGamingUnitPrice } from '@/lib/gamingPricing';
 
@@ -30,6 +30,8 @@ export interface NewGamingTopupOrderInput {
   playerId?: string | null;
   serverId?: string | null;
   email?: string | null;
+  /** Categoría del producto en gaming_products ('topup' | 'gift_card'), se guarda como snapshot en el pedido. */
+  category?: string | null;
   quantity?: number;
   unitPrice: number;
   customPrice?: number | null;
@@ -47,6 +49,7 @@ export async function createGamingTopupOrder({
   playerId = null,
   serverId = null,
   email = null,
+  category = null,
   quantity = 1,
   unitPrice,
   customPrice = null,
@@ -103,28 +106,41 @@ export async function createGamingTopupOrder({
     return { data: null, error: { message: 'Error validando sesión/perfil' } };
   }
 
-  const { data, error } = await supabase
+  const basePayload = {
+    user_id: currentUserId as string,
+    gaming_product_id: gamingProductId,
+    product_name: productName,
+    player_id: playerId?.trim() || null,
+    server_id: serverId?.trim() || null,
+    email: email?.trim() || null,
+    quantity,
+    unit_price: unitPrice,
+    custom_price: customPrice,
+    status: 'pending_approval',
+    receipt_url: receiptUrl,
+    order_code: createVortexCode(productName),
+    // Columnas nuevas (supabase/promo_codes_setup.sql), aún no reflejadas
+    // en los tipos generados de Supabase.
+    discount_percentage: expectedDiscountPercentage,
+    promo_code_id: promoCodeId,
+  };
+
+  let { data, error } = await supabase
     .from('gaming_topup_orders')
-    .insert([{
-      user_id: currentUserId as string,
-      gaming_product_id: gamingProductId,
-      product_name: productName,
-      player_id: playerId?.trim() || null,
-      server_id: serverId?.trim() || null,
-      email: email?.trim() || null,
-      quantity,
-      unit_price: unitPrice,
-      custom_price: customPrice,
-      status: 'pending_approval',
-      receipt_url: receiptUrl,
-      order_code: createVortexCode(productName),
-      // Columnas nuevas (supabase/promo_codes_setup.sql), aún no reflejadas
-      // en los tipos generados de Supabase.
-      discount_percentage: expectedDiscountPercentage,
-      promo_code_id: promoCodeId,
-    } as any])
+    .insert([{ ...basePayload, category: category === 'gift_card' ? 'gift_card' : 'topup' } as any])
     .select('id, user_id, product_name, player_id, server_id, email, quantity, status, order_code')
     .maybeSingle();
+
+  // La columna `category` puede no existir todavía si la migración de
+  // supabase/migrations/MIGRATIONS_HISTORY.md no se corrió a mano — se
+  // reintenta sin ella para no bloquear la compra de recargas normales.
+  if (error && isSchemaCacheMissingColumnError(error)) {
+    ({ data, error } = await supabase
+      .from('gaming_topup_orders')
+      .insert([basePayload as any])
+      .select('id, user_id, product_name, player_id, server_id, email, quantity, status, order_code')
+      .maybeSingle());
+  }
 
   if (error) {
     console.error('[gamingTopupManager] createGamingTopupOrder error:', error);

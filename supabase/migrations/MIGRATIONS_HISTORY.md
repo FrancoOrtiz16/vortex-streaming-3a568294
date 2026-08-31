@@ -268,6 +268,24 @@ resetea a 0 el saldo del dueño). El SQL completo vive en
 `supabase/promo_codes_setup.sql` para correr manualmente en el editor SQL de
 Supabase — no se aplica solo.
 
+### 2026-08-31 — Categoría Gift Card en gaming (pendiente de aplicar)
+Agrega `category` (`text not null default 'topup'`) a `gaming_products`,
+para marcar por producto si es una recarga normal o una gift card —
+editable desde el catálogo gaming en el admin. Agrega `category` (mismo
+default, snapshot al momento de la compra, igual que `product_name`/
+`unit_price`) y `gift_card_data` (`text`, nullable) a `gaming_topup_orders`,
+para guardar el código/dato de la gift card cargado por el admin al marcar
+el pedido como entregado. SQL:
+
+```sql
+alter table public.gaming_products
+  add column category text not null default 'topup';
+
+alter table public.gaming_topup_orders
+  add column category text not null default 'topup',
+  add column gift_card_data text;
+```
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

@@ -14,23 +14,30 @@ export interface GamingGroup {
   items: GamingProduct[];
 }
 
-const GamingTopupGrid = () => {
+interface GamingTopupGridProps {
+  /** 'topup' = recargas normales, 'gift_card' = tarjetas de regalo. */
+  category?: 'topup' | 'gift_card';
+}
+
+const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
   const { products, loading } = useGamingProducts();
   const { getPrice } = useResellerGamingPrice();
   const [selectedGroup, setSelectedGroup] = useState<GamingGroup | null>(null);
 
   const groups = useMemo<GamingGroup[]>(() => {
     const map = new Map<string, GamingProduct[]>();
-    products.forEach((p) => {
-      const list = map.get(p.game_name) || [];
-      list.push(p);
-      map.set(p.game_name, list);
-    });
+    products
+      .filter((p) => (category === 'gift_card' ? p.category === 'gift_card' : p.category !== 'gift_card'))
+      .forEach((p) => {
+        const list = map.get(p.game_name) || [];
+        list.push(p);
+        map.set(p.game_name, list);
+      });
     return Array.from(map.entries()).map(([gameName, items]) => ({
       gameName,
       items: [...items].sort((a, b) => a.sort_order - b.sort_order),
     }));
-  }, [products]);
+  }, [products, category]);
 
   if (loading) {
     return (
@@ -43,7 +50,9 @@ const GamingTopupGrid = () => {
   if (groups.length === 0) {
     return (
       <div className="rounded-3xl border border-slate-700/30 bg-slate-800/10 p-8 text-center">
-        <h3 className="font-display font-semibold text-lg text-slate-300 mb-2">Sin recargas disponibles</h3>
+        <h3 className="font-display font-semibold text-lg text-slate-300 mb-2">
+          {category === 'gift_card' ? 'Sin gift cards disponibles' : 'Sin recargas disponibles'}
+        </h3>
         <p className="text-sm text-slate-400">Vuelve pronto para más denominaciones</p>
       </div>
     );

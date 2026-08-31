@@ -16,6 +16,8 @@ export interface CartProduct {
   /** Recargas gaming: producto sin duración/vigencia, entregado a un Player ID externo. */
   product_type?: 'streaming' | 'gaming_topup';
   gaming_product_id?: string;
+  /** Categoría del producto en gaming_products ('topup' | 'gift_card'), no confundir con `category` (arriba). */
+  gaming_category?: string;
   player_id?: string;
   server_id?: string;
   email?: string;

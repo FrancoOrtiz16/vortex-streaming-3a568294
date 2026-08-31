@@ -384,6 +384,7 @@ export type Database = {
       gaming_products: {
         Row: {
           badge: string | null
+          category: string
           created_at: string
           denomination_amount: number | null
           game_name: string
@@ -405,6 +406,7 @@ export type Database = {
         }
         Insert: {
           badge?: string | null
+          category?: string
           created_at?: string
           denomination_amount?: number | null
           game_name: string
@@ -426,6 +428,7 @@ export type Database = {
         }
         Update: {
           badge?: string | null
+          category?: string
           created_at?: string
           denomination_amount?: number | null
           game_name?: string
@@ -599,6 +602,7 @@ export type Database = {
       gaming_topup_orders: {
         Row: {
           admin_notes: string | null
+          category: string
           client_phone: string | null
           created_at: string
           custom_price: number | null
@@ -606,6 +610,7 @@ export type Database = {
           delivered_by: string | null
           email: string | null
           gaming_product_id: string | null
+          gift_card_data: string | null
           id: string
           order_code: string | null
           owner_id: string | null
@@ -622,6 +627,7 @@ export type Database = {
         }
         Insert: {
           admin_notes?: string | null
+          category?: string
           client_phone?: string | null
           created_at?: string
           custom_price?: number | null
@@ -629,6 +635,7 @@ export type Database = {
           delivered_by?: string | null
           email?: string | null
           gaming_product_id?: string | null
+          gift_card_data?: string | null
           id?: string
           order_code?: string | null
           owner_id?: string | null
@@ -645,6 +652,7 @@ export type Database = {
         }
         Update: {
           admin_notes?: string | null
+          category?: string
           client_phone?: string | null
           created_at?: string
           custom_price?: number | null
@@ -652,6 +660,7 @@ export type Database = {
           delivered_by?: string | null
           email?: string | null
           gaming_product_id?: string | null
+          gift_card_data?: string | null
           id?: string
           order_code?: string | null
           owner_id?: string | null
