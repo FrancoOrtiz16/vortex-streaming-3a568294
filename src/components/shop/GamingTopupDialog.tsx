@@ -73,7 +73,6 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
 
   const handleConfirm = () => {
     if (!selected) return;
-    const isGiftCard = selected.category === 'gift_card';
     const trimmedPlayerId = playerId.trim();
     const trimmedServerId = serverId.trim();
     const trimmedEmail = email.trim();
@@ -86,7 +85,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
       toast.error(`Ingresa tu ${selected.server_id_label}`);
       return;
     }
-    if (!isGiftCard && selected.requires_email && !EMAIL_REGEX.test(trimmedEmail)) {
+    if (selected.requires_email && !EMAIL_REGEX.test(trimmedEmail)) {
       toast.error('Ingresa un correo electrónico válido');
       return;
     }
@@ -106,7 +105,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
       gaming_category: selected.category,
       player_id: selected.requires_player_id ? trimmedPlayerId : undefined,
       server_id: selected.requires_server_id ? trimmedServerId : undefined,
-      email: !isGiftCard && selected.requires_email ? trimmedEmail : undefined,
+      email: selected.requires_email ? trimmedEmail : undefined,
       cart_key: `${selected.id}:${trimmedPlayerId}:${trimmedServerId}:${trimmedEmail}`,
     });
 
@@ -267,12 +266,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                   </div>
                 )}
 
-                {selected.category === 'gift_card' ? (
-                  <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3 text-xs text-emerald-200/90 flex items-start gap-2">
-                    <span className="text-base leading-none">📲</span>
-                    <span>Recibirás los datos de tu gift card por WhatsApp apenas la entreguemos, no hace falta que dejes tu correo.</span>
-                  </div>
-                ) : selected.requires_email && (
+                {selected.requires_email ? (
                   <div>
                     <Label htmlFor="gaming-email" className="text-xs text-muted-foreground mb-1.5 block">
                       Correo electrónico
@@ -286,10 +280,17 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                       autoFocus={!selected.requires_player_id && !selected.requires_server_id}
                     />
                   </div>
+                ) : selected.category === 'gift_card' && (
+                  <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3 text-xs text-emerald-200/90 flex items-start gap-2">
+                    <span className="text-base leading-none">📲</span>
+                    <span>Recibirás los datos de tu gift card por WhatsApp apenas la entreguemos, no hace falta que dejes tu correo.</span>
+                  </div>
                 )}
 
                 <p className="text-[11px] text-amber-300/80">
-                  Verifica bien tus datos: la recarga se entrega directo a esa cuenta y no se puede revertir.
+                  {!selected.requires_email && selected.category === 'gift_card'
+                    ? 'Verifica que tu WhatsApp esté actualizado en tu perfil: ahí recibirás los datos de tu gift card.'
+                    : 'Verifica bien tus datos: la recarga se entrega directo a esa cuenta y no se puede revertir.'}
                 </p>
 
                 <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between">

@@ -138,8 +138,7 @@ export function GamingInventorySection() {
         player_id_label: editing.player_id_label?.trim() || 'Player ID',
         requires_server_id: editing.requires_server_id ?? false,
         server_id_label: editing.server_id_label?.trim() || 'ID de Servidor',
-        // Las gift cards nunca piden correo: los datos se entregan por WhatsApp.
-        requires_email: isGiftCard ? false : (editing.requires_email ?? false),
+        requires_email: editing.requires_email ?? false,
         image_url: editing.image_url,
         image_scale: editing.image_scale ?? 100,
         badge: editing.badge,
@@ -412,20 +411,21 @@ export function GamingInventorySection() {
                     />
                   </div>
 
-                  {editing.category === 'gift_card' ? (
-                    <div className="rounded-xl border border-border bg-secondary/30 p-3 text-xs text-muted-foreground">
-                      Las gift cards no piden correo: el cliente recibe los datos por WhatsApp al entregar el pedido.
-                    </div>
-                  ) : (
-                    <label className="flex items-center gap-2.5 rounded-xl border border-border bg-secondary/30 p-3 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={editing.requires_email ?? false}
-                        onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_email: e.target.checked } : null)}
-                        className="rounded border-border shrink-0"
-                      />
-                      <span className="text-sm font-medium">Correo electrónico</span>
-                    </label>
+                  <label className="flex items-center gap-2.5 rounded-xl border border-border bg-secondary/30 p-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editing.requires_email ?? false}
+                      onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_email: e.target.checked } : null)}
+                      className="rounded border-border shrink-0"
+                    />
+                    <span className="text-sm font-medium">Correo electrónico</span>
+                  </label>
+                  {editing.category === 'gift_card' && (
+                    <span className="text-[11px] text-muted-foreground block">
+                      {editing.requires_email
+                        ? 'Se le pedirá el correo al cliente antes de comprar esta gift card.'
+                        : 'Si no pides ningún dato, en la tienda se le avisa al cliente que los datos de la gift card le llegan por WhatsApp.'}
+                    </span>
                   )}
                 </div>
               </DrawerField>
