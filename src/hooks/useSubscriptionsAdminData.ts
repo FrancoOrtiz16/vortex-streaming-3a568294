@@ -27,6 +27,8 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   const [resellerPrices, setResellerPrices] = useState<Array<{ user_id: string; service_id: string; custom_price: number | null }>>([]);
   const [comboItems, setComboItems] = useState<Array<{ combo_service_id: string; included_service_id: string }>>([]);
   const [decryptedEmailBySubId, setDecryptedEmailBySubId] = useState<Record<string, string>>({});
+  /** Un combo no guarda su credencial en subscriptions.credential_email — cada servicio incluido tiene la suya en combo_subscription_items. */
+  const [comboCredentialEmailsBySubId, setComboCredentialEmailsBySubId] = useState<Record<string, string[]>>({});
   const [promoCodeTextById, setPromoCodeTextById] = useState<Record<string, string>>({});
 
   const isMountedRef = useRef(true);
@@ -199,6 +201,23 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
         } else if (credsError) {
           console.error('[useSubscriptionsAdminData] Error descifrando credenciales para búsqueda:', credsError);
         }
+
+        // Credenciales de combo (una por servicio incluido), para que buscar
+        // por el correo real de un servicio de un combo también lo encuentre.
+        const { data: comboCredsData, error: comboCredsError } = await supabase
+          .from('combo_subscription_items')
+          .select('subscription_id, credential_email')
+          .in('subscription_id', subIds);
+        if (!comboCredsError && comboCredsData) {
+          const comboEmailMap: Record<string, string[]> = {};
+          (comboCredsData as Array<{ subscription_id: string | null; credential_email: string | null }>).forEach((item) => {
+            if (!item.subscription_id || !item.credential_email) return;
+            (comboEmailMap[item.subscription_id] ??= []).push(item.credential_email);
+          });
+          if (isMountedRef.current) setComboCredentialEmailsBySubId(comboEmailMap);
+        } else if (comboCredsError) {
+          console.error('[useSubscriptionsAdminData] Error cargando credenciales de combo:', comboCredsError);
+        }
       }
     } catch (err: any) {
       const message = err?.message || 'Error cargando suscripciones';
@@ -358,6 +377,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     resellerPrices,
     comboItems,
     decryptedEmailBySubId,
+    comboCredentialEmailsBySubId,
     promoCodeTextById,
     fetchAll,
   };
