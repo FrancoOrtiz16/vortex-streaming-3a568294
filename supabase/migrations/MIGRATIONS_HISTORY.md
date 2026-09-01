@@ -570,6 +570,198 @@ LEFT JOIN pending_by_name pn ON lower(btrim(pn.service_name)) = lower(btrim(bn.s
 $function$;
 ```
 
+### 2026-09-01 — Cupo extra de perfil como correos, no como cuenta vinculada (pendiente de aplicar)
+Reemplaza el mecanismo de las dos entradas anteriores ("Vínculo madre/perfil
+extra en Stock" y "Cupo real de perfil extra en cuenta madre"), que modelaban
+el cupo extra vinculando una `provider_accounts` hija a una madre por
+`parent_account_id`. En la práctica esto no calzaba con cómo se usa
+realmente: el cupo extra de perfil no es "otra cuenta completa" — es
+simplemente el correo de un cliente puntual que el dueño de la cuenta invita
+como miembro extra. Se simplifica a 2 campos de correo editables
+directamente en la propia cuenta: `offers_extra_profile_slots` (boolean,
+si esta cuenta ofrece el cupo extra) y `extra_profile_email_1`/
+`extra_profile_email_2` (el correo del cliente que ocupa cada cupo, o null si
+está libre). `parent_account_id` queda sin usar (no se borra la columna,
+pero ya no participa del cálculo de stock).
+
+Los 2 cupos se llenan de dos formas: a mano desde Stock (editando la cuenta,
+escribiendo el correo directo en el campo), o automáticamente desde
+`EditSubscriptionModal` — cuando el admin asigna esta cuenta a una
+suscripción (o a un ítem de combo) y el cupo propio (`total_profiles`) de la
+cuenta ya está lleno, se guarda solo el correo que pidió el cliente en el
+checkout (`requested_email`) en el primer cupo extra libre. El uso ya cuenta
+tanto suscripciones sueltas como ítems de combo, sin distinción.
+
+```sql
+alter table public.provider_accounts
+  add column if not exists offers_extra_profile_slots boolean not null default false,
+  add column if not exists extra_profile_email_1 text,
+  add column if not exists extra_profile_email_2 text;
+
+DROP FUNCTION public.get_provider_stock();
+
+CREATE FUNCTION public.get_provider_stock()
+RETURNS TABLE(
+  id uuid,
+  service_name text,
+  credential_email text,
+  total_profiles integer,
+  is_active boolean,
+  expiry_date date,
+  force_available boolean,
+  offers_extra_profile_slots boolean,
+  extra_profile_email_1 text,
+  extra_profile_email_2 text,
+  profiles_used bigint,
+  profiles_available bigint
+)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path TO 'public', 'extensions'
+AS $function$
+WITH decrypted_accounts AS (
+  SELECT pa.id, pa.service_name,
+         public._try_decrypt_legacy(pa.credential_email, private.enc_key()) AS credential_email,
+         pa.total_profiles, pa.is_active, pa.expiry_date, pa.force_available,
+         pa.offers_extra_profile_slots, pa.extra_profile_email_1, pa.extra_profile_email_2
+  FROM public.provider_accounts pa
+),
+effective AS (
+  SELECT da.id,
+         da.total_profiles + CASE WHEN da.offers_extra_profile_slots THEN 2 ELSE 0 END AS capacity,
+         (CASE WHEN da.offers_extra_profile_slots AND nullif(btrim(da.extra_profile_email_1), '') IS NOT NULL THEN 1 ELSE 0 END +
+          CASE WHEN da.offers_extra_profile_slots AND nullif(btrim(da.extra_profile_email_2), '') IS NOT NULL THEN 1 ELSE 0 END) AS extra_used
+  FROM decrypted_accounts da
+)
+SELECT
+  da.id, da.service_name, da.credential_email, da.total_profiles, da.is_active, da.expiry_date, da.force_available,
+  da.offers_extra_profile_slots, da.extra_profile_email_1, da.extra_profile_email_2,
+  (
+    count(DISTINCT s.id) FILTER (WHERE s.status NOT IN ('cancelled', 'expired', 'rejected')) +
+    count(DISTINCT ci.id) FILTER (WHERE cs.status NOT IN ('cancelled', 'expired', 'rejected')) +
+    e.extra_used
+  ) AS profiles_used,
+  CASE
+    WHEN da.force_available THEN
+      greatest(
+        e.capacity - (
+          count(DISTINCT s.id) FILTER (WHERE s.status NOT IN ('cancelled', 'expired', 'rejected')) +
+          count(DISTINCT ci.id) FILTER (WHERE cs.status NOT IN ('cancelled', 'expired', 'rejected')) +
+          e.extra_used
+        ), 1
+      )
+    ELSE
+      e.capacity - (
+        count(DISTINCT s.id) FILTER (WHERE s.status NOT IN ('cancelled', 'expired', 'rejected')) +
+        count(DISTINCT ci.id) FILTER (WHERE cs.status NOT IN ('cancelled', 'expired', 'rejected')) +
+        e.extra_used
+      )
+  END AS profiles_available
+FROM decrypted_accounts da
+JOIN effective e ON e.id = da.id
+LEFT JOIN public.subscriptions s ON s.provider_account_id = da.id
+LEFT JOIN public.combo_subscription_items ci ON ci.provider_account_id = da.id
+LEFT JOIN public.subscriptions cs ON cs.id = ci.subscription_id
+WHERE public.has_role(auth.uid(), 'admin')
+GROUP BY da.id, da.service_name, da.credential_email, da.total_profiles, da.is_active, da.expiry_date,
+         da.force_available, da.offers_extra_profile_slots, da.extra_profile_email_1, da.extra_profile_email_2,
+         e.capacity, e.extra_used;
+$function$;
+
+GRANT EXECUTE ON FUNCTION public.get_provider_stock() TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_public_stock()
+RETURNS TABLE(service_name text, profiles_available bigint)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path TO 'public', 'extensions'
+AS $function$
+WITH capacity AS (
+  SELECT pa.id, pa.service_name,
+         pa.total_profiles + CASE WHEN pa.offers_extra_profile_slots THEN 2 ELSE 0 END AS total_profiles,
+         pa.force_available,
+         (CASE WHEN pa.offers_extra_profile_slots AND nullif(btrim(pa.extra_profile_email_1), '') IS NOT NULL THEN 1 ELSE 0 END +
+          CASE WHEN pa.offers_extra_profile_slots AND nullif(btrim(pa.extra_profile_email_2), '') IS NOT NULL THEN 1 ELSE 0 END) AS extra_used
+  FROM public.provider_accounts pa
+  WHERE pa.is_active = true
+),
+individual_usage AS (
+  SELECT c.id, count(s.id) AS used
+  FROM capacity c
+  LEFT JOIN public.subscriptions s ON s.provider_account_id = c.id AND s.status NOT IN ('cancelled', 'expired', 'rejected')
+  GROUP BY c.id
+),
+combo_usage AS (
+  SELECT c.id, count(m.id) AS used
+  FROM capacity c
+  LEFT JOIN (
+    SELECT ci.id, ci.provider_account_id
+    FROM public.combo_subscription_items ci
+    JOIN public.subscriptions cs ON cs.id = ci.subscription_id
+    WHERE cs.status NOT IN ('cancelled', 'expired', 'rejected') AND ci.provider_account_id IS NOT NULL
+  ) m ON m.provider_account_id = c.id
+  GROUP BY c.id
+),
+by_name AS (
+  SELECT
+    c.service_name,
+    sum(c.total_profiles) AS total_profiles,
+    sum(coalesce(iu.used, 0)) AS individual_used,
+    sum(coalesce(cu.used, 0)) AS combo_used,
+    sum(c.extra_used) AS extra_used,
+    bool_or(c.force_available) AS force_available
+  FROM capacity c
+  LEFT JOIN individual_usage iu ON iu.id = c.id
+  LEFT JOIN combo_usage cu ON cu.id = c.id
+  GROUP BY c.service_name
+),
+pending_individual AS (
+  SELECT s.service_name, count(*) AS pending_count
+  FROM public.subscriptions s
+  LEFT JOIN public.services sv ON sv.id = s.service_id
+  WHERE s.status NOT IN ('cancelled', 'expired', 'rejected')
+    AND s.credential_email IS NULL
+    AND (
+      sv.account_type IS NULL
+      OR lower(sv.account_type) LIKE '%perfil%'
+      OR lower(sv.account_type) LIKE '%pantalla%'
+    )
+  GROUP BY s.service_name
+),
+pending_combo AS (
+  SELECT ci.service_name, count(*) AS pending_count
+  FROM public.combo_subscription_items ci
+  JOIN public.subscriptions cs ON cs.id = ci.subscription_id
+  LEFT JOIN public.services sv ON sv.id = ci.service_id
+  WHERE cs.status NOT IN ('cancelled', 'expired', 'rejected')
+    AND ci.credential_email IS NULL
+    AND (
+      sv.account_type IS NULL
+      OR lower(sv.account_type) LIKE '%perfil%'
+      OR lower(sv.account_type) LIKE '%pantalla%'
+    )
+  GROUP BY ci.service_name
+),
+pending_by_name AS (
+  SELECT service_name, sum(pending_count) AS pending_count
+  FROM (
+    SELECT * FROM pending_individual
+    UNION ALL
+    SELECT * FROM pending_combo
+  ) p
+  GROUP BY service_name
+)
+SELECT
+  bn.service_name,
+  CASE
+    WHEN bn.force_available THEN
+      greatest(bn.total_profiles - bn.individual_used - bn.combo_used - bn.extra_used - coalesce(pn.pending_count, 0), 1)
+    ELSE
+      bn.total_profiles - bn.individual_used - bn.combo_used - bn.extra_used - coalesce(pn.pending_count, 0)
+  END AS profiles_available
+FROM by_name bn
+LEFT JOIN pending_by_name pn ON lower(btrim(pn.service_name)) = lower(btrim(bn.service_name));
+$function$;
+```
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

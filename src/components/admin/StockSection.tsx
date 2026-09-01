@@ -21,9 +21,13 @@ interface ProviderAccount {
   created_at: string;
   total_profiles: number;
   force_available: boolean;
-  /** Un "perfil extra" vive dentro de esta cuenta completa: cuando su propio cupo se agota,
-   *  usa automáticamente los cupos extra (tope fijo de 2) de esta cuenta madre. */
-  parent_account_id: string | null;
+  /** Además de su cupo propio (total_profiles), esta cuenta presta 2 cupos
+   *  fijos de perfil extra a clientes del mismo producto (dentro o fuera de
+   *  combos) cuando su cupo propio ya está lleno. */
+  offers_extra_profile_slots: boolean;
+  /** Correo del cliente que ocupa cada uno de esos 2 cupos extra (o null si está libre). */
+  extra_profile_email_1: string | null;
+  extra_profile_email_2: string | null;
 }
 
 interface AccountForm {
@@ -36,7 +40,9 @@ interface AccountForm {
   notes?: string;
   total_profiles: number;
   force_available: boolean;
-  parent_account_id: string | null;
+  offers_extra_profile_slots: boolean;
+  extra_profile_email_1: string;
+  extra_profile_email_2: string;
 }
 
 interface ProviderStock {
@@ -46,30 +52,27 @@ interface ProviderStock {
   profiles_used: number;
   profiles_available: number;
   force_available: boolean;
-  /** Puede faltar si la migración de stock de cuenta madre todavía no se
-   *  corrió en la base — por eso es opcional. */
-  parent_account_id?: string | null;
+  /** Pueden faltar si la migración de cupos extra todavía no se corrió en la base. */
+  offers_extra_profile_slots?: boolean;
+  extra_profile_email_1?: string | null;
+  extra_profile_email_2?: string | null;
 }
 
 // Métricas de stock derivadas de una cuenta + su fila de provider_stock:
 // una sola definición usada por la tabla de escritorio y las tarjetas
 // móviles, para que ambas vistas muestren siempre los mismos números.
-// `parentStock` es la fila de stock de la cuenta madre vinculada (si hay):
-// cuando el cupo propio se agota, sus cupos libres (que ya incluyen su
-// propio tope +2 fijo por ser madre) se suman para decidir si esta cuenta
-// está realmente agotada.
-function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock | undefined, parentStock?: ProviderStock, isMadre?: boolean) {
+// `profiles_available` ya viene calculado desde la base incluyendo el +2
+// fijo cuando la cuenta ofrece cupos extra, así que acá no hay que sumar nada más.
+function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock | undefined) {
   const linked = stockData?.profiles_used || 0;
   const profilesUsed = stockData?.profiles_used ?? 0;
   const totalProfiles = stockData?.total_profiles ?? acc.total_profiles ?? 1;
   const profilesAvailable = stockData?.profiles_available ?? (totalProfiles - profilesUsed);
-  const extraFromParent = acc.parent_account_id ? Math.max(parentStock?.profiles_available ?? 0, 0) : 0;
-  const combinedAvailable = profilesAvailable + extraFromParent;
-  const isExhausted = combinedAvailable <= 0;
-  // Los 2 cupos fijos de perfil extra que esta cuenta aporta por ser madre:
-  // se ocupan recién cuando el uso supera su propio cupo (total_profiles).
-  const madreExtraUsed = isMadre ? Math.min(Math.max(profilesUsed - totalProfiles, 0), 2) : 0;
-  const madreExtraAvailable = isMadre ? 2 - madreExtraUsed : 0;
+  const isExhausted = profilesAvailable <= 0;
+  const offersExtraSlots = stockData?.offers_extra_profile_slots ?? acc.offers_extra_profile_slots ?? false;
+  const extraEmail1 = stockData?.extra_profile_email_1 ?? acc.extra_profile_email_1 ?? null;
+  const extraEmail2 = stockData?.extra_profile_email_2 ?? acc.extra_profile_email_2 ?? null;
+  const extraUsed = (extraEmail1 ? 1 : 0) + (extraEmail2 ? 1 : 0);
   const progressPercent = totalProfiles > 0 ? (profilesUsed / totalProfiles) * 100 : 0;
   const barColor = progressPercent >= 90
     ? 'var(--admin-red)'
@@ -83,23 +86,18 @@ function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock |
       })()
     : '—';
 
-  return { linked, profilesUsed, totalProfiles, profilesAvailable, extraFromParent, combinedAvailable, isExhausted, madreExtraUsed, madreExtraAvailable, progressPercent, barColor, expiryDisplay };
+  return { linked, profilesUsed, totalProfiles, profilesAvailable, isExhausted, offersExtraSlots, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay };
 }
 
 export function StockSection() {
   const [accounts, setAccounts] = useState<ProviderAccount[]>([]);
   const [stock, setStock] = useState<Record<string, ProviderStock>>({});
-  const [stockById, setStockById] = useState<Record<string, ProviderStock>>({});
   const [serviceOptions, setServiceOptions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AccountForm | null>(null);
   const [saving, setSaving] = useState(false);
   const [showPasswordId, setShowPasswordId] = useState<string | null>(null);
-  // Los 2 cupos fijos de perfil extra de la cuenta madre que se está editando,
-  // gestionados desde ACÁ (el lado de la madre) en vez de desde cada cuenta
-  // hija por separado: cada posición es el id de la cuenta que ocupa ese cupo.
-  const [madreSlots, setMadreSlots] = useState<(string | null)[]>([null, null]);
 
   const fetchAccounts = async () => {
     setLoading(true);
@@ -111,23 +109,32 @@ export function StockSection() {
       return;
     }
 
-    const rows = (data as Omit<ProviderAccount, 'parent_account_id'>[]) || [];
+    const rows = (data as Omit<ProviderAccount, 'offers_extra_profile_slots' | 'extra_profile_email_1' | 'extra_profile_email_2'>[]) || [];
 
-    // `parent_account_id` no viaja en el RPC de desencriptado (no lo controlamos
-    // acá) — se trae aparte con un select directo, ya que no es un dato sensible.
-    const { data: linksData, error: linksError } = await supabase
+    // Los cupos extra no viajan en el RPC de desencriptado (no lo controlamos
+    // acá) — se traen aparte con un select directo, ya que no son datos sensibles.
+    const { data: extraData, error: extraError } = await supabase
       .from('provider_accounts')
-      .select('id, parent_account_id');
-    const linkById: Record<string, string | null> = {};
-    if (!linksError && linksData) {
-      (linksData as Array<{ id: string; parent_account_id: string | null }>).forEach((row) => {
-        linkById[row.id] = row.parent_account_id ?? null;
+      .select('id, offers_extra_profile_slots, extra_profile_email_1, extra_profile_email_2');
+    const extraById: Record<string, Pick<ProviderAccount, 'offers_extra_profile_slots' | 'extra_profile_email_1' | 'extra_profile_email_2'>> = {};
+    if (!extraError && extraData) {
+      (extraData as Array<{ id: string; offers_extra_profile_slots: boolean | null; extra_profile_email_1: string | null; extra_profile_email_2: string | null }>).forEach((row) => {
+        extraById[row.id] = {
+          offers_extra_profile_slots: Boolean(row.offers_extra_profile_slots),
+          extra_profile_email_1: row.extra_profile_email_1 ?? null,
+          extra_profile_email_2: row.extra_profile_email_2 ?? null,
+        };
       });
-    } else if (linksError && !isSchemaCacheMissingColumnError(linksError)) {
-      console.warn('[StockSection] No se pudo cargar la vinculación de cuentas madre:', linksError);
+    } else if (extraError && !isSchemaCacheMissingColumnError(extraError)) {
+      console.warn('[StockSection] No se pudieron cargar los cupos extra de perfil:', extraError);
     }
 
-    setAccounts(rows.map((acc) => ({ ...acc, parent_account_id: linkById[acc.id] ?? null })));
+    setAccounts(rows.map((acc) => ({
+      ...acc,
+      offers_extra_profile_slots: extraById[acc.id]?.offers_extra_profile_slots ?? false,
+      extra_profile_email_1: extraById[acc.id]?.extra_profile_email_1 ?? null,
+      extra_profile_email_2: extraById[acc.id]?.extra_profile_email_2 ?? null,
+    })));
     setLoading(false);
   };
 
@@ -136,16 +143,12 @@ export function StockSection() {
     if (error) {
       console.error('Error fetching provider_stock:', error);
       setStock({});
-      setStockById({});
     } else {
       const stockMap: Record<string, ProviderStock> = {};
-      const stockByIdMap: Record<string, ProviderStock> = {};
       (data as ProviderStock[]).forEach(item => {
         stockMap[item.credential_email] = item;
-        stockByIdMap[item.id] = item;
       });
       setStock(stockMap);
-      setStockById(stockByIdMap);
     }
   };
 
@@ -169,8 +172,11 @@ export function StockSection() {
   }, []);
 
   const openNewAccountForm = () => {
-    setEditing({ service_name: '', credential_email: '', credential_password: '', provider_id: '', expiry_date: null, notes: '', total_profiles: 1, force_available: false, parent_account_id: null });
-    setMadreSlots([null, null]);
+    setEditing({
+      service_name: '', credential_email: '', credential_password: '', provider_id: '', expiry_date: null,
+      notes: '', total_profiles: 1, force_available: false,
+      offers_extra_profile_slots: false, extra_profile_email_1: '', extra_profile_email_2: '',
+    });
     setFormOpen(true);
   };
 
@@ -190,10 +196,10 @@ export function StockSection() {
       notes: acc.notes || '',
       total_profiles: acc.total_profiles || 1,
       force_available: acc.force_available ?? false,
-      parent_account_id: acc.parent_account_id ?? null,
+      offers_extra_profile_slots: acc.offers_extra_profile_slots ?? false,
+      extra_profile_email_1: acc.extra_profile_email_1 ?? '',
+      extra_profile_email_2: acc.extra_profile_email_2 ?? '',
     });
-    const currentChildren = accounts.filter((a) => a.parent_account_id === acc.id).map((a) => a.id);
-    setMadreSlots([currentChildren[0] ?? null, currentChildren[1] ?? null]);
     setFormOpen(true);
   };
 
@@ -310,40 +316,20 @@ export function StockSection() {
       });
       if (error) throw error;
 
-      // `parent_account_id` (solo trazabilidad: a qué cuenta madre pertenece
-      // este perfil extra) no es parte del RPC de arriba — se guarda aparte
-      // con un update directo a la tabla.
+      // Los cupos extra de perfil no son parte del RPC de arriba — se
+      // guardan aparte con un update directo a la tabla.
       const accountId = editing.id || (upsertedId as string | null);
       if (accountId) {
-        const { error: parentError } = await supabase
+        const { error: extraError } = await supabase
           .from('provider_accounts')
-          .update({ parent_account_id: editing.parent_account_id })
+          .update({
+            offers_extra_profile_slots: editing.offers_extra_profile_slots,
+            extra_profile_email_1: editing.extra_profile_email_1.trim() || null,
+            extra_profile_email_2: editing.extra_profile_email_2.trim() || null,
+          })
           .eq('id', accountId);
-        if (parentError && !isSchemaCacheMissingColumnError(parentError)) {
-          console.warn('[StockSection] No se pudo guardar la cuenta madre vinculada:', parentError);
-        }
-
-        // Los 2 cupos de perfil extra se gestionan desde acá (lado madre):
-        // se compara contra quiénes eran sus hijas antes de guardar y se
-        // actualiza el `parent_account_id` de cada una que cambió.
-        const previousChildrenIds = editing.id
-          ? accounts.filter((a) => a.parent_account_id === editing.id).map((a) => a.id)
-          : [];
-        const newChildrenIds = madreSlots.filter((id): id is string => Boolean(id));
-        const toUnlink = previousChildrenIds.filter((id) => !newChildrenIds.includes(id));
-        const toLink = newChildrenIds.filter((id) => !previousChildrenIds.includes(id));
-
-        if (toUnlink.length || toLink.length) {
-          const results = await Promise.all([
-            ...toUnlink.map((id) =>
-              supabase.from('provider_accounts').update({ parent_account_id: null }).eq('id', id)),
-            ...toLink.map((id) =>
-              supabase.from('provider_accounts').update({ parent_account_id: accountId }).eq('id', id)),
-          ]);
-          const slotError = results.find((r) => r.error)?.error;
-          if (slotError && !isSchemaCacheMissingColumnError(slotError)) {
-            console.warn('[StockSection] No se pudieron guardar los cupos de perfil extra:', slotError);
-          }
+        if (extraError && !isSchemaCacheMissingColumnError(extraError)) {
+          console.warn('[StockSection] No se pudieron guardar los cupos extra de perfil:', extraError);
         }
       }
 
@@ -358,12 +344,6 @@ export function StockSection() {
     } finally {
       setSaving(false);
     }
-  };
-
-  const parentAccountLabel = (parentId: string | null) => {
-    if (!parentId) return null;
-    const parent = accounts.find((a) => a.id === parentId);
-    return parent ? `${parent.service_name} — ${parent.credential_email}` : null;
   };
 
   return (
@@ -495,46 +475,50 @@ export function StockSection() {
         )}
 
         {editing && (
-          <DrawerSection icon={Users} title="Cupos de perfil extra (2 fijos)">
-            <DrawerField label="" full>
-              <p className="text-xs text-muted-foreground -mt-1 mb-2">
-                Esta cuenta siempre tiene 2 cupos fijos para prestarle a otras cuentas de perfil extra cuando
-                se les agote su propio cupo. Elegí acá qué cuentas ocupan esos 2 cupos — el cupo se marca lleno
-                apenas la cuenta elegida supera su propio total, y el uso ya incluye lo vendido dentro de combos.
-              </p>
+          <DrawerSection icon={Users} title="Cupos extra de perfil (2 fijos)">
+            <DrawerField label="Ofrece cupo extra de perfil" full>
+              <div className="flex items-start justify-between gap-4 rounded-xl border border-border bg-secondary/40 px-3 py-3">
+                <p className="text-xs text-muted-foreground">
+                  Además de su cupo propio ("Perfiles totales"), esta cuenta presta 2 cupos fijos más a clientes
+                  del mismo producto cuando su cupo propio ya está lleno (cuenta también lo vendido dentro de combos).
+                </p>
+                <Switch
+                  checked={editing.offers_extra_profile_slots}
+                  onCheckedChange={(checked) => setEditing((p) => p && ({ ...p, offers_extra_profile_slots: checked }))}
+                  aria-label="Ofrece cupo extra de perfil"
+                />
+              </div>
             </DrawerField>
-            {[0, 1].map((slotIndex) => {
-              const otherSlotId = madreSlots[1 - slotIndex];
-              return (
-                <DrawerField key={slotIndex} label={`Cupo ${slotIndex + 1}`} full>
-                  <select
-                    value={madreSlots[slotIndex] ?? ''}
-                    onChange={(e) => setMadreSlots((prev) => {
-                      const next = [...prev];
-                      next[slotIndex] = e.target.value || null;
-                      return next;
-                    })}
+
+            {editing.offers_extra_profile_slots && (
+              <>
+                <DrawerField label="Cupo extra 1 — correo del cliente">
+                  <input
+                    type="email"
+                    placeholder="cliente1@correo.com"
+                    value={editing.extra_profile_email_1}
+                    onChange={(e) => setEditing((p) => p && ({ ...p, extra_profile_email_1: e.target.value }))}
                     className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                  >
-                    <option value="">Vacío</option>
-                    {accounts
-                      .filter((a) => a.id !== editing.id && a.id !== otherSlotId)
-                      .map((a) => {
-                        const st = stockById[a.id];
-                        const usedLabel = st ? `${st.profiles_used}/${st.total_profiles}` : `${a.total_profiles} total`;
-                        const otherParentNote = a.parent_account_id && a.parent_account_id !== editing.id
-                          ? ' — vinculada a otra cuenta madre'
-                          : '';
-                        return (
-                          <option key={a.id} value={a.id}>
-                            {a.service_name} — {a.credential_email} ({usedLabel}){otherParentNote}
-                          </option>
-                        );
-                      })}
-                  </select>
+                  />
                 </DrawerField>
-              );
-            })}
+                <DrawerField label="Cupo extra 2 — correo del cliente">
+                  <input
+                    type="email"
+                    placeholder="cliente2@correo.com"
+                    value={editing.extra_profile_email_2}
+                    onChange={(e) => setEditing((p) => p && ({ ...p, extra_profile_email_2: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </DrawerField>
+                <DrawerField label="" full>
+                  <p className="text-[11px] text-muted-foreground -mt-2">
+                    Podés escribirlos vos a mano acá, o se llenan solos con el correo que puso el cliente en el
+                    checkout apenas se le asigna esta cuenta desde una suscripción (incluye compras dentro de combos).
+                    Cuando los 2 cupos tengan correo, esta cuenta se marca sin stock.
+                  </p>
+                </DrawerField>
+              </>
+            )}
           </DrawerSection>
         )}
       </AdminDrawer>
@@ -566,19 +550,16 @@ export function StockSection() {
                   </tr>
                 ) : (
                   accounts.map((acc) => {
-                    const parentStock = acc.parent_account_id ? stockById[acc.parent_account_id] : undefined;
-                    const isMadre = accounts.some((a) => a.parent_account_id === acc.id);
-                    const { linked, profilesUsed, totalProfiles, extraFromParent, isExhausted, madreExtraUsed, madreExtraAvailable, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email], parentStock, isMadre);
+                    const { linked, profilesUsed, totalProfiles, isExhausted, offersExtraSlots, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
                     const sem = semaforo(acc.expiry_date);
-                    const parentLabel = parentAccountLabel(acc.parent_account_id);
 
                     return (
                       <tr key={acc.id} className="">
                         <td className="font-medium text-foreground" data-l="Servicio">
                           {acc.service_name}
-                          {parentLabel && (
+                          {offersExtraSlots && (
                             <div className="text-[11px] font-normal text-muted-foreground mt-0.5">
-                              ↳ Vinculado a: {parentLabel}
+                              Cupo extra: {extraEmail1 || 'vacío'} · {extraEmail2 || 'vacío'}
                             </div>
                           )}
                         </td>
@@ -599,9 +580,8 @@ export function StockSection() {
                               </div>
                               <div className="text-xs text-muted-foreground tnum">
                                 {profilesUsed}/{totalProfiles} perfiles
-                                {extraFromParent > 0 && <span> · +{extraFromParent} en cuenta madre</span>}
-                                {isMadre && (
-                                  <span> · cupos perfil extra: {madreExtraUsed}/2{madreExtraAvailable <= 0 ? ' (lleno)' : ''}</span>
+                                {offersExtraSlots && (
+                                  <span> · cupo extra: {extraUsed}/2{extraUsed >= 2 ? ' (lleno)' : ''}</span>
                                 )}
                               </div>
                             </div>
@@ -674,11 +654,8 @@ export function StockSection() {
           <div className="admin-card p-4 text-center text-sm text-muted-foreground">No hay cuentas registradas.</div>
         ) : (
           accounts.map((acc) => {
-            const parentStock = acc.parent_account_id ? stockById[acc.parent_account_id] : undefined;
-            const isMadre = accounts.some((a) => a.parent_account_id === acc.id);
-            const { linked, profilesUsed, totalProfiles, extraFromParent, isExhausted, madreExtraUsed, madreExtraAvailable, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email], parentStock, isMadre);
+            const { linked, profilesUsed, totalProfiles, isExhausted, offersExtraSlots, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
             const sem = semaforo(acc.expiry_date);
-            const parentLabel = parentAccountLabel(acc.parent_account_id);
 
             return (
               <div key={acc.id} className="admin-card p-4">
@@ -686,8 +663,10 @@ export function StockSection() {
                   <div className="min-w-0">
                     <div className="font-semibold text-sm leading-5 truncate">{acc.service_name}</div>
                     <div className="text-xs text-muted-foreground mt-0.5 truncate">{acc.credential_email}</div>
-                    {parentLabel && (
-                      <div className="text-[11px] text-muted-foreground mt-0.5 truncate">↳ Vinculado a: {parentLabel}</div>
+                    {offersExtraSlots && (
+                      <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
+                        Cupo extra: {extraEmail1 || 'vacío'} · {extraEmail2 || 'vacío'}
+                      </div>
                     )}
                   </div>
                   <span className={`status-chip shrink-0 ${sem.color === 'green' ? 'success' : sem.color === 'amber' ? 'warning' : sem.color === 'red' ? 'danger' : 'neutral'}`}>
@@ -705,8 +684,7 @@ export function StockSection() {
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span className="tnum">
                       {profilesUsed}/{totalProfiles} perfiles &middot; {linked} vinculados
-                      {extraFromParent > 0 && <> &middot; +{extraFromParent} en madre</>}
-                      {isMadre && <> &middot; perfil extra: {madreExtraUsed}/2{madreExtraAvailable <= 0 ? ' (lleno)' : ''}</>}
+                      {offersExtraSlots && <> &middot; cupo extra: {extraUsed}/2{extraUsed >= 2 ? ' (lleno)' : ''}</>}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {isExhausted && <span className="status-chip danger whitespace-nowrap">Agotado</span>}

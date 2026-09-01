@@ -1075,10 +1075,13 @@ export type Database = {
           credential_email: string
           credential_password: string
           expiry_date: string | null
+          extra_profile_email_1: string | null
+          extra_profile_email_2: string | null
           force_available: boolean
           id: string
           is_active: boolean | null
           notes: string | null
+          offers_extra_profile_slots: boolean
           parent_account_id: string | null
           provider_id: string | null
           service_name: string
@@ -1090,10 +1093,13 @@ export type Database = {
           credential_email: string
           credential_password: string
           expiry_date?: string | null
+          extra_profile_email_1?: string | null
+          extra_profile_email_2?: string | null
           force_available?: boolean
           id?: string
           is_active?: boolean | null
           notes?: string | null
+          offers_extra_profile_slots?: boolean
           parent_account_id?: string | null
           provider_id?: string | null
           service_name: string
@@ -1105,10 +1111,13 @@ export type Database = {
           credential_email?: string
           credential_password?: string
           expiry_date?: string | null
+          extra_profile_email_1?: string | null
+          extra_profile_email_2?: string | null
           force_available?: boolean
           id?: string
           is_active?: boolean | null
           notes?: string | null
+          offers_extra_profile_slots?: boolean
           parent_account_id?: string | null
           provider_id?: string | null
           service_name?: string
@@ -1943,10 +1952,12 @@ export type Database = {
         Returns: {
           credential_email: string
           expiry_date: string
+          extra_profile_email_1: string | null
+          extra_profile_email_2: string | null
           force_available: boolean
           id: string
           is_active: boolean
-          parent_account_id: string | null
+          offers_extra_profile_slots: boolean
           profiles_available: number
           profiles_used: number
           service_name: string
