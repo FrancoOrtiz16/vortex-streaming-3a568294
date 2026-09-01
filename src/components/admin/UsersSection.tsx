@@ -26,6 +26,7 @@ export function UsersSection() {
   const [activeSubscriptionUserIds, setActiveSubscriptionUserIds] = useState<Set<string>>(new Set());
   const [resellerUserIds, setResellerUserIds] = useState<Set<string>>(new Set());
   const [adminUserIds, setAdminUserIds] = useState<Set<string>>(new Set());
+  const [allResellerUserIds, setAllResellerUserIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [serviceFilter, setServiceFilter] = useState<'all' | 'noService'>('all');
@@ -135,6 +136,29 @@ export function UsersSection() {
     }
   };
 
+  // Igual que fetchAllAdminUserIds pero para resellers: se necesita el set
+  // completo (no solo la página visible) para que "Sin servicio activo"
+  // pueda excluirlos sobre la lista entera de clientes, no solo la página
+  // actual.
+  const fetchAllResellerUserIds = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('user_roles')
+        .select('user_id')
+        .eq('role', 'reseller' as any);
+
+      if (error) {
+        throw new Error('Error cargando roles de reseller');
+      }
+
+      const resellerIds = new Set<string>(((data || []) as Array<{ user_id: string }>).map((row) => row.user_id));
+      setAllResellerUserIds(resellerIds);
+    } catch (error: unknown) {
+      console.warn('[UsersSection] all reseller roles fetch failed:', error);
+      setAllResellerUserIds(new Set());
+    }
+  };
+
   const toggleResellerRole = async (profile: Profile) => {
     try {
       const isReseller = resellerUserIds.has(profile.user_id);
@@ -210,6 +234,7 @@ export function UsersSection() {
 
     void fetchData();
     void fetchAllAdminUserIds();
+    void fetchAllResellerUserIds();
 
     // Restore scroll position if admin reloaded page
     try {
@@ -310,12 +335,14 @@ export function UsersSection() {
   const [passwordError, setPasswordError] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
 
-  // "Sin servicio activo" se calcula sobre clientes (excluye admins: un
-  // admin de por sí no tiene suscripción propia y ensuciaría el filtro),
-  // reutilizando activeServiceUserIds ya cargado para los KPIs de arriba.
+  // "Sin servicio activo" es solo para clientes particulares: excluye
+  // admins (no tienen suscripción propia) y también resellers (compran
+  // para revender, no son el público de este seguimiento comercial).
   const noServiceProfiles = useMemo(
-    () => nonAdminProfiles.filter((p) => !activeServiceUserIds.has(p.user_id)),
-    [nonAdminProfiles, activeServiceUserIds],
+    () => nonAdminProfiles
+      .filter((p) => !allResellerUserIds.has(p.user_id))
+      .filter((p) => !activeServiceUserIds.has(p.user_id)),
+    [nonAdminProfiles, allResellerUserIds, activeServiceUserIds],
   );
 
   const filteredProfiles = useMemo(() => {
