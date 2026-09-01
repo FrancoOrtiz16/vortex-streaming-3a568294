@@ -6,10 +6,11 @@
 // precio); si se omite, se envía a todos los resellers como respaldo.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.58.0';
 import * as webpush from 'jsr:@negrel/webpush@0.3.0';
-import { corsHeaders } from '../_shared/cors.ts';
+import { corsHeadersFor } from '../_shared/cors.ts';
 
 declare const Deno: any;
 
+let corsHeaders: Record<string, string> = {};
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -23,6 +24,7 @@ const admin = createClient(
 );
 
 Deno.serve(async (req: Request) => {
+  corsHeaders = corsHeadersFor(req);
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   try {
