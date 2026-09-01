@@ -459,27 +459,6 @@ export function StockSection() {
               />
             </DrawerField>
 
-            <DrawerField label="Pertenece a esta cuenta madre (opcional)" full>
-              <select
-                value={editing.parent_account_id ?? ''}
-                onChange={(e) => setEditing((p) => p && ({ ...p, parent_account_id: e.target.value || null }))}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              >
-                <option value="">Ninguna — cuenta independiente</option>
-                {accounts
-                  .filter((a) => a.id !== editing.id)
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>{a.service_name} — {a.credential_email}</option>
-                  ))}
-              </select>
-              <p className="text-xs text-muted-foreground mt-1">
-                Para perfiles extra (ej. "Netflix Perfil") que en realidad viven dentro de una cuenta completa
-                (ej. "Netflix Completa Premium"). Cuando el cupo propio de este perfil extra se agote, se usarán
-                automáticamente los cupos extra de esa cuenta madre (tope fijo de 2 por cuenta). También podés
-                gestionar esto al revés, desde la sección "Cupos de perfil extra" al editar la cuenta madre.
-              </p>
-            </DrawerField>
-
             <DrawerField label="Perfiles totales">
               <input
                 type="number"
