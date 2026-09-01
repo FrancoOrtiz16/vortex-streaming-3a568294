@@ -150,24 +150,44 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) return json({ error: 'No autenticado' }, 401);
+    // Dos vías de acceso legítimas y ninguna más:
+    // 1) Los triggers de la base de datos, que mandan un secreto compartido.
+    // 2) Un admin autenticado (botón de prueba / envío manual del panel).
+    const providedSecret = req.headers.get('x-push-trigger-secret');
+    let isInternalTrigger = false;
+    if (providedSecret) {
+      const { data: secretRow } = await admin
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'push_trigger_secret')
+        .maybeSingle();
+      const accepted = [Deno.env.get('PUSH_TRIGGER_SECRET'), secretRow?.value].filter(Boolean) as string[];
+      isInternalTrigger = accepted.includes(providedSecret);
 
-    const userClient = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_ANON_KEY')!,
-      { global: { headers: { Authorization: authHeader } } },
-    );
-    const { data: userData, error: userError } = await userClient.auth.getUser();
-    if (userError || !userData?.user) return json({ error: 'No autenticado' }, 401);
+    }
 
-    const { data: callerRole } = await admin
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', userData.user.id)
-      .eq('role', 'admin')
-      .maybeSingle();
-    if (!callerRole) return json({ error: 'Solo un administrador puede enviar esta notificación' }, 403);
+
+    if (!isInternalTrigger) {
+      const authHeader = req.headers.get('Authorization');
+      if (!authHeader) return json({ error: 'No autenticado' }, 401);
+
+      const userClient = createClient(
+        Deno.env.get('SUPABASE_URL')!,
+        Deno.env.get('SUPABASE_ANON_KEY')!,
+        { global: { headers: { Authorization: authHeader } } },
+      );
+      const { data: userData, error: userError } = await userClient.auth.getUser();
+      if (userError || !userData?.user) return json({ error: 'No autenticado' }, 401);
+
+      const { data: callerRole } = await admin
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', userData.user.id)
+        .eq('role', 'admin')
+        .maybeSingle();
+      if (!callerRole) return json({ error: 'Solo un administrador puede enviar esta notificación' }, 403);
+    }
+
 
     const payload = await req.json().catch(() => ({}));
     const type = String(payload?.type || '');
