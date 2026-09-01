@@ -286,6 +286,63 @@ alter table public.gaming_topup_orders
   add column gift_card_data text;
 ```
 
+### 2026-09-01 — `resync_provider_password()` también reparte a combos
+La función (botón "Repartir contraseña ahora" en Stock) solo actualizaba
+`subscriptions.credential_password` de las suscripciones ligadas a la
+cuenta de proveedor por `provider_account_id` — un combo no guarda su
+credencial ahí, cada servicio incluido tiene la suya en
+`combo_subscription_items`, así que esos ítems quedaban con la contraseña
+vieja sin ningún aviso. Se agrega un segundo `UPDATE` a
+`combo_subscription_items` (mismo criterio: `provider_account_id` del
+ítem + estado de la suscripción real vía `subscription_id`), sumando su
+conteo al valor de retorno. `combo_subscription_items.credential_password`
+ya se guarda encriptada con el mismo esquema (`pgp_sym_encrypt` +
+`encode(..., 'base64')`) que `subscriptions.credential_password` —
+verificado antes de escribir el fix. SQL (reemplaza la función existente,
+corrido a mano en el editor SQL de Supabase):
+
+```sql
+CREATE OR REPLACE FUNCTION public.resync_provider_password(p_account_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'extensions'
+AS $function$
+DECLARE
+  _enc_key text := private.enc_key();
+  _password text;
+  _affected integer;
+  _combo_affected integer;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Not authenticated'; END IF;
+  IF NOT has_role(auth.uid(), 'admin') THEN RAISE EXCEPTION 'Not authorized'; END IF;
+
+  SELECT credential_password INTO _password FROM provider_accounts WHERE id = p_account_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Cuenta de proveedor no encontrada'; END IF;
+
+  _password := public._try_decrypt_legacy(_password, _enc_key);
+  IF _password IS NULL OR _password = '' THEN RAISE EXCEPTION 'La cuenta no tiene contraseña guardada'; END IF;
+
+  UPDATE subscriptions
+  SET credential_password = encode(pgp_sym_encrypt(_password, _enc_key), 'base64'),
+      updated_at = NOW()
+  WHERE provider_account_id = p_account_id
+    AND status NOT IN ('cancelled', 'expired', 'rejected');
+  GET DIAGNOSTICS _affected = ROW_COUNT;
+
+  UPDATE combo_subscription_items ci
+  SET credential_password = encode(pgp_sym_encrypt(_password, _enc_key), 'base64')
+  FROM subscriptions s
+  WHERE ci.subscription_id = s.id
+    AND ci.provider_account_id = p_account_id
+    AND s.status NOT IN ('cancelled', 'expired', 'rejected');
+  GET DIAGNOSTICS _combo_affected = ROW_COUNT;
+
+  RETURN _affected + _combo_affected;
+END;
+$function$;
+```
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

@@ -3,8 +3,8 @@ export const getProviderAccountResyncConfirmMessage = (serviceName: string, emai
 
 export const getProviderAccountResyncFeedbackMessage = (affectedCount: number) => {
   if (affectedCount > 0) {
-    return `Contraseña repartida a ${affectedCount} suscripciones.`;
+    return `Contraseña repartida a ${affectedCount} suscripciones (incluye servicios dentro de combos).`;
   }
 
-  return '0 suscripciones coincidieron con este correo. Verifica que el correo esté escrito exactamente igual en las suscripciones vinculadas.';
+  return '0 suscripciones coincidieron con esta cuenta. Verifica que estén vinculadas a esta cuenta de proveedor.';
 };
