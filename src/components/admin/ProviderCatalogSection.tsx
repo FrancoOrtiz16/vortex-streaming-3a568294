@@ -334,8 +334,14 @@ export function ProviderCatalogSection() {
                       ) : (
                         <span>Sin vincular a un servicio de tu catálogo</span>
                       )}
-                      <span>Precio: {formatMoney(provider.cost_per_account)} / cuenta</span>
-                      <span>{provider.profiles_per_account} perfiles</span>
+                      {provider.profiles_per_account === 1 ? (
+                        <span>Precio: {formatMoney(provider.cost_per_account)} / perfil</span>
+                      ) : (
+                        <>
+                          <span>Precio: {formatMoney(provider.cost_per_account)} / cuenta</span>
+                          <span>{provider.profiles_per_account} perfiles</span>
+                        </>
+                      )}
                     </div>
                     <div className="mt-3 flex items-center gap-2">
                       <button type="button" onClick={() => handleEditProvider(provider)} className="icon-btn" title="Editar proveedor">
