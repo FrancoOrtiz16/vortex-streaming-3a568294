@@ -65,6 +65,8 @@ export function EditSubscriptionModal({
     credential_password: string;
     profiles_available: number;
     force_available: boolean;
+    parent_account_id: string | null;
+    extra_profile_available: number;
   }>>([]);
   const [providerCatalog, setProviderCatalog] = useState<Array<{
     name: string;
@@ -283,6 +285,8 @@ export function EditSubscriptionModal({
                 credential_password: (acc.credential_password ?? '') as string,
                 profiles_available: Number(stock?.profiles_available ?? 0),
                 force_available: Boolean(acc.force_available),
+                parent_account_id: (stock?.parent_account_id ?? null) as string | null,
+                extra_profile_available: Number(stock?.extra_profile_available ?? 0),
               };
             });
           setProviderAccountsPool(merged);
@@ -916,8 +920,27 @@ export function EditSubscriptionModal({
     targetServiceName: string,
     onPick: (email: string, password: string) => void,
   ) => {
-    const matches = providerAccountsPool
+    const directMatches = providerAccountsPool
       .filter((acc) => matchesProviderService(acc.service_name, targetServiceName))
+      .map((acc) => ({ ...acc, isOverflow: false }));
+
+    // Cuando el cupo propio de una cuenta de perfil extra (ej. "Netflix
+    // Perfil") se agota, su cuenta madre vinculada puede tener cupos extra
+    // libres (tope fijo de 2) — se suman automáticamente a las opciones sin
+    // que el admin tenga que ir a buscarla aparte.
+    const seenMadreIds = new Set<string>();
+    const overflowMatches = directMatches
+      .filter((acc) => acc.parent_account_id)
+      .map((acc) => providerAccountsPool.find((p) => p.id === acc.parent_account_id))
+      .filter((madre): madre is typeof providerAccountsPool[number] => {
+        if (!madre || madre.extra_profile_available <= 0) return false;
+        if (seenMadreIds.has(madre.id)) return false;
+        seenMadreIds.add(madre.id);
+        return true;
+      })
+      .map((madre) => ({ ...madre, profiles_available: madre.extra_profile_available, isOverflow: true }));
+
+    const matches = [...directMatches, ...overflowMatches]
       .sort((a, b) => b.profiles_available - a.profiles_available);
 
     if (matches.length === 0) return null;
@@ -939,7 +962,9 @@ export function EditSubscriptionModal({
           {matches.map((acc) => (
             <option key={acc.id} value={acc.id}>
               {acc.credential_email} —{' '}
-              {acc.profiles_available > 0 || acc.force_available
+              {acc.isOverflow
+                ? `cupo extra de cuenta madre: ${acc.profiles_available}/2`
+                : acc.profiles_available > 0 || acc.force_available
                 ? `${acc.profiles_available} disponibles`
                 : 'Agotado'}
             </option>
