@@ -343,6 +343,18 @@ END;
 $function$;
 ```
 
+### 2026-09-01 — Teléfono de contacto por proveedor (pendiente de aplicar)
+Agrega `contact_phone` (`text`, nullable) a `providers`, editable desde
+Proveedores (admin) — dato interno del admin, nunca se muestra fuera de
+esa sección. Al guardarlo en un producto se replica en el resto de
+productos del mismo proveedor (`providers.name`), igual patrón que la
+sincronización de datos requeridos entre denominaciones de un mismo juego
+gaming. SQL:
+
+```sql
+alter table public.providers add column contact_phone text;
+```
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

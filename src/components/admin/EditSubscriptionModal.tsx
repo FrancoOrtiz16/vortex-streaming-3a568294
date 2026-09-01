@@ -8,6 +8,7 @@ import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import type { ServiceRowData } from './ServiceRow';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { useServices } from '@/hooks/useServices';
+import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 
 interface EditSubscriptionModalProps {
   isOpen: boolean;
@@ -64,6 +65,13 @@ export function EditSubscriptionModal({
     credential_password: string;
     profiles_available: number;
     force_available: boolean;
+  }>>([]);
+  const [providerCatalog, setProviderCatalog] = useState<Array<{
+    name: string;
+    product_name: string;
+    service_id: string | null;
+    cost_per_account: number;
+    contact_phone: string | null;
   }>>([]);
 
   useEffect(() => {
@@ -284,12 +292,41 @@ export function EditSubscriptionModal({
         }
       };
 
+      const fetchProviderCatalog = async () => {
+        try {
+          let { data, error } = await supabase
+            .from('providers')
+            .select('name, product_name, service_id, cost_per_account, contact_phone')
+            .eq('is_active', true);
+          // `contact_phone` puede no existir todavía si la migración no se
+          // corrió a mano en el editor SQL — se reintenta sin ella.
+          if (error && isSchemaCacheMissingColumnError(error)) {
+            const fallback = await supabase
+              .from('providers')
+              .select('name, product_name, service_id, cost_per_account')
+              .eq('is_active', true);
+            data = (fallback.data ?? []).map((row: any) => ({ ...row, contact_phone: null }));
+            error = fallback.error;
+          }
+          if (error) {
+            console.warn('[EditSubscriptionModal] Error fetching provider catalog:', error);
+            setProviderCatalog([]);
+            return;
+          }
+          setProviderCatalog((data as any[]) ?? []);
+        } catch (err) {
+          console.warn('[EditSubscriptionModal] fetchProviderCatalog error:', err);
+          setProviderCatalog([]);
+        }
+      };
+
       fetchDuration();
       fetchReposicionStart();
       fetchPhone();
       fetchComboItems();
       fetchPlanSiblings();
       fetchProviderAccountsPool();
+      fetchProviderCatalog();
     } else {
       setPhone(null);
       setClientDisplayName(null);
@@ -297,6 +334,7 @@ export function EditSubscriptionModal({
       setIsCombo(false);
       setComboItems([]);
       setProviderAccountsPool([]);
+      setProviderCatalog([]);
     }
   }, [subscription]);
 
@@ -914,6 +952,31 @@ export function EditSubscriptionModal({
     );
   };
 
+  // Cuando no hay cuenta en stock (o igual querés comparar), muestra cuál
+  // proveedor del catálogo (Proveedores) te conviene más para comprar esta
+  // cuenta, según el precio real que cobra cada uno.
+  const renderCheapestProviderHint = (targetServiceName: string, targetServiceId?: string | null) => {
+    const matches = providerCatalog.filter(
+      (p) =>
+        (targetServiceId && p.service_id === targetServiceId) ||
+        matchesProviderService(p.product_name, targetServiceName),
+    );
+    if (matches.length === 0) return null;
+
+    const cheapest = [...matches].sort((a, b) => a.cost_per_account - b.cost_per_account)[0];
+
+    return (
+      <div className="col-span-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3 py-2 flex items-start gap-2">
+        <span className="text-sm leading-none">💡</span>
+        <p className="text-xs text-emerald-100/90 leading-relaxed">
+          Más económico para comprar: <span className="font-semibold">{cheapest.name}</span> — {cheapest.product_name} a{' '}
+          <span className="font-semibold">${cheapest.cost_per_account.toFixed(2)}</span>
+          {cheapest.contact_phone && <span className="text-emerald-200/70"> · {cheapest.contact_phone}</span>}
+        </p>
+      </div>
+    );
+  };
+
   const credIssueNotice = credIssue ? (
     <div className="col-span-2 rounded-xl border border-red-500/40 bg-red-500/10 p-4">
       <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-red-300">
@@ -1021,6 +1084,7 @@ export function EditSubscriptionModal({
                   <strong>{item.service_name}</strong> requiere el correo del cliente y todavía no se registró ninguno.
                 </div>
               )}
+              {renderCheapestProviderHint(item.service_name)}
               {renderProviderAccountPicker(item.service_name, (email, password) => {
                 setComboItems(prev => prev.map((ci, i) =>
                   i === idx ? { ...ci, credential_email: email, credential_password: password } : ci));
@@ -1065,6 +1129,7 @@ export function EditSubscriptionModal({
                 El cliente pidió usar este correo para la cuenta: <strong>{subscription.requested_email}</strong>
               </div>
             )}
+            {renderCheapestProviderHint(subscription.service_name, subscription.service_id)}
             {renderProviderAccountPicker(subscription.service_name, (email, password) => {
               setForm(f => ({ ...f, credential_email: email, credential_password: password }));
             })}

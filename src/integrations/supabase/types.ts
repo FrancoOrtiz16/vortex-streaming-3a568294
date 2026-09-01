@@ -1085,6 +1085,7 @@ export type Database = {
       }
       providers: {
         Row: {
+          contact_phone: string | null
           cost_per_account: number
           created_at: string
           id: string
@@ -1098,6 +1099,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          contact_phone?: string | null
           cost_per_account?: number
           created_at?: string
           id?: string
@@ -1111,6 +1113,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          contact_phone?: string | null
           cost_per_account?: number
           created_at?: string
           id?: string

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Package, ChevronDown } from 'lucide-react';
+import { Plus, Pencil, Trash2, Package, ChevronDown, Phone } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
+import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 
 interface ServiceInfo {
   id: string;
@@ -20,6 +21,8 @@ interface Provider {
   profiles_per_account: number;
   notes: string | null;
   is_active: boolean;
+  /** Solo para uso interno del admin — nunca se muestra fuera de esta sección. */
+  contact_phone: string | null;
 }
 
 interface ProviderForm {
@@ -30,6 +33,7 @@ interface ProviderForm {
   cost_per_account: number;
   profiles_per_account: number;
   notes: string;
+  contact_phone: string;
 }
 
 const emptyProvider: ProviderForm = {
@@ -39,6 +43,7 @@ const emptyProvider: ProviderForm = {
   cost_per_account: 0,
   profiles_per_account: 1,
   notes: '',
+  contact_phone: '',
 };
 
 const formatMoney = (value: number) => `$${value.toFixed(2)}`;
@@ -101,11 +106,26 @@ export function ProviderCatalogSection() {
 
   const fetchProviders = async () => {
     setLoading(true);
-    const { data, error } = await supabase
+    const withPhone = await supabase
       .from('providers')
-      .select('id, name, product_name, service_id, cost_per_account, profiles_per_account, notes, is_active')
+      .select('id, name, product_name, service_id, cost_per_account, profiles_per_account, notes, is_active, contact_phone')
       .eq('is_active', true)
       .order('name', { ascending: true });
+
+    let data: any[] | null = withPhone.data;
+    let error: any = withPhone.error;
+
+    // `contact_phone` puede no existir todavía si la migración no se corrió
+    // a mano en el editor SQL — se reintenta sin ella para no romper la vista.
+    if (error && isSchemaCacheMissingColumnError(error)) {
+      const fallback = await supabase
+        .from('providers')
+        .select('id, name, product_name, service_id, cost_per_account, profiles_per_account, notes, is_active')
+        .eq('is_active', true)
+        .order('name', { ascending: true });
+      data = (fallback.data ?? []).map((row) => ({ ...row, contact_phone: null }));
+      error = fallback.error;
+    }
 
     if (!error && data) {
       setProviders(data as Provider[]);
@@ -141,7 +161,11 @@ export function ProviderCatalogSection() {
       list.push(provider);
       groups.set(key, list);
     });
-    return Array.from(groups.entries()).map(([name, items]) => ({ name, items }));
+    return Array.from(groups.entries()).map(([name, items]) => ({
+      name,
+      items,
+      contactPhone: items.find((i) => i.contact_phone)?.contact_phone ?? null,
+    }));
   }, [providers]);
 
   const providerNames = useMemo(
@@ -158,6 +182,7 @@ export function ProviderCatalogSection() {
       cost_per_account: provider.cost_per_account,
       profiles_per_account: provider.profiles_per_account,
       notes: provider.notes || '',
+      contact_phone: provider.contact_phone || '',
     });
   };
 
@@ -174,23 +199,46 @@ export function ProviderCatalogSection() {
 
     setSavingProvider(true);
     try {
+      const name = editingProvider.name.trim();
       const payload = {
-        name: editingProvider.name.trim(),
+        name,
         product_name: editingProvider.product_name.trim(),
         service_id: editingProvider.service_id,
         cost_per_account: editingProvider.cost_per_account,
         profiles_per_account: Math.max(1, editingProvider.profiles_per_account),
         notes: editingProvider.notes || null,
       };
+      const contactPhone = editingProvider.contact_phone.trim() || null;
+      const payloadWithPhone = { ...payload, contact_phone: contactPhone };
 
       if (editingProvider.id) {
-        const { error } = await supabase.from('providers').update(payload).eq('id', editingProvider.id);
+        let { error } = await supabase.from('providers').update(payloadWithPhone).eq('id', editingProvider.id);
+        // `contact_phone` puede no existir todavía si la migración no se corrió a mano.
+        if (error && isSchemaCacheMissingColumnError(error)) {
+          ({ error } = await supabase.from('providers').update(payload).eq('id', editingProvider.id));
+        }
         if (error) throw error;
         toast.success('Proveedor actualizado. Los costos vinculados se actualizan solos.');
       } else {
-        const { error } = await supabase.from('providers').insert(payload);
+        let { error } = await supabase.from('providers').insert(payloadWithPhone);
+        if (error && isSchemaCacheMissingColumnError(error)) {
+          ({ error } = await supabase.from('providers').insert(payload));
+        }
         if (error) throw error;
         toast.success('Proveedor creado');
+      }
+
+      // El teléfono de contacto es del proveedor, no del producto: se
+      // replica en el resto de productos que ya tenga cargados ese mismo
+      // proveedor para no tener que repetirlo en cada uno.
+      if (contactPhone) {
+        const { error: syncError } = await supabase
+          .from('providers')
+          .update({ contact_phone: contactPhone })
+          .eq('name', name);
+        if (syncError && !isSchemaCacheMissingColumnError(syncError)) {
+          console.warn('[ProviderCatalogSection] No se pudo sincronizar el teléfono con los demás productos:', syncError);
+        }
       }
 
       await fetchProviders();
@@ -242,6 +290,12 @@ export function ProviderCatalogSection() {
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground truncate">
                   Proveedor: {group.name} <span className="normal-case font-normal">({group.items.length} producto{group.items.length === 1 ? '' : 's'})</span>
                 </span>
+                {group.contactPhone && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground shrink-0" title="Teléfono de contacto (solo visible acá)">
+                    <Phone className="w-3 h-3" />
+                    {group.contactPhone}
+                  </span>
+                )}
               </button>
               <button
                 type="button"
@@ -352,6 +406,17 @@ export function ProviderCatalogSection() {
               </datalist>
               <p className="text-xs text-muted-foreground mt-1">
                 Elegí un proveedor existente de la lista para agrupar este producto con sus otros productos.
+              </p>
+            </DrawerField>
+            <DrawerField label="Teléfono de contacto (solo para vos)" full>
+              <input
+                value={editingProvider.contact_phone}
+                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, contact_phone: e.target.value }))}
+                placeholder="Ej. +58 412 1234567"
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Nunca se muestra fuera de esta sección — es solo para que tengas a mano cómo contactar a este proveedor.
               </p>
             </DrawerField>
             <DrawerField label="Vincular a un servicio de mi catálogo (opcional)" full>
