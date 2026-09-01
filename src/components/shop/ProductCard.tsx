@@ -676,7 +676,11 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
           {allHaveAccountType ? (product.group_name || product.name) : selected.name}
         </h3>
         <p className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-4">
-          {allHaveAccountType ? 'Elegí un tipo de cuenta' : 'Premium Mensual'}
+          {allHaveAccountType
+            ? 'Elegí un tipo de cuenta'
+            : hasVariants
+              ? 'Elegí una duración'
+              : ''}
         </p>
 
         {allHaveAccountType && (
