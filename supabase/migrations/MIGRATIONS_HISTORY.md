@@ -857,7 +857,7 @@ LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path TO 'public', 'extensions'
 AS $function$
 WITH capacity AS (
-  SELECT pa.id, pa.service_name, pa.total_profiles, pa.force_available
+  SELECT pa.id, trim(lower(pa.service_name)) AS service_key, pa.total_profiles, pa.force_available
   FROM public.provider_accounts pa
   WHERE pa.is_active = true
 ),
@@ -880,7 +880,7 @@ combo_usage AS (
 ),
 by_name AS (
   SELECT
-    c.service_name,
+    c.service_key,
     sum(c.total_profiles) AS total_profiles,
     sum(coalesce(iu.used, 0)) AS individual_used,
     sum(coalesce(cu.used, 0)) AS combo_used,
@@ -888,13 +888,13 @@ by_name AS (
   FROM capacity c
   LEFT JOIN individual_usage iu ON iu.id = c.id
   LEFT JOIN combo_usage cu ON cu.id = c.id
-  GROUP BY c.service_name
+  GROUP BY c.service_key
 ),
 extra_bonus_by_target AS (
   -- Cupos extra que cuentas de OTRO servicio le prestan a este: 2 por cada
   -- cuenta que lo presta, menos los que ya tengan correo de cliente cargado.
   SELECT
-    trim(lower(pa.extra_profile_target_service)) AS target_key,
+    trim(lower(pa.extra_profile_target_service)) AS service_key,
     count(*) * 2 AS bonus_capacity,
     sum(
       (CASE WHEN nullif(btrim(pa.extra_profile_email_1), '') IS NOT NULL THEN 1 ELSE 0 END) +
@@ -907,7 +907,7 @@ extra_bonus_by_target AS (
   GROUP BY trim(lower(pa.extra_profile_target_service))
 ),
 pending_individual AS (
-  SELECT s.service_name, count(*) AS pending_count
+  SELECT trim(lower(s.service_name)) AS service_key, count(*) AS pending_count
   FROM public.subscriptions s
   LEFT JOIN public.services sv ON sv.id = s.service_id
   WHERE s.status NOT IN ('cancelled', 'expired', 'rejected')
@@ -917,10 +917,10 @@ pending_individual AS (
       OR lower(sv.account_type) LIKE '%perfil%'
       OR lower(sv.account_type) LIKE '%pantalla%'
     )
-  GROUP BY s.service_name
+  GROUP BY trim(lower(s.service_name))
 ),
 pending_combo AS (
-  SELECT ci.service_name, count(*) AS pending_count
+  SELECT trim(lower(ci.service_name)) AS service_key, count(*) AS pending_count
   FROM public.combo_subscription_items ci
   JOIN public.subscriptions cs ON cs.id = ci.subscription_id
   LEFT JOIN public.services sv ON sv.id = ci.service_id
@@ -931,28 +931,45 @@ pending_combo AS (
       OR lower(sv.account_type) LIKE '%perfil%'
       OR lower(sv.account_type) LIKE '%pantalla%'
     )
-  GROUP BY ci.service_name
+  GROUP BY trim(lower(ci.service_name))
 ),
 pending_by_name AS (
-  SELECT service_name, sum(pending_count) AS pending_count
+  SELECT service_key, sum(pending_count) AS pending_count
   FROM (
     SELECT * FROM pending_individual
     UNION ALL
     SELECT * FROM pending_combo
   ) p
-  GROUP BY service_name
+  GROUP BY service_key
+),
+-- Un servicio puede no tener NINGUNA cuenta propia activa y depender por
+-- completo del cupo que le prestan otras cuentas (ej. "Perfil Extra") — sin
+-- este UNION, esa fila nunca aparecería y la tienda lo trataría como
+-- "sin dato = disponible" en vez de calcular su stock real.
+all_keys AS (
+  SELECT service_key FROM by_name
+  UNION
+  SELECT service_key FROM extra_bonus_by_target
 )
 SELECT
-  bn.service_name,
+  ak.service_key AS service_name,
   CASE
-    WHEN bn.force_available THEN
-      greatest(bn.total_profiles + coalesce(eb.bonus_capacity, 0) - bn.individual_used - bn.combo_used - coalesce(eb.bonus_used, 0) - coalesce(pn.pending_count, 0), 1)
+    WHEN coalesce(bn.force_available, false) THEN
+      greatest(
+        coalesce(bn.total_profiles, 0) + coalesce(eb.bonus_capacity, 0)
+        - coalesce(bn.individual_used, 0) - coalesce(bn.combo_used, 0) - coalesce(eb.bonus_used, 0)
+        - coalesce(pn.pending_count, 0),
+        1
+      )
     ELSE
-      bn.total_profiles + coalesce(eb.bonus_capacity, 0) - bn.individual_used - bn.combo_used - coalesce(eb.bonus_used, 0) - coalesce(pn.pending_count, 0)
+      coalesce(bn.total_profiles, 0) + coalesce(eb.bonus_capacity, 0)
+      - coalesce(bn.individual_used, 0) - coalesce(bn.combo_used, 0) - coalesce(eb.bonus_used, 0)
+      - coalesce(pn.pending_count, 0)
   END AS profiles_available
-FROM by_name bn
-LEFT JOIN extra_bonus_by_target eb ON eb.target_key = trim(lower(bn.service_name))
-LEFT JOIN pending_by_name pn ON lower(btrim(pn.service_name)) = lower(btrim(bn.service_name));
+FROM all_keys ak
+LEFT JOIN by_name bn ON bn.service_key = ak.service_key
+LEFT JOIN extra_bonus_by_target eb ON eb.service_key = ak.service_key
+LEFT JOIN pending_by_name pn ON pn.service_key = ak.service_key;
 $function$;
 ```
 
