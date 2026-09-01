@@ -156,21 +156,14 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
       </SidebarContent>
 
       <SidebarFooter className="footer">
-        <div className="footer-card">
-          <div className="footer-user">
-            <div className="avatar">{initials}</div>
-            {!collapsed && <div className="username">{userName}</div>}
-          </div>
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="footer-logout"
-            title="Cerrar sesión"
-            aria-label="Cerrar sesión"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
+        <div className="footer-user">
+          <div className="avatar">{initials}</div>
+          {!collapsed && <div className="username">{userName}</div>}
         </div>
+        <button type="button" onClick={onSignOut} className="nav-item footer-logout">
+          <LogOut className="w-4 h-4 shrink-0" />
+          {!collapsed && <span className="flex-1 min-w-0 truncate">Cerrar Sesión</span>}
+        </button>
       </SidebarFooter>
     </Sidebar>
   );

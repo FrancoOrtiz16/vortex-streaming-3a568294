@@ -112,13 +112,11 @@
   font-size: 9px;
 }
 
-.admin-sidebar .footer { margin-top:auto; padding:12px 12px calc(12px + env(safe-area-inset-bottom)); border-top:0.5px solid rgba(255,255,255,0.06) }
-.admin-sidebar .footer-card { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:12px; background: rgba(255,255,255,0.04) }
-.admin-sidebar .footer-user { display:flex; align-items:center; gap:10px; min-width:0 }
-.admin-sidebar .avatar { width:28px; height:28px; border-radius:50%; background: var(--admin-blue); color: white; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:500; flex-shrink:0 }
-.admin-sidebar .footer-card .username { font-size:12.5px; font-weight:500; color: rgba(255,255,255,0.75); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.admin-sidebar .footer-logout { display:flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:8px; border:0.5px solid rgba(255,255,255,0.1); background:transparent; color: rgba(255,255,255,0.55); cursor:pointer; flex-shrink:0; transition: background 0.15s, color 0.15s, border-color 0.15s }
-.admin-sidebar .footer-logout:hover { background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.4); color:#f87171 }
+.admin-sidebar .footer { margin-top:auto; padding:8px 4px calc(8px + env(safe-area-inset-bottom)); border-top:0.5px solid var(--admin-border); display:flex; flex-direction:column; gap:2px }
+.admin-sidebar .footer-user { display:flex; align-items:center; gap:10px; padding:7px 10px; min-width:0 }
+.admin-sidebar .avatar { width:24px; height:24px; border-radius:50%; background: var(--admin-blue); color: white; display:flex; align-items:center; justify-content:center; font-size:10.5px; font-weight:500; flex-shrink:0 }
+.admin-sidebar .footer-user .username { font-size:12.5px; font-weight:500; color: rgba(255,255,255,0.75); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.admin-sidebar .footer-logout { width:100%; border:none; background:transparent; cursor:pointer; text-align:left; font: inherit }
 
 [data-side="left"][data-variant="sidebar"] > div + div {
   border-right-color: #030303 !important;
