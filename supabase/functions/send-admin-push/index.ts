@@ -161,8 +161,9 @@ Deno.serve(async (req: Request) => {
         .select('value')
         .eq('key', 'push_trigger_secret')
         .maybeSingle();
-      const expected = Deno.env.get('PUSH_TRIGGER_SECRET') || secretRow?.value || '';
-      isInternalTrigger = Boolean(expected) && providedSecret === expected;
+      const accepted = [Deno.env.get('PUSH_TRIGGER_SECRET'), secretRow?.value].filter(Boolean) as string[];
+      isInternalTrigger = accepted.includes(providedSecret);
+
     }
 
 
