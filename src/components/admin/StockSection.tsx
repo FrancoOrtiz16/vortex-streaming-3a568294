@@ -8,6 +8,7 @@ import {
   getProviderAccountResyncConfirmMessage,
   getProviderAccountResyncFeedbackMessage,
 } from './providerAccounts.utils';
+import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 
 interface ProviderAccount {
   id: string;
@@ -20,6 +21,8 @@ interface ProviderAccount {
   created_at: string;
   total_profiles: number;
   force_available: boolean;
+  /** Solo trazabilidad: un "perfil extra" vive dentro de esta cuenta completa. No afecta el cálculo de cupos. */
+  parent_account_id: string | null;
 }
 
 interface AccountForm {
@@ -32,6 +35,7 @@ interface AccountForm {
   notes?: string;
   total_profiles: number;
   force_available: boolean;
+  parent_account_id: string | null;
 }
 
 interface ProviderStock {
@@ -84,9 +88,27 @@ export function StockSection() {
     if (error) {
       toast.error('Error cargando cuentas de proveedor');
       setAccounts([]);
-    } else {
-      setAccounts((data as ProviderAccount[]) || []);
+      setLoading(false);
+      return;
     }
+
+    const rows = (data as Omit<ProviderAccount, 'parent_account_id'>[]) || [];
+
+    // `parent_account_id` no viaja en el RPC de desencriptado (no lo controlamos
+    // acá) — se trae aparte con un select directo, ya que no es un dato sensible.
+    const { data: linksData, error: linksError } = await supabase
+      .from('provider_accounts')
+      .select('id, parent_account_id');
+    const linkById: Record<string, string | null> = {};
+    if (!linksError && linksData) {
+      (linksData as Array<{ id: string; parent_account_id: string | null }>).forEach((row) => {
+        linkById[row.id] = row.parent_account_id ?? null;
+      });
+    } else if (linksError && !isSchemaCacheMissingColumnError(linksError)) {
+      console.warn('[StockSection] No se pudo cargar la vinculación de cuentas madre:', linksError);
+    }
+
+    setAccounts(rows.map((acc) => ({ ...acc, parent_account_id: linkById[acc.id] ?? null })));
     setLoading(false);
   };
 
@@ -124,7 +146,7 @@ export function StockSection() {
   }, []);
 
   const openNewAccountForm = () => {
-    setEditing({ service_name: '', credential_email: '', credential_password: '', provider_id: '', expiry_date: null, notes: '', total_profiles: 1, force_available: false });
+    setEditing({ service_name: '', credential_email: '', credential_password: '', provider_id: '', expiry_date: null, notes: '', total_profiles: 1, force_available: false, parent_account_id: null });
     setFormOpen(true);
   };
 
@@ -144,6 +166,7 @@ export function StockSection() {
       notes: acc.notes || '',
       total_profiles: acc.total_profiles || 1,
       force_available: acc.force_available ?? false,
+      parent_account_id: acc.parent_account_id ?? null,
     });
     setFormOpen(true);
   };
@@ -248,7 +271,7 @@ export function StockSection() {
 
     setSaving(true);
     try {
-      const { error } = await supabase.rpc('upsert_provider_account', {
+      const { data: upsertedId, error } = await supabase.rpc('upsert_provider_account', {
         _id: editing.id || null,
         _service_name: editing.service_name.trim() || null,
         _credential_email: editing.credential_email.trim(),
@@ -260,6 +283,21 @@ export function StockSection() {
         _force_available: editing.force_available,
       });
       if (error) throw error;
+
+      // `parent_account_id` (solo trazabilidad: a qué cuenta madre pertenece
+      // este perfil extra) no es parte del RPC de arriba — se guarda aparte
+      // con un update directo a la tabla.
+      const accountId = editing.id || (upsertedId as string | null);
+      if (accountId) {
+        const { error: parentError } = await supabase
+          .from('provider_accounts')
+          .update({ parent_account_id: editing.parent_account_id })
+          .eq('id', accountId);
+        if (parentError && !isSchemaCacheMissingColumnError(parentError)) {
+          console.warn('[StockSection] No se pudo guardar la cuenta madre vinculada:', parentError);
+        }
+      }
+
       toast.success(editing.id ? 'Cuenta actualizada correctamente' : 'Cuenta guardada correctamente');
 
       await fetchAccounts();
@@ -271,6 +309,12 @@ export function StockSection() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const parentAccountLabel = (parentId: string | null) => {
+    if (!parentId) return null;
+    const parent = accounts.find((a) => a.id === parentId);
+    return parent ? `${parent.service_name} — ${parent.credential_email}` : null;
   };
 
   return (
@@ -366,6 +410,25 @@ export function StockSection() {
               />
             </DrawerField>
 
+            <DrawerField label="Pertenece a esta cuenta madre (opcional)" full>
+              <select
+                value={editing.parent_account_id ?? ''}
+                onChange={(e) => setEditing((p) => p && ({ ...p, parent_account_id: e.target.value || null }))}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                <option value="">Ninguna — cuenta independiente</option>
+                {accounts
+                  .filter((a) => a.id !== editing.id)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>{a.service_name} — {a.credential_email}</option>
+                  ))}
+              </select>
+              <p className="text-xs text-muted-foreground mt-1">
+                Para perfiles extra (ej. "Netflix Perfil") que en realidad viven dentro de una cuenta completa
+                (ej. "Netflix Completa Premium"). Solo es informativo: no cambia el cupo disponible de ninguna de las dos.
+              </p>
+            </DrawerField>
+
             <DrawerField label="Perfiles totales">
               <input
                 type="number"
@@ -431,10 +494,18 @@ export function StockSection() {
                   accounts.map((acc) => {
                     const { linked, profilesUsed, totalProfiles, isExhausted, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
                     const sem = semaforo(acc.expiry_date);
+                    const parentLabel = parentAccountLabel(acc.parent_account_id);
 
                     return (
                       <tr key={acc.id} className="">
-                        <td className="font-medium text-foreground" data-l="Servicio">{acc.service_name}</td>
+                        <td className="font-medium text-foreground" data-l="Servicio">
+                          {acc.service_name}
+                          {parentLabel && (
+                            <div className="text-[11px] font-normal text-muted-foreground mt-0.5">
+                              ↳ Vinculado a: {parentLabel}
+                            </div>
+                          )}
+                        </td>
                         <td data-l="Correo">
                           <div className="flex items-center gap-2">
                             <div>{acc.credential_email}</div>
@@ -525,6 +596,7 @@ export function StockSection() {
           accounts.map((acc) => {
             const { linked, profilesUsed, totalProfiles, isExhausted, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
             const sem = semaforo(acc.expiry_date);
+            const parentLabel = parentAccountLabel(acc.parent_account_id);
 
             return (
               <div key={acc.id} className="admin-card p-4">
@@ -532,6 +604,9 @@ export function StockSection() {
                   <div className="min-w-0">
                     <div className="font-semibold text-sm leading-5 truncate">{acc.service_name}</div>
                     <div className="text-xs text-muted-foreground mt-0.5 truncate">{acc.credential_email}</div>
+                    {parentLabel && (
+                      <div className="text-[11px] text-muted-foreground mt-0.5 truncate">↳ Vinculado a: {parentLabel}</div>
+                    )}
                   </div>
                   <span className={`status-chip shrink-0 ${sem.color === 'green' ? 'success' : sem.color === 'amber' ? 'warning' : sem.color === 'red' ? 'danger' : 'neutral'}`}>
                     {sem.label}

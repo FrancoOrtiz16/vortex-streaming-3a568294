@@ -355,6 +355,21 @@ gaming. SQL:
 alter table public.providers add column contact_phone text;
 ```
 
+### 2026-09-01 — Vínculo madre/perfil extra en Stock (pendiente de aplicar)
+Agrega `parent_account_id` (uuid, FK a `provider_accounts.id`, nullable)
+a `provider_accounts`, para registrar que una cuenta de tipo "perfil
+extra" (ej. "Netflix Perfil") vive dentro de una cuenta completa real
+(ej. "Netflix Completa Premium"). Es solo trazabilidad: no cambia cómo
+`get_provider_stock()` calcula perfiles usados/disponibles de ninguna de
+las dos cuentas — cada una sigue con su propio `total_profiles`. Editable
+desde Stock (admin), se ve como "↳ Vinculado a: {servicio — correo}"
+debajo del servicio en la tabla/tarjetas. SQL:
+
+```sql
+alter table public.provider_accounts
+  add column parent_account_id uuid references public.provider_accounts(id) on delete set null;
+```
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

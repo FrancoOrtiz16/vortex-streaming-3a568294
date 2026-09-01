@@ -1079,6 +1079,7 @@ export type Database = {
           id: string
           is_active: boolean | null
           notes: string | null
+          parent_account_id: string | null
           provider_id: string | null
           service_name: string
           total_profiles: number
@@ -1093,6 +1094,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           notes?: string | null
+          parent_account_id?: string | null
           provider_id?: string | null
           service_name: string
           total_profiles?: number
@@ -1107,12 +1109,21 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           notes?: string | null
+          parent_account_id?: string | null
           provider_id?: string | null
           service_name?: string
           total_profiles?: number
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "provider_accounts_parent_account_id_fkey"
+            columns: ["parent_account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       provider_cost_history_log: {
         Row: {
