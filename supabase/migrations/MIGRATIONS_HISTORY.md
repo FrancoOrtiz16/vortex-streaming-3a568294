@@ -370,6 +370,19 @@ alter table public.provider_accounts
   add column parent_account_id uuid references public.provider_accounts(id) on delete set null;
 ```
 
+### 2026-09-01 — Servicios "no renovables" (pendiente de aplicar)
+Agrega `is_renewable` (`boolean not null default true`) a `services`.
+Editable desde Inventario (admin) como un toggle Renovable/No renovable.
+Cuando un producto marcado como no renovable se intenta comprar, la
+tienda (`ProductCard.tsx`) pausa el flujo con un modal de consentimiento
+que el cliente debe marcar explícitamente antes de continuar, aclarando
+que el servicio se garantiza solo durante el tiempo contratado y que no
+podrá renovarse al vencer. SQL:
+
+```sql
+alter table public.services add column is_renewable boolean not null default true;
+```
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

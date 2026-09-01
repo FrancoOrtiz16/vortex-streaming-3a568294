@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
 import type { ProductCategory } from '@/data/products';
+import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 
 export interface Product {
   id: string;
@@ -21,6 +22,7 @@ export interface Product {
   is_featured: boolean;
   is_upcoming: boolean;
   requires_email: boolean;
+  is_renewable: boolean;
   color: string | null;
   secondary_color: string | null;
 }
@@ -43,6 +45,7 @@ interface ServiceRow {
   is_featured: boolean;
   is_upcoming: boolean;
   requires_email: boolean;
+  is_renewable: boolean;
   color: string | null;
   secondary_color: string | null;
 }
@@ -80,6 +83,7 @@ export function useProducts() {
           is_featured: false,
           is_upcoming: false,
           requires_email: false,
+          is_renewable: true,
           color: null,
           secondary_color: null,
         }));
@@ -91,12 +95,28 @@ export function useProducts() {
       }
 
       try {
-        const { data, error: supabaseError } = await supabase
+        const withRenewable = await supabase
           .from('services')
-          .select('id, name, description, price, category, image_url, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
+          .select('id, name, description, price, category, image_url, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, is_renewable, color, secondary_color')
           .eq('is_available', true)
           .eq('is_upcoming', false)
           .order('sort_order', { ascending: true });
+
+        let data: Array<Record<string, unknown>> | null = withRenewable.data;
+        let supabaseError = withRenewable.error;
+
+        // `is_renewable` puede no existir todavía si la migración no se
+        // corrió a mano en el editor SQL — se reintenta sin ella.
+        if (supabaseError && isSchemaCacheMissingColumnError(supabaseError)) {
+          const fallback = await supabase
+            .from('services')
+            .select('id, name, description, price, category, image_url, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
+            .eq('is_available', true)
+            .eq('is_upcoming', false)
+            .order('sort_order', { ascending: true });
+          data = (fallback.data ?? []).map((row) => ({ ...row, is_renewable: true }));
+          supabaseError = fallback.error;
+        }
 
         if (supabaseError) throw supabaseError;
 
@@ -118,6 +138,7 @@ export function useProducts() {
           is_featured: Boolean(item.is_featured ?? false),
           is_upcoming: Boolean(item.is_upcoming ?? false),
           requires_email: Boolean(item.requires_email ?? false),
+          is_renewable: item.is_renewable ?? true,
           color: item.color ?? null,
           secondary_color: item.secondary_color ?? null,
         }));

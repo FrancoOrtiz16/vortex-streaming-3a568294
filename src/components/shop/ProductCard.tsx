@@ -171,6 +171,16 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const [emailPromptInput, setEmailPromptInput] = useState('');
   const [emailPromptResume, setEmailPromptResume] = useState<((email?: string) => void) | null>(null);
 
+  // Un producto "no renovable" (services.is_renewable = false) exige que el
+  // cliente consienta explícitamente antes de comprarlo, ya que no habrá
+  // forma de renovarlo cuando venza.
+  const [renewalConsentVariant, setRenewalConsentVariant] = useState<Product | null>(null);
+  const [renewalConsentChecked, setRenewalConsentChecked] = useState(false);
+  const [renewalConsentResume, setRenewalConsentResume] = useState<(() => void) | null>(null);
+  // Evita volver a mostrar el modal para el mismo producto dentro del mismo
+  // flujo de compra (ej. cuando además hay que confirmar una duración corta).
+  const [renewalConsentGivenForId, setRenewalConsentGivenForId] = useState<string | null>(null);
+
   const normalizeStockName = (name: string) => name.trim().toLowerCase();
   const isNameOutOfStock = (name: string) => {
     if (!stockMap) return false;
@@ -357,6 +367,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
       email: requestedEmail || undefined,
     });
     if (requestedEmail) setPendingRequestedEmail(null);
+    setRenewalConsentGivenForId(null);
     if (!silent) {
       toast.success(`${variant.name} añadido al carrito`);
     }
@@ -398,6 +409,37 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     setEmailPromptResume(null);
   };
 
+  // Gate análogo a ensureAccountEmail: si el producto no es renovable, pausa
+  // el flujo hasta que el cliente marque el checkbox de consentimiento.
+  const ensureRenewalConsent = (variant: Product, resume: () => void): boolean => {
+    if (variant.is_renewable !== false || renewalConsentGivenForId === variant.id) return true;
+    setRenewalConsentVariant(variant);
+    setRenewalConsentChecked(false);
+    setRenewalConsentResume(() => resume);
+    return false;
+  };
+
+  const handleConfirmRenewalConsent = () => {
+    if (!renewalConsentChecked || !renewalConsentVariant) return;
+    setRenewalConsentGivenForId(renewalConsentVariant.id);
+    const resume = renewalConsentResume;
+    setRenewalConsentVariant(null);
+    setRenewalConsentResume(null);
+    resume?.();
+  };
+
+  const handleCancelRenewalConsent = () => {
+    setRenewalConsentVariant(null);
+    setRenewalConsentResume(null);
+  };
+
+  // Encadena el gate de correo (ya existente) después del de consentimiento,
+  // sin duplicar su lógica en cada punto de compra.
+  const runEmailGateThenFinish = (variant: Product, finish: (email?: string) => void) => {
+    if (!ensureAccountEmail(variant, finish)) return;
+    finish(pendingRequestedEmail ?? undefined);
+  };
+
   const proceedNewPurchaseModal = (variant: Product) => {
     const finish = (email?: string) => {
       setSelected(variant);
@@ -423,8 +465,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
       setPlanModalStep('added');
     };
 
-    if (!ensureAccountEmail(variant, finish)) return;
-    finish(pendingRequestedEmail ?? undefined);
+    const proceed = () => runEmailGateThenFinish(variant, finish);
+    if (!ensureRenewalConsent(variant, proceed)) return;
+    proceed();
   };
 
   const handlePickFromModal = (variant: Product) => {
@@ -475,8 +518,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
       addVariantToCart(variant, { email });
     };
 
-    if (!ensureAccountEmail(variant, finish)) return;
-    finish(pendingRequestedEmail ?? undefined);
+    const proceed = () => runEmailGateThenFinish(variant, finish);
+    if (!ensureRenewalConsent(variant, proceed)) return;
+    proceed();
   };
 
   const handleAdd = () => {
@@ -497,8 +541,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
       setConfirmOpen(false);
     };
 
-    if (!ensureAccountEmail(selected, finish)) return;
-    finish(pendingRequestedEmail ?? undefined);
+    const proceed = () => runEmailGateThenFinish(selected, finish);
+    if (!ensureRenewalConsent(selected, proceed)) return;
+    proceed();
   };
 
   const handleChooseNewPurchase = () => {
@@ -1246,6 +1291,55 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
               </div>
             </div>
 
+            <DialogClose />
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={!!renewalConsentVariant} onOpenChange={(open) => { if (!open) handleCancelRenewalConsent(); }}>
+          <DialogContent className="glass border-border sm:rounded-2xl max-w-md" style={{ background: '#0d0d1a', color: '#fff' }}>
+            <DialogHeader>
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 text-amber-400" />
+                <DialogTitle className="font-display">Este servicio no se puede renovar</DialogTitle>
+              </div>
+            </DialogHeader>
+
+            <div className="mt-3 text-sm text-white/80">
+              <p>
+                <strong>{renewalConsentVariant?.name}</strong> se garantiza únicamente durante el tiempo que
+                contrates. Cuando finalice la suscripción, el servicio no podrá renovarse.
+              </p>
+
+              <label className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-400/25 bg-amber-500/10 p-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={renewalConsentChecked}
+                  onChange={(e) => setRenewalConsentChecked(e.target.checked)}
+                  className="mt-0.5 rounded border-border shrink-0"
+                />
+                <span className="text-xs text-amber-100">
+                  Entiendo y acepto que este servicio no se puede renovar al finalizar el período contratado.
+                </span>
+              </label>
+            </div>
+
+            <DialogFooter>
+              <div className="flex gap-2 w-full">
+                <button
+                  onClick={handleConfirmRenewalConsent}
+                  disabled={!renewalConsentChecked}
+                  className="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded-md py-2 font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
+                >
+                  Continuar con la compra
+                </button>
+                <button
+                  onClick={handleCancelRenewalConsent}
+                  className="flex-1 border border-slate-400 text-slate-200 bg-transparent rounded-md py-2 font-semibold"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </DialogFooter>
             <DialogClose />
           </DialogContent>
         </Dialog>

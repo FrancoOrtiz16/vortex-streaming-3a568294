@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
-import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone, COUNTRY_CODES } from '@/lib/profilePhone';
+import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone, COUNTRY_CODES, isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
@@ -44,6 +44,7 @@ interface Product {
   tier_name: string | null;
   is_upcoming: boolean;
   requires_email: boolean;
+  is_renewable: boolean;
   color: string | null;
   secondary_color: string | null;
 }
@@ -71,6 +72,7 @@ const mapServiceToProduct = (item: any): Product => ({
   tier_name: item.tier_name ?? null,
   is_upcoming: Boolean(item.is_upcoming ?? false),
   requires_email: Boolean(item.requires_email ?? false),
+  is_renewable: item.is_renewable ?? true,
   color: item.color ?? null,
   secondary_color: item.secondary_color ?? null,
 });
@@ -194,12 +196,28 @@ const StandaloneCatalog: React.FC = () => {
   const fetchProducts = async (): Promise<Product[]> => {
     try {
       console.debug('[StandaloneCatalog] Fetching catalog from Supabase products');
-      const { data, error: supabaseError } = await supabase
+      const withRenewable = await supabase
         .from('services')
-        .select('id, name, price, image_url, description, category, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_upcoming, requires_email, color, secondary_color')
+        .select('id, name, price, image_url, description, category, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_upcoming, requires_email, is_renewable, color, secondary_color')
         .eq('is_available', true)
         .eq('is_upcoming', false)
         .order('sort_order', { ascending: true });
+
+      let data: Array<Record<string, unknown>> | null = withRenewable.data;
+      let supabaseError = withRenewable.error;
+
+      // `is_renewable` puede no existir todavía si la migración no se corrió
+      // a mano en el editor SQL — se reintenta sin ella para no romper el catálogo.
+      if (supabaseError && isSchemaCacheMissingColumnError(supabaseError)) {
+        const fallback = await supabase
+          .from('services')
+          .select('id, name, price, image_url, description, category, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_upcoming, requires_email, color, secondary_color')
+          .eq('is_available', true)
+          .eq('is_upcoming', false)
+          .order('sort_order', { ascending: true });
+        data = fallback.data;
+        supabaseError = fallback.error;
+      }
 
       if (supabaseError) throw supabaseError;
 

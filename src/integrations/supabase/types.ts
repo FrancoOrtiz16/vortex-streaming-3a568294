@@ -1579,6 +1579,7 @@ export type Database = {
           image_url: string
           is_available: boolean
           is_featured: boolean
+          is_renewable: boolean
           is_upcoming: boolean
           name: string
           owner_id: string
@@ -1604,6 +1605,7 @@ export type Database = {
           image_url?: string
           is_available?: boolean
           is_featured?: boolean
+          is_renewable?: boolean
           is_upcoming?: boolean
           name: string
           owner_id?: string
@@ -1629,6 +1631,7 @@ export type Database = {
           image_url?: string
           is_available?: boolean
           is_featured?: boolean
+          is_renewable?: boolean
           is_upcoming?: boolean
           name?: string
           owner_id?: string

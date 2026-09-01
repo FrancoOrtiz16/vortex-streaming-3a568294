@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 
 export interface Service {
   id: string;
@@ -19,6 +20,7 @@ export interface Service {
   is_featured: boolean;
   is_upcoming: boolean;
   requires_email: boolean;
+  is_renewable: boolean;
   color: string | null;
   secondary_color: string | null;
 }
@@ -41,14 +43,31 @@ export function useServices(options: UseServicesOptions = {}) {
       try {
         const query = supabase
           .from('services')
-          .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
+          .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, is_renewable, color, secondary_color')
           .order('sort_order');
 
         if (!includeUnavailable) {
           query.eq('is_available', true).eq('is_upcoming', false);
         }
 
-        const { data, error } = await query;
+        const withRenewable = await query;
+        let data: Array<Record<string, unknown>> | null = withRenewable.data;
+        let error = withRenewable.error;
+
+        // `is_renewable` puede no existir todavía si la migración no se
+        // corrió a mano en el editor SQL — se reintenta sin ella.
+        if (error && isSchemaCacheMissingColumnError(error)) {
+          const fallbackQuery = supabase
+            .from('services')
+            .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
+            .order('sort_order');
+          if (!includeUnavailable) {
+            fallbackQuery.eq('is_available', true).eq('is_upcoming', false);
+          }
+          const fallback = await fallbackQuery;
+          data = (fallback.data ?? []).map((row) => ({ ...row, is_renewable: true }));
+          error = fallback.error;
+        }
 
         if (error) {
           console.error('[useServices] Silent error catch:', error);

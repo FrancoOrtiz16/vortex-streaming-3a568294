@@ -8,6 +8,7 @@ import { PLAN_DURATION_OPTIONS } from '@/lib/durationVariants';
 import { planTypeToDays } from '@/lib/durationManager';
 import ComboServiceManager from '@/components/admin/ComboServiceManager';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
+import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 
 type Category = {
   id: string;
@@ -35,6 +36,7 @@ const emptyService: EditableService = {
   is_featured: false,
   is_upcoming: false,
   requires_email: false,
+  is_renewable: true,
   color: null,
   secondary_color: null,
 };
@@ -75,11 +77,24 @@ export function InventorySection() {
   };
 
   const fetchServices = async () => {
-    const { data } = await supabase
+    const { data: withRenewable, error } = await supabase
       .from('services')
-      .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
+      .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, is_renewable, color, secondary_color')
       .order('sort_order');
-    setServices((data as Service[]) || []);
+
+    let data: Array<Record<string, unknown>> | null = withRenewable;
+
+    // `is_renewable` puede no existir todavía si la migración no se corrió
+    // a mano en el editor SQL — se reintenta sin ella para no romper el inventario.
+    if (error && isSchemaCacheMissingColumnError(error)) {
+      const fallback = await supabase
+        .from('services')
+        .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
+        .order('sort_order');
+      data = (fallback.data ?? []).map((row) => ({ ...row, is_renewable: true }));
+    }
+
+    setServices((data as unknown as Service[]) || []);
     setLoading(false);
   };
 
@@ -96,52 +111,41 @@ export function InventorySection() {
         color: editing.color || null,
         secondary_color: isComboCategory ? (editing.secondary_color || null) : null,
       };
+      const basePayload = {
+        name: editing.name,
+        description: editing.description,
+        price: editing.price,
+        category: editing.category,
+        image_url: editing.image_url,
+        badge: editing.badge,
+        plan_type: editing.plan_type,
+        is_available: editing.is_available,
+        sort_order: editing.sort_order,
+        group_name: editing.group_name || null,
+        image_scale: editing.image_scale ?? 100,
+        duration_days: planTypeToDays(editing.plan_type),
+        account_type: editing.account_type || null,
+        tier_name: editing.tier_name || null,
+        is_featured: editing.is_featured ?? false,
+        is_upcoming: editing.is_upcoming ?? false,
+        requires_email: editing.requires_email ?? false,
+        ...colorPayload,
+      };
+      const payloadWithRenewable = { ...basePayload, is_renewable: editing.is_renewable ?? true };
+
       if (editing.id) {
-        const { error } = await supabase
-          .from('services')
-          .update({
-            name: editing.name,
-            description: editing.description,
-            price: editing.price,
-            category: editing.category,
-            image_url: editing.image_url,
-            badge: editing.badge,
-            plan_type: editing.plan_type,
-            is_available: editing.is_available,
-            sort_order: editing.sort_order,
-            group_name: editing.group_name || null,
-            image_scale: editing.image_scale ?? 100,
-            duration_days: planTypeToDays(editing.plan_type),
-            account_type: editing.account_type || null,
-            tier_name: editing.tier_name || null,
-            is_featured: editing.is_featured ?? false,
-            is_upcoming: editing.is_upcoming ?? false,
-            requires_email: editing.requires_email ?? false,
-            ...colorPayload,
-          })
-          .eq('id', editing.id);
+        let { error } = await supabase.from('services').update(payloadWithRenewable).eq('id', editing.id);
+        // `is_renewable` puede no existir todavía si la migración no se
+        // corrió a mano en el editor SQL — se reintenta sin ella.
+        if (error && isSchemaCacheMissingColumnError(error)) {
+          ({ error } = await supabase.from('services').update(basePayload).eq('id', editing.id));
+        }
         if (error) throw error;
       } else {
-        const { error } = await supabase.from('services').insert({
-          name: editing.name,
-          description: editing.description,
-          price: editing.price,
-          category: editing.category,
-          image_url: editing.image_url,
-          badge: editing.badge,
-          plan_type: editing.plan_type,
-          is_available: editing.is_available,
-          sort_order: editing.sort_order,
-          group_name: editing.group_name || null,
-          image_scale: editing.image_scale ?? 100,
-          duration_days: planTypeToDays(editing.plan_type),
-          account_type: editing.account_type || null,
-          tier_name: editing.tier_name || null,
-          is_featured: editing.is_featured ?? false,
-          is_upcoming: editing.is_upcoming ?? false,
-          requires_email: editing.requires_email ?? false,
-          ...colorPayload,
-        });
+        let { error } = await supabase.from('services').insert(payloadWithRenewable);
+        if (error && isSchemaCacheMissingColumnError(error)) {
+          ({ error } = await supabase.from('services').insert(basePayload));
+        }
         if (error) throw error;
       }
       toast.success('Servicio guardado');
@@ -464,6 +468,23 @@ export function InventorySection() {
             Activalo si este producto se entrega por invitación a un correo específico (ej. Cuenta Completa, Perfil
             Extra, Canva) en vez de compartir un usuario/contraseña ya existente. El checkout le va a pedir el correo
             al cliente antes de agregarlo al carrito.
+          </p>
+        </DrawerField>
+        <DrawerField label="" full>
+          <button
+            type="button"
+            onClick={() => setEditing(prev => prev ? { ...prev, is_renewable: !(prev.is_renewable ?? true) } : null)}
+            className={`inline-flex items-center justify-center rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
+              editing?.is_renewable === false
+                ? 'border-red-400/40 bg-red-500/10 text-red-300 hover:bg-red-500/20'
+                : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+            }`}
+          >
+            {editing?.is_renewable === false ? 'No renovable' : 'Renovable'}
+          </button>
+          <p className="text-[10px] text-muted-foreground mt-1">
+            Si lo marcás como "No renovable", antes de comprarlo el cliente verá un aviso donde confirma que el
+            servicio se garantiza solo durante el tiempo contratado y que, al vencer, no podrá renovarlo.
           </p>
         </DrawerField>
       </DrawerSection>
