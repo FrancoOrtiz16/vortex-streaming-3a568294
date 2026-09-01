@@ -1,9 +1,9 @@
 // Vortex Streaming — App shell service worker
-const VERSION = 'vortex-v1';
+const VERSION = 'vortex-v2';
 const APP_SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 
-const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icons/icon.svg'];
+const APP_SHELL = ['/', '/index.html', '/icons/icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -31,7 +31,6 @@ const isStaticAsset = (url) => {
   return (
     url.pathname.startsWith('/assets/') ||
     url.pathname.startsWith('/icons/') ||
-    url.pathname === '/manifest.json' ||
     /\.(js|css|woff2?|ttf|otf|png|jpe?g|gif|svg|webp|ico)$/i.test(url.pathname)
   );
 };
@@ -66,6 +65,24 @@ self.addEventListener('fetch', (event) => {
       } catch {
         const cache = await caches.open(APP_SHELL_CACHE);
         return (await cache.match('/index.html')) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  // manifest.json → network-first: si cambia el nombre/branding de la app
+  // tiene que reflejarse enseguida, no quedar pegado en caché indefinidamente
+  // (fue justo lo que pasó: el navegador siguió mostrando "Vortex Streaming
+  // Admin" días después de haber corregido el archivo real).
+  if (url.origin === self.location.origin && url.pathname === '/manifest.json') {
+    event.respondWith((async () => {
+      const cache = await caches.open(STATIC_CACHE);
+      try {
+        const fresh = await fetch(request);
+        if (fresh.ok) cache.put(request, fresh.clone()).catch(() => {});
+        return fresh;
+      } catch {
+        return (await cache.match(request)) || Response.error();
       }
     })());
     return;
