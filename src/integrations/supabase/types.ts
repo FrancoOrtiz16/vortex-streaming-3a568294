@@ -1866,6 +1866,16 @@ export type Database = {
           service_name: string
         }[]
       }
+      get_active_profile_buyer_breakdown_by_email: {
+        Args: { p_emails: string[] }
+        Returns: {
+          account_email: string
+          client_active_count: number
+          client_priced_count: number
+          reseller_active_count: number
+          reseller_priced_count: number
+        }[]
+      }
       get_active_profile_counts_by_email: {
         Args: { p_emails: string[] }
         Returns: {

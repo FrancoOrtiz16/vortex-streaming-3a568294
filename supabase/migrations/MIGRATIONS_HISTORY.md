@@ -973,6 +973,107 @@ LEFT JOIN pending_by_name pn ON pn.service_key = ak.service_key;
 $function$;
 ```
 
+### 2026-09-01 — Producto madre unificado y ganancia por tipo de comprador en Costos de proveedor (pendiente de aplicar)
+En "Costos de proveedor" (`provider_costs`), solo el tipo `account` (cuenta
+completa) tomaba su costo del producto madre gestionado en Proveedores
+(`providers`, vía `provider_id`); el tipo `profile` (perfil directo) se
+cargaba a mano sin vínculo económico a Proveedores, aunque sí exigía elegir
+un `service_id` del catálogo para saber a qué producto de la tienda
+corresponde. Se unifica: el selector "Vincular a proveedor" ahora aplica a
+ambos tipos — para `profile` copia el costo *por perfil* del producto madre
+(`cost_per_account / profiles_per_account`, ya que un producto madre de
+perfil directo se registra con `profiles_per_account = 1`), sin tocar el
+`service_id` que sigue siendo obligatorio y aparte. No requiere cambios de
+esquema (`providers.profiles_per_account = 1` ya representa un perfil
+directo).
+
+Además, `computeProfileEconomics()` (solo para `tipo = 'account'`, donde una
+misma cuenta reparte perfiles entre varios compradores) estimaba la ganancia
+de los perfiles activos sin pago real registrado usando siempre el mismo
+"Precio de venta por perfil" (autocompletado con el default de reseller),
+sin distinguir si ese perfil en particular es de un reseller o de un
+cliente particular — que pagan precios distintos. Se agrega una función
+nueva y aditiva (no reemplaza ni modifica `get_active_profile_counts_by_email()`
+ni `get_active_profile_revenue_by_email()`, reutiliza exactamente su misma
+lógica de desencriptado/matcheo de `credential_email` y de conteo de
+combos) que desglosa, por cuenta, cuántos perfiles activos son de resellers
+y cuántos de clientes particulares, y cuántos de cada grupo ya tienen pago
+real registrado. El frontend usa ese desglose para repartir la porción
+estimada entre el precio de reseller y el precio de cliente normal del
+servicio, en vez de asumir un único precio para todos. SQL (función nueva,
+correr a mano en el editor SQL de Supabase):
+
+```sql
+CREATE OR REPLACE FUNCTION public.get_active_profile_buyer_breakdown_by_email(p_emails text[])
+RETURNS TABLE(
+  account_email text,
+  reseller_active_count bigint,
+  client_active_count bigint,
+  reseller_priced_count bigint,
+  client_priced_count bigint
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'extensions'
+AS $function$
+DECLARE
+  _enc_key text := private.enc_key();
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Not authenticated'; END IF;
+  IF NOT public.has_role(auth.uid(), 'admin') THEN RAISE EXCEPTION 'Not authorized'; END IF;
+
+  RETURN QUERY
+  WITH latest_payment AS (
+    SELECT DISTINCT ON (p.subscription_id) p.subscription_id, p.amount
+    FROM public.payment_history p
+    WHERE p.status = 'approved' AND p.subscription_id IS NOT NULL
+    ORDER BY p.subscription_id, p.created_at DESC
+  ),
+  active_subs AS (
+    SELECT
+      lower(trim(public._try_decrypt_legacy(s.credential_email, _enc_key))) AS decrypted_email,
+      public.has_role(s.user_id, 'reseller') AS is_reseller,
+      (lp.amount IS NOT NULL) AS is_priced
+    FROM public.subscriptions s
+    LEFT JOIN latest_payment lp ON lp.subscription_id = s.id
+    WHERE s.status = 'active' AND s.credential_email IS NOT NULL
+  ),
+  active_combo_items AS (
+    SELECT
+      lower(trim(public._try_decrypt_legacy(ci.credential_email, _enc_key))) AS decrypted_email,
+      public.has_role(cs.user_id, 'reseller') AS is_reseller,
+      false AS is_priced
+    FROM public.combo_subscription_items ci
+    JOIN public.subscriptions cs ON cs.id = ci.subscription_id
+    WHERE cs.status = 'active' AND ci.credential_email IS NOT NULL
+  ),
+  all_active AS (
+    SELECT decrypted_email, is_reseller, is_priced FROM active_subs
+    UNION ALL
+    SELECT decrypted_email, is_reseller, is_priced FROM active_combo_items
+  )
+  SELECT
+    e.email AS account_email,
+    COUNT(*) FILTER (WHERE a.is_reseller) AS reseller_active_count,
+    COUNT(*) FILTER (WHERE NOT a.is_reseller) AS client_active_count,
+    COUNT(*) FILTER (WHERE a.is_reseller AND a.is_priced) AS reseller_priced_count,
+    COUNT(*) FILTER (WHERE NOT a.is_reseller AND a.is_priced) AS client_priced_count
+  FROM unnest(p_emails) AS e(email)
+  LEFT JOIN all_active a ON a.decrypted_email = lower(trim(e.email))
+  GROUP BY e.email;
+END;
+$function$;
+
+GRANT EXECUTE ON FUNCTION public.get_active_profile_buyer_breakdown_by_email(text[]) TO authenticated;
+```
+
+Verificación sugerida tras correrla: para cualquier email con costos activos,
+`reseller_active_count + client_active_count` debe dar el mismo total que ya
+devuelve `get_active_profile_counts_by_email()`, y
+`reseller_priced_count + client_priced_count` debe dar el mismo total que
+`priced_count` de `get_active_profile_revenue_by_email()` — son la misma
+base de datos vista con un desglose adicional, no un conteo paralelo.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

@@ -77,6 +77,13 @@ interface AccountRevenue {
   totalRevenue: number;
 }
 
+interface BuyerBreakdown {
+  resellerActive: number;
+  clientActive: number;
+  resellerPriced: number;
+  clientPriced: number;
+}
+
 const emptyCost: ProviderCostForm = {
   service_name: '',
   cost_per_account: 0,
@@ -130,7 +137,10 @@ function computeProfileEconomics(
   cost: ProviderCost,
   activeCounts: Record<string, number>,
   linkedActiveMap: Record<string, boolean>,
-  revenueByEmail: Record<string, AccountRevenue>
+  revenueByEmail: Record<string, AccountRevenue>,
+  buyerBreakdownByEmail: Record<string, BuyerBreakdown> = {},
+  resellerPrice = 0,
+  clientPrice = 0
 ): ProfileEconomics {
   const salePrice = cost.sale_price_per_profile ?? 0;
 
@@ -156,15 +166,24 @@ function computeProfileEconomics(
   const perProfileCostForProfit = (cost.cost_per_account || 0) / Math.max(1, active);
 
   // Perfiles vendidos directo o por reseller pagan precios distintos: se usa
-  // el ingreso real (payment_history) donde existe y el precio manual como
-  // estimado solo para el resto (p.ej. perfiles dentro de un combo, que no
-  // tienen pago propio desglosado por servicio), en vez de asumir que todos
-  // los perfiles activos se vendieron al mismo precio de "Precio de venta".
+  // el ingreso real (payment_history) donde existe y, para el resto (p.ej.
+  // perfiles dentro de un combo, que no tienen pago propio desglosado), se
+  // estima según si ese perfil es de un reseller o de un cliente particular
+  // (cada uno con su propio precio) en vez de asumir un único precio para
+  // todos los perfiles sin pago registrado.
   const revenue = email ? revenueByEmail[email] : undefined;
   const pricedCount = Math.min(revenue?.pricedCount ?? 0, active);
   const estimatedCount = Math.max(0, active - pricedCount);
+
+  const breakdown = email ? buyerBreakdownByEmail[email] : undefined;
+  const resellerUnpriced = breakdown ? Math.max(0, breakdown.resellerActive - breakdown.resellerPriced) : 0;
+  const clientUnpriced = breakdown ? Math.max(0, breakdown.clientActive - breakdown.clientPriced) : 0;
+  const estimatedRevenue = breakdown
+    ? resellerUnpriced * resellerPrice + clientUnpriced * clientPrice
+    : estimatedCount * salePrice;
+
   const blendedRevenuePerProfile = active > 0
-    ? ((revenue?.totalRevenue ?? 0) + estimatedCount * salePrice) / active
+    ? ((revenue?.totalRevenue ?? 0) + estimatedRevenue) / active
     : salePrice;
 
   return {
@@ -190,6 +209,7 @@ export function ProviderCostsSection() {
   const [accountsByService, setAccountsByService] = useState<Record<string, string>>({});
   const [activeCounts, setActiveCounts] = useState<Record<string, number>>({});
   const [revenueByEmail, setRevenueByEmail] = useState<Record<string, AccountRevenue>>({});
+  const [buyerBreakdownByEmail, setBuyerBreakdownByEmail] = useState<Record<string, BuyerBreakdown>>({});
   const [linkedActiveMap, setLinkedActiveMap] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<ProviderCostForm | null>(null);
   const [loading, setLoading] = useState(true);
@@ -348,14 +368,16 @@ export function ProviderCostsSection() {
     if (emails.size === 0) {
       setActiveCounts({});
       setRevenueByEmail({});
+      setBuyerBreakdownByEmail({});
       return;
     }
 
     const emailList = Array.from(emails);
 
-    const [countsRes, revenueRes] = await Promise.all([
+    const [countsRes, revenueRes, breakdownRes] = await Promise.all([
       supabase.rpc('get_active_profile_counts_by_email', { p_emails: emailList }),
       supabase.rpc('get_active_profile_revenue_by_email', { p_emails: emailList }),
+      supabase.rpc('get_active_profile_buyer_breakdown_by_email', { p_emails: emailList }),
     ]);
 
     if (countsRes.error || !countsRes.data) {
@@ -379,6 +401,29 @@ export function ProviderCostsSection() {
         };
       });
       setRevenueByEmail(revenue);
+    }
+
+    if (breakdownRes.error || !breakdownRes.data) {
+      // Función nueva y opcional: si todavía no se corrió el SQL que la crea,
+      // se sigue mostrando la ganancia estimada con el precio único de antes.
+      setBuyerBreakdownByEmail({});
+    } else {
+      const breakdown: Record<string, BuyerBreakdown> = {};
+      (breakdownRes.data as {
+        account_email: string;
+        reseller_active_count: number;
+        client_active_count: number;
+        reseller_priced_count: number;
+        client_priced_count: number;
+      }[]).forEach((row) => {
+        breakdown[row.account_email] = {
+          resellerActive: Number(row.reseller_active_count) || 0,
+          clientActive: Number(row.client_active_count) || 0,
+          resellerPriced: Number(row.reseller_priced_count) || 0,
+          clientPriced: Number(row.client_priced_count) || 0,
+        };
+      });
+      setBuyerBreakdownByEmail(breakdown);
     }
   };
 
@@ -505,6 +550,17 @@ export function ProviderCostsSection() {
     return { count, total, avg };
   }, [activeCosts, activeCounts, linkedActiveMap, revenueByEmail]);
 
+  // Mismo criterio que el autocompletado de "Precio de venta por perfil":
+  // resuelve el servicio del catálogo de una fila por su service_id (tipo
+  // "profile") o por coincidencia de nombre (tipo "account"), para poder
+  // aplicarle su precio de reseller y de cliente particular a la ganancia.
+  const getServiceIdForCost = useCallback(
+    (cost: ProviderCost) => (cost.tipo === 'profile'
+      ? cost.service_id ?? undefined
+      : serviceOptions.find((svc) => svc.name.toLowerCase() === cost.service_name.trim().toLowerCase())?.id),
+    [serviceOptions]
+  );
+
   const previewCostPerProfile = useMemo(() => {
     if (!editing) return 0;
     const profiles = editing.profiles_per_account || 1;
@@ -540,12 +596,22 @@ export function ProviderCostsSection() {
     }
     const provider = providers.find((p) => p.id === providerId);
     if (!provider) return;
-    setEditing((prev) => prev && ({
-      ...prev,
-      provider_id: provider.id,
-      cost_per_account: provider.cost_per_account,
-      profiles_per_account: provider.profiles_per_account,
-    }));
+    setEditing((prev) => {
+      if (!prev) return prev;
+      if (prev.tipo === 'profile') {
+        // Perfil directo siempre cuenta como 1 perfil por fila: el costo se
+        // toma como costo POR PERFIL del producto madre, no el costo total
+        // de la cuenta completa del proveedor.
+        const costPerProfile = provider.cost_per_account / (provider.profiles_per_account || 1);
+        return { ...prev, provider_id: provider.id, cost_per_account: costPerProfile };
+      }
+      return {
+        ...prev,
+        provider_id: provider.id,
+        cost_per_account: provider.cost_per_account,
+        profiles_per_account: provider.profiles_per_account,
+      };
+    });
   };
 
   const handleSave = async () => {
@@ -576,7 +642,7 @@ export function ProviderCostsSection() {
         service_id: editing.tipo === 'profile' ? editing.service_id || null : null,
         sale_price_per_profile: editing.sale_price_per_profile || 0,
         linked_subscription_id: editing.tipo === 'profile' ? (editing.linked_subscription_id || null) : null,
-        provider_id: editing.tipo === 'account' ? (editing.provider_id || null) : null,
+        provider_id: editing.provider_id || null,
       };
 
       if (editing.id) {
@@ -759,27 +825,30 @@ export function ProviderCostsSection() {
                   <option value="profile">Perfil directo (pago por perfil)</option>
                 </select>
               </DrawerField>
-              {editing.tipo === 'account' && (
-                <DrawerField label="Vincular a proveedor (opcional)">
-                  <select
-                    value={editing.provider_id ?? ''}
-                    onChange={(e) => handleSelectProvider(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                  >
-                    <option value="">Sin proveedor (costo manual)</option>
-                    {providers.map((provider) => (
-                      <option key={provider.id} value={provider.id}>
-                        {provider.product_name} · {provider.name}
-                      </option>
-                    ))}
-                  </select>
-                  {editing.provider_id && (
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Se actualiza automáticamente si cambia el precio del proveedor.
-                    </p>
-                  )}
-                </DrawerField>
-              )}
+              <DrawerField label="Vincular a proveedor (opcional)">
+                <select
+                  value={editing.provider_id ?? ''}
+                  onChange={(e) => handleSelectProvider(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                >
+                  <option value="">Sin proveedor (costo manual)</option>
+                  {providers.map((provider) => (
+                    <option key={provider.id} value={provider.id}>
+                      {provider.product_name} · {provider.name}
+                    </option>
+                  ))}
+                </select>
+                {editing.provider_id ? (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Se actualiza automáticamente si cambia el precio del proveedor.
+                  </p>
+                ) : editing.tipo === 'profile' && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Si el proveedor no tiene aún un producto madre para este perfil, creálo primero en
+                    Proveedores con "Perfiles por cuenta" en 1.
+                  </p>
+                )}
+              </DrawerField>
               {editing.tipo === 'profile' && (
                 <>
                   <DrawerField label="Servicio vinculado">
@@ -820,7 +889,7 @@ export function ProviderCostsSection() {
             </DrawerSection>
 
             <DrawerSection icon={DollarSign} title="Costos y precios">
-              <DrawerField label="Costo por cuenta al proveedor ($)">
+              <DrawerField label={editing.tipo === 'profile' ? 'Costo por perfil al proveedor ($)' : 'Costo por cuenta al proveedor ($)'}>
                 <input
                   type="number"
                   step="0.01"
@@ -970,7 +1039,16 @@ export function ProviderCostsSection() {
                   </tr>
                 ) : (
                   filteredCosts.map((cost) => {
-                    const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap, revenueByEmail);
+                    const costServiceId = getServiceIdForCost(cost);
+                    const econ = computeProfileEconomics(
+                      cost,
+                      activeCounts,
+                      linkedActiveMap,
+                      revenueByEmail,
+                      buyerBreakdownByEmail,
+                      costServiceId ? resellerPriceByServiceId[costServiceId] ?? 0 : 0,
+                      costServiceId ? servicePricesById[costServiceId] ?? 0 : 0
+                    );
                     const lowMargin = cost.is_active && econ.profit <= 0;
                     return (
                     <Fragment key={cost.id}>
@@ -1108,7 +1186,16 @@ export function ProviderCostsSection() {
           </div>
         ) : (
           filteredCosts.map((cost) => {
-            const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap, revenueByEmail);
+            const costServiceId = getServiceIdForCost(cost);
+            const econ = computeProfileEconomics(
+              cost,
+              activeCounts,
+              linkedActiveMap,
+              revenueByEmail,
+              buyerBreakdownByEmail,
+              costServiceId ? resellerPriceByServiceId[costServiceId] ?? 0 : 0,
+              costServiceId ? servicePricesById[costServiceId] ?? 0 : 0
+            );
             const { active, free: freeProfiles, realCostPerProfile: realCost, profit, pricedCount, estimatedCount } = econ;
             const lowMargin = cost.is_active && profit <= 0;
 
