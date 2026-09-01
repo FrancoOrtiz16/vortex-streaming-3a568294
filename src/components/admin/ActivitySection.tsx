@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, RefreshCw } from 'lucide-react';
-import { formatDistanceToNow, startOfDay, subDays, format } from 'date-fns';
+import { formatDistanceToNow, startOfDay, startOfMonth, subDays, format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -39,7 +39,9 @@ function describeEvent(event: PageEvent) {
   return ACTION_LABELS[event.label || ''] || event.label || 'Acción';
 }
 
-const HISTORY_DAYS = 14;
+// La actividad se reinicia cada 1° de mes: el rango mostrado siempre es
+// "desde el comienzo del mes actual hasta hoy", nunca una ventana fija de
+// días que arrastre datos del mes anterior.
 const EVENT_TYPE_FILTERS: { value: 'all' | 'page_view' | 'action'; label: string }[] = [
   { value: 'all', label: 'Todo' },
   { value: 'page_view', label: 'Visitas' },
@@ -67,7 +69,7 @@ export function ActivitySection() {
   const [eventTypeFilter, setEventTypeFilter] = useState<'all' | 'page_view' | 'action'>('all');
 
   const fetchEvents = async () => {
-    const since = subDays(new Date(), HISTORY_DAYS).toISOString();
+    const since = startOfMonth(new Date()).toISOString();
     const { data, error } = await supabase
       .from('page_events')
       .select('*')
@@ -137,6 +139,10 @@ export function ActivitySection() {
   };
 
   const todayStart = useMemo(() => startOfDay(new Date()), []);
+  const currentMonthLabel = useMemo(() => {
+    const label = format(new Date(), 'MMMM yyyy', { locale: es });
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  }, []);
 
   const pageViews = useMemo(() => events.filter(e => e.event_type === 'page_view'), [events]);
 
@@ -159,8 +165,9 @@ export function ActivitySection() {
 
   const chartData = useMemo(() => {
     const days: { day: string; visitas: number; visitantes: number }[] = [];
-    for (let i = HISTORY_DAYS - 1; i >= 0; i--) {
-      const dayStart = startOfDay(subDays(new Date(), i));
+    const monthStart = startOfMonth(new Date());
+    const today = startOfDay(new Date());
+    for (let dayStart = monthStart; dayStart <= today; dayStart = subDays(dayStart, -1)) {
       const dayEnd = subDays(dayStart, -1);
       const dayEvents = pageViews.filter(e => {
         const created = new Date(e.created_at);
@@ -225,7 +232,7 @@ export function ActivitySection() {
       <p className="text-xs text-muted-foreground mb-6">
         No incluye tu propia navegación como admin ni bots/crawlers/monitores conocidos
         {botFilteredCount > 0 && (
-          <> — <span className="text-white/70">{botFilteredCount} evento{botFilteredCount === 1 ? '' : 's'} de bot{botFilteredCount === 1 ? '' : 's'} filtrado{botFilteredCount === 1 ? '' : 's'}</span> en los últimos {HISTORY_DAYS} días</>
+          <> — <span className="text-white/70">{botFilteredCount} evento{botFilteredCount === 1 ? '' : 's'} de bot{botFilteredCount === 1 ? '' : 's'} filtrado{botFilteredCount === 1 ? '' : 's'}</span> este mes</>
         )}
         .
       </p>
@@ -234,12 +241,12 @@ export function ActivitySection() {
         <MetricTile label="Visitas hoy" value={visitsToday} />
         <MetricTile label="Visitantes únicos hoy" value={uniqueVisitorsToday} color="var(--admin-blue)" />
         <MetricTile label="Acciones hoy" value={actionsToday} color="var(--admin-purple)" hint="Agregar al carrito, etc." />
-        <MetricTile label="Visitas últimos 14 días" value={pageViews.length} color="var(--admin-green)" />
+        <MetricTile label="Visitas este mes" value={pageViews.length} color="var(--admin-green)" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
         <div className="lg:col-span-2 rounded-2xl bg-[#101216] border border-white/[0.04] p-3 sm:p-4">
-          <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Visitas — últimos {HISTORY_DAYS} días</h3>
+          <h3 className="font-display font-semibold text-sm mb-3 sm:mb-4">Visitas — {currentMonthLabel}</h3>
           <div className="h-[240px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={chartData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>

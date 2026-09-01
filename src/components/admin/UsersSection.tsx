@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { MetricTile } from './MetricTile';
+import { FilterChip } from './FilterChip';
 
 type Profile = Tables<'profiles'>;
 
@@ -27,6 +28,7 @@ export function UsersSection() {
   const [adminUserIds, setAdminUserIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [serviceFilter, setServiceFilter] = useState<'all' | 'noService'>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const channelsRef = useRef<RealtimeChannel[]>([]);
   const scrollKey = 'usersSectionScrollY';
@@ -308,15 +310,24 @@ export function UsersSection() {
   const [passwordError, setPasswordError] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
 
+  // "Sin servicio activo" se calcula sobre clientes (excluye admins: un
+  // admin de por sí no tiene suscripción propia y ensuciaría el filtro),
+  // reutilizando activeServiceUserIds ya cargado para los KPIs de arriba.
+  const noServiceProfiles = useMemo(
+    () => nonAdminProfiles.filter((p) => !activeServiceUserIds.has(p.user_id)),
+    [nonAdminProfiles, activeServiceUserIds],
+  );
+
   const filteredProfiles = useMemo(() => {
+    const base = serviceFilter === 'noService' ? noServiceProfiles : profiles;
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return profiles;
-    return profiles.filter((profile) => {
+    if (!query) return base;
+    return base.filter((profile) => {
       const name = profile.display_name?.toLowerCase() || '';
       const email = profile.email?.toLowerCase() || '';
       return name.includes(query) || email.includes(query);
     });
-  }, [profiles, searchQuery]);
+  }, [profiles, noServiceProfiles, serviceFilter, searchQuery]);
 
   const currentProfiles = useMemo(
     () => filteredProfiles.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage),
@@ -347,6 +358,11 @@ export function UsersSection() {
 
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
+    setCurrentPage(1);
+  };
+
+  const handleServiceFilterChange = (value: 'all' | 'noService') => {
+    setServiceFilter(value);
     setCurrentPage(1);
   };
 
@@ -521,15 +537,23 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
               <p className="font-medium text-white">Usuarios</p>
               <p className="text-xs text-muted-foreground">Gestiona usuarios, estado y servicios.</p>
             </div>
-            <div className="relative w-full max-w-sm">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Buscar por usuario o email..."
-                value={searchQuery}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 rounded-xl bg-secondary/60 border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors"
-              />
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              <FilterChip active={serviceFilter === 'all'} onClick={() => handleServiceFilterChange('all')}>
+                Todos ({profiles.length})
+              </FilterChip>
+              <FilterChip active={serviceFilter === 'noService'} onClick={() => handleServiceFilterChange('noService')}>
+                Sin servicio activo ({noServiceProfiles.length})
+              </FilterChip>
+              <div className="relative w-full max-w-sm">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Buscar por usuario o email..."
+                  value={searchQuery}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-secondary/60 border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors"
+                />
+              </div>
             </div>
           </div>
 
