@@ -1943,8 +1943,6 @@ export type Database = {
         Returns: {
           credential_email: string
           expiry_date: string
-          extra_profile_available: number
-          extra_profile_used: number
           force_available: boolean
           id: string
           is_active: boolean

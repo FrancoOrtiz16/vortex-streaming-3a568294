@@ -386,18 +386,23 @@ alter table public.services add column is_renewable boolean not null default tru
 ### 2026-09-01 — Cupo real de perfil extra en cuenta madre (pendiente de aplicar)
 Corrige la entrada anterior ("Vínculo madre/perfil extra en Stock"): `parent_account_id`
 deja de ser solo trazabilidad y pasa a afectar el cálculo real de cupos. Cuando el cupo
-propio de una cuenta de perfil extra (ej. "Netflix Perfil") se agota, se usan
-automáticamente los cupos extra de su cuenta madre vinculada (ej. "Netflix Completa
-Premium"), con un tope fijo de 2 perfiles extra por cuenta madre — sin tabla nueva,
+propio de una cuenta se agota, se usan automáticamente los cupos extra de su cuenta
+madre vinculada, con un tope fijo de +2 cupos por cuenta madre — sin tabla nueva,
 reutilizando la FK `provider_account_id` que ya cuenta uso en `subscriptions`/
-`combo_subscription_items`. Para que una suscripción de la cuenta madre cuente como
-"perfil extra" (y no como el cupo de la cuenta completa) su servicio debe tener
-`account_type` conteniendo "perfil" o "pantalla" (misma heurística ya usada en
-`ProductCard.tsx`/`ProviderCatalogSection.tsx`); si es null se asume cupo de cuenta
-completa. `get_provider_stock()` y `get_public_stock()` se reescriben para separar,
-dentro de una cuenta madre, su propio cupo (`total_profiles`) del cupo extra fijo de 2,
-y sumar ese cupo extra al disponible de cualquier cuenta de perfil que la tenga como
-`parent_account_id`. SQL completo:
+`combo_subscription_items`.
+
+Primer intento (revertido): separaba, dentro de la cuenta madre, su cupo propio del
+cupo extra usando `services.account_type` ("perfil"/"pantalla") para no mezclarlos.
+Se abandonó porque en la práctica la cuenta madre puede ser del mismo tipo que la
+cuenta hija (ej. una cuenta "Netflix Perfil" actuando de madre de otra cuenta "Netflix
+Perfil"/"Perfil Extra") — ahí la heurística por tipo clasificaba mal los cupos propios
+de la madre como si fueran cupo extra, arrastrando el número real hacia abajo.
+
+Versión aplicada: no separa por tipo en absoluto. Cada cuenta que sea madre de alguna
+otra (referenciada por su `parent_account_id`) simplemente suma +2 a su propio
+`total_profiles` antes de contar uso — el conteo de uso (`profiles_used`) sigue siendo
+la cuenta simple de suscripciones/ítems de combo con `provider_account_id` apuntando a
+ella, sin distinguir de dónde vino cada una. SQL completo:
 
 ```sql
 CREATE OR REPLACE FUNCTION public.get_provider_stock()
@@ -411,9 +416,7 @@ RETURNS TABLE(
   force_available boolean,
   parent_account_id uuid,
   profiles_used bigint,
-  profiles_available bigint,
-  extra_profile_used bigint,
-  extra_profile_available bigint
+  profiles_available bigint
 )
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path TO 'public', 'extensions'
@@ -430,39 +433,10 @@ is_madre AS (
   FROM public.provider_accounts
   WHERE parent_account_id IS NOT NULL
 ),
-sub_usage AS (
-  SELECT
-    s.provider_account_id AS account_id,
-    s.id AS sub_id,
-    COALESCE(lower(sv.account_type) LIKE '%perfil%' OR lower(sv.account_type) LIKE '%pantalla%', false) AS is_extra_profile
-  FROM public.subscriptions s
-  LEFT JOIN public.services sv ON sv.id = s.service_id
-  WHERE s.provider_account_id IS NOT NULL
-    AND s.status NOT IN ('cancelled', 'expired', 'rejected')
-),
-combo_usage AS (
-  SELECT
-    ci.provider_account_id AS account_id,
-    ci.id AS sub_id,
-    COALESCE(lower(sv.account_type) LIKE '%perfil%' OR lower(sv.account_type) LIKE '%pantalla%', false) AS is_extra_profile
-  FROM public.combo_subscription_items ci
-  JOIN public.subscriptions cs ON cs.id = ci.subscription_id
-  LEFT JOIN public.services sv ON sv.id = ci.service_id
-  WHERE ci.provider_account_id IS NOT NULL
-    AND cs.status NOT IN ('cancelled', 'expired', 'rejected')
-),
-usage_all AS (
-  SELECT account_id, sub_id, is_extra_profile FROM sub_usage
-  UNION ALL
-  SELECT account_id, sub_id, is_extra_profile FROM combo_usage
-),
-usage_by_account AS (
-  SELECT
-    account_id,
-    count(*) FILTER (WHERE NOT is_extra_profile) AS main_used,
-    count(*) FILTER (WHERE is_extra_profile) AS extra_used
-  FROM usage_all
-  GROUP BY account_id
+effective_capacity AS (
+  SELECT da.id,
+         da.total_profiles + CASE WHEN da.id IN (SELECT id FROM is_madre) AND da.is_active THEN 2 ELSE 0 END AS capacity
+  FROM decrypted_accounts da
 )
 SELECT
   da.id,
@@ -473,30 +447,32 @@ SELECT
   da.expiry_date,
   da.force_available,
   da.parent_account_id,
-  CASE
-    WHEN da.id IN (SELECT id FROM is_madre) THEN COALESCE(ub.main_used, 0)
-    ELSE COALESCE(ub.main_used, 0) + COALESCE(ub.extra_used, 0)
-  END AS profiles_used,
+  (
+    count(DISTINCT s.id) FILTER (WHERE s.status NOT IN ('cancelled', 'expired', 'rejected')) +
+    count(DISTINCT ci.id) FILTER (WHERE cs.status NOT IN ('cancelled', 'expired', 'rejected'))
+  ) AS profiles_used,
   CASE
     WHEN da.force_available THEN
       greatest(
-        da.total_profiles - (
-          CASE WHEN da.id IN (SELECT id FROM is_madre) THEN COALESCE(ub.main_used, 0)
-          ELSE COALESCE(ub.main_used, 0) + COALESCE(ub.extra_used, 0) END
+        ec.capacity - (
+          count(DISTINCT s.id) FILTER (WHERE s.status NOT IN ('cancelled', 'expired', 'rejected')) +
+          count(DISTINCT ci.id) FILTER (WHERE cs.status NOT IN ('cancelled', 'expired', 'rejected'))
         ), 1
       )
     ELSE
-      da.total_profiles - (
-        CASE WHEN da.id IN (SELECT id FROM is_madre) THEN COALESCE(ub.main_used, 0)
-        ELSE COALESCE(ub.main_used, 0) + COALESCE(ub.extra_used, 0) END
+      ec.capacity - (
+        count(DISTINCT s.id) FILTER (WHERE s.status NOT IN ('cancelled', 'expired', 'rejected')) +
+        count(DISTINCT ci.id) FILTER (WHERE cs.status NOT IN ('cancelled', 'expired', 'rejected'))
       )
-  END AS profiles_available,
-  CASE WHEN da.id IN (SELECT id FROM is_madre) THEN COALESCE(ub.extra_used, 0) ELSE 0 END AS extra_profile_used,
-  CASE WHEN da.id IN (SELECT id FROM is_madre) AND da.is_active
-    THEN greatest(2 - COALESCE(ub.extra_used, 0), 0) ELSE 0 END AS extra_profile_available
+  END AS profiles_available
 FROM decrypted_accounts da
-LEFT JOIN usage_by_account ub ON ub.account_id = da.id
-WHERE public.has_role(auth.uid(), 'admin');
+JOIN effective_capacity ec ON ec.id = da.id
+LEFT JOIN public.subscriptions s ON s.provider_account_id = da.id
+LEFT JOIN public.combo_subscription_items ci ON ci.provider_account_id = da.id
+LEFT JOIN public.subscriptions cs ON cs.id = ci.subscription_id
+WHERE public.has_role(auth.uid(), 'admin')
+GROUP BY da.id, da.service_name, da.credential_email, da.total_profiles, da.is_active,
+         da.expiry_date, da.force_available, da.parent_account_id, ec.capacity;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.get_public_stock()
@@ -504,77 +480,45 @@ RETURNS TABLE(service_name text, profiles_available bigint)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path TO 'public', 'extensions'
 AS $function$
-WITH capacity AS (
-  SELECT pa.id, pa.service_name, pa.total_profiles, pa.force_available, pa.parent_account_id
-  FROM public.provider_accounts pa
-  WHERE pa.is_active = true
-),
-is_madre AS (
+WITH is_madre AS (
   SELECT DISTINCT parent_account_id AS id
   FROM public.provider_accounts
   WHERE parent_account_id IS NOT NULL
 ),
-sub_usage AS (
-  SELECT
-    s.provider_account_id AS account_id,
-    s.id AS sub_id,
-    COALESCE(lower(sv.account_type) LIKE '%perfil%' OR lower(sv.account_type) LIKE '%pantalla%', false) AS is_extra_profile
-  FROM public.subscriptions s
-  LEFT JOIN public.services sv ON sv.id = s.service_id
-  WHERE s.provider_account_id IS NOT NULL
-    AND s.status NOT IN ('cancelled', 'expired', 'rejected')
+capacity AS (
+  SELECT pa.id, pa.service_name,
+         pa.total_profiles + CASE WHEN pa.id IN (SELECT id FROM is_madre) THEN 2 ELSE 0 END AS total_profiles,
+         pa.force_available
+  FROM public.provider_accounts pa
+  WHERE pa.is_active = true
 ),
-combo_item_usage AS (
-  SELECT
-    ci.provider_account_id AS account_id,
-    ci.id AS sub_id,
-    COALESCE(lower(sv.account_type) LIKE '%perfil%' OR lower(sv.account_type) LIKE '%pantalla%', false) AS is_extra_profile
-  FROM public.combo_subscription_items ci
-  JOIN public.subscriptions cs ON cs.id = ci.subscription_id
-  LEFT JOIN public.services sv ON sv.id = ci.service_id
-  WHERE ci.provider_account_id IS NOT NULL
-    AND cs.status NOT IN ('cancelled', 'expired', 'rejected')
+individual_usage AS (
+  SELECT c.id, count(s.id) AS used
+  FROM capacity c
+  LEFT JOIN public.subscriptions s ON s.provider_account_id = c.id AND s.status NOT IN ('cancelled', 'expired', 'rejected')
+  GROUP BY c.id
 ),
-usage_all AS (
-  SELECT account_id, sub_id, is_extra_profile FROM sub_usage
-  UNION ALL
-  SELECT account_id, sub_id, is_extra_profile FROM combo_item_usage
-),
-usage_by_account AS (
-  SELECT
-    account_id,
-    count(*) FILTER (WHERE NOT is_extra_profile) AS main_used,
-    count(*) FILTER (WHERE is_extra_profile) AS extra_used
-  FROM usage_all
-  GROUP BY account_id
-),
-madre_extra AS (
-  SELECT im.id, greatest(2 - COALESCE(ub.extra_used, 0), 0) AS extra_available
-  FROM is_madre im
-  JOIN public.provider_accounts pa ON pa.id = im.id AND pa.is_active = true
-  LEFT JOIN usage_by_account ub ON ub.account_id = im.id
+combo_usage AS (
+  SELECT c.id, count(m.id) AS used
+  FROM capacity c
+  LEFT JOIN (
+    SELECT ci.id, ci.provider_account_id
+    FROM public.combo_subscription_items ci
+    JOIN public.subscriptions cs ON cs.id = ci.subscription_id
+    WHERE cs.status NOT IN ('cancelled', 'expired', 'rejected') AND ci.provider_account_id IS NOT NULL
+  ) m ON m.provider_account_id = c.id
+  GROUP BY c.id
 ),
 by_name AS (
   SELECT
     c.service_name,
     sum(c.total_profiles) AS total_profiles,
-    sum(
-      CASE WHEN c.id IN (SELECT id FROM is_madre) THEN COALESCE(ub.main_used, 0)
-      ELSE COALESCE(ub.main_used, 0) + COALESCE(ub.extra_used, 0) END
-    ) AS used,
+    sum(coalesce(iu.used, 0)) AS individual_used,
+    sum(coalesce(cu.used, 0)) AS combo_used,
     bool_or(c.force_available) AS force_available
   FROM capacity c
-  LEFT JOIN usage_by_account ub ON ub.account_id = c.id
-  GROUP BY c.service_name
-),
-madre_bonus_by_name AS (
-  SELECT c.service_name, sum(me.extra_available) AS bonus
-  FROM (
-    SELECT DISTINCT service_name, parent_account_id
-    FROM capacity
-    WHERE parent_account_id IS NOT NULL
-  ) c
-  JOIN madre_extra me ON me.id = c.parent_account_id
+  LEFT JOIN individual_usage iu ON iu.id = c.id
+  LEFT JOIN combo_usage cu ON cu.id = c.id
   GROUP BY c.service_name
 ),
 pending_individual AS (
@@ -617,12 +561,11 @@ SELECT
   bn.service_name,
   CASE
     WHEN bn.force_available THEN
-      greatest(bn.total_profiles + coalesce(mb.bonus, 0) - bn.used - coalesce(pn.pending_count, 0), 1)
+      greatest(bn.total_profiles - bn.individual_used - bn.combo_used - coalesce(pn.pending_count, 0), 1)
     ELSE
-      bn.total_profiles + coalesce(mb.bonus, 0) - bn.used - coalesce(pn.pending_count, 0)
+      bn.total_profiles - bn.individual_used - bn.combo_used - coalesce(pn.pending_count, 0)
   END AS profiles_available
 FROM by_name bn
-LEFT JOIN madre_bonus_by_name mb ON lower(btrim(mb.service_name)) = lower(btrim(bn.service_name))
 LEFT JOIN pending_by_name pn ON lower(btrim(pn.service_name)) = lower(btrim(bn.service_name));
 $function$;
 ```

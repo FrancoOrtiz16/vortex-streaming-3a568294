@@ -46,25 +46,24 @@ interface ProviderStock {
   profiles_used: number;
   profiles_available: number;
   force_available: boolean;
-  /** Estos tres campos pueden faltar si la migración de stock de cuenta madre
-   *  todavía no se corrió en la base — por eso son opcionales. */
+  /** Puede faltar si la migración de stock de cuenta madre todavía no se
+   *  corrió en la base — por eso es opcional. */
   parent_account_id?: string | null;
-  extra_profile_used?: number;
-  extra_profile_available?: number;
 }
 
 // Métricas de stock derivadas de una cuenta + su fila de provider_stock:
 // una sola definición usada por la tabla de escritorio y las tarjetas
 // móviles, para que ambas vistas muestren siempre los mismos números.
 // `parentStock` es la fila de stock de la cuenta madre vinculada (si hay):
-// cuando el cupo propio se agota, sus cupos extra libres (tope fijo 2)
-// se suman para decidir si esta cuenta está realmente agotada.
+// cuando el cupo propio se agota, sus cupos libres (que ya incluyen su
+// propio tope +2 fijo por ser madre) se suman para decidir si esta cuenta
+// está realmente agotada.
 function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock | undefined, parentStock?: ProviderStock) {
   const linked = stockData?.profiles_used || 0;
   const profilesUsed = stockData?.profiles_used ?? 0;
   const totalProfiles = stockData?.total_profiles ?? acc.total_profiles ?? 1;
   const profilesAvailable = stockData?.profiles_available ?? (totalProfiles - profilesUsed);
-  const extraFromParent = acc.parent_account_id ? (parentStock?.extra_profile_available ?? 0) : 0;
+  const extraFromParent = acc.parent_account_id ? Math.max(parentStock?.profiles_available ?? 0, 0) : 0;
   const combinedAvailable = profilesAvailable + extraFromParent;
   const isExhausted = combinedAvailable <= 0;
   const progressPercent = totalProfiles > 0 ? (profilesUsed / totalProfiles) * 100 : 0;
