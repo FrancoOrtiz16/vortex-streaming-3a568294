@@ -266,11 +266,13 @@ export function ManualSubscriptionModal({
 
     if (selectedService?.category === 'Combos') {
       setLoadingComboItems(true);
-      supabase
-        .from('combo_items')
-        .select('included_service_id, sort_order, services:included_service_id(id, name)')
-        .eq('combo_service_id', selectedService.id)
-        .order('sort_order', { ascending: true })
+      Promise.resolve(
+        supabase
+          .from('combo_items')
+          .select('included_service_id, sort_order, services:included_service_id(id, name)')
+          .eq('combo_service_id', selectedService.id)
+          .order('sort_order', { ascending: true }),
+      )
         .then(({ data, error }) => {
           if (error) {
             console.error('[ManualSubscriptionModal] Error fetching combo_items:', error);
