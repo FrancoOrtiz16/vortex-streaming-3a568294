@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send, KeyRound } from 'lucide-react';
+import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send, KeyRound, Users } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import {
@@ -96,6 +96,10 @@ export function StockSection() {
   const [editing, setEditing] = useState<AccountForm | null>(null);
   const [saving, setSaving] = useState(false);
   const [showPasswordId, setShowPasswordId] = useState<string | null>(null);
+  // Los 2 cupos fijos de perfil extra de la cuenta madre que se está editando,
+  // gestionados desde ACÁ (el lado de la madre) en vez de desde cada cuenta
+  // hija por separado: cada posición es el id de la cuenta que ocupa ese cupo.
+  const [madreSlots, setMadreSlots] = useState<(string | null)[]>([null, null]);
 
   const fetchAccounts = async () => {
     setLoading(true);
@@ -166,6 +170,7 @@ export function StockSection() {
 
   const openNewAccountForm = () => {
     setEditing({ service_name: '', credential_email: '', credential_password: '', provider_id: '', expiry_date: null, notes: '', total_profiles: 1, force_available: false, parent_account_id: null });
+    setMadreSlots([null, null]);
     setFormOpen(true);
   };
 
@@ -187,6 +192,8 @@ export function StockSection() {
       force_available: acc.force_available ?? false,
       parent_account_id: acc.parent_account_id ?? null,
     });
+    const currentChildren = accounts.filter((a) => a.parent_account_id === acc.id).map((a) => a.id);
+    setMadreSlots([currentChildren[0] ?? null, currentChildren[1] ?? null]);
     setFormOpen(true);
   };
 
@@ -314,6 +321,29 @@ export function StockSection() {
           .eq('id', accountId);
         if (parentError && !isSchemaCacheMissingColumnError(parentError)) {
           console.warn('[StockSection] No se pudo guardar la cuenta madre vinculada:', parentError);
+        }
+
+        // Los 2 cupos de perfil extra se gestionan desde acá (lado madre):
+        // se compara contra quiénes eran sus hijas antes de guardar y se
+        // actualiza el `parent_account_id` de cada una que cambió.
+        const previousChildrenIds = editing.id
+          ? accounts.filter((a) => a.parent_account_id === editing.id).map((a) => a.id)
+          : [];
+        const newChildrenIds = madreSlots.filter((id): id is string => Boolean(id));
+        const toUnlink = previousChildrenIds.filter((id) => !newChildrenIds.includes(id));
+        const toLink = newChildrenIds.filter((id) => !previousChildrenIds.includes(id));
+
+        if (toUnlink.length || toLink.length) {
+          const results = await Promise.all([
+            ...toUnlink.map((id) =>
+              supabase.from('provider_accounts').update({ parent_account_id: null }).eq('id', id)),
+            ...toLink.map((id) =>
+              supabase.from('provider_accounts').update({ parent_account_id: accountId }).eq('id', id)),
+          ]);
+          const slotError = results.find((r) => r.error)?.error;
+          if (slotError && !isSchemaCacheMissingColumnError(slotError)) {
+            console.warn('[StockSection] No se pudieron guardar los cupos de perfil extra:', slotError);
+          }
         }
       }
 
@@ -445,7 +475,8 @@ export function StockSection() {
               <p className="text-xs text-muted-foreground mt-1">
                 Para perfiles extra (ej. "Netflix Perfil") que en realidad viven dentro de una cuenta completa
                 (ej. "Netflix Completa Premium"). Cuando el cupo propio de este perfil extra se agote, se usarán
-                automáticamente los cupos extra de esa cuenta madre (tope fijo de 2 por cuenta).
+                automáticamente los cupos extra de esa cuenta madre (tope fijo de 2 por cuenta). También podés
+                gestionar esto al revés, desde la sección "Cupos de perfil extra" al editar la cuenta madre.
               </p>
             </DrawerField>
 
@@ -481,6 +512,50 @@ export function StockSection() {
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary resize-none"
               />
             </DrawerField>
+          </DrawerSection>
+        )}
+
+        {editing && (
+          <DrawerSection icon={Users} title="Cupos de perfil extra (2 fijos)">
+            <DrawerField label="" full>
+              <p className="text-xs text-muted-foreground -mt-1 mb-2">
+                Esta cuenta siempre tiene 2 cupos fijos para prestarle a otras cuentas de perfil extra cuando
+                se les agote su propio cupo. Elegí acá qué cuentas ocupan esos 2 cupos — el cupo se marca lleno
+                apenas la cuenta elegida supera su propio total, y el uso ya incluye lo vendido dentro de combos.
+              </p>
+            </DrawerField>
+            {[0, 1].map((slotIndex) => {
+              const otherSlotId = madreSlots[1 - slotIndex];
+              return (
+                <DrawerField key={slotIndex} label={`Cupo ${slotIndex + 1}`} full>
+                  <select
+                    value={madreSlots[slotIndex] ?? ''}
+                    onChange={(e) => setMadreSlots((prev) => {
+                      const next = [...prev];
+                      next[slotIndex] = e.target.value || null;
+                      return next;
+                    })}
+                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="">Vacío</option>
+                    {accounts
+                      .filter((a) => a.id !== editing.id && a.id !== otherSlotId)
+                      .map((a) => {
+                        const st = stockById[a.id];
+                        const usedLabel = st ? `${st.profiles_used}/${st.total_profiles}` : `${a.total_profiles} total`;
+                        const otherParentNote = a.parent_account_id && a.parent_account_id !== editing.id
+                          ? ' — vinculada a otra cuenta madre'
+                          : '';
+                        return (
+                          <option key={a.id} value={a.id}>
+                            {a.service_name} — {a.credential_email} ({usedLabel}){otherParentNote}
+                          </option>
+                        );
+                      })}
+                  </select>
+                </DrawerField>
+              );
+            })}
           </DrawerSection>
         )}
       </AdminDrawer>
