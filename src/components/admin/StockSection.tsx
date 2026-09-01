@@ -58,7 +58,7 @@ interface ProviderStock {
 // cuando el cupo propio se agota, sus cupos libres (que ya incluyen su
 // propio tope +2 fijo por ser madre) se suman para decidir si esta cuenta
 // está realmente agotada.
-function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock | undefined, parentStock?: ProviderStock) {
+function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock | undefined, parentStock?: ProviderStock, isMadre?: boolean) {
   const linked = stockData?.profiles_used || 0;
   const profilesUsed = stockData?.profiles_used ?? 0;
   const totalProfiles = stockData?.total_profiles ?? acc.total_profiles ?? 1;
@@ -66,6 +66,10 @@ function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock |
   const extraFromParent = acc.parent_account_id ? Math.max(parentStock?.profiles_available ?? 0, 0) : 0;
   const combinedAvailable = profilesAvailable + extraFromParent;
   const isExhausted = combinedAvailable <= 0;
+  // Los 2 cupos fijos de perfil extra que esta cuenta aporta por ser madre:
+  // se ocupan recién cuando el uso supera su propio cupo (total_profiles).
+  const madreExtraUsed = isMadre ? Math.min(Math.max(profilesUsed - totalProfiles, 0), 2) : 0;
+  const madreExtraAvailable = isMadre ? 2 - madreExtraUsed : 0;
   const progressPercent = totalProfiles > 0 ? (profilesUsed / totalProfiles) * 100 : 0;
   const barColor = progressPercent >= 90
     ? 'var(--admin-red)'
@@ -79,7 +83,7 @@ function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock |
       })()
     : '—';
 
-  return { linked, profilesUsed, totalProfiles, profilesAvailable, extraFromParent, combinedAvailable, isExhausted, progressPercent, barColor, expiryDisplay };
+  return { linked, profilesUsed, totalProfiles, profilesAvailable, extraFromParent, combinedAvailable, isExhausted, madreExtraUsed, madreExtraAvailable, progressPercent, barColor, expiryDisplay };
 }
 
 export function StockSection() {
@@ -509,7 +513,8 @@ export function StockSection() {
                 ) : (
                   accounts.map((acc) => {
                     const parentStock = acc.parent_account_id ? stockById[acc.parent_account_id] : undefined;
-                    const { linked, profilesUsed, totalProfiles, extraFromParent, isExhausted, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email], parentStock);
+                    const isMadre = accounts.some((a) => a.parent_account_id === acc.id);
+                    const { linked, profilesUsed, totalProfiles, extraFromParent, isExhausted, madreExtraUsed, madreExtraAvailable, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email], parentStock, isMadre);
                     const sem = semaforo(acc.expiry_date);
                     const parentLabel = parentAccountLabel(acc.parent_account_id);
 
@@ -541,6 +546,9 @@ export function StockSection() {
                               <div className="text-xs text-muted-foreground tnum">
                                 {profilesUsed}/{totalProfiles} perfiles
                                 {extraFromParent > 0 && <span> · +{extraFromParent} en cuenta madre</span>}
+                                {isMadre && (
+                                  <span> · cupos perfil extra: {madreExtraUsed}/2{madreExtraAvailable <= 0 ? ' (lleno)' : ''}</span>
+                                )}
                               </div>
                             </div>
                             {isExhausted && (
@@ -613,7 +621,8 @@ export function StockSection() {
         ) : (
           accounts.map((acc) => {
             const parentStock = acc.parent_account_id ? stockById[acc.parent_account_id] : undefined;
-            const { linked, profilesUsed, totalProfiles, extraFromParent, isExhausted, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email], parentStock);
+            const isMadre = accounts.some((a) => a.parent_account_id === acc.id);
+            const { linked, profilesUsed, totalProfiles, extraFromParent, isExhausted, madreExtraUsed, madreExtraAvailable, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email], parentStock, isMadre);
             const sem = semaforo(acc.expiry_date);
             const parentLabel = parentAccountLabel(acc.parent_account_id);
 
@@ -643,6 +652,7 @@ export function StockSection() {
                     <span className="tnum">
                       {profilesUsed}/{totalProfiles} perfiles &middot; {linked} vinculados
                       {extraFromParent > 0 && <> &middot; +{extraFromParent} en madre</>}
+                      {isMadre && <> &middot; perfil extra: {madreExtraUsed}/2{madreExtraAvailable <= 0 ? ' (lleno)' : ''}</>}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {isExhausted && <span className="status-chip danger whitespace-nowrap">Agotado</span>}
