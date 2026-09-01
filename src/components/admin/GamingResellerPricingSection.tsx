@@ -132,20 +132,27 @@ export function GamingResellerPricingSection() {
 
       const resellerIds = ((rolesData ?? []) as Array<{ user_id: string }>).map((r) => r.user_id);
 
+      const sameValue = (a: number | null, b: number | null) =>
+        a === null || b === null ? a === b : Math.abs(a - b) < 1e-9;
+      const changedResellerIds = new Set<string>();
+
       if (resellerIds.length > 0) {
         const { data: existingRows, error: existingError } = await supabase
           .from('gaming_reseller_prices')
-          .select('reseller_id, gaming_product_id')
+          .select('reseller_id, gaming_product_id, custom_price, discount_percent')
           .in('reseller_id', resellerIds);
 
         if (existingError) {
           throw new Error(existingError.message);
         }
 
-        const existingKeys = new Set(
-          ((existingRows ?? []) as Array<{ reseller_id: string; gaming_product_id: string }>).map(
-            (r) => `${r.reseller_id}::${r.gaming_product_id}`,
-          ),
+        const existingByKey = new Map(
+          ((existingRows ?? []) as Array<{
+            reseller_id: string;
+            gaming_product_id: string;
+            custom_price: number | null;
+            discount_percent: number | null;
+          }>).map((r) => [`${r.reseller_id}::${r.gaming_product_id}`, r]),
         );
 
         const inserts: Array<{ reseller_id: string; gaming_product_id: string; custom_price: number | null; discount_percent: number | null }> = [];
@@ -154,10 +161,19 @@ export function GamingResellerPricingSection() {
         for (const payload of defaultsPayload) {
           const resellersToUpdate: string[] = [];
           for (const resellerId of resellerIds) {
-            if (existingKeys.has(`${resellerId}::${payload.gaming_product_id}`)) {
+            const key = `${resellerId}::${payload.gaming_product_id}`;
+            const existing = existingByKey.get(key);
+            if (existing) {
+              const changed =
+                !sameValue(existing.custom_price, payload.custom_price) ||
+                !sameValue(existing.discount_percent, payload.discount_percent);
+              if (changed) {
+                changedResellerIds.add(resellerId);
+              }
               resellersToUpdate.push(resellerId);
             } else {
               inserts.push({ reseller_id: resellerId, ...payload });
+              changedResellerIds.add(resellerId);
             }
           }
           if (resellersToUpdate.length > 0) {
@@ -197,6 +213,14 @@ export function GamingResellerPricingSection() {
         });
         return next;
       });
+
+      if (changedResellerIds.size > 0) {
+        supabase.functions
+          .invoke('send-reseller-price-push', { body: { resellerIds: Array.from(changedResellerIds) } })
+          .catch((err) => {
+            console.error('[GamingResellerPricingSection] Error enviando aviso de precios', err);
+          });
+      }
 
       toast.success(
         resellerIds.length > 0
