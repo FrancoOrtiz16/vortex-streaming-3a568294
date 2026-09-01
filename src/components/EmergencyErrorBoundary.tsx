@@ -1,5 +1,6 @@
 import React, { ReactNode } from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
+import { isChunkLoadError, recoverFromChunkLoadError } from '@/lib/chunkLoadRecovery';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -42,6 +43,15 @@ export class EmergencyErrorBoundary extends React.Component<
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('[EmergencyErrorBoundary] Component stack:', errorInfo.componentStack);
+
+    // Un deploy nuevo borró del servidor el chunk que este bundle (ya en
+    // memoria) intentaba pedir — "Reintentar" el render no sirve porque
+    // seguiría pidiendo el mismo chunk viejo. Solo recargar la página trae
+    // un index.html actualizado con los hashes vigentes.
+    if (isChunkLoadError(error) && recoverFromChunkLoadError()) {
+      return;
+    }
+
     const newCount = this.state.errorCount + 1;
     this.setState({ errorCount: newCount });
 
@@ -51,6 +61,10 @@ export class EmergencyErrorBoundary extends React.Component<
   }
 
   handleReset = () => {
+    if (this.state.error && isChunkLoadError(this.state.error)) {
+      window.location.reload();
+      return;
+    }
     console.log('[EmergencyErrorBoundary] Resetting error state');
     this.setState({
       hasError: false,
@@ -87,14 +101,19 @@ export class EmergencyErrorBoundary extends React.Component<
 
       // Mostrar error amigable dependiendo del nivel
       if (level === 'page') {
+        const isStaleChunk = error ? isChunkLoadError(error) : false;
         return (
           <div className="min-h-screen bg-[#030303] text-white flex flex-col">
             <div className="flex-1 flex items-center justify-center px-4">
               <div className="text-center">
                 <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
-                <h2 className="text-xl font-bold mb-2">Error en la página</h2>
+                <h2 className="text-xl font-bold mb-2">
+                  {isStaleChunk ? 'Hay una versión nueva disponible' : 'Error en la página'}
+                </h2>
                 <p className="text-muted-foreground mb-4 max-w-md">
-                  {error?.message || 'Algo salió mal. Por favor intenta recargar.'}
+                  {isStaleChunk
+                    ? 'Actualizamos la aplicación mientras la tenías abierta. Recarga para ver la versión más reciente.'
+                    : error?.message || 'Algo salió mal. Por favor intenta recargar.'}
                 </p>
                 <button
                   onClick={this.handleReset}

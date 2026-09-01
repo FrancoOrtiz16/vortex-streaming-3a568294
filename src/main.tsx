@@ -4,8 +4,15 @@ import "./index.css";
 import App from "./App.tsx";
 import { registerServiceWorker } from "./lib/registerServiceWorker";
 import { installZoomRepaintFix } from "./lib/zoomRepaintFix";
+import { installChunkLoadRecovery, clearChunkLoadRecoveryFlag } from "./lib/chunkLoadRecovery";
+
+installChunkLoadRecovery();
 
 createRoot(document.getElementById("root")!).render(<App />);
+
+// Si llegamos hasta acá, el bundle actual cargó bien — habilita de nuevo la
+// auto-recarga por si el próximo deploy vuelve a dejar un chunk desactualizado.
+clearChunkLoadRecoveryFlag();
 
 registerServiceWorker();
 installZoomRepaintFix();
