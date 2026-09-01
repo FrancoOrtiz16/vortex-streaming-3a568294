@@ -222,11 +222,24 @@ export function ResellerPricingSection() {
       );
 
       if (changedResellerIds.size > 0) {
-        supabase.functions
-          .invoke('send-reseller-price-push', { body: { resellerIds: Array.from(changedResellerIds) } })
-          .catch((err) => {
-            console.error('[ResellerPricingSection] Error enviando aviso de precios', err);
+        void (async () => {
+          // `invoke` no lanza: devuelve { error }. Se revisa explícitamente
+          // para poder avisar al admin si el push no salió.
+          const { data, error } = await supabase.functions.invoke('send-reseller-price-push', {
+            body: { resellerIds: Array.from(changedResellerIds) },
           });
+          if (error) {
+            console.error('[ResellerPricingSection] Error enviando aviso de precios', error);
+            toast.error('Precios guardados, pero no se pudo enviar el aviso push a los resellers');
+            return;
+          }
+          const sent = Number((data as { sent?: number } | null)?.sent ?? 0);
+          if (sent > 0) {
+            toast.success(`Aviso push enviado a ${sent} dispositivo${sent === 1 ? '' : 's'}`);
+          } else {
+            toast.info('Precios guardados. Ningún reseller tiene notificaciones activadas.');
+          }
+        })();
       }
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Error desconocido guardando precios');

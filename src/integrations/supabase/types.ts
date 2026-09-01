@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.4"
+    PostgrestVersion: "14.5"
   }
   public: {
     Tables: {
@@ -608,6 +608,7 @@ export type Database = {
           custom_price: number | null
           delivered_at: string | null
           delivered_by: string | null
+          discount_percentage: number | null
           email: string | null
           gaming_product_id: string | null
           gift_card_data: string | null
@@ -616,6 +617,7 @@ export type Database = {
           owner_id: string | null
           player_id: string | null
           product_name: string
+          promo_code_id: string | null
           quantity: number
           receipt_url: string | null
           reseller_sale_price: number | null
@@ -633,6 +635,7 @@ export type Database = {
           custom_price?: number | null
           delivered_at?: string | null
           delivered_by?: string | null
+          discount_percentage?: number | null
           email?: string | null
           gaming_product_id?: string | null
           gift_card_data?: string | null
@@ -641,6 +644,7 @@ export type Database = {
           owner_id?: string | null
           player_id?: string | null
           product_name: string
+          promo_code_id?: string | null
           quantity?: number
           receipt_url?: string | null
           reseller_sale_price?: number | null
@@ -658,6 +662,7 @@ export type Database = {
           custom_price?: number | null
           delivered_at?: string | null
           delivered_by?: string | null
+          discount_percentage?: number | null
           email?: string | null
           gaming_product_id?: string | null
           gift_card_data?: string | null
@@ -666,6 +671,7 @@ export type Database = {
           owner_id?: string | null
           player_id?: string | null
           product_name?: string
+          promo_code_id?: string | null
           quantity?: number
           receipt_url?: string | null
           reseller_sale_price?: number | null
@@ -690,6 +696,13 @@ export type Database = {
             referencedRelation: "tenant_owners"
             referencedColumns: ["user_id"]
           },
+          {
+            foreignKeyName: "gaming_topup_orders_promo_code_id_fkey"
+            columns: ["promo_code_id"]
+            isOneToOne: false
+            referencedRelation: "promo_codes"
+            referencedColumns: ["id"]
+          },
         ]
       }
       orders: {
@@ -699,8 +712,11 @@ export type Database = {
           expiry_date: string | null
           id: string
           notes: string | null
+          owner_credit_consumed_percentage: number | null
           owner_id: string
           product_name: string
+          promo_code_id: string | null
+          promo_discount_percentage: number | null
           status: string
           total: number
           updated_at: string
@@ -712,8 +728,11 @@ export type Database = {
           expiry_date?: string | null
           id?: string
           notes?: string | null
+          owner_credit_consumed_percentage?: number | null
           owner_id?: string
           product_name: string
+          promo_code_id?: string | null
+          promo_discount_percentage?: number | null
           status?: string
           total: number
           updated_at?: string
@@ -725,8 +744,11 @@ export type Database = {
           expiry_date?: string | null
           id?: string
           notes?: string | null
+          owner_credit_consumed_percentage?: number | null
           owner_id?: string
           product_name?: string
+          promo_code_id?: string | null
+          promo_discount_percentage?: number | null
           status?: string
           total?: number
           updated_at?: string
@@ -739,6 +761,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "tenant_owners"
             referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "orders_promo_code_id_fkey"
+            columns: ["promo_code_id"]
+            isOneToOne: false
+            referencedRelation: "promo_codes"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -801,6 +830,9 @@ export type Database = {
           is_renewal: boolean | null
           method: string | null
           notes: string | null
+          owner_credit_consumed_percentage: number | null
+          promo_code_id: string | null
+          promo_discount_percentage: number | null
           receipt_url: string | null
           status: string
           subscription_id: string | null
@@ -815,6 +847,9 @@ export type Database = {
           is_renewal?: boolean | null
           method?: string | null
           notes?: string | null
+          owner_credit_consumed_percentage?: number | null
+          promo_code_id?: string | null
+          promo_discount_percentage?: number | null
           receipt_url?: string | null
           status?: string
           subscription_id?: string | null
@@ -829,6 +864,9 @@ export type Database = {
           is_renewal?: boolean | null
           method?: string | null
           notes?: string | null
+          owner_credit_consumed_percentage?: number | null
+          promo_code_id?: string | null
+          promo_discount_percentage?: number | null
           receipt_url?: string | null
           status?: string
           subscription_id?: string | null
@@ -841,6 +879,13 @@ export type Database = {
             columns: ["gaming_order_id"]
             isOneToOne: false
             referencedRelation: "gaming_topup_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_history_promo_code_id_fkey"
+            columns: ["promo_code_id"]
+            isOneToOne: false
+            referencedRelation: "promo_codes"
             referencedColumns: ["id"]
           },
         ]
@@ -890,6 +935,8 @@ export type Database = {
           is_active: boolean | null
           is_verified: boolean | null
           owner_id: string
+          pending_discount_percentage: number
+          pending_discount_updated_at: string | null
           phone: string | null
           profile_phone: string | null
           updated_at: string
@@ -904,6 +951,8 @@ export type Database = {
           is_active?: boolean | null
           is_verified?: boolean | null
           owner_id?: string
+          pending_discount_percentage?: number
+          pending_discount_updated_at?: string | null
           phone?: string | null
           profile_phone?: string | null
           updated_at?: string
@@ -918,6 +967,8 @@ export type Database = {
           is_active?: boolean | null
           is_verified?: boolean | null
           owner_id?: string
+          pending_discount_percentage?: number
+          pending_discount_updated_at?: string | null
           phone?: string | null
           profile_phone?: string | null
           updated_at?: string
@@ -933,6 +984,90 @@ export type Database = {
             referencedColumns: ["user_id"]
           },
         ]
+      }
+      promo_code_redemptions: {
+        Row: {
+          created_at: string
+          customer_user_id: string
+          discount_percentage_applied: number
+          id: string
+          order_id: string | null
+          owner_reward_percentage_credited: number
+          promo_code_id: string
+        }
+        Insert: {
+          created_at?: string
+          customer_user_id: string
+          discount_percentage_applied: number
+          id?: string
+          order_id?: string | null
+          owner_reward_percentage_credited: number
+          promo_code_id: string
+        }
+        Update: {
+          created_at?: string
+          customer_user_id?: string
+          discount_percentage_applied?: number
+          id?: string
+          order_id?: string | null
+          owner_reward_percentage_credited?: number
+          promo_code_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "promo_code_redemptions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "promo_code_redemptions_promo_code_id_fkey"
+            columns: ["promo_code_id"]
+            isOneToOne: false
+            referencedRelation: "promo_codes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      promo_codes: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          max_uses: number
+          owner_user_id: string
+          reward_percentage: number
+          updated_at: string
+          uses_count: number
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          max_uses: number
+          owner_user_id: string
+          reward_percentage?: number
+          updated_at?: string
+          uses_count?: number
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          max_uses?: number
+          owner_user_id?: string
+          reward_percentage?: number
+          updated_at?: string
+          uses_count?: number
+        }
+        Relationships: []
       }
       provider_accounts: {
         Row: {
@@ -1173,6 +1308,24 @@ export type Database = {
           updated_at?: string
           user_agent?: string | null
           user_id?: string
+        }
+        Relationships: []
+      }
+      rate_limit_counters: {
+        Row: {
+          count: number
+          key: string
+          window_start: string
+        }
+        Insert: {
+          count?: number
+          key: string
+          window_start: string
+        }
+        Update: {
+          count?: number
+          key?: string
+          window_start?: string
         }
         Relationships: []
       }
@@ -1493,6 +1646,7 @@ export type Database = {
           credential_email: string | null
           credential_password: string | null
           custom_price: number | null
+          discount_percentage: number | null
           duration_days: number
           id: string
           last_renewal: string | null
@@ -1500,6 +1654,7 @@ export type Database = {
           owner_id: string
           profile_name: string | null
           profile_pin: string | null
+          promo_code_id: string | null
           provider_account_id: string | null
           receipt_url: string | null
           renewal_requested_at: string | null
@@ -1519,6 +1674,7 @@ export type Database = {
           credential_email?: string | null
           credential_password?: string | null
           custom_price?: number | null
+          discount_percentage?: number | null
           duration_days?: number
           id?: string
           last_renewal?: string | null
@@ -1526,6 +1682,7 @@ export type Database = {
           owner_id?: string
           profile_name?: string | null
           profile_pin?: string | null
+          promo_code_id?: string | null
           provider_account_id?: string | null
           receipt_url?: string | null
           renewal_requested_at?: string | null
@@ -1545,6 +1702,7 @@ export type Database = {
           credential_email?: string | null
           credential_password?: string | null
           custom_price?: number | null
+          discount_percentage?: number | null
           duration_days?: number
           id?: string
           last_renewal?: string | null
@@ -1552,6 +1710,7 @@ export type Database = {
           owner_id?: string
           profile_name?: string | null
           profile_pin?: string | null
+          promo_code_id?: string | null
           provider_account_id?: string | null
           receipt_url?: string | null
           renewal_requested_at?: string | null
@@ -1572,6 +1731,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "tenant_owners"
             referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "subscriptions_promo_code_id_fkey"
+            columns: ["promo_code_id"]
+            isOneToOne: false
+            referencedRelation: "promo_codes"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "subscriptions_provider_account_id_fkey"
@@ -1658,6 +1824,11 @@ export type Database = {
         Args: { key: string; val: string }
         Returns: string
       }
+      check_and_increment_rate_limit: {
+        Args: { _key: string; _max_count: number; _window_seconds: number }
+        Returns: boolean
+      }
+      consume_pending_discount: { Args: { p_user_id: string }; Returns: number }
       current_tenant_owner: { Args: never; Returns: string }
       delete_user_by_id: {
         Args: { target_user_id: string }
@@ -1679,6 +1850,25 @@ export type Database = {
           active_count: number
         }[]
       }
+      get_active_profile_revenue_by_email: {
+        Args: { p_emails: string[] }
+        Returns: {
+          account_email: string
+          priced_count: number
+          total_revenue: number
+        }[]
+      }
+      get_combo_items_credentials: {
+        Args: { _subscription_id: string }
+        Returns: {
+          credential_email: string
+          credential_password: string
+          id: string
+          profile_name: string
+          profile_pin: string
+          service_name: string
+        }[]
+      }
       get_combo_stock: {
         Args: never
         Returns: {
@@ -1694,17 +1884,6 @@ export type Database = {
           included_service_id: string
           included_service_name: string
           profiles_available: number
-        }[]
-      }
-      get_combo_items_credentials: {
-        Args: { _subscription_id: string }
-        Returns: {
-          credential_email: string
-          credential_password: string
-          id: string
-          profile_name: string
-          profile_pin: string
-          service_name: string
         }[]
       }
       get_default_tenant_owner: { Args: never; Returns: string }
@@ -1829,6 +2008,31 @@ export type Database = {
       }
       is_maintenance_mode: { Args: never; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      preview_promo_code: {
+        Args: {
+          p_cart_item_count: number
+          p_code: string
+          p_customer_user_id: string
+        }
+        Returns: {
+          discount_percentage: number
+          promo_code_id: string
+          reason: string
+          valid: boolean
+        }[]
+      }
+      redeem_promo_code: {
+        Args: {
+          p_cart_item_count: number
+          p_code: string
+          p_customer_user_id: string
+          p_order_id: string
+        }
+        Returns: {
+          discount_percentage: number
+          promo_code_id: string
+        }[]
+      }
       reset_user_password: {
         Args: { new_password: string; target_user_id: string }
         Returns: undefined
@@ -1857,20 +2061,34 @@ export type Database = {
         Args: { _comment: string; _rating: number; _service_id: string }
         Returns: string
       }
-      upsert_provider_account: {
-        Args: {
-          _credential_email: string
-          _credential_password: string
-          _expiry_date: string
-          _force_available?: boolean
-          _id: string
-          _notes: string
-          _provider_id: string
-          _service_name: string
-          _total_profiles: number
-        }
-        Returns: string
-      }
+      upsert_provider_account:
+        | {
+            Args: {
+              _credential_email: string
+              _credential_password: string
+              _expiry_date: string
+              _id: string
+              _notes: string
+              _provider_id: string
+              _service_name: string
+              _total_profiles: number
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              _credential_email: string
+              _credential_password: string
+              _expiry_date: string
+              _force_available?: boolean
+              _id: string
+              _notes: string
+              _provider_id: string
+              _service_name: string
+              _total_profiles: number
+            }
+            Returns: string
+          }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user" | "reseller"
