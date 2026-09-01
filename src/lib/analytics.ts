@@ -1,5 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { Json } from '@/integrations/supabase/types';
+import { isBotUserAgent } from '@/lib/botDetection';
 
 const SESSION_STORAGE_KEY = 'vortex_analytics_session_id';
 
@@ -38,6 +39,7 @@ interface TrackOptions {
 
 async function insertEvent(eventType: 'page_view' | 'action', path: string, options: TrackOptions) {
   if (shouldSkipTracking(path)) return;
+  if (typeof navigator !== 'undefined' && isBotUserAgent(navigator.userAgent)) return;
 
   try {
     await supabase.from('page_events').insert({

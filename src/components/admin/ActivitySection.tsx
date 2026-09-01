@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
 import { FilterChip } from './FilterChip';
+import { isBotUserAgent } from '@/lib/botDetection';
 
 type PageEvent = Tables<'page_events'>;
 
@@ -59,6 +60,7 @@ interface ActivityGroup {
 
 export function ActivitySection() {
   const [events, setEvents] = useState<PageEvent[]>([]);
+  const [botFilteredCount, setBotFilteredCount] = useState(0);
   const [profileNames, setProfileNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -79,7 +81,13 @@ export function ActivitySection() {
       return;
     }
 
-    const allRows = (data as PageEvent[]) || [];
+    const rawRows = (data as PageEvent[]) || [];
+    // El tracker ya evita grabar bots conocidos desde ahora, pero esto
+    // también limpia filas viejas que ya estaban en la tabla antes de ese
+    // filtro (y cualquier evento insertado directo a la API sin pasar por
+    // la app).
+    const allRows = rawRows.filter(r => !isBotUserAgent(r.user_agent));
+    setBotFilteredCount(rawRows.length - allRows.length);
     const userIds = Array.from(new Set(allRows.map(r => r.user_id).filter(Boolean))) as string[];
 
     // Un admin puede navegar la tienda para probarla, pero eso nunca debe
@@ -204,7 +212,7 @@ export function ActivitySection() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-1.5">
         <div className="flex items-center gap-3">
           <Activity className="w-5 h-5 text-primary" />
           <h2 className="font-display font-bold text-xl">Actividad de visitantes</h2>
@@ -214,6 +222,13 @@ export function ActivitySection() {
           Actualizar
         </button>
       </div>
+      <p className="text-xs text-muted-foreground mb-6">
+        No incluye tu propia navegación como admin ni bots/crawlers/monitores conocidos
+        {botFilteredCount > 0 && (
+          <> — <span className="text-white/70">{botFilteredCount} evento{botFilteredCount === 1 ? '' : 's'} de bot{botFilteredCount === 1 ? '' : 's'} filtrado{botFilteredCount === 1 ? '' : 's'}</span> en los últimos {HISTORY_DAYS} días</>
+        )}
+        .
+      </p>
 
       <div className="kpis">
         <MetricTile label="Visitas hoy" value={visitsToday} />
