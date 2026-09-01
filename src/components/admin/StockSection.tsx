@@ -21,10 +21,11 @@ interface ProviderAccount {
   created_at: string;
   total_profiles: number;
   force_available: boolean;
-  /** Además de su cupo propio (total_profiles), esta cuenta presta 2 cupos
-   *  fijos de perfil extra a clientes del mismo producto (dentro o fuera de
-   *  combos) cuando su cupo propio ya está lleno. */
-  offers_extra_profile_slots: boolean;
+  /** Si está seteado, esta cuenta presta 2 cupos fijos más al SERVICIO del
+   *  catálogo indicado acá (no necesariamente el mismo que "service_name" de
+   *  esta cuenta) — ej. la cuenta de Netflix Perfil de elizabeth puede
+   *  prestarle cupo al producto "Perfil Extra", que es un servicio distinto. */
+  extra_profile_target_service: string | null;
   /** Correo del cliente que ocupa cada uno de esos 2 cupos extra (o null si está libre). */
   extra_profile_email_1: string | null;
   extra_profile_email_2: string | null;
@@ -40,7 +41,7 @@ interface AccountForm {
   notes?: string;
   total_profiles: number;
   force_available: boolean;
-  offers_extra_profile_slots: boolean;
+  extra_profile_target_service: string;
   extra_profile_email_1: string;
   extra_profile_email_2: string;
 }
@@ -53,7 +54,7 @@ interface ProviderStock {
   profiles_available: number;
   force_available: boolean;
   /** Pueden faltar si la migración de cupos extra todavía no se corrió en la base. */
-  offers_extra_profile_slots?: boolean;
+  extra_profile_target_service?: string | null;
   extra_profile_email_1?: string | null;
   extra_profile_email_2?: string | null;
 }
@@ -61,15 +62,15 @@ interface ProviderStock {
 // Métricas de stock derivadas de una cuenta + su fila de provider_stock:
 // una sola definición usada por la tabla de escritorio y las tarjetas
 // móviles, para que ambas vistas muestren siempre los mismos números.
-// `profiles_available` ya viene calculado desde la base incluyendo el +2
-// fijo cuando la cuenta ofrece cupos extra, así que acá no hay que sumar nada más.
+// El cupo extra NO afecta el cupo propio de esta cuenta (es capacidad
+// dedicada a otro servicio) — acá solo se muestra a modo informativo.
 function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock | undefined) {
   const linked = stockData?.profiles_used || 0;
   const profilesUsed = stockData?.profiles_used ?? 0;
   const totalProfiles = stockData?.total_profiles ?? acc.total_profiles ?? 1;
   const profilesAvailable = stockData?.profiles_available ?? (totalProfiles - profilesUsed);
   const isExhausted = profilesAvailable <= 0;
-  const offersExtraSlots = stockData?.offers_extra_profile_slots ?? acc.offers_extra_profile_slots ?? false;
+  const extraTargetService = stockData?.extra_profile_target_service ?? acc.extra_profile_target_service ?? null;
   const extraEmail1 = stockData?.extra_profile_email_1 ?? acc.extra_profile_email_1 ?? null;
   const extraEmail2 = stockData?.extra_profile_email_2 ?? acc.extra_profile_email_2 ?? null;
   const extraUsed = (extraEmail1 ? 1 : 0) + (extraEmail2 ? 1 : 0);
@@ -86,7 +87,7 @@ function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock |
       })()
     : '—';
 
-  return { linked, profilesUsed, totalProfiles, profilesAvailable, isExhausted, offersExtraSlots, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay };
+  return { linked, profilesUsed, totalProfiles, profilesAvailable, isExhausted, extraTargetService, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay };
 }
 
 export function StockSection() {
@@ -109,18 +110,18 @@ export function StockSection() {
       return;
     }
 
-    const rows = (data as Omit<ProviderAccount, 'offers_extra_profile_slots' | 'extra_profile_email_1' | 'extra_profile_email_2'>[]) || [];
+    const rows = (data as Omit<ProviderAccount, 'extra_profile_target_service' | 'extra_profile_email_1' | 'extra_profile_email_2'>[]) || [];
 
     // Los cupos extra no viajan en el RPC de desencriptado (no lo controlamos
     // acá) — se traen aparte con un select directo, ya que no son datos sensibles.
     const { data: extraData, error: extraError } = await supabase
       .from('provider_accounts')
-      .select('id, offers_extra_profile_slots, extra_profile_email_1, extra_profile_email_2');
-    const extraById: Record<string, Pick<ProviderAccount, 'offers_extra_profile_slots' | 'extra_profile_email_1' | 'extra_profile_email_2'>> = {};
+      .select('id, extra_profile_target_service, extra_profile_email_1, extra_profile_email_2');
+    const extraById: Record<string, Pick<ProviderAccount, 'extra_profile_target_service' | 'extra_profile_email_1' | 'extra_profile_email_2'>> = {};
     if (!extraError && extraData) {
-      (extraData as Array<{ id: string; offers_extra_profile_slots: boolean | null; extra_profile_email_1: string | null; extra_profile_email_2: string | null }>).forEach((row) => {
+      (extraData as Array<{ id: string; extra_profile_target_service: string | null; extra_profile_email_1: string | null; extra_profile_email_2: string | null }>).forEach((row) => {
         extraById[row.id] = {
-          offers_extra_profile_slots: Boolean(row.offers_extra_profile_slots),
+          extra_profile_target_service: row.extra_profile_target_service ?? null,
           extra_profile_email_1: row.extra_profile_email_1 ?? null,
           extra_profile_email_2: row.extra_profile_email_2 ?? null,
         };
@@ -131,7 +132,7 @@ export function StockSection() {
 
     setAccounts(rows.map((acc) => ({
       ...acc,
-      offers_extra_profile_slots: extraById[acc.id]?.offers_extra_profile_slots ?? false,
+      extra_profile_target_service: extraById[acc.id]?.extra_profile_target_service ?? null,
       extra_profile_email_1: extraById[acc.id]?.extra_profile_email_1 ?? null,
       extra_profile_email_2: extraById[acc.id]?.extra_profile_email_2 ?? null,
     })));
@@ -175,7 +176,7 @@ export function StockSection() {
     setEditing({
       service_name: '', credential_email: '', credential_password: '', provider_id: '', expiry_date: null,
       notes: '', total_profiles: 1, force_available: false,
-      offers_extra_profile_slots: false, extra_profile_email_1: '', extra_profile_email_2: '',
+      extra_profile_target_service: '', extra_profile_email_1: '', extra_profile_email_2: '',
     });
     setFormOpen(true);
   };
@@ -196,7 +197,7 @@ export function StockSection() {
       notes: acc.notes || '',
       total_profiles: acc.total_profiles || 1,
       force_available: acc.force_available ?? false,
-      offers_extra_profile_slots: acc.offers_extra_profile_slots ?? false,
+      extra_profile_target_service: acc.extra_profile_target_service ?? '',
       extra_profile_email_1: acc.extra_profile_email_1 ?? '',
       extra_profile_email_2: acc.extra_profile_email_2 ?? '',
     });
@@ -320,12 +321,13 @@ export function StockSection() {
       // guardan aparte con un update directo a la tabla.
       const accountId = editing.id || (upsertedId as string | null);
       if (accountId) {
+        const targetService = editing.extra_profile_target_service.trim() || null;
         const { error: extraError } = await supabase
           .from('provider_accounts')
           .update({
-            offers_extra_profile_slots: editing.offers_extra_profile_slots,
-            extra_profile_email_1: editing.extra_profile_email_1.trim() || null,
-            extra_profile_email_2: editing.extra_profile_email_2.trim() || null,
+            extra_profile_target_service: targetService,
+            extra_profile_email_1: targetService ? (editing.extra_profile_email_1.trim() || null) : null,
+            extra_profile_email_2: targetService ? (editing.extra_profile_email_2.trim() || null) : null,
           })
           .eq('id', accountId);
         if (extraError && !isSchemaCacheMissingColumnError(extraError)) {
@@ -476,21 +478,28 @@ export function StockSection() {
 
         {editing && (
           <DrawerSection icon={Users} title="Cupos extra de perfil (2 fijos)">
-            <DrawerField label="Ofrece cupo extra de perfil" full>
-              <div className="flex items-start justify-between gap-4 rounded-xl border border-border bg-secondary/40 px-3 py-3">
-                <p className="text-xs text-muted-foreground">
-                  Además de su cupo propio ("Perfiles totales"), esta cuenta presta 2 cupos fijos más a clientes
-                  del mismo producto cuando su cupo propio ya está lleno (cuenta también lo vendido dentro de combos).
-                </p>
-                <Switch
-                  checked={editing.offers_extra_profile_slots}
-                  onCheckedChange={(checked) => setEditing((p) => p && ({ ...p, offers_extra_profile_slots: checked }))}
-                  aria-label="Ofrece cupo extra de perfil"
-                />
-              </div>
+            <DrawerField label="¿A qué servicio del catálogo aplican estos 2 cupos?" full>
+              <select
+                value={editing.extra_profile_target_service}
+                onChange={(e) => setEditing((p) => p && ({ ...p, extra_profile_target_service: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                <option value="">No presta cupo extra a otro servicio</option>
+                {editing.extra_profile_target_service && !serviceOptions.includes(editing.extra_profile_target_service) && (
+                  <option value={editing.extra_profile_target_service}>{editing.extra_profile_target_service}</option>
+                )}
+                {serviceOptions.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground mt-1">
+                Esta cuenta presta 2 cupos fijos más al servicio elegido (puede ser un producto distinto al suyo
+                propio, ej. la cuenta de "Netflix Perfil" de elizabeth le presta cupo a "Perfil Extra") — no afecta
+                su propio cupo ("Perfiles totales"), es capacidad aparte. Cuenta también lo vendido dentro de combos.
+              </p>
             </DrawerField>
 
-            {editing.offers_extra_profile_slots && (
+            {editing.extra_profile_target_service && (
               <>
                 <DrawerField label="Cupo extra 1 — correo del cliente">
                   <input
@@ -513,8 +522,8 @@ export function StockSection() {
                 <DrawerField label="" full>
                   <p className="text-[11px] text-muted-foreground -mt-2">
                     Podés escribirlos vos a mano acá, o se llenan solos con el correo que puso el cliente en el
-                    checkout apenas se le asigna esta cuenta desde una suscripción (incluye compras dentro de combos).
-                    Cuando los 2 cupos tengan correo, esta cuenta se marca sin stock.
+                    checkout apenas se le asigna esta cuenta desde una suscripción de "{editing.extra_profile_target_service}"
+                    (incluye compras dentro de combos). Cuando los 2 cupos tengan correo, ese servicio se marca sin stock.
                   </p>
                 </DrawerField>
               </>
@@ -550,16 +559,16 @@ export function StockSection() {
                   </tr>
                 ) : (
                   accounts.map((acc) => {
-                    const { linked, profilesUsed, totalProfiles, isExhausted, offersExtraSlots, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
+                    const { linked, profilesUsed, totalProfiles, isExhausted, extraTargetService, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
                     const sem = semaforo(acc.expiry_date);
 
                     return (
                       <tr key={acc.id} className="">
                         <td className="font-medium text-foreground" data-l="Servicio">
                           {acc.service_name}
-                          {offersExtraSlots && (
+                          {extraTargetService && (
                             <div className="text-[11px] font-normal text-muted-foreground mt-0.5">
-                              Cupo extra: {extraEmail1 || 'vacío'} · {extraEmail2 || 'vacío'}
+                              Presta cupo a "{extraTargetService}": {extraEmail1 || 'vacío'} · {extraEmail2 || 'vacío'}
                             </div>
                           )}
                         </td>
@@ -580,7 +589,7 @@ export function StockSection() {
                               </div>
                               <div className="text-xs text-muted-foreground tnum">
                                 {profilesUsed}/{totalProfiles} perfiles
-                                {offersExtraSlots && (
+                                {extraTargetService && (
                                   <span> · cupo extra: {extraUsed}/2{extraUsed >= 2 ? ' (lleno)' : ''}</span>
                                 )}
                               </div>
@@ -654,7 +663,7 @@ export function StockSection() {
           <div className="admin-card p-4 text-center text-sm text-muted-foreground">No hay cuentas registradas.</div>
         ) : (
           accounts.map((acc) => {
-            const { linked, profilesUsed, totalProfiles, isExhausted, offersExtraSlots, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
+            const { linked, profilesUsed, totalProfiles, isExhausted, extraTargetService, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
             const sem = semaforo(acc.expiry_date);
 
             return (
@@ -663,7 +672,7 @@ export function StockSection() {
                   <div className="min-w-0">
                     <div className="font-semibold text-sm leading-5 truncate">{acc.service_name}</div>
                     <div className="text-xs text-muted-foreground mt-0.5 truncate">{acc.credential_email}</div>
-                    {offersExtraSlots && (
+                    {extraTargetService && (
                       <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
                         Cupo extra: {extraEmail1 || 'vacío'} · {extraEmail2 || 'vacío'}
                       </div>
@@ -684,7 +693,7 @@ export function StockSection() {
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span className="tnum">
                       {profilesUsed}/{totalProfiles} perfiles &middot; {linked} vinculados
-                      {offersExtraSlots && <> &middot; cupo extra: {extraUsed}/2{extraUsed >= 2 ? ' (lleno)' : ''}</>}
+                      {extraTargetService && <> &middot; cupo extra: {extraUsed}/2{extraUsed >= 2 ? ' (lleno)' : ''}</>}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {isExhausted && <span className="status-chip danger whitespace-nowrap">Agotado</span>}

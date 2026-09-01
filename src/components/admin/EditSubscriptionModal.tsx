@@ -65,9 +65,7 @@ export function EditSubscriptionModal({
     credential_password: string;
     profiles_available: number;
     force_available: boolean;
-    total_profiles: number;
-    profiles_used: number;
-    offers_extra_profile_slots: boolean;
+    extra_profile_target_service: string | null;
     extra_profile_email_1: string | null;
     extra_profile_email_2: string | null;
   }>>([]);
@@ -288,9 +286,7 @@ export function EditSubscriptionModal({
                 credential_password: (acc.credential_password ?? '') as string,
                 profiles_available: Number(stock?.profiles_available ?? 0),
                 force_available: Boolean(acc.force_available),
-                total_profiles: Number(stock?.total_profiles ?? acc.total_profiles ?? 0),
-                profiles_used: Number(stock?.profiles_used ?? 0),
-                offers_extra_profile_slots: Boolean(stock?.offers_extra_profile_slots),
+                extra_profile_target_service: (stock?.extra_profile_target_service ?? null) as string | null,
                 extra_profile_email_1: (stock?.extra_profile_email_1 ?? null) as string | null,
                 extra_profile_email_2: (stock?.extra_profile_email_2 ?? null) as string | null,
               };
@@ -919,15 +915,12 @@ export function EditSubscriptionModal({
     return a.includes(b) || b.includes(a);
   };
 
-  // Si la cuenta elegida ya usó su cupo propio y ofrece cupo extra de perfil,
-  // esta asignación es uno de esos 2 cupos extra — se llena solo con el
+  // Si la cuenta elegida presta cupo extra al servicio que se está entregando,
+  // esta asignación ocupa uno de esos 2 cupos extra — se llena solo con el
   // correo que puso el cliente en el checkout (sea suscripción suelta o
   // dentro de un combo), sin que el admin tenga que ir a tipearlo aparte.
-  const maybeFillExtraProfileSlot = async (acc: typeof providerAccountsPool[number]) => {
-    if (!acc.offers_extra_profile_slots) return;
-    const extraUsed = (acc.extra_profile_email_1 ? 1 : 0) + (acc.extra_profile_email_2 ? 1 : 0);
-    const ownUsed = acc.profiles_used - extraUsed;
-    if (ownUsed < acc.total_profiles) return; // todavía queda cupo propio, no hace falta usar el extra
+  const maybeFillExtraProfileSlot = async (acc: typeof providerAccountsPool[number] & { isOverflow?: boolean }) => {
+    if (!acc.isOverflow) return;
 
     const slotField = !acc.extra_profile_email_1 ? 'extra_profile_email_1' : (!acc.extra_profile_email_2 ? 'extra_profile_email_2' : null);
     if (!slotField) return; // los 2 cupos extra ya están llenos
@@ -951,9 +944,28 @@ export function EditSubscriptionModal({
     targetServiceName: string,
     onPick: (email: string, password: string) => void,
   ) => {
-    const matches = providerAccountsPool
+    const directMatches = providerAccountsPool
       .filter((acc) => matchesProviderService(acc.service_name, targetServiceName))
-      .sort((a, b) => b.profiles_available - a.profiles_available);
+      .map((acc) => ({ ...acc, isOverflow: false }));
+
+    // Cuentas de OTRO servicio que prestan cupo extra a este (ej. la cuenta
+    // de "Netflix Perfil" de elizabeth puede prestarle 2 cupos a "Perfil
+    // Extra") — se ofrecen como opción adicional mientras les quede algún
+    // cupo libre.
+    const directIds = new Set(directMatches.map((acc) => acc.id));
+    const overflowMatches = providerAccountsPool
+      .filter((acc) =>
+        !directIds.has(acc.id) &&
+        acc.extra_profile_target_service &&
+        matchesProviderService(acc.extra_profile_target_service, targetServiceName) &&
+        (!acc.extra_profile_email_1 || !acc.extra_profile_email_2))
+      .map((acc) => ({ ...acc, isOverflow: true }));
+
+    const freeExtraSlots = (acc: typeof providerAccountsPool[number]) =>
+      (acc.extra_profile_email_1 ? 0 : 1) + (acc.extra_profile_email_2 ? 0 : 1);
+
+    const matches = [...directMatches, ...overflowMatches]
+      .sort((a, b) => (b.isOverflow ? freeExtraSlots(b) : b.profiles_available) - (a.isOverflow ? freeExtraSlots(a) : a.profiles_available));
 
     if (matches.length === 0) return null;
 
@@ -977,7 +989,9 @@ export function EditSubscriptionModal({
           {matches.map((acc) => (
             <option key={acc.id} value={acc.id}>
               {acc.credential_email} —{' '}
-              {acc.profiles_available > 0 || acc.force_available
+              {acc.isOverflow
+                ? `cupo extra: ${freeExtraSlots(acc)} libres`
+                : acc.profiles_available > 0 || acc.force_available
                 ? `${acc.profiles_available} disponibles`
                 : 'Agotado'}
             </option>

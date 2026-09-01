@@ -1081,7 +1081,7 @@ export type Database = {
           id: string
           is_active: boolean | null
           notes: string | null
-          offers_extra_profile_slots: boolean
+          extra_profile_target_service: string | null
           parent_account_id: string | null
           provider_id: string | null
           service_name: string
@@ -1099,7 +1099,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           notes?: string | null
-          offers_extra_profile_slots?: boolean
+          extra_profile_target_service?: string | null
           parent_account_id?: string | null
           provider_id?: string | null
           service_name: string
@@ -1117,7 +1117,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           notes?: string | null
-          offers_extra_profile_slots?: boolean
+          extra_profile_target_service?: string | null
           parent_account_id?: string | null
           provider_id?: string | null
           service_name?: string
@@ -1957,7 +1957,7 @@ export type Database = {
           force_available: boolean
           id: string
           is_active: boolean
-          offers_extra_profile_slots: boolean
+          extra_profile_target_service: string | null
           profiles_available: number
           profiles_used: number
           service_name: string
