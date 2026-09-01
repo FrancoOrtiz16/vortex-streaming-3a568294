@@ -153,9 +153,18 @@ Deno.serve(async (req: Request) => {
     // Dos vías de acceso legítimas y ninguna más:
     // 1) Los triggers de la base de datos, que mandan un secreto compartido.
     // 2) Un admin autenticado (botón de prueba / envío manual del panel).
-    const triggerSecret = Deno.env.get('PUSH_TRIGGER_SECRET');
     const providedSecret = req.headers.get('x-push-trigger-secret');
-    const isInternalTrigger = Boolean(triggerSecret && providedSecret && providedSecret === triggerSecret);
+    let isInternalTrigger = false;
+    if (providedSecret) {
+      const { data: secretRow } = await admin
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'push_trigger_secret')
+        .maybeSingle();
+      const expected = Deno.env.get('PUSH_TRIGGER_SECRET') || secretRow?.value || '';
+      isInternalTrigger = Boolean(expected) && providedSecret === expected;
+    }
+
 
     if (!isInternalTrigger) {
       const authHeader = req.headers.get('Authorization');
