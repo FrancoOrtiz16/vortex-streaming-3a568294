@@ -366,6 +366,22 @@ export function UsersSection() {
     setCurrentPage(1);
   };
 
+  const handleCopyNoServiceList = async () => {
+    if (noServiceProfiles.length === 0) {
+      toast.error('No hay clientes sin servicio activo para copiar');
+      return;
+    }
+    const text = noServiceProfiles
+      .map((p) => `${p.display_name || p.email || 'Sin nombre'} — ${p.phone?.trim() || 'Sin WhatsApp'}`)
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`${noServiceProfiles.length} contactos copiados al portapapeles`);
+    } catch (e) {
+      toast.error('No se pudo copiar la lista');
+    }
+  };
+
   const handleCopyEmail = async (id: string, email: string) => {
     try {
       await navigator.clipboard.writeText(email);
@@ -544,6 +560,16 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
               <FilterChip active={serviceFilter === 'noService'} onClick={() => handleServiceFilterChange('noService')}>
                 Sin servicio activo ({noServiceProfiles.length})
               </FilterChip>
+              <button
+                type="button"
+                onClick={handleCopyNoServiceList}
+                disabled={noServiceProfiles.length === 0}
+                className="admin-btn disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Copia nombre y WhatsApp de todos los clientes sin servicio activo"
+              >
+                <Copy className="w-3.5 h-3.5 inline-block mr-1.5" />
+                Copiar sin servicio
+              </button>
               <div className="relative w-full max-w-sm">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
                 <input
