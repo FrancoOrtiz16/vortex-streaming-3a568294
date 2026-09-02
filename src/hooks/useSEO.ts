@@ -6,7 +6,9 @@ interface SEOOptions {
   title: string;
   description: string;
   path: string;
+  noindex?: boolean;
 }
+
 
 function setMetaTag(attr: 'name' | 'property', key: string, content: string) {
   let el = document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
@@ -29,7 +31,7 @@ function setCanonicalLink(href: string) {
 }
 
 /** Actualiza title, meta description y canonical según la ruta actual, ya que la app es una SPA sin SSR. */
-export function useSEO({ title, description, path }: SEOOptions) {
+export function useSEO({ title, description, path, noindex = false }: SEOOptions) {
   useEffect(() => {
     const url = `${SITE_URL}${path}`;
     document.title = title;
@@ -39,6 +41,8 @@ export function useSEO({ title, description, path }: SEOOptions) {
     setMetaTag('property', 'og:description', description);
     setMetaTag('name', 'twitter:description', description);
     setMetaTag('property', 'og:url', url);
+    setMetaTag('name', 'robots', noindex ? 'noindex, follow' : 'index, follow');
     setCanonicalLink(url);
-  }, [title, description, path]);
+  }, [title, description, path, noindex]);
 }
+

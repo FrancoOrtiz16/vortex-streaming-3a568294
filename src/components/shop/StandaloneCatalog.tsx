@@ -608,7 +608,7 @@ const StandaloneCatalog: React.FC = () => {
                 </div>
               )}
               <div>
-                <label className="text-xs text-muted-foreground mb-1.5 block">Número de WhatsApp</label>
+                <label htmlFor="vortex-onboarding-phone" className="text-xs text-muted-foreground mb-1.5 block">Número de WhatsApp</label>
                 <div className="flex gap-2">
                   <select
                     value={phoneCountryCode}
@@ -623,7 +623,9 @@ const StandaloneCatalog: React.FC = () => {
                     ))}
                   </select>
                   <input
+                    id="vortex-onboarding-phone"
                     type="tel"
+
                     inputMode="numeric"
                     autoComplete="tel-national"
                     value={phoneDigits}
@@ -668,9 +670,10 @@ const StandaloneCatalog: React.FC = () => {
                       : 'Actualizando...'}
                   </span>
                 </div>
-                <h1 className="font-display text-3xl font-bold text-white sm:text-5xl lg:text-6xl leading-tight">
+                <h2 className="font-display text-3xl font-bold text-white sm:text-5xl lg:text-6xl leading-tight">
                   Streaming, música <span className="text-[#5db8ff] drop-shadow-[0_0_18px_rgba(93,184,255,0.45)]">Y Combos</span>
-                </h1>
+                </h2>
+
                 <p className="mt-4 text-sm text-slate-300">
                   {isGamingTopupsTab
                     ? gamingTopupProducts.length
