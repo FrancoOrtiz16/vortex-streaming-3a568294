@@ -1112,11 +1112,11 @@ export type Database = {
           expiry_date: string | null
           extra_profile_email_1: string | null
           extra_profile_email_2: string | null
+          extra_profile_target_service: string | null
           force_available: boolean
           id: string
           is_active: boolean | null
           notes: string | null
-          extra_profile_target_service: string | null
           parent_account_id: string | null
           provider_id: string | null
           service_name: string
@@ -1130,11 +1130,11 @@ export type Database = {
           expiry_date?: string | null
           extra_profile_email_1?: string | null
           extra_profile_email_2?: string | null
+          extra_profile_target_service?: string | null
           force_available?: boolean
           id?: string
           is_active?: boolean | null
           notes?: string | null
-          extra_profile_target_service?: string | null
           parent_account_id?: string | null
           provider_id?: string | null
           service_name: string
@@ -1148,11 +1148,11 @@ export type Database = {
           expiry_date?: string | null
           extra_profile_email_1?: string | null
           extra_profile_email_2?: string | null
+          extra_profile_target_service?: string | null
           force_available?: boolean
           id?: string
           is_active?: boolean | null
           notes?: string | null
-          extra_profile_target_service?: string | null
           parent_account_id?: string | null
           provider_id?: string | null
           service_name?: string
@@ -1997,12 +1997,12 @@ export type Database = {
         Returns: {
           credential_email: string
           expiry_date: string
-          extra_profile_email_1: string | null
-          extra_profile_email_2: string | null
+          extra_profile_email_1: string
+          extra_profile_email_2: string
+          extra_profile_target_service: string
           force_available: boolean
           id: string
           is_active: boolean
-          extra_profile_target_service: string | null
           profiles_available: number
           profiles_used: number
           service_name: string
@@ -2178,12 +2178,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2207,11 +2207,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2232,11 +2232,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2257,11 +2257,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2274,11 +2274,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
