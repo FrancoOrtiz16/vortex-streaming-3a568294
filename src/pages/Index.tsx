@@ -15,10 +15,11 @@ const Index = () => {
   const location = useLocation();
 
   useSEO({
-    title: 'Vortex Streaming | Cuentas de Streaming Accesibles y Seguras',
-    description: 'Compra pantallas de Netflix, Disney+, Max, Spotify y más al mejor precio. Cuentas de streaming premium, seguras y con entrega inmediata.',
+    title: 'Cuentas de Streaming en Venezuela | Vortex Streaming',
+    description: 'Compra cuentas y pantallas de Netflix, Disney+, Max y Spotify en Venezuela. Pago móvil y transferencia en bolívares, entrega inmediata y soporte por WhatsApp.',
     path: '/',
   });
+
 
   useEffect(() => {
     const scrollTo = (location.state as any)?.scrollTo as string | undefined;

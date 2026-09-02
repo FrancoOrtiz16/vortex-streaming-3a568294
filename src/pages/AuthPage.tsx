@@ -8,6 +8,7 @@ import { lovable } from '@/integrations/lovable/index';
 import { useAuth } from '@/hooks/useAuth';
 import { TermsDialog } from '@/components/TermsDialog';
 import logo from '@/assets/vortex-logo.png';
+import { useSEO } from '@/hooks/useSEO';
 
 type AuthMode = 'login' | 'register';
 
@@ -23,6 +24,15 @@ const AuthPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, loading: authLoading } = useAuth();
+
+  useSEO({
+    title: mode === 'register' ? 'Crear cuenta | Vortex Streaming' : 'Iniciar sesión | Vortex Streaming',
+    description: mode === 'register'
+      ? 'Regístrate en Vortex Streaming para comprar cuentas de streaming y recargas de juegos con entrega inmediata.'
+      : 'Accede a tu cuenta de Vortex Streaming para ver tus suscripciones, credenciales y renovaciones.',
+    path: '/auth',
+    noindex: true,
+  });
 
   useEffect(() => {
     if (!authLoading && user) {

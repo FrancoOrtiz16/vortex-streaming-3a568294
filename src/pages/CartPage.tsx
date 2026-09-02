@@ -10,6 +10,7 @@ import CheckoutDialog from '@/components/shop/CheckoutDialog';
 import { CheckoutErrorBoundary } from '@/components/shop/CheckoutErrorBoundary';
 import { toast } from 'sonner';
 import { formatDurationLabel } from '@/lib/durationVariants';
+import { useSEO } from '@/hooks/useSEO';
 
 const PLAN_ADJECTIVES: Record<number, string> = {
   15: 'quincenal',
@@ -33,6 +34,13 @@ const CartPage = () => {
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const renewalItems = items.filter(item => item.product.renewal);
+
+  useSEO({
+    title: 'Tu carrito de compras | Vortex Streaming',
+    description: 'Revisa los servicios de streaming y recargas que agregaste, confirma el total en dólares o bolívares y completa tu compra.',
+    path: '/cart',
+    noindex: true,
+  });
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -139,6 +147,7 @@ const CartPage = () => {
                             <button
                               onClick={() => setQuantity(key, item.quantity - 1)}
                               disabled={item.quantity <= 1}
+                              aria-label={`Quitar una unidad de ${item.product.name}`}
                               className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                             >
                               <Minus className="w-3 h-3" />
@@ -146,6 +155,7 @@ const CartPage = () => {
                             <span className="w-8 text-center text-xs font-semibold">{item.quantity}</span>
                             <button
                               onClick={() => setQuantity(key, item.quantity + 1)}
+                              aria-label={`Agregar una unidad de ${item.product.name}`}
                               className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
                             >
                               <Plus className="w-3 h-3" />
@@ -164,6 +174,7 @@ const CartPage = () => {
 
                         <button
                           onClick={() => removeItem(key)}
+                          aria-label={`Eliminar ${item.product.name} del carrito`}
                           className="p-2 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -248,6 +259,7 @@ const CartPage = () => {
 
                 <button
                   onClick={() => { clear(); toast.info('Carrito vaciado'); }}
+                  aria-label="Vaciar carrito"
                   className="w-full flex items-center justify-center gap-1.5 text-xs text-muted-foreground hover:text-destructive transition-colors pt-1"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
