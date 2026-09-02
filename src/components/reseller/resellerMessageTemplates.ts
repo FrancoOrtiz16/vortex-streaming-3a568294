@@ -4,13 +4,15 @@ export type ResellerMessageTemplateType =
   | 'send_credentials'
   | 'notify_renewal'
   | 'notify_renewal_approved'
-  | 'price_catalog';
+  | 'price_catalog'
+  | 'gaming_price_catalog';
 
 export const TEMPLATE_TYPES: ResellerMessageTemplateType[] = [
   'send_credentials',
   'notify_renewal',
   'notify_renewal_approved',
   'price_catalog',
+  'gaming_price_catalog',
 ];
 
 /** Mensajes por suscripción, mostrados desde el botón "Mensajes" del dashboard. */
@@ -23,11 +25,15 @@ export const CLIENT_MESSAGE_TEMPLATE_TYPES: ResellerMessageTemplateType[] = [
 /** Mensaje de catálogo, mostrado desde "Editar mensaje" en la comparativa de precios. */
 export const PRICE_CATALOG_TEMPLATE_TYPES: ResellerMessageTemplateType[] = ['price_catalog'];
 
+/** Mensaje de catálogo gaming, mostrado desde "Editar mensaje" en la comparativa de precios gaming. */
+export const GAMING_PRICE_CATALOG_TEMPLATE_TYPES: ResellerMessageTemplateType[] = ['gaming_price_catalog'];
+
 export const TEMPLATE_LABELS: Record<ResellerMessageTemplateType, string> = {
   send_credentials: 'Enviar credenciales',
   notify_renewal: 'Notificar renovación',
   notify_renewal_approved: 'Renovación aprobada',
   price_catalog: 'Catálogo de precios',
+  gaming_price_catalog: 'Catálogo de precios gaming',
 };
 
 export const TEMPLATE_DESCRIPTIONS: Record<ResellerMessageTemplateType, string> = {
@@ -35,6 +41,7 @@ export const TEMPLATE_DESCRIPTIONS: Record<ResellerMessageTemplateType, string> 
   notify_renewal: 'Recordatorio para avisarle al cliente que su servicio está por vencer.',
   notify_renewal_approved: 'Aviso de que su renovación ya fue aprobada, con la nueva fecha de vencimiento.',
   price_catalog: 'Mensaje que copias y envías a tus clientes con tu lista de precios actual.',
+  gaming_price_catalog: 'Mensaje que copias y envías a tus clientes con tu lista de precios de recargas gaming.',
 };
 
 /** Tokens disponibles para usar dentro de cada tipo de plantilla. */
@@ -70,6 +77,10 @@ export const TEMPLATE_PLACEHOLDERS_BY_TYPE: Record<ResellerMessageTemplateType, 
   ],
   price_catalog: [
     { token: '{{lista_precios}}', description: 'Se reemplaza por tu lista de precios completa, agrupada por categoría' },
+    { token: '{{tasa}}', description: 'Tasa del día (Bs. por USD) configurada en el sistema' },
+  ],
+  gaming_price_catalog: [
+    { token: '{{lista_precios}}', description: 'Se reemplaza por tu lista de precios de recargas gaming, agrupada por juego' },
     { token: '{{tasa}}', description: 'Tasa del día (Bs. por USD) configurada en el sistema' },
   ],
 };
@@ -120,6 +131,15 @@ Hola {{cliente}}, tu renovación se ha procesado correctamente.
 🔐 Garantía total + atención personalizada ✅
 Soy tu proveedor de confianza 👩🏻‍💻💫
 👩🏻‍💻 ¡Escríbeme y activa hoy mismo! 💫`,
+  gaming_price_catalog: `🎮 VORTEX GAMING 🎮
+🕹️ Recargas para tus juegos favoritos
+💎 Diamantes, UC y más al mejor precio 💯🔥
+
+{{lista_precios}}
+
+🔐 Entrega rápida + atención personalizada ✅
+Soy tu proveedor de confianza 👩🏻‍💻💫
+👩🏻‍💻 ¡Escríbeme y recarga hoy mismo! 💫`,
 };
 
 export const getDurationLabel = (days?: number | null): string => {

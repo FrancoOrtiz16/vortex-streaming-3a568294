@@ -516,6 +516,41 @@ export type Database = {
           },
         ]
       }
+      gaming_reseller_catalog_prices: {
+        Row: {
+          created_at: string
+          gaming_product_id: string
+          id: string
+          reseller_id: string
+          sale_price: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          gaming_product_id: string
+          id?: string
+          reseller_id: string
+          sale_price: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          gaming_product_id?: string
+          id?: string
+          reseller_id?: string
+          sale_price?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gaming_reseller_catalog_prices_gaming_product_id_fkey"
+            columns: ["gaming_product_id"]
+            isOneToOne: false
+            referencedRelation: "gaming_products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gaming_reseller_price_defaults: {
         Row: {
           created_at: string
