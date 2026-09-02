@@ -89,6 +89,7 @@ Deno.serve(async (req) => {
             verified_at: new Date().toISOString(),
           }),
         })
+        .eq('user_id', payment.user_id)
         .in('subscription_id', payment.subscription_ids);
       if (historyError) console.warn('[binance-pay-verify] payment_history warn:', historyError.message);
     }
