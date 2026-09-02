@@ -1,0 +1,1 @@
+REVOKE ALL ON FUNCTION public.enforce_subscription_price_on_insert() FROM PUBLIC, anon, authenticated;
