@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
 
     const { data: payment } = await adminClient
       .from('binance_payments')
-      .select('id, status, subscription_ids, merchant_trade_no')
+      .select('id, user_id, status, subscription_ids, merchant_trade_no')
       .eq('merchant_trade_no', merchantTradeNo)
       .maybeSingle();
 
@@ -106,6 +106,7 @@ Deno.serve(async (req) => {
               verified_at: new Date().toISOString(),
             }),
           })
+          .eq('user_id', payment.user_id)
           .in('subscription_id', payment.subscription_ids);
       }
     }
