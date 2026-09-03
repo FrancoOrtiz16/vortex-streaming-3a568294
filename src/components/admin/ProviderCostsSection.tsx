@@ -35,6 +35,7 @@ interface ProviderCost {
   sale_price_per_profile?: number | null;
   linked_subscription_id?: string | null;
   provider_id?: string | null;
+  provider_account_id?: string | null;
 }
 
 interface ProviderCostForm {
@@ -50,6 +51,13 @@ interface ProviderCostForm {
   sale_price_per_profile?: number;
   linked_subscription_id?: string | null;
   provider_id?: string | null;
+  provider_account_id?: string | null;
+}
+
+interface ProviderAccountOption {
+  id: string;
+  service_name: string;
+  credential_email: string;
 }
 
 interface Provider {
@@ -96,6 +104,7 @@ const emptyCost: ProviderCostForm = {
   sale_price_per_profile: 0,
   linked_subscription_id: null,
   provider_id: null,
+  provider_account_id: null,
 };
 
 const moneyFormatter = new Intl.NumberFormat('en-US', {
@@ -206,7 +215,7 @@ export function ProviderCostsSection() {
   const [servicePricesByName, setServicePricesByName] = useState<Record<string, number>>({});
   const [resellerPriceDefaults, setResellerPriceDefaults] = useState<ResellerPriceOverrideRow[]>([]);
   const [salePriceTouched, setSalePriceTouched] = useState(false);
-  const [accountsByService, setAccountsByService] = useState<Record<string, string>>({});
+  const [providerAccountOptions, setProviderAccountOptions] = useState<ProviderAccountOption[]>([]);
   const [activeCounts, setActiveCounts] = useState<Record<string, number>>({});
   const [revenueByEmail, setRevenueByEmail] = useState<Record<string, AccountRevenue>>({});
   const [buyerBreakdownByEmail, setBuyerBreakdownByEmail] = useState<Record<string, BuyerBreakdown>>({});
@@ -289,7 +298,7 @@ export function ProviderCostsSection() {
     setLoading(true);
     const { data, error } = await supabase
       .from('provider_costs')
-      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id, sale_price_per_profile, linked_subscription_id, provider_id')
+      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id, sale_price_per_profile, linked_subscription_id, provider_id, provider_account_id')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -344,6 +353,24 @@ export function ProviderCostsSection() {
     }
   };
 
+  // Cuentas reales de Stock (provider_accounts), desencriptadas vía RPC, para
+  // que "Cuenta completa" se vincule seleccionando en vez de tipeando el
+  // correo a mano — así no se puede desalinear con la suscripción real.
+  const fetchProviderAccountOptions = async () => {
+    const { data, error } = await supabase.rpc('get_provider_accounts_decrypted');
+    if (error || !data) {
+      setProviderAccountOptions([]);
+      return;
+    }
+    setProviderAccountOptions(
+      (data as Array<{ id: string; service_name: string; credential_email: string }>).map((acc) => ({
+        id: acc.id,
+        service_name: acc.service_name,
+        credential_email: acc.credential_email,
+      }))
+    );
+  };
+
   const fetchProviderAccountsAndActiveCounts = async () => {
     const { data: costsData, error: costsErr } = await supabase
       .from('provider_costs')
@@ -351,7 +378,6 @@ export function ProviderCostsSection() {
       .eq('tipo', 'account');
 
     if (costsErr || !costsData) {
-      setAccountsByService({});
       setActiveCounts({});
       setRevenueByEmail({});
       return;
@@ -362,8 +388,6 @@ export function ProviderCostsSection() {
       const email = row.account_email || '';
       if (email) emails.add(email);
     });
-
-    setAccountsByService({});
 
     if (emails.size === 0) {
       setActiveCounts({});
@@ -458,6 +482,7 @@ export function ProviderCostsSection() {
     fetchResellerPriceDefaults();
     fetchProviders();
     fetchProviderAccountsAndActiveCounts();
+    fetchProviderAccountOptions();
   }, []);
 
   // Precio reseller efectivo por servicio: precio base del catálogo con el
@@ -474,13 +499,13 @@ export function ProviderCostsSection() {
   }, [resellerPriceDefaults, servicePricesById]);
 
   // Autocompleta el precio de venta por perfil en cuanto se resuelve el
-  // servicio (por selección directa en tipo "profile" o por coincidencia de
-  // nombre en tipo "account"), salvo que el usuario ya lo haya tocado a mano.
+  // servicio (por selección directa en "Servicio vinculado" o, en filas
+  // viejas que todavía no tienen ese selector completado, por coincidencia
+  // de nombre), salvo que el usuario ya lo haya tocado a mano.
   useEffect(() => {
     if (!editing || salePriceTouched) return;
-    const resolvedServiceId = editing.tipo === 'profile'
-      ? editing.service_id
-      : serviceOptions.find(
+    const resolvedServiceId = editing.service_id
+      ?? serviceOptions.find(
           (svc) => svc.name.toLowerCase() === editing.service_name.trim().toLowerCase()
         )?.id;
     if (!resolvedServiceId) return;
@@ -551,13 +576,14 @@ export function ProviderCostsSection() {
   }, [activeCosts, activeCounts, linkedActiveMap, revenueByEmail]);
 
   // Mismo criterio que el autocompletado de "Precio de venta por perfil":
-  // resuelve el servicio del catálogo de una fila por su service_id (tipo
-  // "profile") o por coincidencia de nombre (tipo "account"), para poder
-  // aplicarle su precio de reseller y de cliente particular a la ganancia.
+  // resuelve el servicio del catálogo de una fila por su service_id (ya
+  // guardado, sea tipo "profile" o "account") y solo si una fila vieja
+  // todavía no lo tiene, cae a coincidencia de nombre como antes, para
+  // poder aplicarle su precio de reseller y de cliente particular a la
+  // ganancia.
   const getServiceIdForCost = useCallback(
-    (cost: ProviderCost) => (cost.tipo === 'profile'
-      ? cost.service_id ?? undefined
-      : serviceOptions.find((svc) => svc.name.toLowerCase() === cost.service_name.trim().toLowerCase())?.id),
+    (cost: ProviderCost) =>
+      cost.service_id ?? serviceOptions.find((svc) => svc.name.toLowerCase() === cost.service_name.trim().toLowerCase())?.id,
     [serviceOptions]
   );
 
@@ -614,6 +640,19 @@ export function ProviderCostsSection() {
     });
   };
 
+  // Al elegir una cuenta real de Stock, el correo se toma de ahí (fuente de
+  // verdad) en vez de tipearse: ya no puede desalinearse con la cuenta real
+  // que usan las suscripciones.
+  const handleSelectProviderAccount = (accountId: string) => {
+    if (!accountId) {
+      setEditing((prev) => prev && ({ ...prev, provider_account_id: null }));
+      return;
+    }
+    const account = providerAccountOptions.find((a) => a.id === accountId);
+    if (!account) return;
+    setEditing((prev) => prev && ({ ...prev, provider_account_id: account.id, account_email: account.credential_email }));
+  };
+
   const handleSave = async () => {
     if (!editing) return;
     if (!editing.service_name.trim()) {
@@ -639,10 +678,11 @@ export function ProviderCostsSection() {
         is_active: editing.is_active,
         tipo: editing.tipo,
         account_email: editing.tipo === 'profile' ? null : (editing.account_email || null),
-        service_id: editing.tipo === 'profile' ? editing.service_id || null : null,
+        service_id: editing.service_id || null,
         sale_price_per_profile: editing.sale_price_per_profile || 0,
         linked_subscription_id: editing.tipo === 'profile' ? (editing.linked_subscription_id || null) : null,
         provider_id: editing.provider_id || null,
+        provider_account_id: editing.tipo === 'account' ? (editing.provider_account_id || null) : null,
       };
 
       if (editing.id) {
@@ -679,6 +719,7 @@ export function ProviderCostsSection() {
       sale_price_per_profile: cost.sale_price_per_profile ?? 0,
       linked_subscription_id: cost.linked_subscription_id ?? null,
       provider_id: cost.provider_id ?? null,
+      provider_account_id: cost.provider_account_id ?? null,
     });
     setSalePriceTouched((cost.sale_price_per_profile ?? 0) > 0);
     if (cost.linked_subscription_id) {
@@ -849,24 +890,27 @@ export function ProviderCostsSection() {
                   </p>
                 )}
               </DrawerField>
+              <DrawerField label="Servicio vinculado">
+                <select
+                  value={editing.service_id ?? ''}
+                  onChange={(e) =>
+                    setEditing((prev) => prev && ({ ...prev, service_id: e.target.value || null }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                >
+                  <option value="">Selecciona un servicio</option>
+                  {serviceOptions.map((service) => (
+                    <option key={service.id} value={service.id}>
+                      {service.name}{service.plan_type ? ` · ${service.plan_type}` : ''}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Define qué precio de reseller/cliente se usa para calcular la ganancia — ya no depende de que el nombre de arriba coincida exacto con el catálogo.
+                </p>
+              </DrawerField>
               {editing.tipo === 'profile' && (
                 <>
-                  <DrawerField label="Servicio vinculado">
-                    <select
-                      value={editing.service_id ?? ''}
-                      onChange={(e) =>
-                        setEditing((prev) => prev && ({ ...prev, service_id: e.target.value || null }))
-                      }
-                      className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                    >
-                      <option value="">Selecciona un servicio</option>
-                      {serviceOptions.map((service) => (
-                        <option key={service.id} value={service.id}>
-                          {service.name}{service.plan_type ? ` · ${service.plan_type}` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </DrawerField>
                   <DrawerField label="ID del servicio (opcional — vincula a una suscripción específica)">
                     <input
                       value={subscriptionCodeInput}
@@ -917,15 +961,35 @@ export function ProviderCostsSection() {
                 </DrawerField>
               )}
               {editing.tipo === 'account' && (
-                <DrawerField label="Correo de la cuenta">
-                  <input
-                    type="email"
-                    placeholder="cuenta@ejemplo.com"
-                    value={editing.account_email ?? ''}
-                    onChange={(e) => setEditing((prev) => prev && ({ ...prev, account_email: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                  />
-                </DrawerField>
+                <>
+                  <DrawerField label="Cuenta de Stock (recomendado)" full>
+                    <select
+                      value={editing.provider_account_id ?? ''}
+                      onChange={(e) => handleSelectProviderAccount(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                    >
+                      <option value="">Escribir correo manualmente…</option>
+                      {providerAccountOptions.map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.service_name} · {acc.credential_email}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Vincula esta fila a una cuenta real de Stock: el correo se completa solo y ya no se puede desalinear por un typo.
+                    </p>
+                  </DrawerField>
+                  <DrawerField label="Correo de la cuenta">
+                    <input
+                      type="email"
+                      placeholder="cuenta@ejemplo.com"
+                      readOnly={!!editing.provider_account_id}
+                      value={editing.account_email ?? ''}
+                      onChange={(e) => setEditing((prev) => prev && ({ ...prev, account_email: e.target.value }))}
+                      className={`w-full px-3 py-2 rounded-xl text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors ${editing.provider_account_id ? 'bg-background/70 cursor-not-allowed' : 'bg-secondary'}`}
+                    />
+                  </DrawerField>
+                </>
               )}
               <DrawerField label="Precio de venta por perfil ($)">
                 <input

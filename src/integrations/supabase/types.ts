@@ -1199,6 +1199,7 @@ export type Database = {
           notes: string | null
           owner_id: string | null
           profiles_per_account: number
+          provider_account_id: string | null
           provider_id: string | null
           sale_price_per_profile: number | null
           service_id: string | null
@@ -1217,6 +1218,7 @@ export type Database = {
           notes?: string | null
           owner_id?: string | null
           profiles_per_account?: number
+          provider_account_id?: string | null
           provider_id?: string | null
           sale_price_per_profile?: number | null
           service_id?: string | null
@@ -1235,6 +1237,7 @@ export type Database = {
           notes?: string | null
           owner_id?: string | null
           profiles_per_account?: number
+          provider_account_id?: string | null
           provider_id?: string | null
           sale_price_per_profile?: number | null
           service_id?: string | null
@@ -1256,6 +1259,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "tenant_owners"
             referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "provider_costs_provider_account_id_fkey"
+            columns: ["provider_account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_accounts"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "provider_costs_provider_id_fkey"
