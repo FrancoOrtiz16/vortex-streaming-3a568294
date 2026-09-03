@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useSEO } from '@/hooks/useSEO';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -7,6 +8,12 @@ import { supabase } from '@/integrations/supabase/client';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 const ProfilePage = () => {
+  useSEO({
+    title: 'Mi Perfil | Vortex Streaming',
+    description: 'Perfil de usuario de Vortex Streaming: datos de contacto y número de WhatsApp.',
+    path: '/profile',
+    noindex: true,
+  });
   const { user } = useAuth();
   const navigate = useNavigate();
   const [phone, setPhone] = useState('');

@@ -1,4 +1,5 @@
   import { useEffect, useState, type CSSProperties } from 'react';
+  import { useSEO } from '@/hooks/useSEO';
   import { motion } from 'framer-motion';
   import { Shield, Lock, AlertTriangle, Search } from 'lucide-react';
   import { useNavigate, useLocation, Routes, Route, Navigate } from 'react-router-dom';
@@ -62,6 +63,12 @@
 
 
   export default function AdminAccess() {
+    useSEO({
+      title: 'Panel de Administración | Vortex Streaming',
+      description: 'Panel de administración de Vortex Streaming.',
+      path: '/admin-access',
+      noindex: true,
+    });
     const { user, loading, isAdmin, signOut } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();

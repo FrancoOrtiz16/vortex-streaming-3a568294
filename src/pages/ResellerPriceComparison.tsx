@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useSEO } from '@/hooks/useSEO';
 import { Copy, Loader2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
 import Header from '@/components/Header';
@@ -12,6 +13,12 @@ import { buildPriceListBlock } from '@/components/reseller/resellerCatalogMessag
 import { PRICE_CATALOG_TEMPLATE_TYPES, renderMessageTemplate } from '@/components/reseller/resellerMessageTemplates';
 
 export default function ResellerPriceComparison() {
+  useSEO({
+    title: 'Comparativa de Precios de Streaming | Vortex Streaming',
+    description: 'Comparativa de precios de catálogo y precios de venta para resellers de streaming.',
+    path: '/reseller/precios',
+    noindex: true,
+  });
   const { user, isReseller, loading: authLoading } = useAuth();
   const { rate } = useCurrency();
   const { rows, loading, saveSalePrice } = useResellerCatalogPrices();

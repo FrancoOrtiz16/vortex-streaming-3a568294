@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSEO } from '@/hooks/useSEO';
 import { Link, useNavigate } from 'react-router-dom';
 import { Loader2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
@@ -106,6 +107,12 @@ const SUBSCRIPTION_COLUMNS =
 const emptyDraft: RowDraft = { salePrice: '', name: '', phone: '', pin: '' };
 
 const ResellerDashboard = () => {
+  useSEO({
+    title: 'Panel de Reseller | Vortex Streaming',
+    description: 'Panel de reseller de Vortex Streaming: gestiona tus clientes, credenciales y precios de venta.',
+    path: '/reseller',
+    noindex: true,
+  });
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { templates, saveTemplate, resetTemplate } = useResellerMessageTemplates(user?.id);

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useSEO } from '@/hooks/useSEO';
 import { Copy, Loader2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
 import Header from '@/components/Header';
@@ -12,6 +13,12 @@ import { buildGamingPriceListBlock } from '@/components/reseller/resellerGamingC
 import { GAMING_PRICE_CATALOG_TEMPLATE_TYPES, renderMessageTemplate } from '@/components/reseller/resellerMessageTemplates';
 
 export default function ResellerGamingPriceComparison() {
+  useSEO({
+    title: 'Comparativa de Precios Gaming | Vortex Streaming',
+    description: 'Comparativa de precios de recargas de juegos para resellers de Vortex Streaming.',
+    path: '/reseller/precios-gaming',
+    noindex: true,
+  });
   const { user, isReseller, loading: authLoading } = useAuth();
   const { rate } = useCurrency();
   const { rows, loading, saveSalePrice } = useResellerGamingCatalogPrices();
