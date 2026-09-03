@@ -1,0 +1,1 @@
+REVOKE ALL ON FUNCTION public.enforce_gaming_topup_price() FROM PUBLIC, anon, authenticated;
