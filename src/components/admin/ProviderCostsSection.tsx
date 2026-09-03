@@ -856,15 +856,21 @@ export function ProviderCostsSection() {
       </div>
 
       <div className="flex items-center gap-3 mb-6">
-        <FilterChip active={tipoFilter === 'all'} onClick={() => setTipoFilter('all')}>
+        <span className={`fchip${tipoFilter === 'all' ? ' active' : ''}`} style={{ pointerEvents: 'none' }}>
           Todos
-        </FilterChip>
+        </span>
         <div className="h-5 w-px bg-white/10" />
         <div className="flex gap-2">
-          <FilterChip active={tipoFilter === 'account'} onClick={() => setTipoFilter('account')}>
+          <FilterChip
+            active={tipoFilter === 'account'}
+            onClick={() => setTipoFilter((prev) => (prev === 'account' ? 'all' : 'account'))}
+          >
             Cuenta completa
           </FilterChip>
-          <FilterChip active={tipoFilter === 'profile'} onClick={() => setTipoFilter('profile')}>
+          <FilterChip
+            active={tipoFilter === 'profile'}
+            onClick={() => setTipoFilter((prev) => (prev === 'profile' ? 'all' : 'profile'))}
+          >
             Perfil
           </FilterChip>
         </div>
