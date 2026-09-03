@@ -6,12 +6,14 @@ import { FilterChip } from './FilterChip';
 
 interface PendingReview {
   id: string;
-  user_id: string;
-  service_id: string;
+  user_id: string | null;
+  service_id: string | null;
   rating: number;
   comment: string | null;
   is_approved: boolean;
   created_at: string;
+  reviewer_display_name: string | null;
+  service_name_snapshot: string | null;
   client_label?: string;
   service_name?: string;
 }
@@ -27,14 +29,14 @@ export function ReviewsModerationSection() {
     try {
       const { data: reviewsData, error: reviewsError } = await supabase
         .from('service_reviews' as any)
-        .select('id, user_id, service_id, rating, comment, is_approved, created_at')
+        .select('id, user_id, service_id, rating, comment, is_approved, created_at, reviewer_display_name, service_name_snapshot')
         .order('created_at', { ascending: false });
 
       if (reviewsError) throw reviewsError;
 
       const rows = (reviewsData as any[]) || [];
-      const userIds = Array.from(new Set(rows.map((r) => r.user_id)));
-      const serviceIds = Array.from(new Set(rows.map((r) => r.service_id)));
+      const userIds = Array.from(new Set(rows.map((r) => r.user_id).filter(Boolean)));
+      const serviceIds = Array.from(new Set(rows.map((r) => r.service_id).filter(Boolean)));
 
       const [profilesRes, servicesRes] = await Promise.all([
         userIds.length > 0
@@ -48,10 +50,17 @@ export function ReviewsModerationSection() {
       const profileMap = new Map((profilesRes.data || []).map((p: any) => [p.user_id, p]));
       const serviceMap = new Map((servicesRes.data || []).map((s: any) => [s.id, s.name]));
 
+      // Se prioriza el dato en vivo (perfil/servicio actuales); si la cuenta o el
+      // servicio ya no existen (eliminados), se usa el respaldo permanente
+      // guardado en la propia reseña al momento de publicarse.
       const enriched = rows.map((r) => ({
         ...r,
-        client_label: profileMap.get(r.user_id)?.display_name || profileMap.get(r.user_id)?.email || 'Cliente',
-        service_name: serviceMap.get(r.service_id) || 'Servicio',
+        client_label:
+          profileMap.get(r.user_id)?.display_name ||
+          profileMap.get(r.user_id)?.email ||
+          r.reviewer_display_name ||
+          'Cliente',
+        service_name: serviceMap.get(r.service_id) || r.service_name_snapshot || 'Servicio',
       }));
 
       setReviews(enriched);

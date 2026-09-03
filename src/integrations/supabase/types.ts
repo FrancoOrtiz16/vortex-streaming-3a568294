@@ -1577,8 +1577,10 @@ export type Database = {
           id: string
           is_approved: boolean
           rating: number
-          service_id: string
-          user_id: string
+          reviewer_display_name: string | null
+          service_id: string | null
+          service_name_snapshot: string | null
+          user_id: string | null
         }
         Insert: {
           comment?: string | null
@@ -1586,8 +1588,10 @@ export type Database = {
           id?: string
           is_approved?: boolean
           rating: number
-          service_id: string
-          user_id: string
+          reviewer_display_name?: string | null
+          service_id?: string | null
+          service_name_snapshot?: string | null
+          user_id?: string | null
         }
         Update: {
           comment?: string | null
@@ -1595,8 +1599,10 @@ export type Database = {
           id?: string
           is_approved?: boolean
           rating?: number
-          service_id?: string
-          user_id?: string
+          reviewer_display_name?: string | null
+          service_id?: string | null
+          service_name_snapshot?: string | null
+          user_id?: string | null
         }
         Relationships: [
           {
