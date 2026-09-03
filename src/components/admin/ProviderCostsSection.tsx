@@ -224,7 +224,7 @@ export function ProviderCostsSection() {
   const [costs, setCosts] = useState<ProviderCost[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [tipoFilter, setTipoFilter] = useState<'all' | 'profile' | 'account'>('all');
+  const [tipoFilter, setTipoFilter] = useState<'all' | 'profile' | 'account'>('account');
   const [serviceOptions, setServiceOptions] = useState<Array<{ id: string; name: string; plan_type?: string }>>([]);
   const [servicePricesById, setServicePricesById] = useState<Record<string, number>>({});
   const [servicePricesByName, setServicePricesByName] = useState<Record<string, number>>({});
