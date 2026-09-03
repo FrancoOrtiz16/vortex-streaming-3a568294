@@ -26,6 +26,8 @@ const ResellerDashboard = lazy(() => import("./pages/ResellerDashboard"));
 const ResellerPriceComparison = lazy(() => import("./pages/ResellerPriceComparison"));
 const ResellerGamingPriceComparison = lazy(() => import("./pages/ResellerGamingPriceComparison"));
 const NotFound = lazy(() => import("./pages/NotFound"));
+const KeywordLanding = lazy(() => import("./pages/KeywordLanding"));
+
 
 const queryClient = new QueryClient();
 
@@ -81,6 +83,16 @@ function AppContent() {
                   <Route path="/terminos" element={
                     <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
                       <TermsPage />
+                    </Suspense>
+                  } />
+                  <Route path="/streaming" element={
+                    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
+                      <KeywordLanding variant="streaming" />
+                    </Suspense>
+                  } />
+                  <Route path="/gaming" element={
+                    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
+                      <KeywordLanding variant="gaming" />
                     </Suspense>
                   } />
                   <Route path="/cart" element={
