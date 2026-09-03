@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSEO } from '@/hooks/useSEO';
 import { Link, useNavigate } from 'react-router-dom';
 import { Loader2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';

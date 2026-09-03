@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useSEO } from '@/hooks/useSEO';
 import { Copy, Loader2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
 import Header from '@/components/Header';

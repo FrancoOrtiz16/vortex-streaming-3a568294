@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, ElementType } from 'react';
+import { useSEO } from '@/hooks/useSEO';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Package, Clock, CheckCircle, RefreshCw, Eye, EyeOff, Loader2, AlertCircle, ChevronDown, Gift } from 'lucide-react';

@@ -1,4 +1,5 @@
   import { useEffect, useState, type CSSProperties } from 'react';
+  import { useSEO } from '@/hooks/useSEO';
   import { motion } from 'framer-motion';
   import { Shield, Lock, AlertTriangle, Search } from 'lucide-react';
   import { useNavigate, useLocation, Routes, Route, Navigate } from 'react-router-dom';
