@@ -78,6 +78,8 @@ interface ProfileEconomics {
   profit: number;
   pricedCount: number;
   estimatedCount: number;
+  /** Solo para tipo "profile": de dónde salió el precio usado para la ganancia. */
+  priceSource?: 'payment' | 'subscription' | 'manual';
 }
 
 interface AccountRevenue {
@@ -90,6 +92,15 @@ interface BuyerBreakdown {
   clientActive: number;
   resellerPriced: number;
   clientPriced: number;
+}
+
+/** Precio real resuelto para una suscripción vinculada a un costo tipo
+ * "profile": el pago aprobado más reciente manda porque es lo que
+ * realmente se cobró; si todavía no hay pago aprobado, se usa el precio
+ * configurado en la suscripción (reseller_sale_price o custom_price). */
+interface LinkedSubscriptionPrice {
+  price: number;
+  source: 'payment' | 'subscription';
 }
 
 const emptyCost: ProviderCostForm = {
@@ -149,7 +160,8 @@ function computeProfileEconomics(
   revenueByEmail: Record<string, AccountRevenue>,
   buyerBreakdownByEmail: Record<string, BuyerBreakdown> = {},
   resellerPrice = 0,
-  clientPrice = 0
+  clientPrice = 0,
+  linkedPriceMap: Record<string, LinkedSubscriptionPrice> = {}
 ): ProfileEconomics {
   const salePrice = cost.sale_price_per_profile ?? 0;
 
@@ -157,13 +169,16 @@ function computeProfileEconomics(
     const isActive = cost.linked_subscription_id
       ? linkedActiveMap[cost.linked_subscription_id] || false
       : false;
+    const linked = cost.linked_subscription_id ? linkedPriceMap[cost.linked_subscription_id] : undefined;
+    const effectiveSalePrice = linked?.price ?? salePrice;
     return {
       active: isActive ? 1 : 0,
       free: isActive ? 0 : 1,
       realCostPerProfile: null,
-      profit: salePrice - (cost.cost_per_profile || 0),
-      pricedCount: 0,
-      estimatedCount: isActive ? 1 : 0,
+      profit: effectiveSalePrice - (cost.cost_per_profile || 0),
+      pricedCount: linked ? 1 : 0,
+      estimatedCount: linked ? 0 : (isActive ? 1 : 0),
+      priceSource: linked?.source ?? 'manual',
     };
   }
 
@@ -220,6 +235,7 @@ export function ProviderCostsSection() {
   const [revenueByEmail, setRevenueByEmail] = useState<Record<string, AccountRevenue>>({});
   const [buyerBreakdownByEmail, setBuyerBreakdownByEmail] = useState<Record<string, BuyerBreakdown>>({});
   const [linkedActiveMap, setLinkedActiveMap] = useState<Record<string, boolean>>({});
+  const [linkedPriceMap, setLinkedPriceMap] = useState<Record<string, LinkedSubscriptionPrice>>({});
   const [editing, setEditing] = useState<ProviderCostForm | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -459,21 +475,57 @@ export function ProviderCostsSection() {
     ));
     if (linkedIds.length === 0) {
       setLinkedActiveMap({});
+      setLinkedPriceMap({});
       return;
     }
-    const { data, error } = await supabase
-      .from('subscriptions')
-      .select('id, status')
-      .in('id', linkedIds);
-    if (error || !data) {
+
+    const [subsRes, paymentsRes] = await Promise.all([
+      supabase.from('subscriptions').select('id, status, reseller_sale_price, custom_price').in('id', linkedIds),
+      supabase
+        .from('payment_history')
+        .select('subscription_id, amount, created_at')
+        .eq('status', 'approved')
+        .in('subscription_id', linkedIds)
+        .order('created_at', { ascending: false }),
+    ]);
+
+    if (subsRes.error || !subsRes.data) {
       setLinkedActiveMap({});
-      return;
+    } else {
+      const map: Record<string, boolean> = {};
+      (subsRes.data as { id: string; status: string }[]).forEach((s) => {
+        map[s.id] = s.status === 'active';
+      });
+      setLinkedActiveMap(map);
     }
-    const map: Record<string, boolean> = {};
-    (data as { id: string; status: string }[]).forEach((s) => {
-      map[s.id] = s.status === 'active';
-    });
-    setLinkedActiveMap(map);
+
+    // El pago aprobado más reciente manda (es lo que de verdad se cobró); si
+    // todavía no hay ninguno, se usa el precio configurado en la propia
+    // suscripción. Si no hay ninguno de los dos, computeProfileEconomics cae
+    // al campo manual "Precio de venta por perfil", como siempre.
+    const priceMap: Record<string, LinkedSubscriptionPrice> = {};
+
+    if (!subsRes.error && subsRes.data) {
+      (subsRes.data as { id: string; reseller_sale_price: number | null; custom_price: number | null }[]).forEach((s) => {
+        const configured = s.reseller_sale_price ?? s.custom_price;
+        if (configured !== null && configured !== undefined) {
+          priceMap[s.id] = { price: Number(configured), source: 'subscription' };
+        }
+      });
+    }
+
+    if (!paymentsRes.error && paymentsRes.data) {
+      const seen = new Set<string>();
+      (paymentsRes.data as { subscription_id: string | null; amount: number; created_at: string }[]).forEach((p) => {
+        // Ya viene ordenado desc por created_at: la primera fila de cada
+        // suscripción es su pago aprobado más reciente.
+        if (!p.subscription_id || seen.has(p.subscription_id)) return;
+        seen.add(p.subscription_id);
+        priceMap[p.subscription_id] = { price: Number(p.amount), source: 'payment' };
+      });
+    }
+
+    setLinkedPriceMap(priceMap);
   };
 
   useEffect(() => {
@@ -1111,7 +1163,8 @@ export function ProviderCostsSection() {
                       revenueByEmail,
                       buyerBreakdownByEmail,
                       costServiceId ? resellerPriceByServiceId[costServiceId] ?? 0 : 0,
-                      costServiceId ? servicePricesById[costServiceId] ?? 0 : 0
+                      costServiceId ? servicePricesById[costServiceId] ?? 0 : 0,
+                      linkedPriceMap
                     );
                     const lowMargin = cost.is_active && econ.profit <= 0;
                     return (
@@ -1191,6 +1244,15 @@ export function ProviderCostsSection() {
                             {econ.pricedCount} a precio real{econ.estimatedCount > 0 ? ` · ${econ.estimatedCount} estimados` : ''}
                           </div>
                         )}
+                        {cost.tipo === 'profile' && cost.linked_subscription_id && (
+                          <div className="text-[11px] text-muted-foreground">
+                            {econ.priceSource === 'payment'
+                              ? 'Precio real (pago aprobado)'
+                              : econ.priceSource === 'subscription'
+                              ? 'Precio configurado en la suscripción'
+                              : 'Precio manual (sin pago ni precio configurado aún)'}
+                          </div>
+                        )}
                       </td>
                       <td className="hidden md:table-cell text-muted-foreground" style={{ borderLeft: '1px solid rgba(255,255,255,0.12)' }} data-l="Notas">
                         {cost.notes ? (
@@ -1258,9 +1320,10 @@ export function ProviderCostsSection() {
               revenueByEmail,
               buyerBreakdownByEmail,
               costServiceId ? resellerPriceByServiceId[costServiceId] ?? 0 : 0,
-              costServiceId ? servicePricesById[costServiceId] ?? 0 : 0
+              costServiceId ? servicePricesById[costServiceId] ?? 0 : 0,
+              linkedPriceMap
             );
-            const { active, free: freeProfiles, realCostPerProfile: realCost, profit, pricedCount, estimatedCount } = econ;
+            const { active, free: freeProfiles, realCostPerProfile: realCost, profit, pricedCount, estimatedCount, priceSource } = econ;
             const lowMargin = cost.is_active && profit <= 0;
 
             return (
@@ -1345,6 +1408,11 @@ export function ProviderCostsSection() {
                     {cost.tipo !== 'profile' && pricedCount > 0 && (
                       <div className="text-[10px] text-muted-foreground mt-0.5">
                         {pricedCount} real{estimatedCount > 0 ? ` · ${estimatedCount} est.` : ''}
+                      </div>
+                    )}
+                    {cost.tipo === 'profile' && cost.linked_subscription_id && (
+                      <div className="text-[10px] text-muted-foreground mt-0.5">
+                        {priceSource === 'payment' ? 'Pago real' : priceSource === 'subscription' ? 'Precio config.' : 'Manual'}
                       </div>
                     )}
                   </div>
