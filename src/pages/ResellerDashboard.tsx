@@ -106,6 +106,12 @@ const SUBSCRIPTION_COLUMNS =
 const emptyDraft: RowDraft = { salePrice: '', name: '', phone: '', pin: '' };
 
 const ResellerDashboard = () => {
+  useSEO({
+    title: 'Panel de Reseller | Vortex Streaming',
+    description: 'Panel de reseller de Vortex Streaming: gestiona tus clientes, credenciales y precios de venta.',
+    path: '/reseller',
+    noindex: true,
+  });
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { templates, saveTemplate, resetTemplate } = useResellerMessageTemplates(user?.id);

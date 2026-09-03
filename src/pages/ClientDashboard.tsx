@@ -177,6 +177,12 @@ const parseOrderDisplay = (order: Order): {
 };
 
 const ClientDashboard = () => {
+  useSEO({
+    title: 'Mis Suscripciones | Vortex Streaming',
+    description: 'Panel del cliente de Vortex Streaming: gestiona tus suscripciones, renovaciones y credenciales.',
+    path: '/dashboard',
+    noindex: true,
+  });
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();

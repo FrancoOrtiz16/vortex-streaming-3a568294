@@ -62,6 +62,12 @@
 
 
   export default function AdminAccess() {
+    useSEO({
+      title: 'Panel de Administración | Vortex Streaming',
+      description: 'Panel de administración de Vortex Streaming.',
+      path: '/admin-access',
+      noindex: true,
+    });
     const { user, loading, isAdmin, signOut } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
