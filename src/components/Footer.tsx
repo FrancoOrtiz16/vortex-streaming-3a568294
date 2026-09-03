@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { TermsDialog } from '@/components/TermsDialog';
 
 const Footer = () => (
@@ -14,6 +15,14 @@ const Footer = () => (
         </span>
       </div>
       <div className="flex flex-col items-center md:items-end gap-1">
+        <nav aria-label="Catálogo" className="flex gap-4 text-xs">
+          <Link to="/streaming" className="hover:text-primary transition-colors underline underline-offset-2">
+            Cuentas de streaming
+          </Link>
+          <Link to="/gaming" className="hover:text-primary transition-colors underline underline-offset-2">
+            Recargas de juegos
+          </Link>
+        </nav>
         <p>© 2026 Vortex Streaming. Todos los derechos reservados.</p>
         <TermsDialog>
           <button
