@@ -180,11 +180,12 @@ const AuthPage = () => {
                 animate={{ height: 'auto', opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
               >
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Nombre completo</label>
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <input
-                    type="text"
+                 <label htmlFor="auth-fullname" className="text-xs font-medium text-muted-foreground mb-1.5 block">Nombre completo</label>
+                 <div className="relative">
+                   <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                   <input
+                     id="auth-fullname"
+                     type="text"
                     value={name}
                     onChange={e => setName(e.target.value)}
                     placeholder="Tu nombre completo"
@@ -200,10 +201,11 @@ const AuthPage = () => {
           </AnimatePresence>
 
           <div>
-            <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Email</label>
+            <label htmlFor="auth-email" className="text-xs font-medium text-muted-foreground mb-1.5 block">Email</label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <input
+                id="auth-email"
                 type="email"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
@@ -214,10 +216,11 @@ const AuthPage = () => {
           </div>
 
           <div>
-            <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Contraseña</label>
+            <label htmlFor="auth-password" className="text-xs font-medium text-muted-foreground mb-1.5 block">Contraseña</label>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <input
+                id="auth-password"
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={e => setPassword(e.target.value)}

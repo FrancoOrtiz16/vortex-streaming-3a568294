@@ -40,8 +40,11 @@ const FeatureCard = ({ title, desc, Icon }: { title: string; desc: string; Icon:
 
 const Features = () => {
   return (
-    <section className="py-12">
+    <section className="py-12" aria-labelledby="features-heading">
       <div className="container mx-auto px-4">
+        <h2 id="features-heading" className="sr-only">
+          Beneficios de Vortex Streaming
+        </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {ITEMS.map((it) => (
             <FeatureCard key={it.title} title={it.title} desc={it.desc} Icon={it.icon} />

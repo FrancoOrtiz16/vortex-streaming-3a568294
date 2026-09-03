@@ -596,8 +596,9 @@ const StandaloneCatalog: React.FC = () => {
             <div className="space-y-3 text-left">
               {shouldAskName && (
                 <div>
-                  <label className="text-xs text-muted-foreground mb-1.5 block">Tu nombre</label>
+                  <label htmlFor="vortex-onboarding-name" className="text-xs text-muted-foreground mb-1.5 block">Tu nombre</label>
                   <input
+                    id="vortex-onboarding-name"
                     type="text"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
