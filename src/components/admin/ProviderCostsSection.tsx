@@ -855,16 +855,19 @@ export function ProviderCostsSection() {
         />
       </div>
 
-      <div className="flex gap-2 mb-6">
+      <div className="flex items-center gap-3 mb-6">
         <FilterChip active={tipoFilter === 'all'} onClick={() => setTipoFilter('all')}>
           Todos
         </FilterChip>
-        <FilterChip active={tipoFilter === 'account'} onClick={() => setTipoFilter('account')}>
-          Cuenta completa
-        </FilterChip>
-        <FilterChip active={tipoFilter === 'profile'} onClick={() => setTipoFilter('profile')}>
-          Perfil
-        </FilterChip>
+        <div className="h-5 w-px bg-white/10" />
+        <div className="flex gap-2">
+          <FilterChip active={tipoFilter === 'account'} onClick={() => setTipoFilter('account')}>
+            Cuenta completa
+          </FilterChip>
+          <FilterChip active={tipoFilter === 'profile'} onClick={() => setTipoFilter('profile')}>
+            Perfil
+          </FilterChip>
+        </div>
       </div>
 
       <div className="kpis">
