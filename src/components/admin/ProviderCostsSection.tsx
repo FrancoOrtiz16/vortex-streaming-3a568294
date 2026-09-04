@@ -229,7 +229,6 @@ export function ProviderCostsSection() {
   const [servicePricesById, setServicePricesById] = useState<Record<string, number>>({});
   const [servicePricesByName, setServicePricesByName] = useState<Record<string, number>>({});
   const [resellerPriceDefaults, setResellerPriceDefaults] = useState<ResellerPriceOverrideRow[]>([]);
-  const [salePriceTouched, setSalePriceTouched] = useState(false);
   const [providerAccountOptions, setProviderAccountOptions] = useState<ProviderAccountOption[]>([]);
   const [activeCounts, setActiveCounts] = useState<Record<string, number>>({});
   const [revenueByEmail, setRevenueByEmail] = useState<Record<string, AccountRevenue>>({});
@@ -550,23 +549,62 @@ export function ProviderCostsSection() {
     return result;
   }, [resellerPriceDefaults, servicePricesById]);
 
-  // Autocompleta el precio de venta por perfil en cuanto se resuelve el
-  // servicio (por selección directa en "Servicio vinculado" o, en filas
-  // viejas que todavía no tienen ese selector completado, por coincidencia
-  // de nombre), salvo que el usuario ya lo haya tocado a mano.
-  useEffect(() => {
-    if (!editing || salePriceTouched) return;
-    const resolvedServiceId = editing.service_id
-      ?? serviceOptions.find(
-          (svc) => svc.name.toLowerCase() === editing.service_name.trim().toLowerCase()
-        )?.id;
-    if (!resolvedServiceId) return;
-    const autoPrice = resellerPriceByServiceId[resolvedServiceId];
-    if (autoPrice === undefined) return;
-    const rounded = Math.round(autoPrice * 100) / 100;
-    setEditing((prev) => (prev && prev.sale_price_per_profile !== rounded ? { ...prev, sale_price_per_profile: rounded } : prev));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing?.tipo, editing?.service_id, editing?.service_name, salePriceTouched, resellerPriceByServiceId, serviceOptions]);
+  // Resuelve el "Precio de venta por perfil" para una fila tipo "profile"
+  // vinculada a una suscripción puntual: el comprador es uno solo, así que
+  // se puede determinar sin ambigüedad si es reseller o cliente particular.
+  // Reseller → su precio negociado (reseller_prices) si tiene uno propio,
+  // si no el default global de reseller; cliente particular → precio de
+  // catálogo del servicio. Sin suscripción vinculada todavía (fila nueva
+  // sin linkear), se usa el mismo default de reseller como mejor estimado.
+  const resolveProfileSalePrice = useCallback(async (
+    linkedSubscriptionId: string | null | undefined,
+    serviceId: string | undefined,
+    clientPrice: number
+  ): Promise<number> => {
+    const resellerFallback = serviceId ? resellerPriceByServiceId[serviceId] ?? clientPrice : clientPrice;
+    if (!linkedSubscriptionId) return resellerFallback;
+
+    const { data: sub } = await supabase
+      .from('subscriptions')
+      .select('user_id')
+      .eq('id', linkedSubscriptionId)
+      .maybeSingle();
+    if (!sub?.user_id) return resellerFallback;
+
+    const { data: roleRows } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', sub.user_id)
+      .eq('role', 'reseller');
+    const isReseller = (roleRows || []).length > 0;
+    if (!isReseller) return clientPrice;
+    if (!serviceId) return resellerFallback;
+
+    const { data: overrideRows } = await supabase
+      .from('reseller_prices')
+      .select('service_id, custom_price, discount_percent')
+      .eq('reseller_id', sub.user_id)
+      .eq('service_id', serviceId);
+    const merged = mergeResellerPriceRows(resellerPriceDefaults, (overrideRows as ResellerPriceOverrideRow[]) || []);
+    return applyResellerPriceEntry(merged[serviceId], clientPrice);
+  }, [resellerPriceByServiceId, resellerPriceDefaults]);
+
+  // Resuelve el precio para una fila tipo "cuenta completa": como una misma
+  // cuenta puede tener perfiles activos de resellers y de clientes
+  // particulares al mismo tiempo, se pondera por cuántos activos hay de
+  // cada tipo (mismo criterio que ya usa la estimación de ganancia).
+  const resolveAccountSalePrice = useCallback((
+    accountEmail: string | null | undefined,
+    resellerPrice: number,
+    clientPrice: number
+  ): number => {
+    const breakdown = accountEmail ? buyerBreakdownByEmail[accountEmail] : undefined;
+    if (!breakdown) return resellerPrice || clientPrice || 0;
+    const { resellerActive, clientActive } = breakdown;
+    const total = resellerActive + clientActive;
+    if (total === 0) return resellerPrice || clientPrice || 0;
+    return (resellerActive * resellerPrice + clientActive * clientPrice) / total;
+  }, [buyerBreakdownByEmail]);
 
   useEffect(() => {
     fetchLinkedProfileStatus(costs);
@@ -648,7 +686,6 @@ export function ProviderCostsSection() {
 
   const openNewForm = () => {
     setEditing({ ...emptyCost });
-    setSalePriceTouched(false);
     setSubscriptionCodeInput('');
     setResolvedSubscriptionLabel(null);
     setCodeError(null);
@@ -722,6 +759,15 @@ export function ProviderCostsSection() {
 
     setSaving(true);
     try {
+      const resolvedServiceId = editing.service_id
+        ?? serviceOptions.find((svc) => svc.name.toLowerCase() === editing.service_name.trim().toLowerCase())?.id;
+      const resellerPrice = resolvedServiceId ? resellerPriceByServiceId[resolvedServiceId] ?? 0 : 0;
+      const clientPrice = resolvedServiceId ? servicePricesById[resolvedServiceId] ?? 0 : 0;
+
+      const resolvedSalePrice = editing.tipo === 'profile'
+        ? await resolveProfileSalePrice(editing.linked_subscription_id, resolvedServiceId, clientPrice)
+        : resolveAccountSalePrice(editing.account_email, resellerPrice, clientPrice);
+
       const payload = {
         service_name: editing.service_name.trim(),
         cost_per_account: editing.cost_per_account,
@@ -731,7 +777,7 @@ export function ProviderCostsSection() {
         tipo: editing.tipo,
         account_email: editing.tipo === 'profile' ? null : (editing.account_email || null),
         service_id: editing.service_id || null,
-        sale_price_per_profile: editing.sale_price_per_profile || 0,
+        sale_price_per_profile: Math.round((resolvedSalePrice || 0) * 100) / 100,
         linked_subscription_id: editing.tipo === 'profile' ? (editing.linked_subscription_id || null) : null,
         provider_id: editing.provider_id || null,
         provider_account_id: editing.tipo === 'account' ? (editing.provider_account_id || null) : null,
@@ -773,7 +819,6 @@ export function ProviderCostsSection() {
       provider_id: cost.provider_id ?? null,
       provider_account_id: cost.provider_account_id ?? null,
     });
-    setSalePriceTouched((cost.sale_price_per_profile ?? 0) > 0);
     if (cost.linked_subscription_id) {
       const code = `VORTEX-${cost.linked_subscription_id.slice(0, 8).toUpperCase()}`;
       setSubscriptionCodeInput(code);
@@ -1048,19 +1093,17 @@ export function ProviderCostsSection() {
               )}
               <DrawerField label="Precio de venta por perfil ($)">
                 <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  value={editing.sale_price_per_profile ?? 0}
-                  onChange={(e) => {
-                    setSalePriceTouched(true);
-                    setEditing((prev) => prev && ({ ...prev, sale_price_per_profile: parseFloat(e.target.value) || 0 }));
-                  }}
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                  type="text"
+                  readOnly
+                  value={
+                    editing.id || (editing.sale_price_per_profile ?? 0) > 0
+                      ? formatMoney(editing.sale_price_per_profile ?? 0)
+                      : 'Se calcula al guardar'
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-background/70 text-sm border border-border text-foreground cursor-not-allowed"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
-                  Autocompletado con el precio reseller del servicio. Puedes ajustarlo si hace falta.
+                  Se detecta solo al guardar: si la venta es de un reseller usa su precio de reseller, si es de un cliente particular usa el precio de catálogo del servicio.
                 </p>
               </DrawerField>
               <DrawerField label="Costo real por perfil ($)">
