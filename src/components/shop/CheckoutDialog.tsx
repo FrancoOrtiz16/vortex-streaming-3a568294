@@ -310,6 +310,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
 
     // Quick validation
     if (!user || !user.id) {
+      isSubmittingRef.current = false;
       toast.error('Debes iniciar sesión para confirmar tu compra');
       navigate('/auth', { state: { from: '/cart' } });
       return;
@@ -323,11 +324,13 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     }
 
     if (!items || items.length === 0) {
+      isSubmittingRef.current = false;
       toast.error('Tu carrito está vacío');
       return;
     }
 
     if (!selectedMethod) {
+      isSubmittingRef.current = false;
       toast.error('Selecciona un método de pago');
       return;
     }
@@ -335,6 +338,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     // SECURITY: Require receipt before confirming (también en Binance Pay:
     // la cuenta es personal, así que la verificación es manual).
     if (!receiptUrl) {
+      isSubmittingRef.current = false;
       toast.error('Debes subir el comprobante de pago antes de confirmar.');
       return;
     }
@@ -350,6 +354,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         .eq('status', 'pending_approval');
 
       if ((pendingOrders?.length ?? 0) >= 2) {
+        isSubmittingRef.current = false;
         toast.error(
           'Tienes 2 órdenes pendientes sin comprobante. Envía tu comprobante por WhatsApp antes de realizar una nueva compra.',
           { duration: 6000 }
