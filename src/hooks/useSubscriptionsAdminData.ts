@@ -204,10 +204,12 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
 
         // Credenciales de combo (una por servicio incluido), para que buscar
         // por el correo real de un servicio de un combo también lo encuentre.
-        const { data: comboCredsData, error: comboCredsError } = await supabase
-          .from('combo_subscription_items')
-          .select('subscription_id, credential_email')
-          .in('subscription_id', subIds);
+        // credential_email está cifrado igual que en subscriptions, así que
+        // hace falta la RPC de desencriptado en batch, no un select directo.
+        const { data: comboCredsData, error: comboCredsError } = await supabase.rpc(
+          'get_combo_items_credentials_batch',
+          { _subscription_ids: subIds }
+        );
         if (!comboCredsError && comboCredsData) {
           const comboEmailMap: Record<string, string[]> = {};
           (comboCredsData as Array<{ subscription_id: string | null; credential_email: string | null }>).forEach((item) => {
@@ -216,7 +218,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
           });
           if (isMountedRef.current) setComboCredentialEmailsBySubId(comboEmailMap);
         } else if (comboCredsError) {
-          console.error('[useSubscriptionsAdminData] Error cargando credenciales de combo:', comboCredsError);
+          console.error('[useSubscriptionsAdminData] Error descifrando credenciales de combo:', comboCredsError);
         }
       }
     } catch (err: any) {
