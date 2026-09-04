@@ -29,6 +29,7 @@ export interface ProviderCost {
   tipo?: string | null;
   service_id?: string | null;
   linked_subscription_id?: string | null;
+  account_email?: string | null;
 }
 
 export function useSalesData() {
@@ -83,7 +84,7 @@ export function useSalesData() {
       ] = await Promise.all([
         supabase.from('subscriptions' as any).select('id, user_id, service_name, status, next_renewal, created_at, service_id, discount_percentage, promo_code_id').order('created_at', { ascending: false }),
         supabase.from('services' as any).select('id, name, price'),
-        supabase.from('provider_costs' as any).select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id'),
+        supabase.from('provider_costs' as any).select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id, account_email'),
         supabase.from('profiles' as any).select('user_id, display_name, email'),
         supabase.rpc('get_provider_accounts_decrypted'),
         supabase.from('reseller_prices' as any).select('reseller_id, service_id, custom_price'),
