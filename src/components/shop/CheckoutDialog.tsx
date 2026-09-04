@@ -287,20 +287,27 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     // Upload to storage
     if (!user) return;
     setUploading(true);
-    const ext = file.name.split('.').pop();
-    const path = `${user.id}/${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from('receipts').upload(path, file);
-    if (error) {
+    try {
+      const ext = file.name.split('.').pop();
+      const path = `${user.id}/${Date.now()}.${ext}`;
+      const { error } = await supabase.storage.from('receipts').upload(path, file);
+      if (error) {
+        toast.error('Error subiendo comprobante');
+        setReceiptFile(null);
+        setReceiptPreview(null);
+        return;
+      }
+      const { data: urlData } = supabase.storage.from('receipts').getPublicUrl(path);
+      setReceiptUrl(urlData.publicUrl);
+      toast.success('Comprobante cargado');
+    } catch (err) {
+      console.error('[Checkout] Error subiendo comprobante:', err);
       toast.error('Error subiendo comprobante');
       setReceiptFile(null);
       setReceiptPreview(null);
+    } finally {
       setUploading(false);
-      return;
     }
-    const { data: urlData } = supabase.storage.from('receipts').getPublicUrl(path);
-    setReceiptUrl(urlData.publicUrl);
-    setUploading(false);
-    toast.success('Comprobante cargado');
   };
 
   const handleConfirm = async () => {
