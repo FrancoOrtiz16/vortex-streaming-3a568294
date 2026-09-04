@@ -283,6 +283,7 @@ export type Database = {
           service_id: string | null
           service_name: string
           sort_order: number | null
+          status: string
           subscription_id: string | null
         }
         Insert: {
@@ -297,6 +298,7 @@ export type Database = {
           service_id?: string | null
           service_name: string
           sort_order?: number | null
+          status?: string
           subscription_id?: string | null
         }
         Update: {
@@ -311,6 +313,7 @@ export type Database = {
           service_id?: string | null
           service_name?: string
           sort_order?: number | null
+          status?: string
           subscription_id?: string | null
         }
         Relationships: [
@@ -1951,6 +1954,14 @@ export type Database = {
           profile_name: string
           profile_pin: string
           service_name: string
+        }[]
+      }
+      get_combo_items_credentials_batch: {
+        Args: { _subscription_ids: string[] }
+        Returns: {
+          credential_email: string
+          id: string
+          subscription_id: string
         }[]
       }
       get_combo_stock: {
