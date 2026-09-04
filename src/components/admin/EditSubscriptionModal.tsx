@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Lock, CalendarClock, Send, AlertTriangle } from 'lucide-react';
+import { Lock, CalendarClock, Send, AlertTriangle, Loader2 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { formatUTCDate } from '@/lib/trafficLightUtils';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
@@ -35,6 +35,12 @@ export function EditSubscriptionModal({
   });
   const [saving, setSaving] = useState(false);
   const [isCombo, setIsCombo] = useState(false);
+  // Mientras esto es true, no se sabe todavía si es un combo o una
+  // suscripción normal: se oculta el formulario de credenciales para no
+  // pintar primero la vista equivocada mientras get_combo_items_credentials
+  // sigue en vuelo (antes se veía siempre la vista normal por un instante,
+  // incluso para combos).
+  const [comboLoading, setComboLoading] = useState(false);
   const [comboItems, setComboItems] = useState<Array<{
     id: string;
     service_name: string;
@@ -81,6 +87,9 @@ export function EditSubscriptionModal({
   useEffect(() => {
     if (subscription) {
       setCredIssue(null);
+      setComboLoading(true);
+      setIsCombo(false);
+      setComboItems([]);
       setForm({
         credential_email: '',
         credential_password: '',
@@ -279,6 +288,8 @@ export function EditSubscriptionModal({
           console.warn('[EditSubscriptionModal] fetchComboItems error:', err);
           setIsCombo(false);
           setComboItems([]);
+        } finally {
+          setComboLoading(false);
         }
       };
 
@@ -356,6 +367,7 @@ export function EditSubscriptionModal({
       setPhone(null);
       setClientDisplayName(null);
       setReposicionStartedAt(null);
+      setComboLoading(false);
       setIsCombo(false);
       setComboItems([]);
       setProviderAccountsPool([]);
@@ -1150,7 +1162,12 @@ export function EditSubscriptionModal({
         </>
       }
     >
-      {isCombo ? (
+      {comboLoading ? (
+        <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Cargando credenciales...
+        </div>
+      ) : isCombo ? (
         <>
           {credIssueNotice}
           {comboItems.map((item, idx) => {
