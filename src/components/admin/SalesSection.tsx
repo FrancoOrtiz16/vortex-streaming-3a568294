@@ -78,12 +78,26 @@ export function SalesSection() {
   const weeklyTrend = useWeeklyTrend(salesData.subscriptions, getSubscriptionValue, getProviderCost);
   const gamingSales = useGamingSalesData();
 
-  // Ganancia real de TODO el negocio: streaming (suscripciones activas) +
-  // gaming (recargas y gift cards con pago aprobado). El streaming es un
-  // snapshot recurrente y gaming es acumulado histórico, pero para el dueño
-  // del negocio lo que importa acá es un solo número de ganancia real total.
-  const totalRevenue = monthlyMetrics.periodMetrics.revenue + gamingSales.revenue;
-  const totalProviderCost = monthlyMetrics.periodMetrics.providerCost + gamingSales.cost;
+  // Gaming son ventas puntuales (recargas/gift cards), así que sí importa en
+  // qué fecha se hicieron: solo cuentan las del mes seleccionado, a
+  // diferencia de suscripciones (ver comentario de abajo).
+  const gamingPeriodTotals = useMemo(() => {
+    const { startDate, endDate } = getPeriodRange(monthlyMetrics.selectedMonth);
+    return gamingSales.entries.reduce((acc, entry) => {
+      const created = new Date(entry.created_at);
+      if (created < startDate || created >= endDate) return acc;
+      acc.revenue += entry.revenue;
+      acc.cost += entry.cost;
+      return acc;
+    }, { revenue: 0, cost: 0 });
+  }, [gamingSales.entries, monthlyMetrics.selectedMonth]);
+
+  // Ganancia real de TODO el negocio: streaming (suscripciones activas,
+  // snapshot de todo lo activo ahora mismo, no depende de cuándo se vendió
+  // porque es valor recurrente) + gaming (recargas y gift cards del mes
+  // seleccionado, porque cada una es una venta puntual de una fecha).
+  const totalRevenue = monthlyMetrics.periodMetrics.revenue + gamingPeriodTotals.revenue;
+  const totalProviderCost = monthlyMetrics.periodMetrics.providerCost + gamingPeriodTotals.cost;
   const totalProfit = totalRevenue - totalProviderCost;
   const totalMargin = totalRevenue === 0 ? 0 : (totalProfit / totalRevenue) * 100;
 
@@ -242,7 +256,7 @@ export function SalesSection() {
           <h2 className="font-display font-bold text-2xl">Ventas</h2>
           <p className="text-sm text-muted-foreground mt-1">Ingresos, costos y margen de todo el negocio: suscripciones activas + recargas y gift cards gaming.</p>
           <p className="text-[11px] text-muted-foreground/50 mt-2">
-            El mes seleccionado solo afecta el Top 3 de servicios y la exportación a Excel.
+            El mes seleccionado filtra la parte de gaming y afecta el Top 3 de servicios y la exportación a Excel. Suscripciones muestra siempre todo lo activo ahora mismo.
           </p>
         </div>
         <div className="flex flex-col items-stretch sm:items-end gap-2 flex-shrink-0">
@@ -276,14 +290,14 @@ export function SalesSection() {
             label="Ingresos brutos"
             value={`$${totalRevenue.toFixed(2)}`}
             color="#60A5FA"
-            hint={`${revenueInBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs. · $${gamingSales.revenue.toFixed(2)} de gaming`}
+            hint={`${revenueInBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs. · $${gamingPeriodTotals.revenue.toFixed(2)} de gaming`}
           />
           <div className="hidden sm:flex items-center justify-center font-display text-white/40 text-lg">−</div>
           <MetricTile
             label="Costos de proveedor"
             value={`$${totalProviderCost.toFixed(2)}`}
             color="#F87171"
-            hint={`${activeProviderCostsCount} servicios activos · $${gamingSales.cost.toFixed(2)} de gaming`}
+            hint={`${activeProviderCostsCount} servicios activos · $${gamingPeriodTotals.cost.toFixed(2)} de gaming`}
           />
           <div className="hidden sm:flex items-center justify-center font-display text-white/40 text-lg">=</div>
           <MetricTile
