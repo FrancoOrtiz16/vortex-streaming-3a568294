@@ -86,8 +86,9 @@ export function UserSubscriptionGroupComponent({
       </div>
 
       {isOpen && (
-        <div className="admin-table-card border-t border-border/50 !rounded-none px-0 pb-4 pt-3 overflow-x-auto overflow-y-auto max-h-[70vh]">
-          <div className="overflow-x-auto min-w-full">
+        <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
+          <div className="min-w-full">
+            <div className="admin-table-card border-t border-border/50 !rounded-none px-0 pb-4 pt-3">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-white/10 text-left text-xs uppercase tracking-[0.24em] text-muted-foreground">
@@ -356,6 +357,7 @@ export function UserSubscriptionGroupComponent({
                 })}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}

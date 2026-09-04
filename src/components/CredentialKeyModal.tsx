@@ -46,7 +46,7 @@ export default function CredentialKeyModal({ records = [], serviceName, subscrip
           {triggerLabel ?? 'Ver credenciales'}
         </button>
       </DialogTrigger>
-      <DialogContent className="glass border-border sm:rounded-2xl max-w-lg">
+      <DialogContent className="glass border-border sm:rounded-2xl max-w-lg max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-display text-lg">{title}</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">{description}</DialogDescription>
