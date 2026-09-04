@@ -42,6 +42,7 @@ export function EditSubscriptionModal({
     credential_password: string;
     profile_name: string;
     profile_pin: string;
+    status: string;
   }>>([]);
   const [durationDays, setDurationDays] = useState<number | null>(null);
   const [planSiblings, setPlanSiblings] = useState<Array<{
@@ -244,6 +245,23 @@ export function EditSubscriptionModal({
 
           if (data && data.length > 0) {
             setIsCombo(true);
+
+            // get_combo_items_credentials no trae status (RPC vieja, sin
+            // tocar); se completa con un select liviano aparte sobre la
+            // columna sin cifrar, mergeado por id.
+            const statusById: Record<string, string> = {};
+            try {
+              const { data: statusRows } = await supabase
+                .from('combo_subscription_items')
+                .select('id, status')
+                .eq('subscription_id', subscription.id);
+              (statusRows || []).forEach((row: { id: string; status: string | null }) => {
+                statusById[row.id] = row.status || 'active';
+              });
+            } catch (err) {
+              console.warn('[EditSubscriptionModal] Error fetching combo item status:', err);
+            }
+
             setComboItems(data.map(item => ({
               id: item.id,
               service_name: item.service_name ?? '',
@@ -251,6 +269,7 @@ export function EditSubscriptionModal({
               credential_password: item.credential_password ?? '',
               profile_name: item.profile_name ?? '',
               profile_pin: item.profile_pin ?? '',
+              status: statusById[item.id] || 'active',
             })));
           } else {
             setIsCombo(false);
@@ -364,12 +383,25 @@ export function EditSubscriptionModal({
     if (isCombo && comboItems.length > 0) {
       setSaving(true);
       try {
+        // Cancelar/expirar el combo entero termina TODOS sus ítems: se
+        // propaga antes del loop por ítem para que, si el admin además
+        // eligió un estado puntual distinto para alguno en el mismo
+        // guardado, ese valor explícito sea el que quede al final.
+        if (form.status === 'cancelled' || form.status === 'expired') {
+          const { error: cascadeError } = await supabase
+            .from('combo_subscription_items')
+            .update({ status: form.status })
+            .eq('subscription_id', subscription.id);
+          if (cascadeError) throw cascadeError;
+        }
+
         for (const item of comboItems) {
           const { error: profileError } = await supabase
             .from('combo_subscription_items')
             .update({
               profile_name: item.profile_name || null,
               profile_pin: item.profile_pin || null,
+              status: item.status || 'active',
             })
             .eq('id', item.id);
           if (profileError) throw profileError;
@@ -1164,6 +1196,22 @@ export function EditSubscriptionModal({
                   value={item.profile_pin}
                   onChange={e => setComboItems(prev => prev.map((ci, i) =>
                     i === idx ? { ...ci, profile_pin: e.target.value } : ci))} />
+              </DrawerField>
+              <DrawerField label="Estado de este servicio">
+                <select className={inputClass}
+                  value={item.status}
+                  onChange={e => setComboItems(prev => prev.map((ci, i) =>
+                    i === idx ? { ...ci, status: e.target.value } : ci))}>
+                  <option value="active">Activo</option>
+                  <option value="pending_approval">Pago Pendiente</option>
+                  <option value="procesando_credenciales">Procesando</option>
+                  <option value="esperando_reposicion">Esperando Reposición</option>
+                  <option value="expired">Expirado</option>
+                  <option value="cancelled">Cancelado</option>
+                </select>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Solo afecta a {item.service_name}, no al resto del combo.
+                </p>
               </DrawerField>
             </DrawerSection>
             );

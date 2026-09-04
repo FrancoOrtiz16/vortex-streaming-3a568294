@@ -134,6 +134,7 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
     credential_password: string;
     profile_name: string;
     profile_pin: string;
+    status: string;
   }>>([]);
   const [isCombo, setIsCombo] = useState(false);
 
@@ -193,6 +194,7 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
               credential_password: item.credential_password || null,
               profile_name: item.profile_name || null,
               profile_pin: item.profile_pin || null,
+              status: item.status || 'active',
             })
             .eq('id', item.id);
           if (error) throw error;
@@ -410,6 +412,7 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
                         credential_password: row.credential_password || '',
                         profile_name: row.profile_name || '',
                         profile_pin: row.profile_pin || '',
+                        status: row.status || 'active',
                       })));
                     } else {
                       setIsCombo(false);
@@ -496,9 +499,27 @@ const ServiceRow = ({ data, onChanged, highlight = false, hasReceipt = false, on
                 <div className="space-y-4">
                   {comboItems.map((item, idx) => (
                     <div key={item.id} className="space-y-2 p-3 border border-border/50 rounded-lg bg-background/50">
-                      <label className="text-xs font-semibold text-slate-300">
-                        {item.service_name}
-                      </label>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <label className="text-xs font-semibold text-slate-300">
+                          {item.service_name}
+                        </label>
+                        <select
+                          value={item.status}
+                          onChange={(e) => {
+                            const updated = [...comboItems];
+                            updated[idx] = { ...updated[idx], status: e.target.value };
+                            setComboItems(updated);
+                          }}
+                          className="rounded-lg border border-border bg-background px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500"
+                        >
+                          <option value="active">Activo</option>
+                          <option value="pending_approval">Pago Pendiente</option>
+                          <option value="procesando_credenciales">Pend. Credenciales</option>
+                          <option value="esperando_reposicion">Esperando Reposición</option>
+                          <option value="expired">Vencido</option>
+                          <option value="cancelled">Cancelado</option>
+                        </select>
+                      </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
                         <input
                           type="email"
