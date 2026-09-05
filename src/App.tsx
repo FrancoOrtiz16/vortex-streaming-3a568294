@@ -27,6 +27,7 @@ const ResellerPriceComparison = lazy(() => import("./pages/ResellerPriceComparis
 const ResellerGamingPriceComparison = lazy(() => import("./pages/ResellerGamingPriceComparison"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const KeywordLanding = lazy(() => import("./pages/KeywordLanding"));
+const GameLanding = lazy(() => import("./pages/GameLanding"));
 
 
 const queryClient = new QueryClient();
