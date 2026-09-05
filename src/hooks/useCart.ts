@@ -8,6 +8,7 @@ import {
   getCartTotal,
   getCartSubtotal,
   getCartDiscount,
+  getEffectiveDiscountPercentage,
   getCartDiscountSettings,
   getPromoOverride,
   setPromoOverride,
@@ -32,6 +33,7 @@ export function useCart() {
   const total = useSyncExternalStore(subscribeCart, getCartTotal);
   const subtotal = useSyncExternalStore(subscribeCart, getCartSubtotal);
   const discount = useSyncExternalStore(subscribeCart, getCartDiscount);
+  const effectiveDiscountPercentage = useSyncExternalStore(subscribeCart, getEffectiveDiscountPercentage);
   const discountSettings = useSyncExternalStore(subscribeCart, getCartDiscountSettings);
   const promoOverride = useSyncExternalStore(subscribeCart, getPromoOverride);
 
@@ -41,6 +43,7 @@ export function useCart() {
     total,
     subtotal,
     discount,
+    effectiveDiscountPercentage,
     discountSettings,
     promoOverride,
     setPromoOverride,

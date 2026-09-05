@@ -12,6 +12,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/subscriptionManager';
 import { createGamingTopupOrder } from '@/lib/gamingTopupManager';
 import { GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE } from '@/lib/gamingPricing';
+import { getEffectiveDiscountPercentage } from '@/store/cartStore';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { WhatsAppRequiredModal } from './WhatsAppRequiredModal';
 import PaymentMethods, { PaymentMethod as PMType } from './PaymentMethods';
@@ -100,7 +101,7 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user } = useAuth();
-  const { items, count, total, clear, refreshPrices, setPromoOverride } = useCart();
+  const { items, count, total, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, refreshPrices, setPromoOverride } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
   const navigate = useNavigate();
@@ -258,7 +259,10 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       }
       setAppliedPromo({ code, codeId: result.promoCodeId, discountPercentage: result.discountPercentage });
       setPromoOverride({ type: 'code', codeId: result.promoCodeId });
-      toast.success(`Código aplicado: ${result.discountPercentage}% de descuento`);
+      // % real ya aplicado (no el nominal del código): en carritos con gaming
+      // o gift cards difieren porque esa parte queda topada, y prometerle acá
+      // el % crudo del código es justo lo que generaba la confusión.
+      toast.success(`Código aplicado: ${getEffectiveDiscountPercentage()}% de descuento`);
     } finally {
       setPromoChecking(false);
     }
@@ -887,12 +891,12 @@ ${comprobante}`;
               <div className="rounded-xl border border-border bg-secondary/30 p-3">
                 {ownerPendingDiscount > 0 ? (
                   <p className="text-xs text-emerald-300">
-                    🎁 Tienes un {ownerPendingDiscount}% de descuento acumulado — se aplicará automáticamente en esta compra.
+                    🎁 Tienes un {cartEffectiveDiscountPercentage}% de descuento acumulado — se aplicará automáticamente en esta compra.
                   </p>
                 ) : appliedPromo ? (
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs text-emerald-300">
-                      ✓ Código "{appliedPromo.code}" aplicado: {appliedPromo.discountPercentage}% de descuento
+                      ✓ Código "{appliedPromo.code}" aplicado: {cartEffectiveDiscountPercentage}% de descuento
                     </p>
                     <button
                       type="button"

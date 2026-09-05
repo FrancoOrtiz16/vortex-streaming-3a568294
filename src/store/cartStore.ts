@@ -388,6 +388,20 @@ export function getCartDiscount() {
   return streaming * (discountSettings.percentage / 100);
 }
 
+/**
+ * % de descuento real que terminó aplicándose sobre el subtotal (redondeado a
+ * 1 decimal), no el % nominal del código/crédito. En un carrito con gaming o
+ * gift cards ambos difieren — el código puede ser "30%" pero esa parte del
+ * carrito está topada a `GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE` — así que la
+ * UI debe mostrar siempre este valor, nunca el % crudo del código, para no
+ * prometerle al cliente un descuento mayor al que el total refleja.
+ */
+export function getEffectiveDiscountPercentage() {
+  const subtotal = getCartSubtotal();
+  if (subtotal <= 0) return 0;
+  return Math.round((getCartDiscount() / subtotal) * 1000) / 10;
+}
+
 export function getCartTotal() {
   return getCartSubtotal() - getCartDiscount();
 }
