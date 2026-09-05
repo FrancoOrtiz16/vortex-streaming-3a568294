@@ -96,6 +96,12 @@ function AppContent() {
                       <KeywordLanding variant="gaming" />
                     </Suspense>
                   } />
+                  <Route path="/gaming/:slug" element={
+                    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
+                      <GameLanding />
+                    </Suspense>
+                  } />
+
                   <Route path="/cart" element={
                     <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
                       <CartPage />
