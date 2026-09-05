@@ -340,23 +340,18 @@ export function getCartSubtotal() {
   return cartItems.reduce((sum, i) => sum + i.product.price * i.quantity, 0);
 }
 
-/**
- * Aplica `pct` al carrito, pero ninguna recarga gaming (topup o gift card)
- * recibe nunca el % completo: ya tiene margen más ajustado que streaming, así
- * que se topa igual que hace `resolveLegitimateGamingUnitPrice` al recalcular
- * el precio real del pedido. Usado por el descuento por cantidad Y por el de
- * código/crédito acumulado — el mismo tope en los dos, para que aplicar un
- * código nunca deje un descuento peor que el automático que reemplaza.
- * Streaming (todo lo que no sea 'gaming_topup') sigue recibiendo el % completo.
- */
-function applyCappedDiscountPercentage(pct: number) {
-  const gamingSubtotal = cartItems.reduce(
-    (sum, i) => (i.product.product_type === 'gaming_topup' ? sum + i.product.price * i.quantity : sum),
-    0,
+/** Separa el subtotal del carrito entre recargas gaming (topup o gift card,
+ * `product_type === 'gaming_topup'`) y todo lo demás (streaming, combos). */
+function getCartSubtotalsByCategory() {
+  return cartItems.reduce(
+    (acc, i) => {
+      const amount = i.product.price * i.quantity;
+      if (i.product.product_type === 'gaming_topup') acc.gaming += amount;
+      else acc.streaming += amount;
+      return acc;
+    },
+    { gaming: 0, streaming: 0 },
   );
-  const streamingSubtotal = getCartSubtotal() - gamingSubtotal;
-  const gamingPct = Math.min(pct, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE);
-  return streamingSubtotal * (pct / 100) + gamingSubtotal * (gamingPct / 100);
 }
 
 export function getCartDiscount() {
@@ -368,7 +363,13 @@ export function getCartDiscount() {
   // no el descuento automático que ese interruptor controla).
   if (promoOverride && !currentUserIsReseller) {
     const pct = promoOverride.type === 'code' ? (getCartCount() <= 1 ? 20 : 30) : promoOverride.percentage;
-    return applyCappedDiscountPercentage(pct);
+    const { gaming, streaming } = getCartSubtotalsByCategory();
+    // Ninguna recarga gaming (topup o gift card) recibe el % completo del
+    // código/crédito: ya tiene margen más ajustado que streaming, así que se
+    // topa igual que hace `resolveLegitimateGamingUnitPrice` al recalcular
+    // el precio real del pedido.
+    const gamingPct = Math.min(pct, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE);
+    return streaming * (pct / 100) + gaming * (gamingPct / 100);
   }
 
   if (!discountSettings.active) return 0;
@@ -379,7 +380,12 @@ export function getCartDiscount() {
   if (currentUserIsReseller && !discountSettings.appliesToResellers) return 0;
   const totalItems = getCartCount();
   if (totalItems < discountSettings.minItems) return 0;
-  return applyCappedDiscountPercentage(discountSettings.percentage);
+
+  // El descuento automático por cantidad NUNCA toca recargas gaming (topup
+  // o gift card): sin un código promocional de por medio, esa parte del
+  // carrito queda a precio completo. Solo streaming recibe este descuento.
+  const { streaming } = getCartSubtotalsByCategory();
+  return streaming * (discountSettings.percentage / 100);
 }
 
 export function getCartTotal() {
