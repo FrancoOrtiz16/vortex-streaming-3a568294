@@ -26,6 +26,7 @@ export interface CartProduct {
 import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage } from '@/lib/cartPersistence';
 import { supabase } from '@/integrations/supabase/client';
 import { trackEvent } from '@/lib/analytics';
+import { GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE } from '@/lib/gamingPricing';
 
 export interface CartItem {
   product: CartProduct;
@@ -340,11 +341,22 @@ export function getCartDiscount() {
   // exclusivos de clientes normales (los resellers ya compran a su propio
   // precio configurado, ver Parte 4 del plan de códigos promocionales).
   if (promoOverride && !currentUserIsReseller) {
-    if (promoOverride.type === 'code') {
-      const pct = getCartCount() <= 1 ? 20 : 30;
-      return subtotal * (pct / 100);
-    }
-    return subtotal * (promoOverride.percentage / 100);
+    const pct = promoOverride.type === 'code' ? (getCartCount() <= 1 ? 20 : 30) : promoOverride.percentage;
+
+    // Ninguna recarga gaming (topup o gift card) recibe el % completo del
+    // código/crédito: ya tiene margen más ajustado que streaming, así que se
+    // topa igual que hace `resolveLegitimateGamingUnitPrice` al recalcular
+    // el precio real del pedido — si acá se mostrara el % completo, el total
+    // del carrito no coincidiría con lo que el servidor termina cobrando.
+    // Streaming (todo lo que no sea 'gaming_topup') sigue recibiendo el %
+    // completo, sin tope.
+    const gamingSubtotal = cartItems.reduce(
+      (sum, i) => (i.product.product_type === 'gaming_topup' ? sum + i.product.price * i.quantity : sum),
+      0,
+    );
+    const streamingSubtotal = subtotal - gamingSubtotal;
+    const gamingPct = Math.min(pct, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE);
+    return streamingSubtotal * (pct / 100) + gamingSubtotal * (gamingPct / 100);
   }
 
   // El descuento por cantidad siempre aplica a clientes normales; a un

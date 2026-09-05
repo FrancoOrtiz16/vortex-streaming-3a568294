@@ -11,6 +11,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/subscriptionManager';
 import { createGamingTopupOrder } from '@/lib/gamingTopupManager';
+import { GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE } from '@/lib/gamingPricing';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { WhatsAppRequiredModal } from './WhatsAppRequiredModal';
 import PaymentMethods, { PaymentMethod as PMType } from './PaymentMethods';
@@ -514,6 +515,17 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       const createdGamingOrderIds: string[] = [];
 
       for (const item of gamingItems) {
+        // Toda recarga gaming (topup o gift card) ya tiene margen más ajustado
+        // que streaming: un código promocional completo (20-30%) encima lo
+        // deja negativo, así que acá se topa igual que hace
+        // `resolveLegitimateGamingUnitPrice` al recalcular el precio real —
+        // si no, el pedido se crea con un precio que el servidor va a
+        // rechazar por no coincidir. Este loop ya son solo items gaming
+        // (`gamingItems`), streaming se procesa aparte arriba sin este tope.
+        const itemDiscountPercentage = effectiveDiscountPercentage !== null
+          ? Math.min(effectiveDiscountPercentage, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE)
+          : null;
+
         for (let i = 0; i < item.quantity; i++) {
           const { data: gamingOrderData, error: gamingInsertError } = await createGamingTopupOrder({
             userId: user.id,
@@ -524,11 +536,11 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             email: item.product.email,
             category: item.product.gaming_category,
             unitPrice: item.product.price,
-            customPrice: effectiveDiscountPercentage !== null
-              ? Number((item.product.price * (1 - effectiveDiscountPercentage / 100)).toFixed(2))
+            customPrice: itemDiscountPercentage !== null
+              ? Number((item.product.price * (1 - itemDiscountPercentage / 100)).toFixed(2))
               : null,
             receiptUrl,
-            expectedDiscountPercentage: effectiveDiscountPercentage,
+            expectedDiscountPercentage: itemDiscountPercentage,
             promoCodeId: appliedPromo?.codeId ?? null,
           });
           if (gamingInsertError) {

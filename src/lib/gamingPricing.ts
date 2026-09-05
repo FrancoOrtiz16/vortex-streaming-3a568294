@@ -1,6 +1,17 @@
 import { supabase } from '@/integrations/supabase/client';
 
 /**
+ * Tope de descuento por código promocional/crédito acumulado para TODA
+ * recarga gaming (`gaming_products`, sea `category` 'topup' o 'gift_card'):
+ * el margen ya es más ajustado que en streaming, así que un 20-30% de código
+ * encima lo deja negativo. Streaming no pasa por esta función y sigue
+ * recibiendo el % completo. Único valor compartido con `cartStore.ts` y
+ * `CheckoutDialog.tsx` para que el carrito muestre lo mismo que termina
+ * cobrando `resolveLegitimateGamingUnitPrice`.
+ */
+export const GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE = 5;
+
+/**
  * gamingPricing — precio real (verificado contra la base de datos) de una
  * recarga gaming para un usuario puntual.
  *
@@ -38,7 +49,9 @@ export async function resolveLegitimateGamingUnitPrice(
     .eq('user_id', userId);
   const isReseller = (rolesData || []).some((r: { role: string }) => r.role === 'reseller');
   if (!isReseller) {
-    const pct = discountPercentage && discountPercentage > 0 ? discountPercentage : 0;
+    const pct = discountPercentage && discountPercentage > 0
+      ? Math.min(discountPercentage, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE)
+      : 0;
     return { price: regularPrice * (1 - pct / 100) };
   }
 
