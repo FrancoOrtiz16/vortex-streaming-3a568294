@@ -1,1 +1,1 @@
-export const PUBLIC_PATHS = ['/', '/terminos'];
+export const PUBLIC_PATHS = ['/', '/streaming', '/gaming', '/terminos'];
