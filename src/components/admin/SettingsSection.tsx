@@ -15,6 +15,8 @@ export function SettingsSection() {
   const [discountMinItems, setDiscountMinItems] = useState('2');
   const [discountPercentage, setDiscountPercentage] = useState('10');
   const [savingDiscount, setSavingDiscount] = useState(false);
+  const [discountActive, setDiscountActive] = useState(true);
+  const [savingDiscountActive, setSavingDiscountActive] = useState(false);
   const [discountEnabled, setDiscountEnabled] = useState(true);
   const [savingDiscountToggle, setSavingDiscountToggle] = useState(false);
   const [terms, setTerms] = useState('');
@@ -33,7 +35,7 @@ export function SettingsSection() {
       const { data, error } = await supabase
         .from('app_settings' as any)
         .select('key,value')
-        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_min_items', 'discount_percentage', 'discount_enabled', 'terms_and_conditions', 'maintenance_mode']);
+        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_active', 'discount_min_items', 'discount_percentage', 'discount_enabled', 'terms_and_conditions', 'maintenance_mode']);
 
       const rows = (data as any[] | null) || [];
       if (!error && rows.length) {
@@ -46,6 +48,8 @@ export function SettingsSection() {
         const termsRow = rows.find((row: any) => row.key === 'terms_and_conditions');
         setDiscountMinItems(discountMinRow?.value ?? '2');
         setDiscountPercentage(discountPctRow?.value  ?? '10');
+        const discountActiveRow = rows.find((row: any) => row.key === 'discount_active');
+        setDiscountActive(String(discountActiveRow?.value ?? 'true').toLowerCase() === 'true');
         const discountEnabledRow = rows.find((row: any) => row.key === 'discount_enabled');
         setDiscountEnabled(String(discountEnabledRow?.value ?? 'true').toLowerCase() === 'true');
         setTerms(termsRow?.value ?? '');
@@ -133,6 +137,19 @@ export function SettingsSection() {
 
   const handleSendPush = async () => {
     return handleSendPushInternal();
+  };
+
+  const handleToggleDiscountActive = async () => {
+    const next = !discountActive;
+    setSavingDiscountActive(true);
+    const error = await updateSetting('discount_active', next ? 'true' : 'false');
+    if (error) {
+      toast.error('Error al cambiar el descuento del carrito');
+    } else {
+      setDiscountActive(next);
+      toast.success(next ? 'Descuento por cantidad activado' : 'Descuento por cantidad desactivado para todos');
+    }
+    setSavingDiscountActive(false);
   };
 
   const handleToggleDiscount = async () => {
@@ -336,6 +353,29 @@ export function SettingsSection() {
             </div>
           </div>
           <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
+              <div>
+                <p className="text-xs font-medium text-white flex items-center gap-2">
+                  Descuento activo
+                  {!discountActive && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-white/20 text-white">APAGADO</span>
+                  )}
+                </p>
+                <p className="text-[11px] text-white/50 mt-0.5">
+                  Si lo apagas, nadie recibe el descuento por cantidad (ni clientes normales ni resellers). No afecta a los códigos promocionales.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {savingDiscountActive && <Loader2 className="w-3.5 h-3.5 animate-spin text-white/50" />}
+                <Switch
+                  checked={discountActive}
+                  onCheckedChange={handleToggleDiscountActive}
+                  disabled={savingDiscountActive}
+                  aria-label="Activar o desactivar el descuento por cantidad para todos"
+                />
+              </div>
+            </div>
+
             <div>
               <label className="text-xs font-medium text-white/60 mb-2 block">
                 Mínimo de productos para activar descuento
@@ -347,7 +387,8 @@ export function SettingsSection() {
                 value={discountMinItems}
                 onChange={e => setDiscountMinItems(e.target.value)}
                 placeholder="2"
-                className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
+                disabled={!discountActive}
+                className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors disabled:opacity-40"
               />
             </div>
             <div>
@@ -363,7 +404,8 @@ export function SettingsSection() {
                   value={discountPercentage}
                   onChange={e => setDiscountPercentage(e.target.value)}
                   placeholder="10"
-                  className="flex-1 bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
+                  disabled={!discountActive}
+                  className="flex-1 bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors disabled:opacity-40"
                 />
                 <span className="text-xs font-medium text-white/60 w-6">%</span>
               </div>
@@ -378,15 +420,15 @@ export function SettingsSection() {
                   )}
                 </p>
                 <p className="text-[11px] text-white/50 mt-0.5">
-                  Si lo apagas, los resellers no reciben este descuento. Tus clientes normales siempre lo mantienen.
+                  Si lo apagas, los resellers no reciben este descuento. Tus clientes normales siguen recibiéndolo mientras "Descuento activo" esté prendido arriba.
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {savingDiscountToggle && <Loader2 className="w-3.5 h-3.5 animate-spin text-white/50" />}
                 <Switch
                   checked={discountEnabled}
+                  disabled={savingDiscountToggle || !discountActive}
                   onCheckedChange={handleToggleDiscount}
-                  disabled={savingDiscountToggle}
                   aria-label="Incluir o excluir a los resellers del descuento por cantidad"
                 />
               </div>

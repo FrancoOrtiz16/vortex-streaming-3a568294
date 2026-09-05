@@ -45,9 +45,15 @@ function notify() {
 }
 
 export interface CartDiscountSettings {
-  /** El descuento por cantidad SIEMPRE aplica a clientes normales; esta key
-   * (discount_enabled en app_settings) solo decide si también aplica a
-   * resellers, que ya compran a su propio precio configurado. */
+  /** Interruptor maestro (discount_active en app_settings): si está apagado,
+   * NADIE recibe el descuento por cantidad, ni clientes normales ni
+   * resellers. No afecta a los códigos promocionales/crédito acumulado,
+   * que son una acción explícita del cliente, no el descuento automático. */
+  active: boolean;
+  /** El descuento por cantidad SIEMPRE aplica a clientes normales (mientras
+   * `active` esté prendido); esta key (discount_enabled en app_settings)
+   * solo decide si también aplica a resellers, que ya compran a su propio
+   * precio configurado. */
   appliesToResellers: boolean;
   minItems: number;
   percentage: number;
@@ -55,7 +61,7 @@ export interface CartDiscountSettings {
 
 // Valores por defecto: el comportamiento histórico (2+ items, 10% off,
 // incluyendo resellers), hasta que se cargue la configuración real.
-let discountSettings: CartDiscountSettings = { appliesToResellers: true, minItems: 2, percentage: 10 };
+let discountSettings: CartDiscountSettings = { active: true, appliesToResellers: true, minItems: 2, percentage: 10 };
 
 /**
  * Descuento por código promocional (20%/30% según cantidad, calculado en
@@ -82,12 +88,13 @@ async function loadDiscountSettings() {
   const { data } = await supabase
     .from('app_settings' as any)
     .select('key, value')
-    .in('key', ['discount_enabled', 'discount_min_items', 'discount_percentage']);
+    .in('key', ['discount_active', 'discount_enabled', 'discount_min_items', 'discount_percentage']);
 
   const byKey: Record<string, string> = {};
   ((data as any[] | null) ?? []).forEach(row => { byKey[row.key] = row.value; });
 
   discountSettings = {
+    active: byKey.discount_active !== undefined ? String(byKey.discount_active).toLowerCase() === 'true' : true,
     appliesToResellers: byKey.discount_enabled !== undefined ? String(byKey.discount_enabled).toLowerCase() === 'true' : true,
     minItems: Number(byKey.discount_min_items ?? 2) || 2,
     percentage: Number(byKey.discount_percentage ?? 10) || 10,
@@ -333,38 +340,46 @@ export function getCartSubtotal() {
   return cartItems.reduce((sum, i) => sum + i.product.price * i.quantity, 0);
 }
 
-export function getCartDiscount() {
-  const subtotal = getCartSubtotal();
+/**
+ * Aplica `pct` al carrito, pero ninguna recarga gaming (topup o gift card)
+ * recibe nunca el % completo: ya tiene margen más ajustado que streaming, así
+ * que se topa igual que hace `resolveLegitimateGamingUnitPrice` al recalcular
+ * el precio real del pedido. Usado por el descuento por cantidad Y por el de
+ * código/crédito acumulado — el mismo tope en los dos, para que aplicar un
+ * código nunca deje un descuento peor que el automático que reemplaza.
+ * Streaming (todo lo que no sea 'gaming_topup') sigue recibiendo el % completo.
+ */
+function applyCappedDiscountPercentage(pct: number) {
+  const gamingSubtotal = cartItems.reduce(
+    (sum, i) => (i.product.product_type === 'gaming_topup' ? sum + i.product.price * i.quantity : sum),
+    0,
+  );
+  const streamingSubtotal = getCartSubtotal() - gamingSubtotal;
+  const gamingPct = Math.min(pct, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE);
+  return streamingSubtotal * (pct / 100) + gamingSubtotal * (gamingPct / 100);
+}
 
+export function getCartDiscount() {
   // Un código promocional o el crédito acumulado del dueño reemplazan el
   // descuento por cantidad de abajo — nunca se suman los dos. Ambos son
   // exclusivos de clientes normales (los resellers ya compran a su propio
-  // precio configurado, ver Parte 4 del plan de códigos promocionales).
+  // precio configurado, ver Parte 4 del plan de códigos promocionales) y no
+  // se apagan con `discount_active` (son una acción explícita del cliente,
+  // no el descuento automático que ese interruptor controla).
   if (promoOverride && !currentUserIsReseller) {
     const pct = promoOverride.type === 'code' ? (getCartCount() <= 1 ? 20 : 30) : promoOverride.percentage;
-
-    // Ninguna recarga gaming (topup o gift card) recibe el % completo del
-    // código/crédito: ya tiene margen más ajustado que streaming, así que se
-    // topa igual que hace `resolveLegitimateGamingUnitPrice` al recalcular
-    // el precio real del pedido — si acá se mostrara el % completo, el total
-    // del carrito no coincidiría con lo que el servidor termina cobrando.
-    // Streaming (todo lo que no sea 'gaming_topup') sigue recibiendo el %
-    // completo, sin tope.
-    const gamingSubtotal = cartItems.reduce(
-      (sum, i) => (i.product.product_type === 'gaming_topup' ? sum + i.product.price * i.quantity : sum),
-      0,
-    );
-    const streamingSubtotal = subtotal - gamingSubtotal;
-    const gamingPct = Math.min(pct, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE);
-    return streamingSubtotal * (pct / 100) + gamingSubtotal * (gamingPct / 100);
+    return applyCappedDiscountPercentage(pct);
   }
+
+  if (!discountSettings.active) return 0;
 
   // El descuento por cantidad siempre aplica a clientes normales; a un
   // reseller solo si el admin lo habilitó explícitamente (ya compra a su
   // propio precio configurado, así que por defecto no debería sumarse).
   if (currentUserIsReseller && !discountSettings.appliesToResellers) return 0;
   const totalItems = getCartCount();
-  return totalItems >= discountSettings.minItems ? subtotal * (discountSettings.percentage / 100) : 0;
+  if (totalItems < discountSettings.minItems) return 0;
+  return applyCappedDiscountPercentage(discountSettings.percentage);
 }
 
 export function getCartTotal() {
