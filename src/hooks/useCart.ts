@@ -5,6 +5,7 @@ import {
   subscribeCart,
   getCartItems,
   getCartCount,
+  getCartStreamingCount,
   getCartTotal,
   getCartSubtotal,
   getCartDiscount,
@@ -30,6 +31,7 @@ export function useCart() {
 
   const items = useSyncExternalStore(subscribeCart, getCartItems);
   const count = useSyncExternalStore(subscribeCart, getCartCount);
+  const streamingCount = useSyncExternalStore(subscribeCart, getCartStreamingCount);
   const total = useSyncExternalStore(subscribeCart, getCartTotal);
   const subtotal = useSyncExternalStore(subscribeCart, getCartSubtotal);
   const discount = useSyncExternalStore(subscribeCart, getCartDiscount);
@@ -40,6 +42,7 @@ export function useCart() {
   return {
     items,
     count,
+    streamingCount,
     total,
     subtotal,
     discount,

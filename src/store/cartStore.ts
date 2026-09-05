@@ -362,7 +362,10 @@ export function getCartDiscount() {
   // se apagan con `discount_active` (son una acción explícita del cliente,
   // no el descuento automático que ese interruptor controla).
   if (promoOverride && !currentUserIsReseller) {
-    const pct = promoOverride.type === 'code' ? (getCartCount() <= 1 ? 20 : 30) : promoOverride.percentage;
+    // La franja 20%/30% se decide solo por cantidad de productos streaming
+    // — un gaming/gift card sumado al lado no debe subir a nadie de franja,
+    // ya que ese producto igual queda topado a GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE.
+    const pct = promoOverride.type === 'code' ? (getCartStreamingCount() <= 1 ? 20 : 30) : promoOverride.percentage;
     const { gaming, streaming } = getCartSubtotalsByCategory();
     // Ninguna recarga gaming (topup o gift card) recibe el % completo del
     // código/crédito: ya tiene margen más ajustado que streaming, así que se
@@ -412,6 +415,14 @@ export function getCartDiscountSettings(): CartDiscountSettings {
 
 export function getCartCount() {
   return cartItems.reduce((sum, i) => sum + i.quantity, 0);
+}
+
+/** Cantidad de productos streaming (todo lo que no sea 'gaming_topup') en el
+ * carrito. Un gaming/gift card sumado al lado no debe subir a un cliente de
+ * la franja "1 producto" (20%) a la de "2+" (30%) — el 20%/30% del código
+ * promocional se decide mirando solo esta cantidad. */
+export function getCartStreamingCount() {
+  return cartItems.reduce((sum, i) => (i.product.product_type === 'gaming_topup' ? sum : sum + i.quantity), 0);
 }
 
 export function subscribeCart(listener: () => void) {

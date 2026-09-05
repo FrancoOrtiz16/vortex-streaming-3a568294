@@ -101,7 +101,7 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user } = useAuth();
-  const { items, count, total, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, refreshPrices, setPromoOverride } = useCart();
+  const { items, count, streamingCount, total, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, refreshPrices, setPromoOverride } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
   const navigate = useNavigate();
@@ -248,7 +248,10 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     if (!code || !user) return;
     setPromoChecking(true);
     try {
-      const result = await previewPromoCode(code, user.id, count);
+      // La franja 20%/30% del código se decide por cantidad de productos
+      // streaming, no por el total del carrito — un gaming/gift card sumado
+      // al lado no debe subir a nadie de franja (igual queda topado aparte).
+      const result = await previewPromoCode(code, user.id, streamingCount);
       if ('error' in result) {
         toast.error(result.error);
         return;
@@ -565,7 +568,10 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       let ownerCreditConsumedPercentage: number | null = null;
 
       if (!isReseller && appliedPromo && createdOrderId) {
-        const redeemResult = await redeemPromoCode(appliedPromo.code, user.id, createdOrderId, count);
+        // Mismo criterio que en la vista previa: la franja depende solo de
+        // los productos streaming, para que el % canjeado acá coincida con
+        // el que se le mostró al cliente al aplicar el código.
+        const redeemResult = await redeemPromoCode(appliedPromo.code, user.id, createdOrderId, streamingCount);
         if ('error' in redeemResult) {
           console.warn('[Checkout] No se pudo registrar el canje del código promocional:', redeemResult.error);
         } else {
