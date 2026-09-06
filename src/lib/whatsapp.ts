@@ -14,3 +14,6 @@ export const getWhatsAppUrl = (message: string, number: string = WHATSAPP_NUMBER
 };
 
 export const getWhatsAppSupportMessage = () => 'Hola, necesito soporte técnico de Vortex Streaming.';
+
+export const getResellerUpgradeMessage = (email?: string) =>
+  `Hola, acabo de crear mi cuenta${email ? ` (${email})` : ''} en Vortex Streaming y quiero que la activen como reseller.`;

@@ -1,19 +1,22 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mail, Lock, User, ArrowLeft, Loader2, Eye, EyeOff } from 'lucide-react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Mail, Lock, User, ArrowLeft, Loader2, Eye, EyeOff, MessageCircle } from 'lucide-react';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { lovable } from '@/integrations/lovable/index';
 import { useAuth } from '@/hooks/useAuth';
 import { TermsDialog } from '@/components/TermsDialog';
+import { getResellerUpgradeMessage, getWhatsAppUrl } from '@/lib/whatsapp';
 import logo from '@/assets/vortex-logo.png';
 import { useSEO } from '@/hooks/useSEO';
 
 type AuthMode = 'login' | 'register';
 
 const AuthPage = () => {
-  const [mode, setMode] = useState<AuthMode>('login');
+  const [searchParams] = useSearchParams();
+  const wantsResellerUpgrade = searchParams.get('intent') === 'reseller';
+  const [mode, setMode] = useState<AuthMode>(wantsResellerUpgrade ? 'register' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -21,6 +24,7 @@ const AuthPage = () => {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [resellerSignupDone, setResellerSignupDone] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const { user, loading: authLoading } = useAuth();
@@ -81,6 +85,7 @@ const AuthPage = () => {
         if (error) throw error;
 
         toast.success('¡Cuenta creada! Revisa tu email para confirmar tu cuenta.');
+        if (wantsResellerUpgrade) setResellerSignupDone(true);
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -150,6 +155,25 @@ const AuthPage = () => {
             : 'Regístrate para empezar a comprar.'}
         </p>
 
+        {resellerSignupDone ? (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-secondary/60 p-4 text-sm text-muted-foreground leading-relaxed">
+              Tu cuenta se creó como <span className="text-foreground font-medium">cliente particular</span>. Para
+              activarla como <span className="text-foreground font-medium">reseller</span> con los precios
+              especiales, escríbenos por WhatsApp.
+            </div>
+            <a
+              href={getWhatsAppUrl(getResellerUpgradeMessage(email))}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-2.5 rounded-xl gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-opacity inline-flex items-center justify-center gap-2"
+            >
+              <MessageCircle className="w-4 h-4" />
+              Escribir por WhatsApp
+            </a>
+          </div>
+        ) : (
+        <>
         {/* Google Sign In */}
         <button
           type="button"
@@ -282,6 +306,8 @@ const AuthPage = () => {
             {mode === 'login' ? 'Regístrate' : 'Inicia Sesión'}
           </button>
         </p>
+        </>
+        )}
       </motion.div>
     </div>
   );

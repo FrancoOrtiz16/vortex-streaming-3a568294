@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { TermsDialog } from '@/components/TermsDialog';
+import { ResellerDemoDialog } from '@/components/ResellerDemoDialog';
 
 const Footer = () => (
   <footer className="border-t border-border py-8 mt-12">
@@ -24,14 +25,24 @@ const Footer = () => (
           </Link>
         </nav>
         <p>© 2026 Vortex Streaming. Todos los derechos reservados.</p>
-        <TermsDialog>
-          <button
-            type="button"
-            className="text-xs text-muted-foreground hover:text-primary transition-colors underline underline-offset-2"
-          >
-            Términos y Condiciones
-          </button>
-        </TermsDialog>
+        <div className="flex items-center gap-3">
+          <ResellerDemoDialog>
+            <button
+              type="button"
+              className="text-xs text-muted-foreground hover:text-primary transition-colors underline underline-offset-2"
+            >
+              Precios para Resellers
+            </button>
+          </ResellerDemoDialog>
+          <TermsDialog>
+            <button
+              type="button"
+              className="text-xs text-muted-foreground hover:text-primary transition-colors underline underline-offset-2"
+            >
+              Términos y Condiciones
+            </button>
+          </TermsDialog>
+        </div>
       </div>
     </div>
   </footer>
