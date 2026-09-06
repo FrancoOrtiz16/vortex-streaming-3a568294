@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { useResellerDemoMode } from '@/context/ResellerDemoModeContext';
+import useResellerDemoPrices from '@/hooks/useResellerDemoPrices';
 import { applyResellerPriceEntry, mergeResellerPriceRows, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
 
 interface UseResellerPriceResult {
@@ -22,11 +24,22 @@ interface UseResellerPriceResult {
  * vez los precios configurados (defaults + su propia fila).
  */
 export default function useResellerPrice(): UseResellerPriceResult {
+  const demoMode = useResellerDemoMode();
   const { user, isReseller, loading: authLoading } = useAuth();
   const [resellerPrices, setResellerPrices] = useState<Record<string, ResellerPriceOverrideRow>>({});
   const [pricesLoading, setPricesLoading] = useState(true);
 
+  // Modo demo (página pública /hazte-reseller, sin sesión): los precios ya
+  // vienen resueltos de la RPC pública get_reseller_demo_prices, así que no
+  // hace falta tocar user_roles/reseller_prices acá.
+  const { rows: demoRows, loading: demoLoading } = useResellerDemoPrices(demoMode);
+  const demoPriceByService = useMemo(
+    () => Object.fromEntries(demoRows.map((row) => [row.serviceId, row.resellerPrice])),
+    [demoRows],
+  );
+
   useEffect(() => {
+    if (demoMode) return;
     if (authLoading) {
       setPricesLoading(true);
       return;
@@ -80,12 +93,19 @@ export default function useResellerPrice(): UseResellerPriceResult {
     return () => {
       isMounted = false;
     };
-  }, [authLoading, user?.id, isReseller]);
+  }, [demoMode, authLoading, user?.id, isReseller]);
 
   const getPrice = useCallback(
-    (serviceId: string, regularPrice: number) => applyResellerPriceEntry(resellerPrices[serviceId], regularPrice),
-    [resellerPrices],
+    (serviceId: string, regularPrice: number) => {
+      if (demoMode) return demoPriceByService[serviceId] ?? regularPrice;
+      return applyResellerPriceEntry(resellerPrices[serviceId], regularPrice);
+    },
+    [demoMode, demoPriceByService, resellerPrices],
   );
 
-  return { isReseller, loading: authLoading || pricesLoading, getPrice };
+  return {
+    isReseller: demoMode ? true : isReseller,
+    loading: demoMode ? demoLoading : (authLoading || pricesLoading),
+    getPrice,
+  };
 }
