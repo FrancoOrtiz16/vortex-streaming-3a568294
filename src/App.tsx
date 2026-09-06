@@ -20,6 +20,7 @@ const ClientDashboard = lazy(() => import("./pages/ClientDashboard"));
 const AdminAccess = lazy(() => import("./pages/AdminAccess"));
 const AuthPage = lazy(() => import("./pages/AuthPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
+const ResellerDemoPage = lazy(() => import("./pages/ResellerDemoPage"));
 const CartPage = lazy(() => import("./pages/CartPage"));
 const ProfilePage = lazy(() => import("./pages/Profile"));
 const ResellerDashboard = lazy(() => import("./pages/ResellerDashboard"));
@@ -84,6 +85,11 @@ function AppContent() {
                   <Route path="/terminos" element={
                     <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
                       <TermsPage />
+                    </Suspense>
+                  } />
+                  <Route path="/hazte-reseller" element={
+                    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando...</div>}>
+                      <ResellerDemoPage />
                     </Suspense>
                   } />
                   <Route path="/streaming" element={

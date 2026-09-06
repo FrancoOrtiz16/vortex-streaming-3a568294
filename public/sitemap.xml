@@ -21,6 +21,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://vortex-streaming.lovable.app/hazte-reseller</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://vortex-streaming.lovable.app/gaming/free-fire</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
