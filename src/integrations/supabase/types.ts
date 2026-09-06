@@ -2054,6 +2054,21 @@ export type Database = {
           service_name: string
         }[]
       }
+      get_reseller_demo_prices: {
+        Args: never
+        Returns: {
+          category_name: string
+          category_sort_order: number
+          duration_days: number
+          group_name: string
+          plan_type: string
+          regular_price: number
+          reseller_price: number
+          service_id: string
+          service_name: string
+          service_sort_order: number
+        }[]
+      }
       get_subscription_cost_batch: {
         Args: { p_subscription_ids: string[] }
         Returns: {
