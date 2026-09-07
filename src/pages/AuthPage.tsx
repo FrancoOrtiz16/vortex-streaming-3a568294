@@ -13,6 +13,23 @@ import { useSEO } from '@/hooks/useSEO';
 
 type AuthMode = 'login' | 'register';
 
+// Dominios reservados de documentación/pruebas (RFC 2606): nunca son
+// bandejas reales, así que se rechazan al toque sin esperar la ida y
+// vuelta al servidor. El resto de los dominios desechables (mailinator,
+// guerrillamail, etc.) se bloquean del lado del servidor —ver la
+// migración block_disposable_signup_emails.sql— para que la lista se
+// pueda actualizar sin tocar el frontend y para que valga también si el
+// registro se hace por otro camino (OAuth, API directa).
+const RESERVED_TEST_DOMAINS = new Set([
+  'example.com', 'example.net', 'example.org', 'example.edu',
+  'test.com', 'test.org',
+]);
+
+const isObviouslyFakeEmail = (value: string) => {
+  const domain = value.split('@')[1]?.toLowerCase().trim();
+  return !!domain && RESERVED_TEST_DOMAINS.has(domain);
+};
+
 const AuthPage = () => {
   const [searchParams] = useSearchParams();
   const wantsResellerUpgrade = searchParams.get('intent') === 'reseller';
@@ -65,6 +82,10 @@ const AuthPage = () => {
       }
       if (!termsAccepted) {
         toast.error('Debes aceptar los términos y condiciones para registrarte.');
+        return;
+      }
+      if (isObviouslyFakeEmail(email)) {
+        toast.error('Ese dominio de correo no es válido. Usa un correo real para registrarte.');
         return;
       }
     }
