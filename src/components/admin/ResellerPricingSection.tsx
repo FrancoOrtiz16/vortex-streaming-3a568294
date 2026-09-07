@@ -38,6 +38,7 @@ export function ResellerPricingSection() {
   const [savingAll, setSavingAll] = useState(false);
   const [categorySort, setCategorySort] = useState<Record<string, number>>({});
   const [copying, setCopying] = useState(false);
+  const [copyingRegular, setCopyingRegular] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -127,11 +128,9 @@ export function ResellerPricingSection() {
     return map;
   }, [rows]);
 
-  /** Misma salida que el botón "Copiar precios" de la comparativa del reseller
-   * (y que el que puede disparar un cliente recurrente puntual desde
-   * Referencias de Compra): se reutiliza buildDefaultPriceCatalogMessage,
-   * usando aquí el precio efectivo configurado para los resellers como
-   * precio de la lista. */
+  /** Misma salida que el botón "Copiar precios" de la comparativa del
+   * reseller: se reutiliza buildDefaultPriceCatalogMessage, usando aquí el
+   * precio efectivo configurado para los resellers como precio de la lista. */
   const handleCopyPrices = async () => {
     const message = buildDefaultPriceCatalogMessage(services, overridesByServiceId, categorySort, rate);
     if (!message) {
@@ -148,6 +147,28 @@ export function ResellerPricingSection() {
       toast.error('No se pudo copiar al portapapeles.');
     } finally {
       setCopying(false);
+    }
+  };
+
+  /** Mismo catálogo completo de arriba, pero sin ningún override de reseller
+   * (overridesByServiceId vacío) — el precio regular de venta tal cual está
+   * cargado en cada servicio, para mandarle a un cliente particular. */
+  const handleCopyRegularPrices = async () => {
+    const message = buildDefaultPriceCatalogMessage(services, {}, categorySort, rate);
+    if (!message) {
+      toast.error('No hay precios para copiar.');
+      return;
+    }
+
+    setCopyingRegular(true);
+    try {
+      await navigator.clipboard.writeText(message);
+      toast.success('Precios regulares copiados al portapapeles');
+    } catch (error) {
+      console.error('[ResellerPricingSection] Clipboard copy failed:', error);
+      toast.error('No se pudo copiar al portapapeles.');
+    } finally {
+      setCopyingRegular(false);
     }
   };
 
@@ -313,12 +334,21 @@ export function ResellerPricingSection() {
       <div className="flex flex-wrap justify-end gap-2">
         <button
           type="button"
+          onClick={() => void handleCopyRegularPrices()}
+          disabled={copyingRegular || loading || services.length === 0}
+          className="admin-btn inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60 px-6"
+        >
+          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+          {copyingRegular ? 'Copiando...' : 'Copiar precios regulares'}
+        </button>
+        <button
+          type="button"
           onClick={() => void handleCopyPrices()}
           disabled={copying || loading || services.length === 0}
           className="admin-btn inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60 px-6"
         >
           <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-          {copying ? 'Copiando...' : 'Copiar precios'}
+          {copying ? 'Copiando...' : 'Copiar precios de reseller'}
         </button>
         <button
           type="button"

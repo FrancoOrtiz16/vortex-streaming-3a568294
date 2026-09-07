@@ -25,6 +25,12 @@ export function EditSubscriptionModal({
   onSuccess,
 }: EditSubscriptionModalProps) {
   const { isAdmin } = useAuth();
+  // Feature en pruebas: el campo de teléfono propio de la suscripción
+  // (client_phone) solo se muestra cuando la suscripción que se está
+  // editando pertenece a esta cuenta (la "usuario especializado" para
+  // cargar clientes sin registro) — no depende de quién esté logueado
+  // como admin, sino de a qué cuenta pertenece la suscripción.
+  const canEditClientPhone = subscription?.profile_email === 'fg25012005@gmail.com';
   const { services: catalogServices } = useServices({ includeUnavailable: true });
   const [form, setForm] = useState({
     credential_email: '',
@@ -1340,19 +1346,21 @@ export function EditSubscriptionModal({
       )}
 
       <DrawerSection icon={Send} title="Avisos por WhatsApp">
-        <DrawerField label="Teléfono de WhatsApp del cliente" full>
-          <input
-            className={inputClass}
-            placeholder="+584241234567"
-            value={clientPhone}
-            onChange={e => setClientPhone(e.target.value)}
-          />
-          <p className="text-xs text-slate-400 mt-1">
-            Para clientes que compraron sin registrarse en la web: cargá acá su número y los mensajes de esta
-            suscripción se le mandarán a él, sin importar a qué cuenta esté cargada. Si lo dejás vacío, se usa
-            el teléfono de la cuenta registrada (si tiene).
-          </p>
-        </DrawerField>
+        {canEditClientPhone && (
+          <DrawerField label="Teléfono de WhatsApp del cliente" full>
+            <input
+              className={inputClass}
+              placeholder="+584241234567"
+              value={clientPhone}
+              onChange={e => setClientPhone(e.target.value)}
+            />
+            <p className="text-xs text-slate-400 mt-1">
+              Para clientes que compraron sin registrarse en la web: cargá acá su número y los mensajes de esta
+              suscripción se le mandarán a él, sin importar a qué cuenta esté cargada. Si lo dejás vacío, se usa
+              el teléfono de la cuenta registrada (si tiene).
+            </p>
+          </DrawerField>
+        )}
         <DrawerField label="" full>
           <div className="flex flex-col gap-2">
             <button type="button" onClick={handleSendCredentials} className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-left transition hover:bg-emerald-500/15">
