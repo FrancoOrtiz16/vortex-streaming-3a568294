@@ -170,9 +170,9 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
         };
       }
 
-      const lastRenewDate = new Date(
-        Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
-      );
+      // "Hoy" según la fecha local de Venezuela (UTC-4), no UTC.
+      const { year: vetY, month: vetM, day: vetD } = getVETDateParts(today);
+      const lastRenewDate = new Date(Date.UTC(vetY, vetM - 1, vetD));
       updatePayload.last_renewal = lastRenewDate.toISOString();
       updatePayload.next_renewal = nextRenewDate.toISOString();
       // Consumir la marca de renovación para que una aprobación posterior
