@@ -9,6 +9,7 @@ import type { ServiceRowData } from './ServiceRow';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { useServices } from '@/hooks/useServices';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
+import { isValidWhatsAppFormat, normalizeWhatsAppPhone } from '@/components/reseller/resellerUtils';
 
 interface EditSubscriptionModalProps {
   isOpen: boolean;
@@ -62,6 +63,12 @@ export function EditSubscriptionModal({
   const [loadingSiblings, setLoadingSiblings] = useState(false);
   const [changingPlanId, setChangingPlanId] = useState<string | null>(null);
   const [phone, setPhone] = useState<string | null>(null);
+  // Teléfono propio de esta suscripción (subscriptions.client_phone) — igual
+  // que en el dashboard de resellers, independiente del teléfono de la
+  // cuenta (`profiles.phone`, arriba). Existe para clientes que compran sin
+  // estar registrados en la web: se cargan bajo una cuenta genérica y este
+  // campo es el que identifica y contacta al cliente real.
+  const [clientPhone, setClientPhone] = useState('');
   const [clientDisplayName, setClientDisplayName] = useState<string | null>(null);
   const [reposicionStartedAt, setReposicionStartedAt] = useState<string | null>(null);
   const [credIssue, setCredIssue] = useState<null | 'rpc_error' | 'decrypt_failed'>(null);
@@ -239,6 +246,25 @@ export function EditSubscriptionModal({
         }
       };
       
+      const fetchClientPhone = async () => {
+        try {
+          const { data, error } = await supabase
+            .from('subscriptions')
+            .select('client_phone')
+            .eq('id', subscription.id)
+            .single();
+
+          if (error) {
+            console.warn('Error fetching client_phone:', error);
+            return;
+          }
+
+          setClientPhone(data?.client_phone || '');
+        } catch (err) {
+          console.warn('Error fetching client_phone:', err);
+        }
+      };
+
       const fetchComboItems = async () => {
         try {
           const { data, error } = await supabase.rpc('get_combo_items_credentials', {
@@ -359,12 +385,14 @@ export function EditSubscriptionModal({
       fetchDuration();
       fetchReposicionStart();
       fetchPhone();
+      fetchClientPhone();
       fetchComboItems();
       fetchPlanSiblings();
       fetchProviderAccountsPool();
       fetchProviderCatalog();
     } else {
       setPhone(null);
+      setClientPhone('');
       setClientDisplayName(null);
       setReposicionStartedAt(null);
       setComboLoading(false);
@@ -390,6 +418,14 @@ export function EditSubscriptionModal({
       const now = new Date();
       const msElapsed = now.getTime() - startedAt.getTime();
       reposicionDaysToAdd = Math.max(0, Math.ceil(msElapsed / (24 * 60 * 60 * 1000)));
+    }
+
+    const trimmedClientPhone = clientPhone.trim();
+    if (trimmedClientPhone && !isValidWhatsAppFormat(trimmedClientPhone)) {
+      toast.error(
+        'El teléfono del cliente debe incluir el símbolo + y el código de país, sin espacios ni guiones. Ejemplo: +584241234567',
+      );
+      return;
     }
 
     if (isCombo && comboItems.length > 0) {
@@ -425,6 +461,13 @@ export function EditSubscriptionModal({
           });
           if (credError) throw credError;
         }
+
+        const { error: phoneError } = await supabase
+          .from('subscriptions')
+          .update({ client_phone: trimmedClientPhone || null })
+          .eq('id', subscription.id);
+        if (phoneError) throw phoneError;
+
         if (form.status === 'esperando_reposicion') {
           const { error } = await supabase
             .from('subscriptions')
@@ -482,6 +525,7 @@ export function EditSubscriptionModal({
         profile_name: form.profile_name || null,
         profile_pin: form.profile_pin || null,
         status: form.status,
+        client_phone: trimmedClientPhone || null,
       };
 
       if (form.status === 'esperando_reposicion') {
@@ -560,11 +604,27 @@ export function EditSubscriptionModal({
     return cleaned;
   };
 
+  // Teléfono a usar para mandar WhatsApp: prioriza el de la suscripción
+  // (client_phone, el que carga el admin acá o un reseller desde su panel)
+  // por sobre el de la cuenta (profiles.phone) — necesario porque, con una
+  // cuenta genérica para clientes sin registro, el teléfono real del
+  // comprador solo puede venir de client_phone.
+  const getMessagingPhone = (): string | null => {
+    const trimmedClientPhone = clientPhone.trim();
+    if (trimmedClientPhone) {
+      return isValidWhatsAppFormat(trimmedClientPhone) ? normalizeWhatsAppPhone(trimmedClientPhone) : null;
+    }
+    if (phone) {
+      const legacy = normalizePhone(phone);
+      return legacy || null;
+    }
+    return null;
+  };
+
   const handleSendCredentials = () => {
     if (isCombo && comboItems.length > 0) {
-      if (!phone) { toast.error('No se encontró el teléfono del cliente'); return; }
-      const cleanPhone = normalizePhone(phone);
-      if (!cleanPhone) { toast.error('No se encontró un teléfono válido'); return; }
+      const cleanPhone = getMessagingPhone();
+      if (!cleanPhone) { toast.error('No se encontró un teléfono válido del cliente'); return; }
       const expiryDate = formatExpiryDateLong(subscription.next_renewal);
       let message = '📦 INFORMACIÓN DE SU PEDIDO\n';
       message += '🛒 Combo: ' + subscription.service_name + '\n';
@@ -582,14 +642,9 @@ export function EditSubscriptionModal({
       return;
     }
 
-    if (!phone) {
-      toast.error('No se encontró el teléfono del cliente');
-      return;
-    }
-
-    const cleanPhone = normalizePhone(phone);
+    const cleanPhone = getMessagingPhone();
     if (!cleanPhone) {
-      toast.error('No se encontró un teléfono válido');
+      toast.error('No se encontró un teléfono válido del cliente');
       return;
     }
 
@@ -664,9 +719,8 @@ export function EditSubscriptionModal({
 
     // For combos: build message from combo_subscription_items
     if (isCombo && comboItems.length > 0) {
-      if (!phone) { toast.error('No se encontró el teléfono del cliente'); return; }
-      const cleanPhone = normalizePhone(phone);
-      if (!cleanPhone) { toast.error('No se encontró un teléfono válido'); return; }
+      const cleanPhone = getMessagingPhone();
+      if (!cleanPhone) { toast.error('No se encontró un teléfono válido del cliente'); return; }
       const expiryDate = formatExpiryDateLong(subscription.next_renewal);
       let message = '🔐 ACTUALIZACIÓN DE CREDENCIALES\n\n';
       message += '🛒 Combo: ' + subscription.service_name + '\n';
@@ -701,21 +755,9 @@ export function EditSubscriptionModal({
         return;
       }
 
-      const { data: profileData, error: profileError } = await supabase
-        .from('profiles')
-        .select('phone')
-        .eq('user_id', subscription.user_id)
-        .single();
-
-      if (profileError) throw profileError;
-      if (!profileData?.phone) {
-        toast.error('No se encontró el teléfono del cliente');
-        return;
-      }
-
-      const cleanPhone = normalizePhone(profileData.phone);
+      const cleanPhone = getMessagingPhone();
       if (!cleanPhone) {
-        toast.error('No se encontró un teléfono válido');
+        toast.error('No se encontró un teléfono válido del cliente');
         return;
       }
 
@@ -763,14 +805,9 @@ export function EditSubscriptionModal({
   };
 
   const handleNotifyCancellation = () => {
-    if (!phone) {
-      toast.error('No se encontró el teléfono del cliente');
-      return;
-    }
-
-    const cleanPhone = normalizePhone(phone);
+    const cleanPhone = getMessagingPhone();
     if (!cleanPhone) {
-      toast.error('No se encontró un teléfono válido');
+      toast.error('No se encontró un teléfono válido del cliente');
       return;
     }
 
@@ -809,9 +846,8 @@ export function EditSubscriptionModal({
 
     // For combos: include all services in renewal message
     if (isCombo && comboItems.length > 0) {
-      if (!phone) { toast.error('No se encontró el teléfono del cliente'); return; }
-      const cleanPhone = normalizePhone(phone);
-      if (!cleanPhone) { toast.error('No se encontró un teléfono válido'); return; }
+      const cleanPhone = getMessagingPhone();
+      if (!cleanPhone) { toast.error('No se encontró un teléfono válido del cliente'); return; }
       const clientName = clientDisplayName || subscription.client_label || 'Cliente';
       const durationLabel = getDurationLabel(durationDays) || 'N/A';
       const expiryDate = formatExpiryDateLong(subscription.next_renewal) || 'N/A';
@@ -838,14 +874,9 @@ export function EditSubscriptionModal({
       return;
     }
 
-    if (!phone) {
-      toast.error('No se encontró el teléfono del cliente');
-      return;
-    }
-
-    const cleanPhone = normalizePhone(phone);
+    const cleanPhone = getMessagingPhone();
     if (!cleanPhone) {
-      toast.error('No se encontró un teléfono válido');
+      toast.error('No se encontró un teléfono válido del cliente');
       return;
     }
 
@@ -1309,6 +1340,19 @@ export function EditSubscriptionModal({
       )}
 
       <DrawerSection icon={Send} title="Avisos por WhatsApp">
+        <DrawerField label="Teléfono de WhatsApp del cliente" full>
+          <input
+            className={inputClass}
+            placeholder="+584241234567"
+            value={clientPhone}
+            onChange={e => setClientPhone(e.target.value)}
+          />
+          <p className="text-xs text-slate-400 mt-1">
+            Para clientes que compraron sin registrarse en la web: cargá acá su número y los mensajes de esta
+            suscripción se le mandarán a él, sin importar a qué cuenta esté cargada. Si lo dejás vacío, se usa
+            el teléfono de la cuenta registrada (si tiene).
+          </p>
+        </DrawerField>
         <DrawerField label="" full>
           <div className="flex flex-col gap-2">
             <button type="button" onClick={handleSendCredentials} className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-left transition hover:bg-emerald-500/15">

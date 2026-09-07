@@ -22,11 +22,13 @@ export const computeEffectivePrice = (
 
 /**
  * Arma el mismo mensaje de catálogo que copia el botón "Copiar precios" de
- * Precios de Revendedores: precio efectivo configurado para resellers como
- * precio de venta, aplicado a los servicios activos. Se comparte para que
- * cualquier otra pantalla que quiera copiar esta misma lista (ej. para
- * mandársela a un cliente puntual) no vuelva a calcular el precio efectivo
- * a su manera.
+ * Precios de Revendedores: precio efectivo aplicado a los servicios activos,
+ * usando el override que se le pase por `overridesByServiceId` (los
+ * descuentos de reseller_price_defaults para un cliente reseller, o `{}`
+ * para un cliente particular — así sale el precio regular de venta, sin
+ * ningún descuento de reseller; ver PurchaseReferencesSection.tsx). Se
+ * comparte para que cualquier pantalla que quiera copiar esta misma lista
+ * no vuelva a calcular el precio efectivo a su manera.
  */
 export const buildDefaultPriceCatalogMessage = (
   services: Service[],

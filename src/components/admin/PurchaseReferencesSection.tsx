@@ -33,6 +33,7 @@ interface PurchaseReferenceRow {
   referenceDigits: string;
   purchaseCount: number;
   isRecurring: boolean;
+  isReseller: boolean;
   renewal: RenewalStatus;
 }
 
@@ -99,7 +100,7 @@ export function PurchaseReferencesSection() {
   const [copyingId, setCopyingId] = useState<string | null>(null);
 
   const fetchRows = async () => {
-    const [subsRes, profilesRes, paymentsRes, categoriesRes, defaultsRes] = await Promise.all([
+    const [subsRes, profilesRes, paymentsRes, categoriesRes, defaultsRes, rolesRes] = await Promise.all([
       (supabase.from('subscriptions') as any)
         .select('id, user_id, service_name, created_at, client_phone, status, last_renewal, next_renewal, duration_days')
         .order('created_at', { ascending: false }),
@@ -113,6 +114,10 @@ export function PurchaseReferencesSection() {
       // Para armar el mismo mensaje de precios que copia Precios de Revendedores.
       supabase.from('categories').select('name, sort_order'),
       supabase.from('reseller_price_defaults').select('service_id, custom_price, discount_percent'),
+      // Para saber, por cliente, si hay que copiarle el catálogo de reseller
+      // (con sus descuentos) o el catálogo regular — mismo check de rol que
+      // usa ManualSubscriptionModal.tsx al cargar una suscripción a mano.
+      (supabase.from('user_roles') as any).select('user_id').eq('role', 'reseller'),
     ]);
 
     if (subsRes.error) {
@@ -148,6 +153,8 @@ export function PurchaseReferencesSection() {
       purchaseCountByUser.set(p.user_id, (purchaseCountByUser.get(p.user_id) ?? 0) + 1);
     });
 
+    const resellerUserIds = new Set<string>((rolesRes.data ?? []).map((r: any) => r.user_id));
+
     const mapped: PurchaseReferenceRow[] = (subsRes.data ?? []).map((s: any) => {
       const profile = profileMap.get(s.user_id) ?? null;
       const purchaseCount = purchaseCountByUser.get(s.user_id) ?? 0;
@@ -160,6 +167,7 @@ export function PurchaseReferencesSection() {
         referenceDigits: lastFourDigits(s.client_phone, profile?.phone, profile?.profile_phone) ?? '—',
         purchaseCount,
         isRecurring: purchaseCount >= 2,
+        isReseller: resellerUserIds.has(s.user_id),
         renewal: getRenewalStatus(s),
       };
     });
@@ -182,23 +190,30 @@ export function PurchaseReferencesSection() {
     setRefreshing(false);
   };
 
-  // Mismo mensaje para cualquier cliente (no hay precio propio por cliente
-  // directo, solo para resellers) — se arma una sola vez y cada botón
-  // "Copiar precios" de un cliente recurrente solo lo copia al portapapeles.
-  const priceCatalogMessage = useMemo(
+  // Un cliente reseller ve el catálogo con SUS descuentos (reseller_price_defaults,
+  // el mismo que copia Precios de Revendedores); un cliente particular tiene que
+  // ver el precio regular de venta, sin ningún descuento de reseller — de ahí que
+  // se arme aparte pasando overrides vacíos, en vez de reusar siempre el de arriba
+  // (antes se copiaba SIEMPRE el de reseller, sin importar el tipo de cliente).
+  const resellerPriceCatalogMessage = useMemo(
     () => buildDefaultPriceCatalogMessage(services, overridesByServiceId, categorySort, rate),
     [services, overridesByServiceId, categorySort, rate],
   );
+  const particularPriceCatalogMessage = useMemo(
+    () => buildDefaultPriceCatalogMessage(services, {}, categorySort, rate),
+    [services, categorySort, rate],
+  );
 
   const handleCopyPricesFor = async (row: PurchaseReferenceRow) => {
-    if (!priceCatalogMessage) {
+    const message = row.isReseller ? resellerPriceCatalogMessage : particularPriceCatalogMessage;
+    if (!message) {
       toast.error('No hay precios para copiar.');
       return;
     }
     setCopyingId(row.id);
     try {
-      await navigator.clipboard.writeText(priceCatalogMessage);
-      toast.success(`Precios copiados para enviarle a ${row.clientLabel}`);
+      await navigator.clipboard.writeText(message);
+      toast.success(`Precios ${row.isReseller ? 'de reseller' : 'regulares'} copiados para enviarle a ${row.clientLabel}`);
     } catch (error) {
       console.error('[PurchaseReferencesSection] Clipboard copy failed:', error);
       toast.error('No se pudo copiar al portapapeles.');
@@ -306,8 +321,8 @@ export function PurchaseReferencesSection() {
                           onClick={() => void handleCopyPricesFor(row)}
                           disabled={copyingId === row.id}
                           className="icon-btn"
-                          aria-label={`Copiar precios para ${row.clientLabel}`}
-                          title="Copiar precios para enviarle por WhatsApp"
+                          aria-label={`Copiar precios ${row.isReseller ? 'de reseller' : 'regulares'} para ${row.clientLabel}`}
+                          title={`Copiar precios ${row.isReseller ? 'de reseller' : 'regulares'} para enviarle por WhatsApp`}
                         >
                           <Copy className="w-4 h-4" />
                         </button>
@@ -350,8 +365,8 @@ export function PurchaseReferencesSection() {
                       onClick={() => void handleCopyPricesFor(row)}
                       disabled={copyingId === row.id}
                       className="icon-btn"
-                      aria-label={`Copiar precios para ${row.clientLabel}`}
-                      title="Copiar precios para enviarle por WhatsApp"
+                      aria-label={`Copiar precios ${row.isReseller ? 'de reseller' : 'regulares'} para ${row.clientLabel}`}
+                      title={`Copiar precios ${row.isReseller ? 'de reseller' : 'regulares'} para enviarle por WhatsApp`}
                     >
                       <Copy className="w-4 h-4" />
                     </button>
