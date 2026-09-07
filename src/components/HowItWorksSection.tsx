@@ -1,3 +1,8 @@
+import { RotateCcw } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
+import { launchSiteTour } from '@/components/onboarding/siteTour';
+
 const STEPS = [
   {
     title: 'Elige y añade al carrito',
@@ -17,6 +22,9 @@ const STEPS = [
 ];
 
 const HowItWorksSection = () => {
+  const { user } = useAuth();
+  const location = useLocation();
+
   return (
     <section id="how-it-works" className="py-14">
       <div className="container mx-auto px-4">
@@ -45,9 +53,19 @@ const HowItWorksSection = () => {
               </span>
             </h2>
           </div>
-          <button className="self-start rounded-full border border-[#374151] bg-white/5 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10">
-            Empezar mi pedido
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            <button className="rounded-full border border-[#374151] bg-white/5 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10">
+              Empezar mi pedido
+            </button>
+            <button
+              type="button"
+              onClick={() => launchSiteTour(user?.id ?? null, location.pathname)}
+              className="flex items-center gap-1.5 rounded-full border border-[#374151] bg-transparent px-5 py-3 text-sm font-semibold text-[#cbd5e1] transition-colors hover:bg-white/5 hover:text-white"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Repetir tutorial
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

@@ -2,12 +2,8 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
-import { driver, type DriveStep } from 'driver.js';
-import 'driver.js/dist/driver.css';
-import './siteTour.css';
-import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
-import { trackEvent } from '@/lib/analytics';
+import { launchSiteTour } from './siteTour';
 
 const SEEN_KEY = 'vortex_welcome_tour_seen';
 // Mismo cartel de "¿Nuevo por aquí?" que ya mostraba UserMenu.tsx junto al
@@ -18,63 +14,6 @@ const LOGIN_HINT_DISMISSED_KEY = 'vortex_login_hint_dismissed';
 // Deja terminar el SplashScreen (1.5s + 0.4s de fade, ver SplashScreen.tsx)
 // antes de aparecer, para no competir con esa animación.
 const SHOW_DELAY_MS = 2000;
-
-const TOUR_STEPS: DriveStep[] = [
-  {
-    element: '#tour-hero',
-    popover: {
-      title: '¡Bienvenido a Vortex Streaming! 👋',
-      description:
-        'Vendemos cuentas y pantallas de streaming al mejor precio, con precios en USD y en Bs. del día. Te mostramos rápido cómo comprar.',
-    },
-  },
-  {
-    element: '#catalogo',
-    popover: {
-      title: 'Elegí tu servicio',
-      description:
-        'Este es nuestro catálogo: Netflix, Disney+, Max, combos y más. Elegí el que quieras y agregalo al carrito.',
-    },
-  },
-  {
-    element: '[data-tour="duration-select"]',
-    popover: {
-      title: 'Elegí la duración',
-      description:
-        'Muchos servicios tienen varias duraciones (15 días, 1 Mes, 3 Meses...), cada una con su propio precio. Tocá este selector en la tarjeta del servicio para cambiarla antes de agregar al carrito.',
-    },
-  },
-  {
-    element: '#tour-cart-link',
-    popover: {
-      title: 'Tu carrito',
-      description: 'Acá vas a ver lo que agregaste. Cuando estés listo, tocá el carrito para continuar con la compra.',
-    },
-  },
-  {
-    element: '#how-it-works',
-    popover: {
-      title: 'Así se paga',
-      description:
-        'Pago Móvil, Binance, Zelle o transferencia. Pagás por fuera y subís la captura desde el checkout — nunca cargás datos bancarios en la web. En 20–30 min verificamos el pago y tenés tus datos listos.',
-    },
-  },
-  {
-    element: '#tour-whatsapp',
-    popover: {
-      title: '¿Tenés dudas?',
-      description: 'Escribinos por WhatsApp en cualquier momento, te respondemos rápido.',
-    },
-  },
-  {
-    element: '#tour-login-link',
-    popover: {
-      title: 'Por último...',
-      description:
-        'Iniciá sesión o registrate acá para poder comprar y ver tus credenciales, perfiles y renovaciones en tu panel. ¡Ya podés empezar! 🚀',
-    },
-  },
-];
 
 const setFlag = (key: string) => {
   try {
@@ -147,33 +86,7 @@ export function FirstVisitTourModal() {
   const handleIsNew = () => {
     markSeen();
     setOpen(false);
-
-    const driverObj = driver({
-      showProgress: true,
-      progressText: '{{current}} de {{total}}',
-      nextBtnText: 'Siguiente',
-      prevBtnText: 'Atrás',
-      doneBtnText: 'Listo',
-      stagePadding: 6,
-      // Si un paso todavía no está en el DOM (ej. el catálogo carga en
-      // diferido), espera hasta 3s a que aparezca; si nunca aparece, lo
-      // salta en vez de trabarse mostrando un popover sin nada resaltado.
-      waitForElement: 3000,
-      steps: TOUR_STEPS.map((step) => ({ ...step, skipMissingElement: true })),
-      onDestroyed: (_element, _step, opts) => {
-        // El índice de estado se captura ANTES del reset interno de driver.js,
-        // así que sigue apuntando al último paso activo aunque ya se haya
-        // destruido el tour. Si coincide con el último paso, llegó al final
-        // (clickeó "Listo") en vez de cerrar antes de tiempo.
-        const reachedEnd = opts?.index === TOUR_STEPS.length - 1;
-        if (!reachedEnd) return;
-
-        toast.success('¡Ya sabés cómo comprar! Iniciá sesión o registrate cuando quieras 🙌');
-        trackEvent('tutorial_completed', location.pathname, user?.id ?? null);
-      },
-    });
-
-    driverObj.drive();
+    launchSiteTour(user?.id ?? null, location.pathname);
   };
 
   return (
