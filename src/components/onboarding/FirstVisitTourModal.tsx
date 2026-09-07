@@ -1,18 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { X } from 'lucide-react';
 import { driver, type DriveStep } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import './siteTour.css';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog';
+import { trackEvent } from '@/lib/analytics';
 
 const SEEN_KEY = 'vortex_welcome_tour_seen';
 // Mismo cartel de "¿Nuevo por aquí?" que ya mostraba UserMenu.tsx junto al
@@ -39,6 +34,14 @@ const TOUR_STEPS: DriveStep[] = [
       title: 'Elegí tu servicio',
       description:
         'Este es nuestro catálogo: Netflix, Disney+, Max, combos y más. Elegí el que quieras y agregalo al carrito.',
+    },
+  },
+  {
+    element: '[data-tour="duration-select"]',
+    popover: {
+      title: 'Elegí la duración',
+      description:
+        'Muchos servicios tienen varias duraciones (15 días, 1 Mes, 3 Meses...), cada una con su propio precio. Tocá este selector en la tarjeta del servicio para cambiarla antes de agregar al carrito.',
     },
   },
   {
@@ -97,10 +100,15 @@ const markSeen = () => {
 /**
  * Modal de bienvenida para visitantes anónimos en la home. "Sí, soy nuevo"
  * dispara un recorrido con driver.js que va resaltando partes reales de la
- * página (hero, catálogo, carrito, cómo se paga, WhatsApp, iniciar sesión)
- * explicando cada una. Solo se muestra en "/" porque ahí es donde existen
- * todos los elementos que señala — si el visitante entra por otra página
- * (ej. una landing de campaña) no lo ve hasta que pase por la home.
+ * página (hero, catálogo, duración, carrito, cómo se paga, WhatsApp, iniciar
+ * sesión) explicando cada una. Solo se muestra en "/" porque ahí es donde
+ * existen todos los elementos que señala — si el visitante entra por otra
+ * página (ej. una landing de campaña) no lo ve hasta que pase por la home.
+ *
+ * No usa el <Dialog> compartido (@/components/ui/dialog): esa animación de
+ * entrada combina zoom + slide sobre el contenido, y un modal con tanto
+ * texto puede verse deformado mientras corre esa transición en algunos
+ * dispositivos. Este diálogo propio solo anima opacidad.
  */
 export function FirstVisitTourModal() {
   const { user, loading } = useAuth();
@@ -152,8 +160,16 @@ export function FirstVisitTourModal() {
       // salta en vez de trabarse mostrando un popover sin nada resaltado.
       waitForElement: 3000,
       steps: TOUR_STEPS.map((step) => ({ ...step, skipMissingElement: true })),
-      onDestroyed: () => {
+      onDestroyed: (_element, _step, opts) => {
+        // El índice de estado se captura ANTES del reset interno de driver.js,
+        // así que sigue apuntando al último paso activo aunque ya se haya
+        // destruido el tour. Si coincide con el último paso, llegó al final
+        // (clickeó "Listo") en vez de cerrar antes de tiempo.
+        const reachedEnd = opts?.index === TOUR_STEPS.length - 1;
+        if (!reachedEnd) return;
+
         toast.success('¡Ya sabés cómo comprar! Iniciá sesión o registrate cuando quieras 🙌');
+        trackEvent('tutorial_completed', location.pathname, user?.id ?? null);
       },
     });
 
@@ -161,31 +177,44 @@ export function FirstVisitTourModal() {
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) handleDismiss(); }}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="text-xl">¿Eres nuevo por acá? 👋</DialogTitle>
-          <DialogDescription className="pt-2 text-sm leading-relaxed">
+    <DialogPrimitive.Root open={open} onOpenChange={(next) => { if (!next) handleDismiss(); }}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Content
+          className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/10 bg-[#0d0d1a] p-6 shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-200"
+        >
+          <DialogPrimitive.Title className="text-xl font-semibold text-white">
+            ¿Eres nuevo por acá? 👋
+          </DialogPrimitive.Title>
+          <DialogPrimitive.Description className="pt-2 text-sm leading-relaxed text-white/70">
             Te enseñamos lo que necesitas saber sobre la web y cómo realizar tus compras de forma exitosa.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="flex-col gap-2 sm:flex-col">
-          <button
-            type="button"
-            onClick={handleIsNew}
-            className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+          </DialogPrimitive.Description>
+
+          <div className="mt-5 flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={handleIsNew}
+              className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+            >
+              Sí, soy nuevo
+            </button>
+            <button
+              type="button"
+              onClick={handleNotNew}
+              className="w-full rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
+            >
+              No, no soy nuevo, ya tengo mi usuario
+            </button>
+          </div>
+
+          <DialogPrimitive.Close
+            aria-label="Cerrar"
+            className="absolute right-4 top-4 text-white/40 transition hover:text-white"
           >
-            Sí, soy nuevo
-          </button>
-          <button
-            type="button"
-            onClick={handleNotNew}
-            className="w-full rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
-          >
-            No, no soy nuevo, ya tengo mi usuario
-          </button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+            <X className="h-4 w-4" />
+          </DialogPrimitive.Close>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

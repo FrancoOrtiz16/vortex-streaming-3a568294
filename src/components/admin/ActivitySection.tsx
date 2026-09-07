@@ -28,6 +28,7 @@ const PATH_LABELS: Record<string, string> = {
 const ACTION_LABELS: Record<string, string> = {
   add_to_cart: 'Agregó un producto al carrito',
   remove_from_cart: 'Quitó un producto del carrito',
+  tutorial_completed: 'Completó el tutorial de bienvenida',
 };
 
 function describePath(path: string) {
