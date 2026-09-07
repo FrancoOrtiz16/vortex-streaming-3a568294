@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Hash, RefreshCw } from 'lucide-react';
+import { Hash, RefreshCw, Copy } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { useServices } from '@/hooks/useServices';
+import { useCurrency } from '@/context/CurrencyContext';
+import { buildDefaultPriceCatalogMessage, type DefaultPriceOverride } from '@/lib/resellerDefaultPriceCatalog';
 import { MetricTile } from './MetricTile';
 import { FilterChip } from './FilterChip';
 
@@ -84,14 +87,19 @@ const getRenewalStatus = (sub: {
 };
 
 export function PurchaseReferencesSection() {
+  const { services } = useServices();
+  const { rate } = useCurrency();
   const [rows, setRows] = useState<PurchaseReferenceRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [onlyRecurring, setOnlyRecurring] = useState(false);
+  const [categorySort, setCategorySort] = useState<Record<string, number>>({});
+  const [overridesByServiceId, setOverridesByServiceId] = useState<Record<string, DefaultPriceOverride>>({});
+  const [copyingId, setCopyingId] = useState<string | null>(null);
 
   const fetchRows = async () => {
-    const [subsRes, profilesRes, paymentsRes] = await Promise.all([
+    const [subsRes, profilesRes, paymentsRes, categoriesRes, defaultsRes] = await Promise.all([
       (supabase.from('subscriptions') as any)
         .select('id, user_id, service_name, created_at, client_phone, status, last_renewal, next_renewal, duration_days')
         .order('created_at', { ascending: false }),
@@ -102,12 +110,34 @@ export function PurchaseReferencesSection() {
       // "pending_approval" por cada intento, se apruebe o no). Solo las
       // aprobadas son pagos reales — mismo filtro que ya usa orderService.ts.
       supabase.from('payment_history').select('user_id').eq('status', 'approved'),
+      // Para armar el mismo mensaje de precios que copia Precios de Revendedores.
+      supabase.from('categories').select('name, sort_order'),
+      supabase.from('reseller_price_defaults').select('service_id, custom_price, discount_percent'),
     ]);
 
     if (subsRes.error) {
       toast.error('Error cargando referencias de compra');
       setRows([]);
       return;
+    }
+
+    if (!categoriesRes.error) {
+      const nextSort: Record<string, number> = {};
+      ((categoriesRes.data ?? []) as Array<{ name: string; sort_order: number | null }>).forEach((category) => {
+        nextSort[category.name] = category.sort_order ?? 0;
+      });
+      setCategorySort(nextSort);
+    }
+
+    if (!defaultsRes.error) {
+      const nextOverrides: Record<string, DefaultPriceOverride> = {};
+      (defaultsRes.data ?? []).forEach((row: any) => {
+        nextOverrides[row.service_id] = {
+          custom_price: row.custom_price ?? null,
+          discount_percent: row.discount_percent ?? null,
+        };
+      });
+      setOverridesByServiceId(nextOverrides);
     }
 
     const profileMap = new Map<string, ProfileInfo>();
@@ -150,6 +180,31 @@ export function PurchaseReferencesSection() {
     setRefreshing(true);
     await fetchRows();
     setRefreshing(false);
+  };
+
+  // Mismo mensaje para cualquier cliente (no hay precio propio por cliente
+  // directo, solo para resellers) — se arma una sola vez y cada botón
+  // "Copiar precios" de un cliente recurrente solo lo copia al portapapeles.
+  const priceCatalogMessage = useMemo(
+    () => buildDefaultPriceCatalogMessage(services, overridesByServiceId, categorySort, rate),
+    [services, overridesByServiceId, categorySort, rate],
+  );
+
+  const handleCopyPricesFor = async (row: PurchaseReferenceRow) => {
+    if (!priceCatalogMessage) {
+      toast.error('No hay precios para copiar.');
+      return;
+    }
+    setCopyingId(row.id);
+    try {
+      await navigator.clipboard.writeText(priceCatalogMessage);
+      toast.success(`Precios copiados para enviarle a ${row.clientLabel}`);
+    } catch (error) {
+      console.error('[PurchaseReferencesSection] Clipboard copy failed:', error);
+      toast.error('No se pudo copiar al portapapeles.');
+    } finally {
+      setCopyingId(null);
+    }
   };
 
   const filtered = useMemo(() => {
@@ -222,6 +277,7 @@ export function PurchaseReferencesSection() {
                   <th className="text-left">Hace cuánto</th>
                   <th className="text-left">Renovación</th>
                   <th className="text-right">Referencia</th>
+                  <th className="text-center">Precios</th>
                 </tr>
               </thead>
               <tbody>
@@ -243,11 +299,25 @@ export function PurchaseReferencesSection() {
                       <span className={TONE_TO_CHIP_CLASS[row.renewal.tone]}>{row.renewal.label}</span>
                     </td>
                     <td data-l="Referencia" className="text-right tnum font-mono">{row.referenceDigits}</td>
+                    <td data-l="" className="text-center">
+                      {row.isRecurring && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyPricesFor(row)}
+                          disabled={copyingId === row.id}
+                          className="icon-btn"
+                          aria-label={`Copiar precios para ${row.clientLabel}`}
+                          title="Copiar precios para enviarle por WhatsApp"
+                        >
+                          <Copy className="w-4 h-4" />
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
+                    <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
                       No hay compras que coincidan con la búsqueda
                     </td>
                   </tr>
@@ -270,8 +340,22 @@ export function PurchaseReferencesSection() {
                   </span>
                   <span className={TONE_TO_CHIP_CLASS[row.renewal.tone]}>{row.renewal.label}</span>
                 </div>
-                <div className="text-[10.5px] text-muted-foreground">
-                  {row.createdAt ? formatDistanceToNow(new Date(row.createdAt), { addSuffix: true, locale: es }) : '—'}
+                <div className="flex items-center justify-between">
+                  <span className="text-[10.5px] text-muted-foreground">
+                    {row.createdAt ? formatDistanceToNow(new Date(row.createdAt), { addSuffix: true, locale: es }) : '—'}
+                  </span>
+                  {row.isRecurring && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyPricesFor(row)}
+                      disabled={copyingId === row.id}
+                      className="icon-btn"
+                      aria-label={`Copiar precios para ${row.clientLabel}`}
+                      title="Copiar precios para enviarle por WhatsApp"
+                    >
+                      <Copy className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

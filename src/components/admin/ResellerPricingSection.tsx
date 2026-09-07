@@ -4,8 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useServices } from '@/hooks/useServices';
 import { useCurrency } from '@/context/CurrencyContext';
 import { toast } from 'sonner';
-import { buildPriceListBlock, type CatalogPriceRow } from '@/components/reseller/resellerCatalogMessage';
-import { DEFAULT_TEMPLATES, getDurationLabel, renderMessageTemplate } from '@/components/reseller/resellerMessageTemplates';
+import { buildDefaultPriceCatalogMessage } from '@/lib/resellerDefaultPriceCatalog';
 
 interface DefaultRow {
   id: string | null;
@@ -117,35 +116,28 @@ export function ResellerPricingSection() {
     }));
   };
 
-  /** Misma salida que el botón "Copiar precios" de la comparativa del reseller:
-   * se reutiliza buildPriceListBlock + la plantilla de catálogo, usando aquí el
-   * precio efectivo configurado para los resellers como precio de la lista. */
-  const handleCopyPrices = async () => {
-    const catalogRows: CatalogPriceRow[] = serviceRows.map(({ service, effectivePrice }) => {
-      const categoryName = service.category || 'Otros';
-      return {
-        serviceId: service.id,
-        serviceName: service.name,
-        groupName: service.group_name || service.name,
-        categoryName,
-        categorySortOrder: categorySort[categoryName] ?? Number.MAX_SAFE_INTEGER,
-        serviceSortOrder: Number(service.sort_order ?? 0),
-        durationLabel: service.plan_type?.trim() || getDurationLabel(service.duration_days) || null,
-        configuredPrice: service.price,
-        salePrice: effectivePrice,
+  const overridesByServiceId = useMemo(() => {
+    const map: Record<string, { custom_price: number | null; discount_percent: number | null }> = {};
+    Object.entries(rows).forEach(([serviceId, row]) => {
+      map[serviceId] = {
+        custom_price: parseNumber(row.custom_price),
+        discount_percent: parseNumber(row.discount_percent),
       };
     });
+    return map;
+  }, [rows]);
 
-    const priceListBlock = buildPriceListBlock(catalogRows, rate);
-    if (!priceListBlock) {
+  /** Misma salida que el botón "Copiar precios" de la comparativa del reseller
+   * (y que el que puede disparar un cliente recurrente puntual desde
+   * Referencias de Compra): se reutiliza buildDefaultPriceCatalogMessage,
+   * usando aquí el precio efectivo configurado para los resellers como
+   * precio de la lista. */
+  const handleCopyPrices = async () => {
+    const message = buildDefaultPriceCatalogMessage(services, overridesByServiceId, categorySort, rate);
+    if (!message) {
       toast.error('No hay precios para copiar.');
       return;
     }
-
-    const message = renderMessageTemplate(DEFAULT_TEMPLATES.price_catalog, {
-      lista_precios: priceListBlock,
-      tasa: rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    });
 
     setCopying(true);
     try {
