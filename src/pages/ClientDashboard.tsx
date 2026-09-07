@@ -654,7 +654,7 @@ const ClientDashboard = () => {
   const attentionList = summaryWithDays.filter((x) => x.days <= 3);
 
   return (
-    <div className="relative min-h-screen flex flex-col overflow-hidden">
+    <div className="relative min-h-screen flex flex-col">
       <style>{auroraBackgroundStyles}</style>
       <div className="aurora-blob-1" aria-hidden="true" />
       <div className="aurora-blob-2" aria-hidden="true" />

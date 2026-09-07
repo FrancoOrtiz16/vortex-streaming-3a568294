@@ -36,7 +36,7 @@ const ResellerDemoPage = () => {
     <ResellerDemoModeProvider>
       <EmergencyErrorBoundary level="page">
         <div
-          className="relative overflow-hidden min-h-screen flex flex-col"
+          className="relative min-h-screen flex flex-col"
           style={{ background: 'hsl(222, 47%, 3%)' }}
         >
           <div className="absolute -left-8 top-12 w-96 h-[1200px] rounded-full bg-[rgba(10,120,255,0.08)] blur-[160px] pointer-events-none hidden md:block" />

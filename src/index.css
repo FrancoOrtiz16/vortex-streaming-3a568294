@@ -499,7 +499,7 @@ a:hover{color:var(--color-neon-glow)}
 .stack{display:flex;flex-direction:column}
 
 /* ---- shell ---- */
-.app{min-height:100vh;position:relative;background:var(--color-bg-app);overflow-x:hidden}
+.app{min-height:100vh;position:relative;background:var(--color-bg-app)}
 .app::before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(60% 40% at 12% 0%,rgba(26,111,255,.16),transparent 60%),radial-gradient(45% 35% at 92% 8%,rgba(139,92,246,.1),transparent 65%),radial-gradient(50% 40% at 50% 100%,rgba(26,111,255,.07),transparent 70%)}
 .wrap{position:relative;max-width:1480px;margin:0 auto;padding:0 28px}
 .sec{position:relative;padding:56px 0}

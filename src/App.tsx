@@ -70,7 +70,7 @@ function AppContent() {
       <TooltipProvider>
         <Toaster />
         <Sonner />
-        <div className="app relative min-h-screen overflow-hidden text-white">
+        <div className="app relative min-h-screen text-white">
           <div className="relative z-10">
             <BrowserRouter>
               <AnalyticsTracker />
