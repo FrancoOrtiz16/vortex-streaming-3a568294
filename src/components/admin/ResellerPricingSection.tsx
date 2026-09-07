@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Copy } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useServices } from '@/hooks/useServices';
+import { useCurrency } from '@/context/CurrencyContext';
 import { toast } from 'sonner';
+import { buildPriceListBlock, type CatalogPriceRow } from '@/components/reseller/resellerCatalogMessage';
+import { DEFAULT_TEMPLATES, renderMessageTemplate } from '@/components/reseller/resellerMessageTemplates';
 
 interface DefaultRow {
   id: string | null;
@@ -28,10 +32,13 @@ const sameValue = (a: number | null, b: number | null) => (a === null || b === n
 
 export function ResellerPricingSection() {
   const { services, loading: servicesLoading } = useServices();
+  const { rate } = useCurrency();
   const [rows, setRows] = useState<Record<string, DefaultRow>>({});
   const [loadingDefaults, setLoadingDefaults] = useState(true);
   const [resellerCount, setResellerCount] = useState<number | null>(null);
   const [savingAll, setSavingAll] = useState(false);
+  const [categorySort, setCategorySort] = useState<Record<string, number>>({});
+  const [copying, setCopying] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -39,9 +46,10 @@ export function ResellerPricingSection() {
     const load = async () => {
       setLoadingDefaults(true);
 
-      const [defaultsRes, resellersRes] = await Promise.all([
+      const [defaultsRes, resellersRes, categoriesRes] = await Promise.all([
         supabase.from('reseller_price_defaults').select('id,service_id,custom_price,discount_percent'),
         supabase.from('user_roles').select('user_id').eq('role', 'reseller' as any),
+        supabase.from('categories').select('name, sort_order'),
       ]);
 
       if (!isMounted) return;
@@ -58,6 +66,14 @@ export function ResellerPricingSection() {
           };
         });
         setRows(nextRows);
+      }
+
+      if (!categoriesRes.error) {
+        const nextSort: Record<string, number> = {};
+        ((categoriesRes.data ?? []) as Array<{ name: string; sort_order: number | null }>).forEach((category) => {
+          nextSort[category.name] = category.sort_order ?? 0;
+        });
+        setCategorySort(nextSort);
       }
 
       if (!resellersRes.error) {
@@ -99,6 +115,48 @@ export function ResellerPricingSection() {
         [field]: value,
       },
     }));
+  };
+
+  /** Misma salida que el botón "Copiar precios" de la comparativa del reseller:
+   * se reutiliza buildPriceListBlock + la plantilla de catálogo, usando aquí el
+   * precio efectivo configurado para los resellers como precio de la lista. */
+  const handleCopyPrices = async () => {
+    const catalogRows: CatalogPriceRow[] = serviceRows.map(({ service, effectivePrice }) => {
+      const categoryName = service.category || 'Otros';
+      return {
+        serviceId: service.id,
+        serviceName: service.name,
+        groupName: service.group_name || service.name,
+        categoryName,
+        categorySortOrder: categorySort[categoryName] ?? Number.MAX_SAFE_INTEGER,
+        serviceSortOrder: Number(service.sort_order ?? 0),
+        durationLabel: service.plan_type?.trim() || null,
+        configuredPrice: service.price,
+        salePrice: effectivePrice,
+      };
+    });
+
+    const priceListBlock = buildPriceListBlock(catalogRows, rate);
+    if (!priceListBlock) {
+      toast.error('No hay precios para copiar.');
+      return;
+    }
+
+    const message = renderMessageTemplate(DEFAULT_TEMPLATES.price_catalog, {
+      lista_precios: priceListBlock,
+      tasa: rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    });
+
+    setCopying(true);
+    try {
+      await navigator.clipboard.writeText(message);
+      toast.success('Precios de resellers copiados al portapapeles');
+    } catch (error) {
+      console.error('[ResellerPricingSection] Clipboard copy failed:', error);
+      toast.error('No se pudo copiar al portapapeles.');
+    } finally {
+      setCopying(false);
+    }
   };
 
   const handleSaveAll = async () => {
@@ -260,7 +318,16 @@ export function ResellerPricingSection() {
         . Ya no es necesario configurar precios uno por uno desde Usuarios.
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => void handleCopyPrices()}
+          disabled={copying || loading || services.length === 0}
+          className="admin-btn inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60 px-6"
+        >
+          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+          {copying ? 'Copiando...' : 'Copiar precios'}
+        </button>
         <button
           type="button"
           onClick={() => void handleSaveAll()}
