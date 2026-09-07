@@ -38,8 +38,10 @@ export const parseUTCDate = (dateStr: string): Date => {
 };
 
 export const getTodayUTC = (): Date => {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  // "Hoy" se define por la fecha local de Venezuela (UTC-4), no por UTC,
+  // para que a partir de las 8PM VET no se adelante al día siguiente.
+  const { year, month, day } = getVETDateParts(new Date());
+  return new Date(Date.UTC(year, month - 1, day));
 };
 
 export const formatUTCDate = (value: string | Date | null | undefined): string => {
