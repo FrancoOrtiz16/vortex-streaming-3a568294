@@ -2119,6 +2119,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_email_domain_blocked: { Args: { p_email: string }; Returns: boolean }
       is_maintenance_mode: { Args: never; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
       preview_promo_code: {

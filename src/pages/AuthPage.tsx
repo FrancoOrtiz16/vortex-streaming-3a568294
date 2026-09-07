@@ -94,6 +94,18 @@ const AuthPage = () => {
 
     try {
       if (mode === 'register') {
+        const { data: domainBlocked, error: domainCheckError } = await supabase.rpc(
+          'is_email_domain_blocked',
+          { p_email: email },
+        );
+        if (domainCheckError) {
+          console.error('[Auth] Error verificando dominio de email:', domainCheckError);
+        } else if (domainBlocked) {
+          toast.error('Ese dominio de correo no está permitido (es un proveedor de correos temporales o de prueba). Usa un correo real.');
+          setLoading(false);
+          return;
+        }
+
         const { error } = await supabase.auth.signUp({
           email,
           password,
@@ -114,7 +126,13 @@ const AuthPage = () => {
       }
     } catch (err: any) {
       console.error('[Auth] Error:', err);
-      toast.error(err.message || 'Error de autenticación');
+      // Supabase Auth generaliza cualquier error de un trigger sobre auth.users
+      // (como el que bloquea dominios de correo temporales) a este mensaje
+      // genérico, sin exponer el motivo real — lo traducimos acá.
+      const message = err?.message === 'Database error saving new user'
+        ? 'No pudimos crear la cuenta con ese correo. Verificá que sea un correo real (no uno temporal) e intentá de nuevo.'
+        : err.message || 'Error de autenticación';
+      toast.error(message);
     } finally {
       setLoading(false);
     }
