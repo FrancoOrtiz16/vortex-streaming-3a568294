@@ -11,6 +11,7 @@ export interface Service {
   image_url: string;
   badge: string | null;
   plan_type: string;
+  duration_days: number | null;
   is_available: boolean;
   sort_order: number;
   group_name: string | null;
@@ -43,7 +44,7 @@ export function useServices(options: UseServicesOptions = {}) {
       try {
         const query = supabase
           .from('services')
-          .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, is_renewable, color, secondary_color')
+          .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, is_renewable, color, secondary_color')
           .order('sort_order');
 
         if (!includeUnavailable) {
@@ -59,7 +60,7 @@ export function useServices(options: UseServicesOptions = {}) {
         if (error && isSchemaCacheMissingColumnError(error)) {
           const fallbackQuery = supabase
             .from('services')
-            .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
+            .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
             .order('sort_order');
           if (!includeUnavailable) {
             fallbackQuery.eq('is_available', true).eq('is_upcoming', false);

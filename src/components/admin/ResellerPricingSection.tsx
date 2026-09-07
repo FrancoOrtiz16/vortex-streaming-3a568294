@@ -5,7 +5,7 @@ import { useServices } from '@/hooks/useServices';
 import { useCurrency } from '@/context/CurrencyContext';
 import { toast } from 'sonner';
 import { buildPriceListBlock, type CatalogPriceRow } from '@/components/reseller/resellerCatalogMessage';
-import { DEFAULT_TEMPLATES, renderMessageTemplate } from '@/components/reseller/resellerMessageTemplates';
+import { DEFAULT_TEMPLATES, getDurationLabel, renderMessageTemplate } from '@/components/reseller/resellerMessageTemplates';
 
 interface DefaultRow {
   id: string | null;
@@ -130,7 +130,7 @@ export function ResellerPricingSection() {
         categoryName,
         categorySortOrder: categorySort[categoryName] ?? Number.MAX_SAFE_INTEGER,
         serviceSortOrder: Number(service.sort_order ?? 0),
-        durationLabel: service.plan_type?.trim() || null,
+        durationLabel: service.plan_type?.trim() || getDurationLabel(service.duration_days) || null,
         configuredPrice: service.price,
         salePrice: effectivePrice,
       };
