@@ -14,6 +14,7 @@ import BannedGuard from "./components/BannedGuard";
 import MaintenanceGuard from "./components/maintenance/MaintenanceGuard";
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { initDevToolsBlocker } from '@/utils/devtoolsBlocker';
+import { FirstVisitTourModal } from '@/components/onboarding/FirstVisitTourModal';
 
 // Lazy load heavy components
 const ClientDashboard = lazy(() => import("./pages/ClientDashboard"));
@@ -73,6 +74,7 @@ function AppContent() {
           <div className="relative z-10">
             <BrowserRouter>
               <AnalyticsTracker />
+              <FirstVisitTourModal />
               <BannedGuard>
                 <MaintenanceGuard>
                 <Routes>

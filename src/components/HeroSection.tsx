@@ -105,7 +105,7 @@ const HeroSection = () => {
   }, [products]);
 
   return (
-    <section className="relative pt-14 pb-8 sm:pt-24 sm:pb-12 overflow-hidden">
+    <section id="tour-hero" className="relative pt-14 pb-8 sm:pt-24 sm:pb-12 overflow-hidden">
       <div className="container mx-auto px-4 relative z-10">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
           {/* Left content */}

@@ -14,6 +14,7 @@ const WhatsAppFloat = () => {
 
   return createPortal(
     <a
+      id="tour-whatsapp"
       href={getWhatsAppUrl(getWhatsAppSupportMessage())}
       target="_blank"
       rel="noopener noreferrer"

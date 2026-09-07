@@ -27,6 +27,15 @@ const UserMenu = () => {
     setShowLoginHint(true);
   }, [user]);
 
+  // El modal de bienvenida (FirstVisitTourModal.tsx) ya cubre "¿nuevo por
+  // acá?" en la primera visita — si está por aparecer, oculta este globito
+  // para no mostrar dos avisos iguales a la vez.
+  useEffect(() => {
+    const hide = () => setShowLoginHint(false);
+    window.addEventListener('vortex:welcome-tour-shown', hide);
+    return () => window.removeEventListener('vortex:welcome-tour-shown', hide);
+  }, []);
+
   const dismissLoginHint = () => {
     setShowLoginHint(false);
     try {
@@ -45,6 +54,7 @@ const UserMenu = () => {
     return (
       <div className="relative">
         <Link
+          id="tour-login-link"
           to="/auth"
           aria-label="Iniciar sesión"
           onClick={dismissLoginHint}

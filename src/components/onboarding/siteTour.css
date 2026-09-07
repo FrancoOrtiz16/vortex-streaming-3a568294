@@ -1,0 +1,53 @@
+/* Repinta el popover de driver.js (blanco por defecto) para que combine con
+   el resto del sitio, que es oscuro. Solo tipografía/colores — el
+   posicionamiento y la lógica de resaltado los sigue manejando la librería. */
+.driver-popover {
+  background-color: #0d0d1a;
+  color: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  max-width: 320px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.driver-popover-title {
+  color: #fff;
+  font-size: 16px;
+}
+.driver-popover-description {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 13px;
+}
+.driver-popover-progress-text {
+  color: rgba(255, 255, 255, 0.4);
+}
+.driver-popover-footer-btn {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border-radius: 8px;
+  padding: 6px 12px;
+}
+.driver-popover-footer-btn:hover,
+.driver-popover-footer-btn:focus {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+.driver-popover-footer-btn.driver-popover-done-btn,
+.driver-popover-next-btn {
+  background-color: #1a6fff;
+  border-color: #1a6fff;
+}
+.driver-popover-footer-btn.driver-popover-done-btn:hover,
+.driver-popover-next-btn:hover {
+  background-color: #1a6fffcc;
+}
+.driver-popover-close-btn {
+  color: rgba(255, 255, 255, 0.4);
+}
+.driver-popover-close-btn:hover,
+.driver-popover-close-btn:focus {
+  color: #fff;
+}
+.driver-popover-arrow-side-left { border-right-color: #0d0d1a; }
+.driver-popover-arrow-side-right { border-left-color: #0d0d1a; }
+.driver-popover-arrow-side-top { border-bottom-color: #0d0d1a; }
+.driver-popover-arrow-side-bottom { border-top-color: #0d0d1a; }
