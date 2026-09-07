@@ -34,6 +34,7 @@
   import { PromoCodesSection } from '@/components/admin/PromoCodesSection';
   import { ActivitySection } from '@/components/admin/ActivitySection';
   import { AbandonedCartsSection } from '@/components/admin/AbandonedCartsSection';
+  import { PurchaseReferencesSection } from '@/components/admin/PurchaseReferencesSection';
   import { ErrorBoundary } from '@/components/ErrorBoundary';
   import { InstallPWABanner } from '@/components/InstallPWABanner';
 
@@ -58,6 +59,7 @@
     '/admin-access/gaming-reseller-pricing': { title: 'Precios Revendedores Gaming', subtitle: 'Ajusta precios de recargas para todos los resellers', primaryAction: 'Aplicar a todos' },
     '/admin-access/activity': { title: 'Actividad', subtitle: 'Quién visitó la página, cuándo y qué hizo', primaryAction: 'Actualizar' },
     '/admin-access/abandoned-carts': { title: 'Carritos Abandonados', subtitle: 'Clientes con productos en el carrito sin completar la compra', primaryAction: 'Actualizar' },
+    '/admin-access/purchase-references': { title: 'Referencias de Compra', subtitle: 'Busca una compra por cliente, servicio o los últimos 4 dígitos del teléfono', primaryAction: 'Actualizar' },
   };
 
 
@@ -193,6 +195,7 @@
                 <Route path="gaming-reseller-pricing" element={<GamingResellerPricingSection />} />
                 <Route path="activity" element={<ActivitySection />} />
                 <Route path="abandoned-carts" element={<AbandonedCartsSection />} />
+                <Route path="purchase-references" element={<PurchaseReferencesSection />} />
               </Routes>
             </main>
             <AdminBottomNav />
