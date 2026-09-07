@@ -15,7 +15,7 @@ const priceLine = (label: string, salePrice: number, exchangeRate: number): stri
   `• ${label}: ${formatUsd(salePrice)} / ${formatBs(salePrice * exchangeRate)} `;
 
 const buildGameBlock = (gameName: string, gameRows: GamingCatalogPriceRow[], exchangeRate: number): string => {
-  const lines = gameRows.map((row) => priceLine(row.packageName, row.salePrice as number, exchangeRate)).join('\n\n');
+  const lines = gameRows.map((row) => priceLine(row.packageName, row.salePrice as number, exchangeRate)).join('\n');
   return `🎮 ${gameName}\n${lines}`;
 };
 

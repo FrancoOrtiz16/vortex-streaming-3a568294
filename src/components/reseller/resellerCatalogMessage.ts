@@ -99,7 +99,7 @@ const buildFamilyBlock = (groupName: string, groupRows: CatalogPriceRow[], excha
         : formatServiceLabel({ serviceName: deriveVariantLabel(row.serviceName, groupName), durationLabel: row.durationLabel });
       return priceLine(label, row.salePrice as number, exchangeRate);
     })
-    .join('\n\n');
+    .join('\n');
 
   return `${emoji} ${formatFamilyHeader(groupName)}\n${lines}`;
 };
@@ -118,7 +118,7 @@ const buildOrphanBlock = (categoryName: string, orphanRows: CatalogPriceRow[], e
       const label = sharedDuration ? row.serviceName.replace(/ Perfil$/, '') : formatServiceLabel(row);
       return priceLine(label, row.salePrice as number, exchangeRate);
     })
-    .join('\n\n');
+    .join('\n');
 
   return `${bucket.emoji} ${header}\n${lines}`;
 };
