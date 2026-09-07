@@ -328,8 +328,11 @@
   .admin-paginator { padding: 6px 12px; font-size: 10px; }
 
   /* Drawer fills the screen, loses the side shadow/border. */
-  .admin-drawer { width: 100vw; box-shadow: none; border-left: none; }
-  .fs .fs-grid { grid-template-columns: 1fr; }
+  .admin-drawer { width: 100vw !important; max-width: 100vw !important; box-shadow: none; border-left: none; }
+  .admin-drawer .db { padding: 13px 14px; gap: 12px; }
+  .fs { padding: 12px; }
+  .fs .fs-grid { grid-template-columns: 1fr !important; gap: 12px; }
+  .fs .fs-grid .full { grid-column: 1 / -1 !important; }
 
   /* Bottom nav — the four daily-use destinations. */
   .admin-bottom-nav {
