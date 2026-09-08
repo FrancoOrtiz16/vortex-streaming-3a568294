@@ -101,7 +101,7 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user } = useAuth();
-  const { items, count, streamingCount, total, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, refreshPrices, setPromoOverride } = useCart();
+  const { items, count, streamingCount, total, discount, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, refreshPrices, setPromoOverride } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
   const navigate = useNavigate();
@@ -246,6 +246,15 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const handleApplyPromo = async () => {
     const code = promoCodeInput.trim();
     if (!code || !user) return;
+    // Los códigos promocionales son solo para compras nuevas, nunca para
+    // renovaciones (streamingCount ya las excluye, ver
+    // getCartStreamingCount() en cartStore.ts). Sin esto, un carrito de solo
+    // renovaciones igual canjearía el código (gastando el único uso que
+    // tiene ese cliente) sin que el descuento termine aplicándose a nada.
+    if (streamingCount <= 0) {
+      toast.error('Los códigos promocionales no aplican a renovaciones. Agrega un servicio nuevo al carrito para poder usarlo.');
+      return;
+    }
     setPromoChecking(true);
     try {
       // La franja 20%/30% del código se decide por cantidad de productos
@@ -922,21 +931,28 @@ ${comprobante}`;
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2">
-                    <input
-                      value={promoCodeInput}
-                      onChange={(e) => setPromoCodeInput(e.target.value)}
-                      placeholder="¿Tienes un código promocional?"
-                      className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-secondary text-xs border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleApplyPromo}
-                      disabled={!promoCodeInput.trim() || promoChecking}
-                      className="shrink-0 px-3 py-2 rounded-lg bg-secondary/70 hover:bg-secondary text-xs font-semibold border border-border disabled:opacity-50 transition-colors"
-                    >
-                      {promoChecking ? 'Verificando...' : 'Aplicar'}
-                    </button>
+                  <div className="space-y-2">
+                    {discount > 0 && (
+                      <p className="text-xs text-emerald-300">
+                        🛍️ Descuento por {discountSettings.minItems}+ servicios aplicado: {cartEffectiveDiscountPercentage}% ({formatMoney(discount, 'USD')})
+                      </p>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={promoCodeInput}
+                        onChange={(e) => setPromoCodeInput(e.target.value)}
+                        placeholder="¿Tienes un código promocional?"
+                        className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-secondary text-xs border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleApplyPromo}
+                        disabled={!promoCodeInput.trim() || promoChecking}
+                        className="shrink-0 px-3 py-2 rounded-lg bg-secondary/70 hover:bg-secondary text-xs font-semibold border border-border disabled:opacity-50 transition-colors"
+                      >
+                        {promoChecking ? 'Verificando...' : 'Aplicar'}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

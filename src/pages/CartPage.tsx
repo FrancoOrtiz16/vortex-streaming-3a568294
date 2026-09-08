@@ -30,7 +30,7 @@ const getPlanBadge = (category: string, durationDays: number) => {
 };
 
 const CartPage = () => {
-  const { items, count, subtotal, discount, total, discountSettings, removeItem, setQuantity, clear } = useCart();
+  const { items, count, subtotal, discount, total, discountSettings, promoOverride, removeItem, setQuantity, clear } = useCart();
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const renewalItems = items.filter(item => item.product.renewal);
@@ -207,7 +207,11 @@ const CartPage = () => {
                   {discount > 0 && (
                     <div className="flex items-center justify-between text-green-400">
                       <span className="text-sm">
-                        Descuento por {discountSettings.minItems}+ servicios
+                        {promoOverride?.type === 'code'
+                          ? 'Código promocional aplicado'
+                          : promoOverride?.type === 'owner_credit'
+                            ? 'Descuento por crédito acumulado'
+                            : `Descuento por ${discountSettings.minItems}+ servicios`}
                       </span>
                       <span className="font-display font-semibold text-sm">
                         {`-${formatMoney(discount, 'USD')}`}

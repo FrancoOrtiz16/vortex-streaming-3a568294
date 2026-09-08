@@ -341,16 +341,22 @@ export function getCartSubtotal() {
 }
 
 /** Separa el subtotal del carrito entre recargas gaming (topup o gift card,
- * `product_type === 'gaming_topup'`) y todo lo demás (streaming, combos). */
+ * `product_type === 'gaming_topup'`), renovaciones (`product.renewal`) y
+ * todo lo demás (streaming nuevo, combos). `renewal` queda separado de
+ * `streaming` para que el código promocional / crédito acumulado (que solo
+ * son para compras nuevas, ver getCartDiscount()) nunca lo toquen, aunque el
+ * descuento automático por cantidad sí lo sigue incluyendo (comportamiento
+ * sin cambios). */
 function getCartSubtotalsByCategory() {
   return cartItems.reduce(
     (acc, i) => {
       const amount = i.product.price * i.quantity;
       if (i.product.product_type === 'gaming_topup') acc.gaming += amount;
+      else if (i.product.renewal) acc.renewal += amount;
       else acc.streaming += amount;
       return acc;
     },
-    { gaming: 0, streaming: 0 },
+    { gaming: 0, streaming: 0, renewal: 0 },
   );
 }
 
@@ -362,9 +368,15 @@ export function getCartDiscount() {
   // se apagan con `discount_active` (son una acción explícita del cliente,
   // no el descuento automático que ese interruptor controla).
   if (promoOverride && !currentUserIsReseller) {
-    // La franja 20%/30% se decide solo por cantidad de productos streaming
-    // — un gaming/gift card sumado al lado no debe subir a nadie de franja,
-    // ya que ese producto igual queda topado a GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE.
+    // Un código promocional o el crédito acumulado del dueño son solo para
+    // compras nuevas: una renovación ya es un cliente existente pagando por
+    // continuar el mismo servicio, no la adquisición que el código busca
+    // incentivar — por eso `streaming` acá excluye las renovaciones
+    // (ver getCartSubtotalsByCategory()) y no reciben ningún descuento.
+    //
+    // La franja 20%/30% también se decide solo por cantidad de productos
+    // streaming NUEVOS — un gaming/gift card o una renovación sumados al
+    // lado no deben subir a nadie de franja.
     const pct = promoOverride.type === 'code' ? (getCartStreamingCount() <= 1 ? 20 : 30) : promoOverride.percentage;
     const { gaming, streaming } = getCartSubtotalsByCategory();
     // Ninguna recarga gaming (topup o gift card) recibe el % completo del
@@ -385,10 +397,10 @@ export function getCartDiscount() {
   if (totalItems < discountSettings.minItems) return 0;
 
   // El descuento automático por cantidad NUNCA toca recargas gaming (topup
-  // o gift card): sin un código promocional de por medio, esa parte del
-  // carrito queda a precio completo. Solo streaming recibe este descuento.
-  const { streaming } = getCartSubtotalsByCategory();
-  return streaming * (discountSettings.percentage / 100);
+  // o gift card), pero sí sigue incluyendo renovaciones (a diferencia del
+  // código/crédito de arriba, esto no cambió: no fue parte de este pedido).
+  const { streaming, renewal } = getCartSubtotalsByCategory();
+  return (streaming + renewal) * (discountSettings.percentage / 100);
 }
 
 /**
@@ -417,12 +429,18 @@ export function getCartCount() {
   return cartItems.reduce((sum, i) => sum + i.quantity, 0);
 }
 
-/** Cantidad de productos streaming (todo lo que no sea 'gaming_topup') en el
- * carrito. Un gaming/gift card sumado al lado no debe subir a un cliente de
- * la franja "1 producto" (20%) a la de "2+" (30%) — el 20%/30% del código
- * promocional se decide mirando solo esta cantidad. */
+/** Cantidad de productos streaming NUEVOS (ni 'gaming_topup' ni renovación)
+ * en el carrito. Un gaming/gift card o una renovación sumados al lado no
+ * deben subir a un cliente de la franja "1 producto" (20%) a la de "2+"
+ * (30%) — el 20%/30% del código promocional se decide mirando solo esta
+ * cantidad. Esta es también la única función que usa el checkout para
+ * decidir si hay algo elegible para un código promocional: un carrito de
+ * solo renovaciones da 0 acá (ver handleApplyPromo en CheckoutDialog.tsx). */
 export function getCartStreamingCount() {
-  return cartItems.reduce((sum, i) => (i.product.product_type === 'gaming_topup' ? sum : sum + i.quantity), 0);
+  return cartItems.reduce(
+    (sum, i) => (i.product.product_type === 'gaming_topup' || i.product.renewal ? sum : sum + i.quantity),
+    0,
+  );
 }
 
 export function subscribeCart(listener: () => void) {
