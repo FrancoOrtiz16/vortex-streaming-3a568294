@@ -101,7 +101,7 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user } = useAuth();
-  const { items, count, streamingCount, total, discount, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, refreshPrices, setPromoOverride } = useCart();
+  const { items, count, streamingCount, total, discount, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, removeItem, refreshPrices, setPromoOverride } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
   const navigate = useNavigate();
@@ -346,6 +346,15 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
 
+    // Si algo falla a mitad de camino (después de crear la orden, mientras se
+    // crean las suscripciones/pedidos gaming), el catch de más abajo usa
+    // estas dos variables para: (a) borrar la orden huérfana que quedó sin
+    // nada asociado, y (b) sacar del carrito solo los ítems que sí se
+    // llegaron a comprar, para que un reintento no los duplique.
+    let createdOrderIdForCleanup: string | null = null;
+    const succeededItemKeys = new Set<string>();
+    const cartItemKey = (item: { product: { cart_key?: string; id: string } }) => item.product.cart_key ?? item.product.id;
+
     // Quick validation
     if (!user || !user.id) {
       isSubmittingRef.current = false;
@@ -455,6 +464,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         throw new Error(`Order error: ${orderErr.message}`);
       }
       const createdOrderId: string | null = (orderData as { id: string } | null)?.id ?? null;
+      createdOrderIdForCleanup = createdOrderId;
       console.debug('[Checkout] Order created');
 
       // Step 2: Procesar cada item del carrito.
@@ -547,6 +557,10 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             }
           }
         }
+        // Todas las unidades de este ítem se crearon sin errores: si algo
+        // falla más adelante (otro ítem, el canje del código, etc.), este ya
+        // no debe volver a comprarse en un reintento.
+        succeededItemKeys.add(cartItemKey(item));
       }
 
       // Recargas gaming: cada unidad es un pedido independiente (sin credenciales
@@ -589,6 +603,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             createdGamingOrderIds.push(gamingOrderData.id);
           }
         }
+        succeededItemKeys.add(cartItemKey(item));
       }
 
       // Canje del código promocional o consumo del crédito acumulado: se hace
@@ -808,7 +823,30 @@ ${comprobante}`;
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : 'Error desconocido';
       console.error('[Checkout] Error:', err);
-      toast.error(`❌ ${errorMessage}`);
+
+      // La orden ya insertada no tiene ninguna fila que la referencie por FK
+      // (subscriptions/gaming_topup_orders no guardan order_id), así que
+      // borrarla acá es seguro y evita dejarla huérfana en 'pending' sin
+      // nada asociado, imposible de aprobar desde el admin.
+      if (createdOrderIdForCleanup) {
+        const { error: cleanupErr } = await supabase.from('orders').delete().eq('id', createdOrderIdForCleanup);
+        if (cleanupErr) {
+          console.warn('[Checkout] No se pudo limpiar la orden huérfana tras el error:', cleanupErr.message);
+        }
+      }
+
+      // Sacar del carrito lo que ya se compró con éxito antes del error, para
+      // que un reintento no vuelva a crear una segunda instancia del mismo
+      // producto — solo queda en el carrito lo que falló o nunca se llegó a
+      // intentar.
+      succeededItemKeys.forEach((key) => removeItem(key));
+
+      toast.error(
+        succeededItemKeys.size > 0
+          ? `❌ ${errorMessage} — la parte de tu pedido que sí se procesó ya se sacó del carrito; el resto sigue ahí para reintentar.`
+          : `❌ ${errorMessage}`,
+        { duration: 7000 },
+      );
     } finally {
       setSubmitting(false);
       isSubmittingRef.current = false;
