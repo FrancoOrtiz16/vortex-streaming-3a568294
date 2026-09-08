@@ -1,0 +1,145 @@
+import { describe, expect, it, vi } from 'vitest';
+import { wrapSupabaseClientForPreview } from './previewWriteGuard';
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
+
+/** Cliente falso mínimo que imita la forma encadenable de supabase-js lo
+ * suficiente para probar el wrapper sin pegarle a una red/DB real. */
+function makeFakeClient() {
+  const insertCalled = vi.fn();
+  const selectCalled = vi.fn();
+  const rpcCalled = vi.fn();
+  const uploadCalled = vi.fn();
+  const downloadCalled = vi.fn();
+  const invokeCalled = vi.fn();
+
+  const makeSelectChain = () => ({
+    eq: () => makeSelectChain(),
+    then: (resolve: (v: unknown) => unknown) => {
+      selectCalled();
+      return Promise.resolve(resolve({ data: [{ ok: true }], error: null }));
+    },
+  });
+
+  const makeInsertChain = () => ({
+    select: () => makeInsertChain(),
+    then: (resolve: (v: unknown) => unknown) => {
+      insertCalled();
+      return Promise.resolve(resolve({ data: { id: 'real-row' }, error: null }));
+    },
+  });
+
+  const table = {
+    select: () => makeSelectChain(),
+    insert: () => makeInsertChain(),
+    update: () => makeInsertChain(),
+    upsert: () => makeInsertChain(),
+    delete: () => makeInsertChain(),
+  };
+
+  const bucket = {
+    download: () => {
+      downloadCalled();
+      return Promise.resolve({ data: new Blob(), error: null });
+    },
+    getPublicUrl: () => ({ data: { publicUrl: 'https://example.com/x.png' } }),
+    upload: () => {
+      uploadCalled();
+      return Promise.resolve({ data: { path: 'x' }, error: null });
+    },
+    remove: () => {
+      uploadCalled();
+      return Promise.resolve({ data: [], error: null });
+    },
+  };
+
+  const fakeClient = {
+    from: () => table,
+    rpc: (fn: string) => {
+      rpcCalled(fn);
+      return Promise.resolve({ data: 'real-rpc-result', error: null });
+    },
+    storage: { from: () => bucket },
+    functions: {
+      invoke: (name: string) => {
+        invokeCalled(name);
+        return Promise.resolve({ data: 'real-fn-result', error: null });
+      },
+    },
+    auth: { getSession: () => Promise.resolve({ data: { session: null }, error: null }) },
+  };
+
+  return { fakeClient, insertCalled, selectCalled, rpcCalled, uploadCalled, downloadCalled, invokeCalled };
+}
+
+describe('wrapSupabaseClientForPreview', () => {
+  it('bloquea insert/update/upsert/delete sin llegar a la implementación real', async () => {
+    const { fakeClient, insertCalled } = makeFakeClient();
+    const guarded = wrapSupabaseClientForPreview(fakeClient as never);
+
+    const result: never = await (guarded as never as typeof fakeClient).from('orders').insert({ total: 1 }) as never;
+
+    expect(insertCalled).not.toHaveBeenCalled();
+    expect((result as { error: { code: string } }).error.code).toBe('PREVIEW_WRITE_BLOCKED');
+  });
+
+  it('deja pasar select() normalmente, sin interceptar la lectura', async () => {
+    const { fakeClient, selectCalled } = makeFakeClient();
+    const guarded = wrapSupabaseClientForPreview(fakeClient as never);
+
+    const result = await ((guarded as never as typeof fakeClient).from('orders').select('*') as unknown as Promise<{ data: unknown }>);
+
+    expect(selectCalled).toHaveBeenCalled();
+    expect(result.data).toEqual([{ ok: true }]);
+  });
+
+  it('bloquea un RPC que no está en la allowlist de solo lectura (ej. redeem_promo_code)', async () => {
+    const { fakeClient, rpcCalled } = makeFakeClient();
+    const guarded = wrapSupabaseClientForPreview(fakeClient as never);
+
+    const result = await (guarded as never as typeof fakeClient).rpc('redeem_promo_code' as never);
+
+    expect(rpcCalled).not.toHaveBeenCalled();
+    expect((result as { error: { code: string } }).error.code).toBe('PREVIEW_WRITE_BLOCKED');
+  });
+
+  it('deja pasar un RPC de solo lectura de la allowlist (ej. has_role)', async () => {
+    const { fakeClient, rpcCalled } = makeFakeClient();
+    const guarded = wrapSupabaseClientForPreview(fakeClient as never);
+
+    const result = await (guarded as never as typeof fakeClient).rpc('has_role' as never);
+
+    expect(rpcCalled).toHaveBeenCalledWith('has_role');
+    expect((result as { data: unknown }).data).toBe('real-rpc-result');
+  });
+
+  it('bloquea upload/remove de storage pero deja pasar download/getPublicUrl', async () => {
+    const { fakeClient, uploadCalled, downloadCalled } = makeFakeClient();
+    const guarded = wrapSupabaseClientForPreview(fakeClient as never);
+    const bucket = (guarded as never as typeof fakeClient).storage.from('receipts');
+
+    const uploadResult = await bucket.upload();
+    expect(uploadCalled).not.toHaveBeenCalled();
+    expect((uploadResult as { error: { code: string } }).error.code).toBe('PREVIEW_WRITE_BLOCKED');
+
+    await bucket.download();
+    expect(downloadCalled).toHaveBeenCalled();
+  });
+
+  it('bloquea toda invocación de edge functions', async () => {
+    const { fakeClient, invokeCalled } = makeFakeClient();
+    const guarded = wrapSupabaseClientForPreview(fakeClient as never);
+
+    const result = await (guarded as never as typeof fakeClient).functions.invoke('send-admin-push');
+
+    expect(invokeCalled).not.toHaveBeenCalled();
+    expect((result as { error: { code: string } }).error.code).toBe('PREVIEW_WRITE_BLOCKED');
+  });
+
+  it('deja auth.* completamente intacto (sin envolver)', () => {
+    const { fakeClient } = makeFakeClient();
+    const guarded = wrapSupabaseClientForPreview(fakeClient as never);
+
+    expect((guarded as never as typeof fakeClient).auth).toBe(fakeClient.auth);
+  });
+});
