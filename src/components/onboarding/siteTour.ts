@@ -67,10 +67,17 @@ export const TOUR_STEPS: DriveStep[] = [
  * HowItWorksSection — cualquiera puede repetirlo cuando quiera, no solo
  * quien todavía no vio el modal. `#tour-login-link` solo existe en el
  * DOM para un visitante anónimo (UserMenu.tsx no lo renderiza si ya inició
- * sesión); como cada paso tiene `skipMissingElement`, para un usuario
- * logueado ese último paso simplemente no aparece, sin romper nada.
+ * sesión), así que ese paso se excluye del recorrido para usuarios
+ * logueados en vez de dejar que driver.js lo salte en silencio: si no lo
+ * excluimos, el contador sigue diciendo "de 7" pero el botón "Siguiente"
+ * ya se vuelve "Listo" un paso antes (en el de WhatsApp), porque para
+ * driver.js ese ya es el último paso alcanzable.
  */
 export function launchSiteTour(userId: string | null, pathname: string) {
+  const steps = TOUR_STEPS
+    .filter((step) => !(userId && step.element === '#tour-login-link'))
+    .map((step) => ({ ...step, skipMissingElement: true }));
+
   const driverObj = driver({
     showProgress: true,
     progressText: '{{current}} de {{total}}',
@@ -82,13 +89,13 @@ export function launchSiteTour(userId: string | null, pathname: string) {
     // diferido), espera hasta 3s a que aparezca; si nunca aparece, lo
     // salta en vez de trabarse mostrando un popover sin nada resaltado.
     waitForElement: 3000,
-    steps: TOUR_STEPS.map((step) => ({ ...step, skipMissingElement: true })),
+    steps,
     onDestroyed: (_element, _step, opts) => {
       // El índice de estado se captura ANTES del reset interno de driver.js,
       // así que sigue apuntando al último paso activo aunque ya se haya
       // destruido el tour. Si coincide con el último paso, llegó al final
       // (clickeó "Listo") en vez de cerrar antes de tiempo.
-      const reachedEnd = opts?.index === TOUR_STEPS.length - 1;
+      const reachedEnd = opts?.index === steps.length - 1;
       if (!reachedEnd) return;
 
       toast.success(
