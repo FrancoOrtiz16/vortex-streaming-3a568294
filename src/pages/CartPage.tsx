@@ -55,6 +55,19 @@ const CartPage = () => {
     window.sessionStorage.setItem('vortex_checkout_session_open_v1', checkoutOpen ? 'true' : 'false');
   }, [checkoutOpen]);
 
+  useEffect(() => {
+    // Si el cliente navega fuera del carrito con el checkout todavía
+    // abierto (sin cerrarlo con la X), React desmonta esta página sin que
+    // el efecto de arriba llegue a guardar `checkoutOpen=false` — la key
+    // queda en 'true' y, al volver a /cart en la misma pestaña, reabre el
+    // modal solo. Este cleanup solo corre en un desmonte real de React (una
+    // navegación SPA), no en un F5 — un refresh real no ejecuta cleanups.
+    return () => {
+      if (typeof window === 'undefined') return;
+      window.sessionStorage.removeItem('vortex_checkout_session_open_v1');
+    };
+  }, []);
+
   const commission = 0;
   const localTotal = total + commission;
   const rateLabel = rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

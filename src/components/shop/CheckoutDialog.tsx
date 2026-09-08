@@ -209,6 +209,20 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   }, [open, setPromoOverride]);
 
   useEffect(() => {
+    // Si el cliente navega fuera del carrito (o de cualquier pantalla que
+    // monte este diálogo) sin cerrarlo explícitamente, React desmonta el
+    // componente sin pasar por el efecto de arriba (que solo limpia en la
+    // transición open: true → false). Sin este cleanup, el método de pago
+    // quedaba en sessionStorage y reaparecía solo al volver al carrito en la
+    // misma pestaña. Un F5 real no dispara este cleanup — el navegador
+    // destruye el runtime de JS antes de que React llegue a ejecutarlo — así
+    // que refrescar a mitad de un checkout en curso sigue funcionando igual.
+    return () => {
+      clearPersistedCheckoutState();
+    };
+  }, []);
+
+  useEffect(() => {
     // Cargar teléfono del perfil cuando se abre el dialog
     const loadPhone = async () => {
       if (!open || !user) return;
