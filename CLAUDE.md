@@ -30,3 +30,60 @@ en una pantalla y en la otra no — el mismo dato, con dos fuentes
 desincronizadas. Antes de cerrar un fix de este tipo, revisar si existen
 más "fuentes de datos" o cálculos duplicados para el mismo concepto en
 el resto del código.
+
+## Ajustar de inmediato los triggers/políticas RLS que un cambio toca
+
+Cuando un cambio agrega o modifica un flujo de checkout, una columna, un
+descuento, o cualquier dato que un trigger de Postgres o una política RLS
+de Supabase valida o recalcula, hay que revisar **en el mismo cambio** si
+ese trigger/policy sigue siendo correcto — no alcanza con que el código
+del frontend quede bien. Un trigger desactualizado rechaza pedidos
+válidos o calcula montos mal en producción, sin que ningún test de este
+repo lo detecte (viven fuera de él, ver el punto siguiente).
+
+**Contexto crítico:** la mayoría de los triggers/funciones de Postgres de
+este proyecto (`validate_order_total`, `enforce_subscription_price_on_insert`,
+`enforce_gaming_topup_price`, políticas RLS, etc.) **no están versionados
+como migraciones que se apliquen solas** — viven directo en la base de
+producción, editados históricamente desde el SQL Editor de Supabase (ver
+`supabase/migrations/MIGRATIONS_HISTORY.md`). Esto implica dos cosas:
+
+1. No asumir que el contenido de un `.sql` viejo en este repo es lo que
+   hoy corre en producción — ante la duda, pedirle al usuario que corra
+   `select pg_get_functiondef(oid) from pg_proc where proname =
+   '<nombre>'` en el SQL Editor y pegue el resultado, en vez de asumir.
+2. Escribir el `.sql` corregido en `supabase/migrations/` (para dejarlo
+   versionado) **no alcanza** — avisarle explícitamente al usuario y
+   darle el bloque de SQL listo para pegar y correr manualmente en el SQL
+   Editor de Supabase, porque el repo no lo aplica solo. Un fix que solo
+   quedó commiteado pero nunca se corrió en la base real no arregló nada,
+   y preview y producción comparten la misma base (no hay ambientes
+   separados), así que un trigger roto pega en las dos por igual.
+
+**Ejemplo real ya encontrado en este proyecto — bug del código
+promocional (2026-09-08):** un cliente pagó con un código promocional
+(20-30% de descuento) y el checkout tiró "Order error: El total del
+pedido no coincide con los precios del catálogo". La causa: el trigger
+`validate_order_total()` (corre en cada INSERT a `orders`) **no tenía
+ninguna noción de códigos promocionales** — solo conocía el precio de
+reseller y un descuento fijo del 10% "a partir de 2 unidades"
+hardcodeado, así que cualquier total con 20-30% de descuento quedaba muy
+por debajo de lo que el trigger toleraba y rechazaba la orden siempre,
+aunque el total fuera correcto. El sistema de códigos promocionales se
+había agregado en el frontend y en otros triggers hermanos
+(`enforce_subscription_price_on_insert`, `enforce_gaming_topup_price`)
+sin actualizar este trigger en particular — quedó una fuente de
+validación de precio desincronizada del resto, el mismo patrón de
+"Conectar todo lo que estaba conectado" de más arriba, aplicado a
+triggers de base de datos en vez de hooks de React. De paso apareció un
+segundo bug relacionado: dos de esos triggers usaban
+`promo_codes.reward_percentage` (la recompensa del DUEÑO del código) como
+si fuera el tope de descuento del CLIENTE que lo canjea — dos conceptos
+distintos confundidos, que recortaban en silencio un descuento legítimo.
+
+**Regla derivada:** antes de cerrar un cambio que toca
+`orders`/`subscriptions`/`gaming_topup_orders`/`payment_history`/
+`promo_codes` (o cualquier tabla con un trigger de validación de precio o
+una política RLS), buscar explícitamente todos los triggers/RLS
+relacionados a esa tabla y confirmar que siguen siendo correctos con el
+cambio nuevo — no asumir que "si el frontend ya lo hace bien, alcanza".
