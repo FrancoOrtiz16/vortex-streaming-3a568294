@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { ManualSubscriptionModal } from './ManualSubscriptionModal';
 import { EditSubscriptionModal } from './EditSubscriptionModal';
+import { TransferSubscriptionModal } from './TransferSubscriptionModal';
 import { UserSubscriptionGroupComponent, type UserGroup } from './UserSubscriptionGroupComponent';
 import { useReceiptModal } from '@/hooks/useReceiptModal';
 import { useSubscriptionsAdminData } from '@/hooks/useSubscriptionsAdminData';
@@ -38,6 +39,7 @@ export default function AdminSubscriptionsNew() {
   });
   const [exportingExcel, setExportingExcel] = useState(false);
   const [editingSubscription, setEditingSubscription] = useState<ServiceRowData | null>(null);
+  const [transferringSubscription, setTransferringSubscription] = useState<ServiceRowData | null>(null);
   const receiptModal = useReceiptModal();
   const [expandedUsers, setExpandedUsers] = useState<Record<string, boolean>>({});
   const data = useSubscriptionsAdminData(receiptModal.fetchReceiptAvailability);
@@ -250,6 +252,10 @@ export default function AdminSubscriptionsNew() {
     setEditingSubscription(sub);
   };
 
+  const handleTransferSubscription = (sub: ServiceRowData) => {
+    setTransferringSubscription(sub);
+  };
+
   const handleDeleteSubscription = async (subId: string) => {
     if (!window.confirm('¿Eliminar esta suscripción? Esta acción no se puede deshacer.')) return;
 
@@ -418,6 +424,7 @@ export default function AdminSubscriptionsNew() {
             onEditSubscription={handleEditSubscription}
             onDeleteSubscription={handleDeleteSubscription}
             onApprovePayment={handleApprovePayment}
+            onTransferSubscription={handleTransferSubscription}
             isAdmin={isAdmin}
             approvingSubIds={approvingSubIds}
             promoCodeTextById={data.promoCodeTextById}
@@ -447,6 +454,16 @@ export default function AdminSubscriptionsNew() {
         onClose={() => setEditingSubscription(null)}
         onSuccess={() => {
           setEditingSubscription(null);
+          data.fetchAll();
+        }}
+      />
+
+      <TransferSubscriptionModal
+        isOpen={transferringSubscription !== null}
+        subscription={transferringSubscription}
+        onClose={() => setTransferringSubscription(null)}
+        onSuccess={() => {
+          setTransferringSubscription(null);
           data.fetchAll();
         }}
       />

@@ -1,4 +1,4 @@
-import { ChevronDown, Eye, Pencil, Trash2, MessageCircle } from 'lucide-react';
+import { ChevronDown, Eye, Pencil, Trash2, MessageCircle, ArrowRightLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { getDaysUntilExpiry, formatUTCDate, isFrozenSubscriptionStatus } from '@/lib/trafficLightUtils';
 import { supabase } from '@/integrations/supabase/client';
@@ -24,6 +24,7 @@ interface UserSubscriptionGroupProps {
   onEditSubscription: (sub: ServiceRowData) => void;
   onDeleteSubscription: (subId: string) => void;
   onApprovePayment: (subId: string) => void;
+  onTransferSubscription: (sub: ServiceRowData) => void;
   isAdmin: boolean;
   approvingSubIds?: Set<string>;
   /** promo_code_id → código (para mostrar qué código promocional se usó, si aplica). */
@@ -40,6 +41,7 @@ export function UserSubscriptionGroupComponent({
   onEditSubscription,
   onDeleteSubscription,
   onApprovePayment,
+  onTransferSubscription,
   isAdmin,
   approvingSubIds,
   promoCodeTextById,
@@ -212,6 +214,14 @@ export function UserSubscriptionGroupComponent({
                             title="Eliminar"
                           >
                             <Trash2 className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onTransferSubscription(sub)}
+                            className="rounded-full border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:bg-white/10"
+                            title="Transferir a otro usuario"
+                          >
+                            <ArrowRightLeft className="h-4 w-4" />
                           </button>
                           {isPending && (
                             (() => {
