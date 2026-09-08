@@ -412,6 +412,15 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         total: orderTotal,
         status: 'pending',
         notes: orderNotes,
+        // Se manda ya en el insert inicial (no solo en el UPDATE de auditoría
+        // de más abajo, tras canjear el código): si el trigger que valida
+        // `total` contra el catálogo mira estas columnas para saber que debe
+        // esperar un total con descuento, encontrarlas en NULL en este insert
+        // rechaza cualquier compra con código promocional o crédito
+        // acumulado del dueño de un código, aunque el total enviado sea el
+        // correcto.
+        promo_code_id: appliedPromo?.codeId ?? null,
+        promo_discount_percentage: effectiveDiscountPercentage,
       } as any;
       const { data: orderData, error: orderErr } = await supabase
         .from('orders')
