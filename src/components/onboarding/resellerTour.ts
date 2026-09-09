@@ -1,36 +1,46 @@
-import { driver, type DriveStep } from 'driver.js';
+import { driver, type DriveStep, type Popover } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import './siteTour.css';
 import { toast } from 'sonner';
 import { trackEvent } from '@/lib/analytics';
 
-/** Recorrido guiado sobre el propio panel de reseller (`/reseller`), mismo
+/**
+ * Recorrido guiado único que atraviesa las 3 pantallas del reseller
+ * (/reseller → /reseller/precios → /reseller/precios-gaming), mismo
  * mecanismo que `launchSiteTour()` para clientes en el home (driver.js
- * resaltando los elementos reales de la pantalla), pero con contenido
- * específico para reseller — no es el mismo tour de compra genérico. */
+ * resaltando los elementos reales), pero llevando de verdad al reseller a
+ * cada pantalla en vez de solo describirla desde lejos — al llegar al
+ * final del dashboard, el propio botón "Siguiente" navega a la
+ * comparativa de precios y sigue el tour ahí, y de esa a la de gaming.
+ *
+ * driver.js dibuja su overlay directo sobre document.body (no dentro del
+ * árbol de React), así que sobrevive sin problema a la navegación de
+ * React Router entre estas 3 rutas — no hace falta recrearlo.
+ */
+
 const DASHBOARD_STEPS: DriveStep[] = [
   {
     element: '#tour-reseller-hero',
     popover: {
       title: 'Tu panel de reseller 👋',
       description:
-        'Acá administrás todas tus ventas: a quién le vendiste, cuánto ganás, qué está por vencer y qué falta confirmar. Te mostramos rápido cada parte.',
+        'Este es el centro de control de tu negocio de reventa: acá administrás a quién le vendiste, cuánto le cobraste a cada uno, cuánto te queda de ganancia, qué está por vencer y qué pago todavía no confirmaste. Todo lo que vendas — streaming o recargas gaming — termina apareciendo acá. Este recorrido te va a mostrar cada parte, en orden, y al final te va a llevar también a las dos pantallas de comparativa de precios.',
     },
   },
   {
     element: '#tour-reseller-kpis',
     popover: {
-      title: 'Tu resumen general',
+      title: 'Tu resumen general (4 tarjetas)',
       description:
-        'Total vendido, tu ganancia (venta menos costo), cuántas suscripciones vencen en 7 días o menos, y cuántas tienen un pago pendiente de confirmar.',
+        '"Total vendido" es la suma de "Tu precio" de todas tus suscripciones activas — lo que le facturaste a tus clientes. "Tu ganancia" es ese total menos lo que a ti te cuesta cada servicio; si todavía no le pusiste "Tu precio" a alguna, esa se cuenta aparte como "sin precio de venta" en vez de sumar como ganancia cero, para no mentirte con el número. "Por renovar" cuenta las suscripciones que vencen en los próximos 7 días — tu lista de a quién contactar pronto. "Pendientes" son pagos que todavía no confirmaste. Las 4 se recalculan solas cada vez que editás un precio o guardás un cambio.',
     },
   },
   {
     element: '#tour-reseller-attention',
     popover: {
-      title: 'Requieren tu atención',
+      title: '"Requieren tu atención"',
       description:
-        'Lo urgente sin tener que buscarlo: suscripciones por vencer o con pago sin confirmar. "Renovar" la agrega al carrito con tu precio; "Contactar" te abre WhatsApp con el cliente.',
+        'Es el resumen de lo urgente, para que no tengas que revisar toda tu lista de clientes buscándolo: suscripciones que están por vencer o que tienen un pago sin confirmar todavía. El botón "Renovar" agrega esa renovación a tu carrito con tu precio de reseller ya puesto y te manda directo a pagarla. El botón "Contactar" te abre WhatsApp con un mensaje ya armado para escribirle a ese cliente puntual, sin que tengas que redactarlo de nuevo cada vez.',
     },
   },
   {
@@ -38,15 +48,23 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: 'Filtros, búsqueda y orden',
       description:
-        'Filtrá por estado (vence pronto, pendientes, expirados, cancelados), buscá por cliente/servicio/correo/teléfono, y ordená la lista como prefieras.',
+        'Las pestañas de arriba filtran tu lista completa: "Todas", "Vence pronto", "Confirmaciones pendientes", "Expirados" y "Cancelados" — cada una te muestra cuántas suscripciones tenés en ese estado, así sabés de un vistazo dónde enfocarte. El buscador filtra por nombre de cliente, nombre de servicio, correo o teléfono — no hace falta escribir la palabra exacta completa. El selector de orden te deja acomodar la lista por: la que vence primero, las más recientes, cliente de A a Z, o la que te da mayor ganancia.',
     },
   },
   {
     element: '#tour-reseller-clients',
     popover: {
-      title: 'Tus clientes y suscripciones',
+      title: 'Tus clientes, agrupados',
       description:
-        'Agrupados por cliente. Tocá uno para ver sus suscripciones, y una suscripción para ver credenciales, poner "Tu precio", el nombre/PIN/WhatsApp del cliente, y guardar, enviar mensaje o renovar.',
+        'Todas tus ventas están agrupadas por el nombre de cliente que le pusiste (no por servicio) — así ves de un vistazo cuánto te está generando cada persona. Tocá el nombre de un cliente para desplegar todas sus suscripciones, y después tocá una suscripción puntual dentro del grupo para ver su detalle completo. Ahí adentro vas a ver, en modo solo lectura: el correo y contraseña de acceso (con un botón para copiarlos), la próxima fecha de renovación y el estado actual. Si esa suscripción es un combo, vas a ver una credencial separada por cada servicio incluido, no una sola.',
+    },
+  },
+  {
+    element: '#tour-reseller-clients',
+    popover: {
+      title: 'Editar precio, cliente y avisar por WhatsApp',
+      description:
+        'Dentro del mismo detalle de la suscripción, del lado editable, tenés: "Tu precio" (lo que le cobrás a ese cliente — mientras lo escribís vas viendo el costo y tu ganancia calculados en vivo, antes de guardar nada), el nombre del cliente, el PIN del perfil, y el WhatsApp del cliente. Después de cambiar algo, tocá "Guardar cambios" para que quede grabado — si no guardás, se pierde. El botón "Enviar mensaje" abre un menú con 3 opciones (enviar credenciales, notificar renovación, avisar que se aprobó una renovación) que abren WhatsApp con la plantilla correspondiente ya redactada. Y "Renovar servicio" agrega esa renovación puntual al carrito con tu precio, mostrándote el costo antes de que confirmes el pago.',
     },
   },
   {
@@ -54,23 +72,15 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: 'Tus recargas gaming',
       description:
-        'Mismo sistema pero para pedidos de recarga de juegos: vas viendo tu costo y le ponés el precio de venta a cada pedido.',
+        'Más abajo en el mismo panel está "Mis Recargas Gaming": tus pedidos de recarga de juegos, cada uno con su estado (Pendiente, En proceso, Entregado o Rechazado) y el costo que te corresponde según tu precio de reseller para ese producto. Funciona igual que las suscripciones de streaming: escribís el precio de venta al cliente para cada pedido y tocás "Guardar" — la ganancia total de todo el grupo se recalcula sola apenas guardás.',
     },
   },
   {
     element: '#tour-reseller-messages',
     popover: {
-      title: 'Plantillas de WhatsApp',
+      title: 'Plantillas de mensajes de WhatsApp',
       description:
-        'Acá editás los mensajes que se usan al enviar credenciales, avisar una renovación o confirmar que un pago fue aprobado — con variables como el nombre del cliente o el servicio.',
-    },
-  },
-  {
-    element: '#tour-account-menu',
-    popover: {
-      title: 'Comparativa de precios',
-      description:
-        'Desde tu perfil, arriba a la derecha, entrás a "Comparativa de Precios" (streaming) y "Comparativa de Precios Gaming": ahí ves tu costo al lado de tu precio de venta, y podés copiar toda tu lista de precios para mandar por WhatsApp.',
+        'Este botón abre el editor de las 3 plantillas que se usan cuando tocás "Enviar mensaje" en una suscripción: una para enviar las credenciales de acceso, otra para avisar que una renovación se acerca, y otra para confirmar que un pago fue aprobado. Podés reescribir cada una a tu gusto usando variables como el nombre del cliente, el servicio o el correo — el editor te muestra qué variables están disponibles para cada plantilla, y si te arrepentís de un cambio, "Restaurar" te devuelve el texto original. Ahora te llevamos a la comparativa de precios — tocá "Siguiente".',
     },
   },
 ];
@@ -79,9 +89,9 @@ const PRICE_STREAMING_STEPS: DriveStep[] = [
   {
     element: '#tour-reseller-price-intro',
     popover: {
-      title: 'Comparativa de precios de streaming',
+      title: 'Comparativa de precios — Streaming',
       description:
-        'Acá ves, servicio por servicio, lo que te cuesta a ti al lado de lo que le cobrás al cliente — para que armes tu margen con toda la info a la vista.',
+        'Esta pantalla existe para que armes tu margen con toda la información a la vista, sin tener que ir servicio por servicio dentro del panel. Acá ves, de una, tu costo al lado del precio con el que revendés cada servicio de streaming del catálogo — Netflix, Disney+, combos, todo.',
     },
   },
   {
@@ -89,7 +99,7 @@ const PRICE_STREAMING_STEPS: DriveStep[] = [
     popover: {
       title: 'Precio configurado vs. tu precio de venta',
       description:
-        '"Precio configurado" es tu costo. "Tu precio de venta" lo escribís vos — mientras tipeás, vas viendo tu margen calculado en vivo. Se guarda solo al salir del campo, no hace falta ningún botón.',
+        '"Precio configurado" es lo que a ti te cuesta ese servicio — no lo editás, lo definimos nosotros. "Tu precio de venta" es el campo que SÍ editás: escribí el precio al que querés revenderlo, y mientras lo tipeás vas viendo tu margen (en dólares y en bolívares con la tasa del día) calculado en vivo. No hay que tocar ningún botón de guardar — se guarda solo apenas salís del campo. Este precio que configurás acá es además el que se usa automáticamente en cualquier suscripción nueva que todavía no tenga un "Tu precio" puesto a mano en el panel principal.',
     },
   },
   {
@@ -97,7 +107,7 @@ const PRICE_STREAMING_STEPS: DriveStep[] = [
     popover: {
       title: 'Copiar precios',
       description:
-        'Genera un mensaje con toda tu lista de precios (ya convertidos a bolívares con la tasa del día) para pegarlo directo en un chat o grupo de WhatsApp.',
+        'Este botón genera un mensaje de texto con absolutamente toda tu lista de precios de venta configurados (ya convertidos a bolívares con la tasa del día) y lo copia al portapapeles — pegalo directo en un chat o un grupo de WhatsApp para mandarle tu lista completa a tus clientes, sin tener que escribirla a mano. Ahora vamos a la comparativa de precios de gaming — tocá "Siguiente".',
     },
   },
 ];
@@ -106,9 +116,9 @@ const PRICE_GAMING_STEPS: DriveStep[] = [
   {
     element: '#tour-reseller-price-intro',
     popover: {
-      title: 'Comparativa de precios de gaming',
+      title: 'Comparativa de precios — Gaming',
       description:
-        'Mismo sistema que la comparativa de streaming, pero agrupada por juego: tu costo al lado de tu precio de venta para cada recarga.',
+        'Es la misma idea que la comparativa de streaming que acabás de ver, pero para recargas de juegos: acá el catálogo está agrupado por juego en vez de por servicio de streaming.',
     },
   },
   {
@@ -116,20 +126,82 @@ const PRICE_GAMING_STEPS: DriveStep[] = [
     popover: {
       title: 'Precio configurado vs. tu precio de venta',
       description:
-        'Editá "Tu precio de venta" para cada juego — se guarda solo al salir del campo, y vas viendo tu margen calculado en vivo.',
+        'Igual que antes: "Precio configurado" es tu costo por esa recarga, y "Tu precio de venta" es lo que editás para definir cuánto le cobrás al cliente — se guarda solo al salir del campo, y vas viendo tu margen en vivo mientras escribís.',
     },
   },
   {
     element: '#tour-reseller-price-copy',
     popover: {
       title: 'Copiar precios',
-      description: 'Genera el mensaje con toda tu lista de precios de gaming, listo para mandar por WhatsApp.',
+      description:
+        'Igual que en streaming, genera el mensaje con toda tu lista de precios de gaming configurados, listo para pegar en WhatsApp. Con esto ya recorriste las 3 pantallas de tu panel — cualquier duda, repetí este tutorial cuando quieras desde el botón "Repetir tutorial".',
     },
   },
 ];
 
-function runResellerTour(steps: DriveStep[], userId: string | null, pathname: string, completionMessage: string) {
-  const preparedSteps = steps.map((step) => ({ ...step, skipMissingElement: true }));
+function withNavigation(
+  step: DriveStep,
+  navigate: (path: string) => void,
+  hooks: { toNext?: string; toPrev?: string },
+): DriveStep {
+  const popover: Popover = { ...step.popover };
+
+  if (hooks.toNext) {
+    popover.onNextClick = (_element, _s, opts) => {
+      navigate(hooks.toNext as string);
+      opts.driver.moveNext();
+    };
+  }
+  if (hooks.toPrev) {
+    popover.onPrevClick = (_element, _s, opts) => {
+      navigate(hooks.toPrev as string);
+      opts.driver.movePrevious();
+    };
+  }
+
+  return { ...step, popover };
+}
+
+function buildFullSteps(navigate: (path: string) => void): DriveStep[] {
+  const dashboard = [...DASHBOARD_STEPS];
+  const priceStreaming = [...PRICE_STREAMING_STEPS];
+  const priceGaming = [...PRICE_GAMING_STEPS];
+
+  dashboard[dashboard.length - 1] = withNavigation(dashboard[dashboard.length - 1], navigate, {
+    toNext: '/reseller/precios',
+  });
+  priceStreaming[0] = withNavigation(priceStreaming[0], navigate, { toPrev: '/reseller' });
+  priceStreaming[priceStreaming.length - 1] = withNavigation(
+    priceStreaming[priceStreaming.length - 1],
+    navigate,
+    { toNext: '/reseller/precios-gaming' },
+  );
+  priceGaming[0] = withNavigation(priceGaming[0], navigate, { toPrev: '/reseller/precios' });
+
+  return [...dashboard, ...priceStreaming, ...priceGaming];
+}
+
+export type ResellerTourStart = 'dashboard' | 'precios' | 'precios-gaming';
+
+/**
+ * `navigate` viene de `useNavigate()` del componente que dispara el tour
+ * (cada una de las 3 páginas ya lo usa). `startAt` deja arrancar el
+ * recorrido completo desde cualquiera de las 3 pantallas sin tener que
+ * volver primero al dashboard — sigue incluyendo lo que viene después.
+ */
+export function launchResellerTour(
+  navigate: (path: string) => void,
+  userId: string | null,
+  startAt: ResellerTourStart = 'dashboard',
+) {
+  const steps = buildFullSteps(navigate).map((step) => ({ ...step, skipMissingElement: true }));
+
+  const startIndex =
+    startAt === 'dashboard'
+      ? 0
+      : startAt === 'precios'
+        ? DASHBOARD_STEPS.length
+        : DASHBOARD_STEPS.length + PRICE_STREAMING_STEPS.length;
 
   const driverObj = driver({
     showProgress: true,
@@ -138,29 +210,18 @@ function runResellerTour(steps: DriveStep[], userId: string | null, pathname: st
     prevBtnText: 'Atrás',
     doneBtnText: 'Listo',
     stagePadding: 6,
-    // Algunas secciones (ej. clientes/gaming) solo existen en el DOM
-    // después de que termine de cargar la data — igual que en siteTour.ts.
-    waitForElement: 3000,
-    steps: preparedSteps,
+    // Más alto que en siteTour.ts a propósito: entre pasos hay una
+    // navegación real de página (chunk lazy de la ruta nueva + fetch de
+    // datos), no solo una sección que tarda en pintar.
+    waitForElement: 8000,
+    steps,
     onDestroyed: (_element, _step, opts) => {
-      const reachedEnd = opts?.index === preparedSteps.length - 1;
+      const reachedEnd = opts?.index === steps.length - 1;
       if (!reachedEnd) return;
-      toast.success(completionMessage);
-      trackEvent('reseller_tutorial_completed', pathname, userId);
+      toast.success('¡Listo! Ya repasaste tu panel completo y tus dos comparativas de precios 🙌');
+      trackEvent('reseller_tutorial_completed', '/reseller', userId);
     },
   });
 
-  driverObj.drive();
-}
-
-export function launchResellerDashboardTour(userId: string | null) {
-  runResellerTour(DASHBOARD_STEPS, userId, '/reseller', '¡Listo! Ya repasaste tu panel 🙌');
-}
-
-export function launchResellerPriceTour(userId: string | null) {
-  runResellerTour(PRICE_STREAMING_STEPS, userId, '/reseller/precios', '¡Listo! Ya sabés cómo armar tus precios 🙌');
-}
-
-export function launchResellerGamingPriceTour(userId: string | null) {
-  runResellerTour(PRICE_GAMING_STEPS, userId, '/reseller/precios-gaming', '¡Listo! Ya sabés cómo armar tus precios de gaming 🙌');
+  driverObj.drive(startIndex);
 }

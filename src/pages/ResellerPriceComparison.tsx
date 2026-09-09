@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useSEO } from '@/hooks/useSEO';
 import { Copy, Loader2, MessageSquareText, PlayCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -11,7 +12,7 @@ import { ResellerCatalogPriceTable } from '@/components/reseller/ResellerCatalog
 import { ResellerMessageTemplatesDialog } from '@/components/reseller/ResellerMessageTemplatesDialog';
 import { buildPriceListBlock } from '@/components/reseller/resellerCatalogMessage';
 import { PRICE_CATALOG_TEMPLATE_TYPES, renderMessageTemplate } from '@/components/reseller/resellerMessageTemplates';
-import { launchResellerPriceTour } from '@/components/onboarding/resellerTour';
+import { launchResellerTour } from '@/components/onboarding/resellerTour';
 
 export default function ResellerPriceComparison() {
   useSEO({
@@ -21,6 +22,7 @@ export default function ResellerPriceComparison() {
     noindex: true,
   });
   const { user, isReseller, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
   const { rate } = useCurrency();
   const { rows, loading, saveSalePrice } = useResellerCatalogPrices();
   const { templates, saveTemplate, resetTemplate } = useResellerMessageTemplates(user?.id);
@@ -93,7 +95,7 @@ export default function ResellerPriceComparison() {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => launchResellerPriceTour(user?.id ?? null)}
+                  onClick={() => launchResellerTour(navigate, user?.id ?? null, 'precios')}
                   className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
                 >
                   <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />

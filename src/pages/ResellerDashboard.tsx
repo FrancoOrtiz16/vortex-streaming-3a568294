@@ -19,7 +19,7 @@ import {
 } from '@/components/reseller/ResellerClientGroup';
 import { ResellerMessageTemplatesDialog } from '@/components/reseller/ResellerMessageTemplatesDialog';
 import { ResellerGamingOrders } from '@/components/reseller/ResellerGamingOrders';
-import { launchResellerDashboardTour } from '@/components/onboarding/resellerTour';
+import { launchResellerTour } from '@/components/onboarding/resellerTour';
 import { ResellerPushButton } from '@/components/reseller/ResellerPushButton';
 import {
   buildTemplateContext,
@@ -916,7 +916,7 @@ const ResellerDashboard = () => {
                 <ResellerPushButton />
                 <button
                   type="button"
-                  onClick={() => launchResellerDashboardTour(user?.id ?? null)}
+                  onClick={() => launchResellerTour(navigate, user?.id ?? null, 'dashboard')}
                   className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
                 >
                   <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
