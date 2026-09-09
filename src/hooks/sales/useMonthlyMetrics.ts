@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { SalesSubscription } from '@/hooks/sales/useSalesData';
+import { isApprovedSalesStatus, type SalesSubscription } from '@/hooks/sales/useSalesData';
 
 export interface MonthlyMetricsResult {
   revenue: number;
@@ -30,7 +30,7 @@ export function useMonthlyMetrics(
     // (no solo las vendidas en el período), tomando el precio siempre del inventario
     // (precio del servicio o precio de reseller), nunca de un monto histórico.
     const revenue = subscriptions.reduce((sum, sub) => {
-      if (sub.status !== 'active' && sub.status !== 'confirmed') return sum;
+      if (!isApprovedSalesStatus(sub.status)) return sum;
       return sum + getSubscriptionValue(sub as any);
     }, 0);
 

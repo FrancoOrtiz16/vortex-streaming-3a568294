@@ -27,6 +27,16 @@ export interface ServicePrice {
   [key: string]: number;
 }
 
+/** Una suscripción solo cuenta como venta una vez que el pago fue aprobado
+ * por un admin (`active`) o verificado por el flujo legacy (`confirmed`).
+ * Antes de esto, `pending_approval` puede terminar rechazada o nunca
+ * aprobada, y contaminaba el historial de ventas con compras que no
+ * llegaron a concretarse (ver useMonthlyMetrics.ts, que ya usaba este
+ * mismo criterio solo para los totales de dinero). */
+export function isApprovedSalesStatus(status: string): boolean {
+  return status === 'active' || status === 'confirmed';
+}
+
 export interface ProviderCost {
   id: string;
   service_name: string;
@@ -90,7 +100,7 @@ export function useSalesData() {
         { data: resellerPricesData, error: resellerPricesError },
         { data: comboItemsData, error: comboItemsError },
       ] = await Promise.all([
-        supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at, service_id, discount_percentage, promo_code_id, custom_price').order('created_at', { ascending: false }),
+        supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at, service_id, discount_percentage, promo_code_id, custom_price').in('status', ['active', 'confirmed']).order('created_at', { ascending: false }),
         supabase.from('services').select('id, name, price'),
         supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id, account_email'),
         supabase.from('profiles').select('user_id, display_name, email'),

@@ -12,7 +12,7 @@ import {
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useCurrency } from '@/context/CurrencyContext';
-import { useSalesData } from '@/hooks/sales/useSalesData';
+import { useSalesData, isApprovedSalesStatus } from '@/hooks/sales/useSalesData';
 import { useMonthlyMetrics, getPeriodRange } from '@/hooks/sales/useMonthlyMetrics';
 import { useWeeklyTrend, DAYS, getCurrentWeekRange, getWeekDayLabel } from '@/hooks/sales/useWeeklyTrend';
 import { useGamingSalesData } from '@/hooks/sales/useGamingSalesData';
@@ -132,11 +132,22 @@ export function SalesSection() {
       if (!salesData.isMountedRef.current) return;
 
       salesData.setSubscriptions((prev) => {
+        // Solo entran/permanecen en "Ventas" las suscripciones ya aprobadas
+        // (ver isApprovedSalesStatus) — una pending_approval recién creada no
+        // debe aparecer aquí, y una aprobada que luego se cancela/expira debe
+        // salir de la lista.
         if (eventType === 'INSERT' && newRecord) {
+          if (!isApprovedSalesStatus(newRecord.status)) return prev;
           return [newRecord, ...prev];
         }
         if (eventType === 'UPDATE' && newRecord) {
-          return prev.map((sub) => (sub.id === newRecord.id ? newRecord : sub));
+          const exists = prev.some((sub) => sub.id === newRecord.id);
+          if (isApprovedSalesStatus(newRecord.status)) {
+            return exists
+              ? prev.map((sub) => (sub.id === newRecord.id ? newRecord : sub))
+              : [newRecord, ...prev];
+          }
+          return exists ? prev.filter((sub) => sub.id !== newRecord.id) : prev;
         }
         if (eventType === 'DELETE' && oldRecord) {
           return prev.filter((sub) => sub.id !== oldRecord.id);
