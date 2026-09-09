@@ -443,7 +443,6 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
         { table: 'subscriptions', result: await supabase.from('subscriptions').delete().eq('user_id', profile.user_id) },
         { table: 'orders', result: await supabase.from('orders').delete().eq('user_id', profile.user_id) },
         { table: 'payment_history', result: await supabase.from('payment_history').delete().eq('user_id', profile.user_id) },
-        { table: 'notifications', result: await (supabase as any).from('notifications').delete().eq('user_id', profile.user_id) },
         { table: 'user_roles', result: await supabase.from('user_roles').delete().eq('user_id', profile.user_id) },
       ];
 
