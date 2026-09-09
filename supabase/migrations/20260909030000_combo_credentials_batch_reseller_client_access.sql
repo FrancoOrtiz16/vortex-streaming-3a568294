@@ -13,7 +13,11 @@
 -- profile_name, profile_pin) — el panel admin las ignora, así que no es
 -- un cambio disruptivo para su uso actual.
 
-CREATE OR REPLACE FUNCTION public.get_combo_items_credentials_batch(_subscription_ids uuid[])
+-- CREATE OR REPLACE no puede cambiar las columnas de un RETURNS TABLE(...)
+-- existente (error 42P13) — hay que borrar la versión vieja primero.
+DROP FUNCTION IF EXISTS public.get_combo_items_credentials_batch(uuid[]);
+
+CREATE FUNCTION public.get_combo_items_credentials_batch(_subscription_ids uuid[])
 RETURNS TABLE(
   subscription_id uuid,
   id uuid,
