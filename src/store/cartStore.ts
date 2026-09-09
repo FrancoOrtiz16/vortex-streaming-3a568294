@@ -277,7 +277,11 @@ export function clearCart() {
 // El carrito persiste hasta 24h en localStorage con el precio que tenía el
 // producto al agregarlo. Si el admin cambia el precio del catálogo mientras
 // tanto, el checkout termina enviando un total viejo que ya no coincide con
-// el catálogo. Se re-sincroniza contra el precio vigente antes de pagar.
+// el catálogo. Se re-sincroniza contra el precio vigente antes de pagar —
+// incluidas las renovaciones (antes quedaban afuera: si el precio subía
+// mientras la renovación esperaba hasta 24h en el carrito, el checkout
+// mandaba el total viejo y el trigger de validación lo rechazaba; si
+// bajaba, el cliente pagaba de más sin que nadie lo notara).
 //
 // `getResellerPrice`, si se pasa, resuelve el precio real de un reseller
 // (defaults + su propia fila) para los servicios de streaming — sin esto,
@@ -286,7 +290,7 @@ export function clearCart() {
 export async function refreshCartPrices(
   getResellerPrice?: (serviceId: string, regularPrice: number) => number,
 ): Promise<boolean> {
-  const refreshable = cartItems.filter(i => !i.product.renewal && i.product.id);
+  const refreshable = cartItems.filter(i => i.product.id);
   if (refreshable.length === 0) return false;
 
   const streamingIds = Array.from(new Set(
@@ -319,7 +323,6 @@ export async function refreshCartPrices(
 
   let changed = false;
   cartItems = cartItems.map(item => {
-    if (item.product.renewal) return item;
     const catalogId = item.product.product_type === 'gaming_topup' ? item.product.gaming_product_id : item.product.id;
     const freshPrice = catalogId ? priceById[catalogId] : undefined;
     if (freshPrice !== undefined && Math.abs(freshPrice - item.product.price) > 0.001) {

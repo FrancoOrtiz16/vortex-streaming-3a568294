@@ -418,9 +418,17 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       
       // Step 1: Create order
       const formatDurationForOrder = (days?: number) => formatDurationLabel(days ?? 30);
-      const orderTotal = isReseller
-        ? items.reduce((sum, item) => sum + getResellerPrice(item.product.id, item.product.price) * item.quantity, 0)
-        : total;
+      // `total` (useCart) ya refleja el precio de reseller correcto: cada
+      // item se agrega al carrito con getResellerPrice ya aplicado (o se
+      // corrige acá arriba vía refreshPrices/getResellerPrice antes de
+      // pagar), y el descuento automático por cantidad -si corresponde a
+      // resellers, ver discountSettings.appliesToResellers- ya está
+      // restado. Antes acá se recalculaba aparte con
+      // getResellerPrice(item.product.id, item.product.price), lo que
+      // podía descontar dos veces (el precio ya venía ajustado) y siempre
+      // ignoraba el descuento por cantidad, cobrándole de más al reseller
+      // sin que el total mostrado en pantalla coincidiera con el enviado.
+      const orderTotal = total;
       const orderNotes = isReseller ? `reseller_price:${Number(orderTotal.toFixed(2))}` : undefined;
 
       // Código promocional o crédito acumulado del dueño de un código: nunca

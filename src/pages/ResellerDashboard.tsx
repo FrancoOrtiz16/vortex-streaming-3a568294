@@ -743,7 +743,10 @@ const ResellerDashboard = () => {
           id: found.id,
           name: found.name,
           description: found.description || `Renovación de servicio ${found.name}`,
-          price: Number(found.price || 0),
+          // Precio de reseller ya resuelto (defaults + fila propia), no el
+          // de catálogo crudo — sin esto el carrito mostraba el precio de
+          // cliente normal hasta que el checkout lo revalidaba.
+          price: resellerPriceByService[found.id] ?? Number(found.price || 0),
           category: found.category || 'streaming',
           image: found.image_url || '/logo192.png',
           badge: found.badge || undefined,
@@ -762,7 +765,7 @@ const ResellerDashboard = () => {
         setRenewingId(null);
       }
     },
-    [navigate],
+    [navigate, resellerPriceByService],
   );
 
   const handleSendMessage = useCallback(
