@@ -28,6 +28,9 @@ export interface NewGamingTopupOrderInput {
   expectedDiscountPercentage?: number | null;
   /** Código promocional usado en esta compra, si aplica — solo para auditoría. */
   promoCodeId?: string | null;
+  /** Ver mismo campo en subscriptionManager.ts — evita repetir sesión/rol
+   * admin/teléfono por cada unidad de recargas gaming del checkout. */
+  precheckedAuth?: { currentUserId: string; isAdmin: boolean; hasPhone: boolean };
 }
 
 export async function createGamingTopupOrder({
@@ -44,6 +47,7 @@ export async function createGamingTopupOrder({
   receiptUrl = null,
   expectedDiscountPercentage = null,
   promoCodeId = null,
+  precheckedAuth,
 }: NewGamingTopupOrderInput) {
   if (!userId || !gamingProductId || !productName) {
     return { data: null, error: { message: 'userId, gamingProductId y productName son requeridos' } };
@@ -55,22 +59,34 @@ export async function createGamingTopupOrder({
   }
 
   let currentUserId: string | null = null;
+  let admin = false;
   try {
-    const { data: sessionData, error: sessionErr } = await supabase.auth.getUser();
-    if (sessionErr || !sessionData?.user) {
-      return { data: null, error: { message: 'Sesión no detectada. Inicia sesión para continuar.' } };
-    }
-
-    currentUserId = sessionData.user.id;
-    if (currentUserId !== userId) {
-      return { data: null, error: { message: 'El usuario autenticado no coincide con userId proporcionado' } };
-    }
-
-    const admin = await isUserAdmin(currentUserId);
-    if (!admin) {
-      const phone = await fetchProfileWhatsAppPhone(currentUserId);
-      if (!phone) {
+    if (precheckedAuth) {
+      currentUserId = precheckedAuth.currentUserId;
+      if (currentUserId !== userId) {
+        return { data: null, error: { message: 'El usuario autenticado no coincide con userId proporcionado' } };
+      }
+      admin = precheckedAuth.isAdmin;
+      if (!admin && !precheckedAuth.hasPhone) {
         return { data: null, error: { message: 'Para procesar la compra añade tu número de WhatsApp en el perfil.' } };
+      }
+    } else {
+      const { data: sessionData, error: sessionErr } = await supabase.auth.getUser();
+      if (sessionErr || !sessionData?.user) {
+        return { data: null, error: { message: 'Sesión no detectada. Inicia sesión para continuar.' } };
+      }
+
+      currentUserId = sessionData.user.id;
+      if (currentUserId !== userId) {
+        return { data: null, error: { message: 'El usuario autenticado no coincide con userId proporcionado' } };
+      }
+
+      admin = await isUserAdmin(currentUserId);
+      if (!admin) {
+        const phone = await fetchProfileWhatsAppPhone(currentUserId);
+        if (!phone) {
+          return { data: null, error: { message: 'Para procesar la compra añade tu número de WhatsApp en el perfil.' } };
+        }
       }
     }
 

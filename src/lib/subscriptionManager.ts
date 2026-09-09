@@ -24,6 +24,12 @@ export interface NewInstanceInput {
   discountPercentage?: number | null;
   /** Código promocional usado en esta compra, si aplica — solo para auditoría. */
   promoCodeId?: string | null;
+  /** Si el checkout ya resolvió sesión/rol admin/teléfono para este carrito
+   * (un solo fetch para las N unidades × M ítems que se estén creando),
+   * pasarlos acá evita repetir esas 3 consultas por cada unidad — antes se
+   * volvían a pedir en cada llamada, aunque el resultado es el mismo para
+   * todo el checkout. Si no se pasa, se resuelven como siempre. */
+  precheckedAuth?: { currentUserId: string; isAdmin: boolean; hasPhone: boolean };
 }
 
 async function resolvePlanTypeForSubscription(serviceId: string | null, serviceName: string) {
@@ -90,6 +96,7 @@ export async function createNewSubscriptionInstance({
   customPrice = null,
   discountPercentage = null,
   promoCodeId = null,
+  precheckedAuth,
 }: NewInstanceInput) {
   if (!userId || !serviceName) {
     return { data: null, error: { message: 'userId y serviceName requeridos' } };
@@ -98,6 +105,15 @@ export async function createNewSubscriptionInstance({
   // Seguridad: verificar sesión actual y perfil con teléfono/WhatsApp
   let currentUserId: string | null = null;
   try {
+    if (precheckedAuth) {
+      currentUserId = precheckedAuth.currentUserId;
+      if (currentUserId !== userId) {
+        return { data: null, error: { message: 'El usuario autenticado no coincide con userId proporcionado' } };
+      }
+      if (!precheckedAuth.isAdmin && !precheckedAuth.hasPhone) {
+        return { data: null, error: { message: 'Para procesar la compra añade tu número de WhatsApp en el perfil.' } };
+      }
+    } else {
     const { data: sessionData, error: sessionErr } = await supabase.auth.getUser();
     if (sessionErr || !sessionData || !sessionData.user) {
       return { data: null, error: { message: 'Sesión no detectada. Inicia sesión para continuar.' } };
@@ -117,6 +133,7 @@ export async function createNewSubscriptionInstance({
       }
     } else {
       console.debug('[subscriptionManager] Admin detected - saltando verificación de WhatsApp');
+    }
     }
   } catch (err: any) {
     console.error('[subscriptionManager] Error validando sesión/perfil:', err);

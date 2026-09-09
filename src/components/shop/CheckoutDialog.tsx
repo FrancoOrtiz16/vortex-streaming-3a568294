@@ -100,7 +100,7 @@ interface CheckoutDialogProps {
 }
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { items, count, streamingCount, total, discount, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, removeItem, refreshPrices, setPromoOverride } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
@@ -484,6 +484,13 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       const gamingItems = newOrderItems.filter(i => i.product.product_type === 'gaming_topup');
       const newStreamingItems = newOrderItems.filter(i => i.product.product_type !== 'gaming_topup');
 
+      // Sesión/rol admin/teléfono son los mismos para todo este checkout —
+      // resolverlos una vez acá evita que createNewSubscriptionInstance/
+      // createGamingTopupOrder repitan esas 3 consultas por cada unidad de
+      // cantidad de cada ítem (ya se validó hasPhone más arriba, antes de
+      // llegar a este punto, así que el teléfono ya está confirmado).
+      const precheckedAuth = { currentUserId: user.id, isAdmin, hasPhone: Boolean(profilePhone) };
+
       const createdSubscriptionIds: string[] = [];
 
       for (const item of newStreamingItems) {
@@ -501,6 +508,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
               : null,
             discountPercentage: effectiveDiscountPercentage,
             promoCodeId: appliedPromo?.codeId ?? null,
+            precheckedAuth,
           });
           if (insertError) {
             throw new Error(`No se pudo crear la suscripción: ${insertError.message}`);
@@ -603,6 +611,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             receiptUrl,
             expectedDiscountPercentage: itemDiscountPercentage,
             promoCodeId: appliedPromo?.codeId ?? null,
+            precheckedAuth,
           });
           if (gamingInsertError) {
             throw new Error(`No se pudo crear el pedido de recarga: ${gamingInsertError.message}`);
