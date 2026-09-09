@@ -219,20 +219,42 @@ const ResellerDashboard = () => {
     // Credenciales de combo: un combo no guarda su credencial en
     // subscriptions.credential_email (queda null) — cada servicio incluido
     // tiene la suya propia en combo_subscription_items. Mismo patrón que
-    // ClientDashboard.tsx para el cliente final.
+    // ClientDashboard.tsx para el cliente final. Un solo RPC batch en vez
+    // de uno por suscripción (antes: N llamadas para N suscripciones,
+    // aunque la mayoría no sean combos) — la RPC ya filtra sola a las
+    // propias de este usuario, sin necesitar rol admin.
     if (subscriptionIds.length > 0) {
-      const comboResults = await Promise.all(
-        subscriptionIds.map((subId) => supabase.rpc('get_combo_items_credentials', { _subscription_id: subId })),
+      const { data: comboCredsData, error: comboCredsError } = await supabase.rpc(
+        'get_combo_items_credentials_batch',
+        { _subscription_ids: subscriptionIds },
       );
 
-      const comboMap: Record<string, ComboCredentialItem[]> = {};
-      comboResults.forEach((result, index) => {
-        const items = (result.data as ComboCredentialItem[] | null) || [];
-        if (items.length > 0) {
-          comboMap[subscriptionIds[index]] = items;
-        }
-      });
-      setComboItemsBySubId(comboMap);
+      if (!comboCredsError && comboCredsData) {
+        const comboMap: Record<string, ComboCredentialItem[]> = {};
+        (comboCredsData as Array<{
+          subscription_id: string | null;
+          id: string;
+          service_name: string;
+          credential_email: string | null;
+          credential_password: string | null;
+          profile_name: string | null;
+          profile_pin: string | null;
+        }>).forEach((row) => {
+          if (!row.subscription_id) return;
+          (comboMap[row.subscription_id] ??= []).push({
+            id: row.id,
+            service_name: row.service_name,
+            credential_email: row.credential_email,
+            credential_password: row.credential_password,
+            profile_name: row.profile_name,
+            profile_pin: row.profile_pin,
+          });
+        });
+        setComboItemsBySubId(comboMap);
+      } else {
+        if (comboCredsError) console.error('[ResellerDashboard] Error cargando credenciales de combo:', comboCredsError);
+        setComboItemsBySubId({});
+      }
     } else {
       setComboItemsBySubId({});
     }

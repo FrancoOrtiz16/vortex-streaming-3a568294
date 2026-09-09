@@ -239,23 +239,40 @@ const ClientDashboard = () => {
 
         const loadedSubs = (subsData as Subscription[]) || [];
         if (loadedSubs.length > 0) {
+          // Un solo RPC batch en vez de uno por suscripción (antes: N
+          // llamadas para N suscripciones, aunque la mayoría no sean
+          // combos) — la RPC filtra sola a las propias de este usuario.
           const subIds = loadedSubs.map(s => s.id);
-          const comboResults = await Promise.all(
-            subIds.map((subId) =>
-              supabase.rpc('get_combo_items_credentials', { _subscription_id: subId })
-            )
+          const { data: comboCredsData, error: comboCredsError } = await supabase.rpc(
+            'get_combo_items_credentials_batch',
+            { _subscription_ids: subIds },
           );
 
-          const grouped: Record<string, ComboItem[]> = {};
-          comboResults.forEach((result, index) => {
-            const subId = subIds[index];
-            const items = (result.data as any[]) || [];
-            if (items.length > 0) {
-              grouped[subId] = items.map((item) => ({ ...item }));
-            }
-          });
-
-          setComboItemsMap(grouped);
+          if (comboCredsError) {
+            console.error('[ClientDashboard] Error cargando credenciales de combo:', comboCredsError);
+          } else {
+            const grouped: Record<string, ComboItem[]> = {};
+            (comboCredsData as Array<{
+              subscription_id: string | null;
+              id: string;
+              service_name: string;
+              credential_email: string | null;
+              credential_password: string | null;
+              profile_name: string | null;
+              profile_pin: string | null;
+            }> || []).forEach((row) => {
+              if (!row.subscription_id) return;
+              (grouped[row.subscription_id] ??= []).push({
+                id: row.id,
+                service_name: row.service_name,
+                credential_email: row.credential_email,
+                credential_password: row.credential_password,
+                profile_name: row.profile_name,
+                profile_pin: row.profile_pin,
+              });
+            });
+            setComboItemsMap(grouped);
+          }
         }
 
         // Detectar y agrupar suscripciones de combos
