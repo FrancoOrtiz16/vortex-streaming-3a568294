@@ -1,0 +1,77 @@
+import { useEffect, useSyncExternalStore } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+
+/**
+ * `get_public_stock()` trae la tabla de stock completa (no filtrada por
+ * producto) — antes cada `ProductCard` del catálogo la pedía por su cuenta
+ * en su propio useEffect, disparando una llamada idéntica por cada
+ * tarjeta renderizada (una por cada servicio del catálogo, en la pantalla
+ * de más tráfico del sitio). Acá se cachea a nivel de módulo y se comparte
+ * entre todas las instancias que monten el hook al mismo tiempo — mismo
+ * patrón que cartStore.ts (estado de módulo + listeners vía
+ * useSyncExternalStore), sin necesidad de subir el fetch a un componente
+ * padre y tener que pasarlo como prop por todos los lugares que renderizan
+ * ProductCard.
+ */
+let stockMap = new Map<string, number>();
+let fetchedAt = 0;
+let inFlight: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+const CACHE_MS = 30_000;
+
+function notify() {
+  listeners.forEach((listener) => listener());
+}
+
+function fetchStock(): Promise<void> {
+  if (inFlight) return inFlight;
+
+  inFlight = (async () => {
+    try {
+      const { data, error } = await supabase.rpc('get_public_stock');
+      if (error) {
+        console.error('[useProviderStockMap] Error loading provider_stock:', error);
+        return;
+      }
+
+      const providerStock = (data ?? []) as Array<{
+        service_name?: string | null;
+        profiles_available?: number | null;
+      }>;
+
+      const nextMap = new Map<string, number>();
+      providerStock.forEach((item) => {
+        const name = (item.service_name ?? '').trim().toLowerCase();
+        if (name) nextMap.set(name, item.profiles_available ?? 0);
+      });
+      stockMap = nextMap;
+      fetchedAt = Date.now();
+      notify();
+    } catch (err) {
+      console.error('[useProviderStockMap] Error checking provider_stock:', err);
+    } finally {
+      inFlight = null;
+    }
+  })();
+
+  return inFlight;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function getSnapshot() {
+  return stockMap;
+}
+
+export function useProviderStockMap(): Map<string, number> {
+  useEffect(() => {
+    if (Date.now() - fetchedAt > CACHE_MS) {
+      void fetchStock();
+    }
+  }, []);
+
+  return useSyncExternalStore(subscribe, getSnapshot);
+}

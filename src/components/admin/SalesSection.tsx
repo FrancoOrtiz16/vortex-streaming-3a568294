@@ -21,7 +21,6 @@ import type { SalesSubscription } from '@/hooks/sales/useSalesData';
 import { getProviderCost as getProviderCostUtil } from '@/lib/sales/salesCostUtils';
 import { getSubscriptionValue as getSubscriptionValueUtil } from '@/lib/sales/salesRevenueUtils';
 import { getServiceStyles } from '@/lib/serviceStyles';
-import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
 import { MetricTile } from './MetricTile';
 
 function getServiceInitials(name: string) {
@@ -239,6 +238,8 @@ export function SalesSection() {
         status: sub.status,
         price: getSubscriptionValue(sub as any),
       }));
+      // Import dinámico: exceljs es pesado y solo hace falta al exportar.
+      const { exportSubscriptionsToExcel } = await import('@/lib/subscriptionExcelExport');
       await exportSubscriptionsToExcel(rows, `ventas-${monthlyMetrics.selectedMonth}.xlsx`);
     } catch (err) {
       console.error('[SalesSection] Error exportando Excel:', err);

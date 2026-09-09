@@ -12,7 +12,6 @@ import { ReceiptPreviewModal } from './ReceiptPreviewModal';
 import { SubscriptionKpiCards } from './SubscriptionKpiCards';
 import { SubscriptionFiltersBar } from './SubscriptionFiltersBar';
 import { approvePayment } from '@/services/orderService';
-import { exportSubscriptionsToExcel } from '@/lib/subscriptionExcelExport';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
 import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
 import { useAuth } from '@/hooks/useAuth';
@@ -200,25 +199,28 @@ export default function AdminSubscriptionsNew() {
   }, [rowsWithProfit, search, filter, data.decryptedEmailBySubId, data.comboCredentialEmailsBySubId]);
 
   const groupedUsers = useMemo(() => {
-    const groups = new Map<string, Omit<UserGroup, 'subscriptions' | 'activeSubscriptionCount' | 'anyExpiringSoon' | 'initials'>>();
+    // Agrupar en un solo paso (antes se recorría `filtered` completo una
+    // vez por usuario único vía .filter(), O(n·usuarios) — con la tabla de
+    // suscripciones creciendo, cada tecla tipeada en el buscador se pone
+    // más lento sin necesidad).
+    const groups = new Map<string, Omit<UserGroup, 'activeSubscriptionCount' | 'anyExpiringSoon' | 'initials'>>();
 
     filtered.forEach((row) => {
       const existing = groups.get(row.user_id);
-      const displayName = row.profile_display_name || row.client_label;
-      const email = row.profile_email ?? null;
-      if (!existing) {
-        groups.set(row.user_id, {
-          user_id: row.user_id,
-          display_name: displayName,
-          email,
-        });
+      if (existing) {
+        existing.subscriptions.push(row);
+        return;
       }
+      groups.set(row.user_id, {
+        user_id: row.user_id,
+        display_name: row.profile_display_name || row.client_label,
+        email: row.profile_email ?? null,
+        subscriptions: [row],
+      });
     });
 
     return Array.from(groups.values()).map((group) => {
-      const subscriptions = filtered
-        .filter((row) => row.user_id === group.user_id)
-        .sort((a, b) => (a.service_name || '').localeCompare(b.service_name || ''));
+      const subscriptions = [...group.subscriptions].sort((a, b) => (a.service_name || '').localeCompare(b.service_name || ''));
       const activeSubscriptionCount = subscriptions.filter((sub) => isActiveSubscription(sub.status)).length;
       const anyExpiringSoon = subscriptions.some((sub) => {
         if (sub.status === 'expired' || sub.status === 'cancelled') return false;
@@ -311,6 +313,10 @@ export default function AdminSubscriptionsNew() {
   const handleExportExcel = async () => {
     try {
       setExportingExcel(true);
+      // Import dinámico: exceljs es una librería pesada que solo hace
+      // falta cuando se clickea este botón, no en cada carga de la
+      // pantalla de Suscripciones.
+      const { exportSubscriptionsToExcel } = await import('@/lib/subscriptionExcelExport');
       await exportSubscriptionsToExcel(
         filtered.map((row) => ({
           id: row.id,
