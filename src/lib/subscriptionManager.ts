@@ -176,7 +176,7 @@ export async function createNewSubscriptionInstance({
       discount_percentage: discountPercentage,
       promo_code_id: promoCodeId,
     } as any])
-    .select('id, user_id, service_name, status, next_renewal, duration_days')
+    .select('id, user_id, service_name, status, next_renewal, duration_days, custom_price')
     .maybeSingle();
 
   if (error) {

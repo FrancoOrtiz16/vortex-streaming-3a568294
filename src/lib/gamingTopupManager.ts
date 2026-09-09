@@ -134,7 +134,7 @@ export async function createGamingTopupOrder({
   let { data, error } = await supabase
     .from('gaming_topup_orders')
     .insert([{ ...basePayload, category: category === 'gift_card' ? 'gift_card' : 'topup' } as any])
-    .select('id, user_id, product_name, player_id, server_id, email, quantity, status, order_code')
+    .select('id, user_id, product_name, player_id, server_id, email, quantity, status, order_code, custom_price, unit_price')
     .maybeSingle();
 
   // La columna `category` puede no existir todavía si la migración de
@@ -144,7 +144,7 @@ export async function createGamingTopupOrder({
     ({ data, error } = await supabase
       .from('gaming_topup_orders')
       .insert([basePayload as any])
-      .select('id, user_id, product_name, player_id, server_id, email, quantity, status, order_code')
+      .select('id, user_id, product_name, player_id, server_id, email, quantity, status, order_code, custom_price, unit_price')
       .maybeSingle());
   }
 

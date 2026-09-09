@@ -492,9 +492,18 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       const precheckedAuth = { currentUserId: user.id, isAdmin, hasPhone: Boolean(profilePhone) };
 
       const createdSubscriptionIds: string[] = [];
+      // Precio real de cada suscripción creada (el que confirmó el
+      // trigger del servidor, no el total del carrito) — antes
+      // payment_history.amount guardaba el total COMPLETO del carrito en
+      // cada fila, así que un pedido de 3 ítems dejaba 3 filas afirmando
+      // cada una haber cobrado el total entero.
+      const subscriptionAmountById: Record<string, number> = {};
 
       for (const item of newStreamingItems) {
         for (let i = 0; i < item.quantity; i++) {
+          const sentCustomPrice = effectiveDiscountPercentage !== null
+            ? Number((item.product.price * (1 - effectiveDiscountPercentage / 100)).toFixed(2))
+            : null;
           const { data: subData, error: insertError } = await createNewSubscriptionInstance({
             userId: user.id,
             serviceName: item.product.name,
@@ -503,9 +512,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             durationDays: item.product.duration_days ?? 30,
             receiptUrl: receiptUrl,
             requestedEmail: item.product.email,
-            customPrice: effectiveDiscountPercentage !== null
-              ? Number((item.product.price * (1 - effectiveDiscountPercentage / 100)).toFixed(2))
-              : null,
+            customPrice: sentCustomPrice,
             discountPercentage: effectiveDiscountPercentage,
             promoCodeId: appliedPromo?.codeId ?? null,
             precheckedAuth,
@@ -515,6 +522,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
           }
           if (subData?.id) {
             createdSubscriptionIds.push(subData.id);
+            subscriptionAmountById[subData.id] = Number((subData as { custom_price?: number | null }).custom_price ?? sentCustomPrice ?? item.product.price);
 
             // If this item is a combo service, create combo_subscription_items rows
             // so the admin modal and client dashboard can show per-service credentials.
@@ -582,6 +590,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       // Recargas gaming: cada unidad es un pedido independiente (sin credenciales
       // ni vigencia), entregado manualmente por el admin al Player ID indicado.
       const createdGamingOrderIds: string[] = [];
+      const gamingOrderAmountById: Record<string, number> = {};
 
       for (const item of gamingItems) {
         // Toda recarga gaming (topup o gift card) ya tiene margen más ajustado
@@ -596,6 +605,9 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
           : null;
 
         for (let i = 0; i < item.quantity; i++) {
+          const sentGamingCustomPrice = itemDiscountPercentage !== null
+            ? Number((item.product.price * (1 - itemDiscountPercentage / 100)).toFixed(2))
+            : null;
           const { data: gamingOrderData, error: gamingInsertError } = await createGamingTopupOrder({
             userId: user.id,
             gamingProductId: item.product.gaming_product_id!,
@@ -605,9 +617,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
             email: item.product.email,
             category: item.product.gaming_category,
             unitPrice: item.product.price,
-            customPrice: itemDiscountPercentage !== null
-              ? Number((item.product.price * (1 - itemDiscountPercentage / 100)).toFixed(2))
-              : null,
+            customPrice: sentGamingCustomPrice,
             receiptUrl,
             expectedDiscountPercentage: itemDiscountPercentage,
             promoCodeId: appliedPromo?.codeId ?? null,
@@ -618,6 +628,11 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
           }
           if (gamingOrderData?.id) {
             createdGamingOrderIds.push(gamingOrderData.id);
+            const confirmedAmount = (gamingOrderData as { custom_price?: number | null; unit_price?: number | null }).custom_price
+              ?? (gamingOrderData as { custom_price?: number | null; unit_price?: number | null }).unit_price
+              ?? sentGamingCustomPrice
+              ?? item.product.price;
+            gamingOrderAmountById[gamingOrderData.id] = Number(confirmedAmount);
           }
         }
         succeededItemKeys.add(cartItemKey(item));
@@ -675,6 +690,11 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         });
 
         const amount = isVES ? parseFloat(totalConvertedAmount.toFixed(2)) : total;
+        // Monto por fila: el precio real de ESE ítem (ya convertido a VES si
+        // corresponde), no el total del carrito completo repetido en cada
+        // una — antes un pedido de 3 ítems dejaba 3 filas de payment_history
+        // afirmando cada una haber cobrado el total entero.
+        const toRowAmount = (usdAmount: number) => isVES ? parseFloat((usdAmount * safeExchangeRate).toFixed(2)) : parseFloat(usdAmount.toFixed(2));
 
         // Create a payment history entry for each subscription/gaming order.
         // If none were created (e.g., renewals only), create a single entry.
@@ -687,7 +707,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
           ...createdSubscriptionIds.map(subId => ({
             subscription_id: subId,
             user_id: user.id,
-            amount,
+            amount: toRowAmount(subscriptionAmountById[subId] ?? total),
             receipt_url: receiptUrl,
             method: selectedMethod?.method_name || null,
             notes: paymentHistoryNotes,
@@ -697,7 +717,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
           ...createdGamingOrderIds.map(orderId => ({
             gaming_order_id: orderId,
             user_id: user.id,
-            amount,
+            amount: toRowAmount(gamingOrderAmountById[orderId] ?? total),
             receipt_url: receiptUrl,
             method: selectedMethod?.method_name || null,
             notes: paymentHistoryNotes,
