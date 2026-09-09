@@ -19,6 +19,7 @@ export const PLAN_TYPE_TO_DAYS: Record<string, number> = {
   '3 Meses': 90,
   '6 Meses': 180,
   '1 Año': 365,
+  '18 Meses': 540,
 };
 
 /** Duración por defecto si plan_type no coincide con ningún valor del mapa */

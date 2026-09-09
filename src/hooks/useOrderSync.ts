@@ -120,7 +120,7 @@ export function useOrderSync(onSyncComplete: () => void) {
               ? PLAN_TYPE_TO_DAYS[planType]
               : null;
             if (!durationDays || durationDays <= 0) {
-              throw new Error('El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.');
+              throw new Error('El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año, 18 Meses.');
             }
             const updatedRenewal = calculateNextRenewal({
               isFirstApproval: false,
@@ -160,7 +160,7 @@ export function useOrderSync(onSyncComplete: () => void) {
               ? PLAN_TYPE_TO_DAYS[planType]
               : null;
             if (!durationDays || durationDays <= 0) {
-              throw new Error('El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.');
+              throw new Error('El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año, 18 Meses.');
             }
             const { error: insertError } = await supabase
               .from('subscriptions')

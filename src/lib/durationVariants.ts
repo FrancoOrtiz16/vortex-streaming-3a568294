@@ -15,6 +15,7 @@ export const PLAN_DURATION_OPTIONS = [
   { label: '3 Meses', days: 90 },
   { label: '6 Meses', days: 180 },
   { label: '1 Año', days: 365 },
+  { label: '18 Meses', days: 540 },
 ] as const;
 
 /**

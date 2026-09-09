@@ -375,7 +375,7 @@ export function ManualSubscriptionModal({
         ? PLAN_TYPE_TO_DAYS[planType]
         : null;
       if (!durationDays || durationDays <= 0) {
-        toast.error('El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.');
+        toast.error('El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año, 18 Meses.');
         setLoading(false);
         return;
       }

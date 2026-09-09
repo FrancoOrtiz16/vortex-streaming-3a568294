@@ -87,7 +87,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       console.debug('[approvePayment] STEP 3 FAIL — plan_type no reconocido:', planType);
       return {
         ok: false,
-        error: 'El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año.',
+        error: 'El Tipo de Plan del servicio no es reconocido por el sistema. Valores válidos: 15 días, 1 Mes, 3 Meses, 6 Meses, 1 Año, 18 Meses.',
       };
     }
     console.debug('[approvePayment] STEP 3 OK — durationDays:', durationDays);

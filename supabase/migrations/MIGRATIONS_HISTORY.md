@@ -1126,6 +1126,43 @@ el SQL Editor de Supabase.
 
 ---
 
+### 2026-09-09 — Nueva duración de plan "18 Meses"
+Se agrega `{ label: '18 Meses', days: 540 }` a `PLAN_DURATION_OPTIONS`
+(`src/lib/durationVariants.ts`, puebla el `&lt;select&gt;` de "Tipo de Plan" en
+`InventorySection.tsx`) y `'18 Meses': 540` a `PLAN_TYPE_TO_DAYS`
+(`src/lib/durationManager.ts`, la fuente única de verdad que
+`subscriptionManager.ts`, `orderService.ts` y `useOrderSync.ts` usan para
+calcular la vigencia real). Son dos tablas separadas y desincronizadas
+entre sí (la primera alimenta el dropdown del admin, la segunda decide la
+duración real al aprobar el pago/crear la suscripción/renovar) — agregar
+la duración solo en una de las dos deja el dropdown mostrando "18 Meses"
+pero bloqueando la operación con "Tipo de Plan no reconocido" al momento
+de aprobar. Ese mensaje de error estaba además duplicado literalmente en
+6 lugares (`subscriptionManager.ts` x2, `orderService.ts`,
+`useOrderSync.ts` x2, `ManualSubscriptionModal.tsx`) con la lista de
+valores válidos hardcodeada — se actualizaron los 6 para no dejar un
+mensaje desactualizado.
+
+`validate_order_total()` (el trigger que valida que el total de la orden
+coincida con el catálogo) solo reconocía 15 días/1/3/6 meses/1 año en el
+`CASE` que parsea la duración del `product_name` — una línea de "18
+Meses" caía al `ELSE NULL`, lo que no rechazaba el checkout (la
+validación cae a comparar contra la variante más barata que comparte
+nombre, que sigue pasando la tolerancia del 5%) pero dejaba esa duración
+sin validar el precio real, mismo hueco ya documentado para gaming en la
+migración anterior. Se agrega `WHEN '18 meses' THEN 540` al `CASE`. SQL
+completo en
+`supabase/migrations/20260909050000_validate_order_total_recognizes_18_months.sql`
+— no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
+`enforce_subscription_price_on_insert()`/`enforce_gaming_topup_price()`
+no necesitaron cambios: validan por `service_id`/`gaming_product_id`
+(FK al catálogo), no por texto de duración — una fila nueva de servicio
+de 18 meses con su propio precio ya funciona con esos dos triggers tal
+como están. `CartPage.tsx` (`PLAN_ADJECTIVES`) tampoco necesitó cambios:
+su fallback a `formatDurationLabel()` ya produce "18 meses" sin romperse.
+
+---
+
 **Nota de precisión**: algunas políticas y funciones mencionadas como
 "corregidas" (las RLS de `subscriptions` reescritas el 2026-05-16,
 `get_active_profile_counts_by_email()`, el trigger `validate_order_total()`)
