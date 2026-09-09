@@ -154,15 +154,22 @@ function withNavigation(
 ): DriveStep {
   const popover: Popover = { ...step.popover };
 
+  // Al cambiar de página con el scroll bajado, el navegador no lo resetea
+  // solo (sigue siendo el mismo document/window) — sin esto, driver.js
+  // calcula la posición del popover contra un scroll que ya no corresponde
+  // a la página nueva, y termina tapando el header en vez de apuntar a la
+  // sección de arriba.
   if (hooks.toNext) {
     popover.onNextClick = (_element, _s, opts) => {
       navigate(hooks.toNext as string);
+      window.scrollTo(0, 0);
       opts.driver.moveNext();
     };
   }
   if (hooks.toPrev) {
     popover.onPrevClick = (_element, _s, opts) => {
       navigate(hooks.toPrev as string);
+      window.scrollTo(0, 0);
       opts.driver.movePrevious();
     };
   }
