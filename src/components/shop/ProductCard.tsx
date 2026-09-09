@@ -31,6 +31,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { useComboEmailRequirementMap } from '@/hooks/useComboEmailRequirement';
 import { useProviderStockMap } from '@/hooks/useProviderStockMap';
 import { useComboStockMap } from '@/hooks/useComboStockMap';
+import { useLastSlotReservation } from '@/hooks/shop/useLastSlotReservation';
+import { wouldExceedStock } from '@/lib/shop/stockAvailability';
+import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import {
   Dialog,
   DialogContent,
@@ -135,6 +138,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   // alguno tuviera cupo propio, y viceversa. Cada nombre de servicio debe
   // resolverse contra su propio stock.
   const stockMap = useProviderStockMap();
+  const { blockedServiceName, attemptAdd, closeModal: closeStockLimitModal } = useLastSlotReservation();
   const isComboCard = (selected.category as string) === 'Combos';
   const comboStockRows = useComboStockMap(isComboCard);
   // Sin fila para este combo (sin combo_items, o ningún componente matcheó
@@ -269,23 +273,41 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     // fijado en el render anterior (antes de que el cliente escribiera su
     // correo) — perdíamos el correo en cualquier plan de 1 mes o más.
     const requestedEmail = email ?? pendingRequestedEmail;
-    addItem({
-      id: variant.id,
-      name: variant.name,
-      description: variant.description,
-      price: getPrice(variant.id, variant.price),
-      category: variant.category,
-      image: variant.image,
-      badge: variant.badge || undefined,
-      duration_days: durationDays,
-      cart_key: `${variant.id}-${durationDays}`,
-      email: requestedEmail || undefined,
-    });
-    if (requestedEmail) setPendingRequestedEmail(null);
-    setRenewalConsentGivenForId(null);
-    if (!silent) {
-      toast.success(`${variant.name} añadido al carrito`);
+    const cartKey = `${variant.id}-${durationDays}`;
+
+    const commitAdd = () => {
+      addItem({
+        id: variant.id,
+        name: variant.name,
+        description: variant.description,
+        price: getPrice(variant.id, variant.price),
+        category: variant.category,
+        image: variant.image,
+        badge: variant.badge || undefined,
+        duration_days: durationDays,
+        cart_key: cartKey,
+        email: requestedEmail || undefined,
+      });
+      if (requestedEmail) setPendingRequestedEmail(null);
+      setRenewalConsentGivenForId(null);
+      if (!silent) {
+        toast.success(`${variant.name} añadido al carrito`);
+      }
+    };
+
+    // El stock de perfiles (get_public_stock) no cubre combos — el usuario ya
+    // confirmó que un combo depende del stock de sus servicios individuales,
+    // así que solo se chequea acá para variantes que no son combo.
+    if ((variant.category as string) === 'Combos') {
+      commitAdd();
+      return;
     }
+
+    const quantityAlreadyInCart = items.find(
+      (i) => i.product.cart_key === cartKey || i.product.id === variant.id,
+    )?.quantity ?? 0;
+    const exceeds = wouldExceedStock(variant.name, quantityAlreadyInCart, stockMap);
+    attemptAdd(variant.name, exceeds, commitAdd);
   };
 
   // "Cuenta Completa" (cualquier account_type que no sea perfil/pantalla)
@@ -1263,6 +1285,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
             <DialogClose />
           </DialogContent>
         </Dialog>
+
+        <ImmediateStockLimitModal serviceName={blockedServiceName} onClose={closeStockLimitModal} />
       </div>
     </motion.div>
   );

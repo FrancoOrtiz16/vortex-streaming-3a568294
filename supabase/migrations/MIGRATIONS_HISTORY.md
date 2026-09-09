@@ -1076,6 +1076,35 @@ base de datos vista con un desglose adicional, no un conteo paralelo.
 
 ---
 
+### 2026-09-09 — Reserva temporal del último cupo de stock
+Antes, si quedaba 1 solo perfil disponible de un servicio, nada impedía
+que un cliente agregara una 2ª unidad al carrito (ni el botón "+" del
+carrito ni volver a tocar "Añadir" en la tienda miraban el stock una vez
+que el producto ya estaba en el carrito) — se terminaba cobrando algo que
+no había para entregar de inmediato. Se agrega la tabla
+`stock_reservations` (una fila por usuario+servicio, con `expires_at`) y
+dos funciones `SECURITY DEFINER`: `reserve_last_stock_slot()` (crea o
+renueva la reserva por 30 minutos, con limpieza oportunista de las
+vencidas ya que este proyecto no tiene `pg_cron`) y
+`release_stock_reservation()` (la borra antes de que expire, al sacar el
+ítem del carrito o al concretar la compra). `get_public_stock()` se
+actualiza para restar las reservas activas (`expires_at > now()`) igual
+que ya restaba las ventas `pending` sin credencial — así el servicio
+aparece sin stock para todos los demás clientes mientras dure la reserva.
+Solo cubre servicios individuales: los combos dependen del stock de sus
+servicios incluidos, no de un cupo propio, así que `get_combo_stock()`
+(que además no está versionada, solo vive en producción) no se tocó. El
+frontend dispara la reserva y muestra un modal (nuevo
+`ImmediateStockLimitModal.tsx`) desde `ProductCard.tsx` y `CartPage.tsx`
+cuando agregar una unidad más excedería el stock real, ofreciendo
+consultar por WhatsApp si se puede reponer. SQL completo (tabla + las dos
+funciones + `get_public_stock()` actualizada) en
+`supabase/migrations/20260909040000_stock_reservations.sql` — como
+siempre, ese archivo no se aplica solo, hay que pegarlo a mano en el SQL
+Editor de Supabase.
+
+---
+
 **Nota de precisión**: algunas políticas y funciones mencionadas como
 "corregidas" (las RLS de `subscriptions` reescritas el 2026-05-16,
 `get_active_profile_counts_by_email()`, el trigger `validate_order_total()`)

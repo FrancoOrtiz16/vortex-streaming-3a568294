@@ -11,6 +11,10 @@ import { CheckoutErrorBoundary } from '@/components/shop/CheckoutErrorBoundary';
 import { toast } from 'sonner';
 import { formatDurationLabel } from '@/lib/durationVariants';
 import { useSEO } from '@/hooks/useSEO';
+import { useProviderStockMap } from '@/hooks/useProviderStockMap';
+import { useLastSlotReservation } from '@/hooks/shop/useLastSlotReservation';
+import { wouldExceedStock } from '@/lib/shop/stockAvailability';
+import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 
 const PLAN_ADJECTIVES: Record<number, string> = {
   15: 'quincenal',
@@ -33,6 +37,8 @@ const CartPage = () => {
   const { items, count, subtotal, discount, total, discountSettings, promoOverride, removeItem, setQuantity, clear } = useCart();
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const stockMap = useProviderStockMap();
+  const { blockedServiceName, attemptAdd, closeModal: closeStockLimitModal } = useLastSlotReservation();
   const renewalItems = items.filter(item => item.product.renewal);
 
   useSEO({
@@ -167,7 +173,21 @@ const CartPage = () => {
                             </button>
                             <span className="w-8 text-center text-xs font-semibold">{item.quantity}</span>
                             <button
-                              onClick={() => setQuantity(key, item.quantity + 1)}
+                              onClick={() => {
+                                const isCombo = (item.product.category as string) === 'Combos';
+                                const isGaming = item.product.product_type === 'gaming_topup';
+                                const proceed = () => setQuantity(key, item.quantity + 1);
+                                // Los combos dependen del stock de sus servicios
+                                // individuales (no de get_public_stock directamente)
+                                // y gaming no maneja stock de perfiles — solo se
+                                // chequea acá para servicios individuales.
+                                if (isCombo || isGaming) {
+                                  proceed();
+                                  return;
+                                }
+                                const exceeds = wouldExceedStock(item.product.name, item.quantity, stockMap);
+                                attemptAdd(item.product.name, exceeds, proceed);
+                              }}
                               aria-label={`Agregar una unidad de ${item.product.name}`}
                               className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
                             >
@@ -291,6 +311,7 @@ const CartPage = () => {
       <CheckoutErrorBoundary key={checkoutOpen ? 'checkout-open' : 'checkout-closed'}>
         <CheckoutDialog open={checkoutOpen} onOpenChange={setCheckoutOpen} />
       </CheckoutErrorBoundary>
+      <ImmediateStockLimitModal serviceName={blockedServiceName} onClose={closeStockLimitModal} />
     </div>
   );
 };

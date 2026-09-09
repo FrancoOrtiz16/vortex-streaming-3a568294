@@ -2147,6 +2147,14 @@ export type Database = {
           promo_code_id: string
         }[]
       }
+      release_stock_reservation: {
+        Args: { p_service_name_key: string }
+        Returns: undefined
+      }
+      reserve_last_stock_slot: {
+        Args: { p_service_name_key: string; p_ttl_minutes?: number }
+        Returns: undefined
+      }
       reset_user_password: {
         Args: { new_password: string; target_user_id: string }
         Returns: undefined

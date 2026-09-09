@@ -27,6 +27,7 @@ import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage 
 import { supabase } from '@/integrations/supabase/client';
 import { trackEvent } from '@/lib/analytics';
 import { GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE } from '@/lib/gamingPricing';
+import { releaseStockReservation } from '@/lib/shop/stockReservations';
 
 export interface CartItem {
   product: CartProduct;
@@ -248,12 +249,17 @@ export function addToCart(product: CartProduct) {
 }
 
 export function removeFromCart(key: string) {
+  const removed = cartItems.filter(i => i.product.cart_key === key || i.product.id === key);
   cartItems = cartItems.filter(i => i.product.cart_key !== key && i.product.id !== key);
   if (!currentUserIsAdmin) {
     trackEvent('remove_from_cart', typeof window !== 'undefined' ? window.location.pathname : '/', currentUserId, {
       key,
     });
   }
+  // Best-effort: si este ítem tenía reservado el último cupo (ver
+  // useLastSlotReservation.ts), liberarlo apenas sale del carrito en vez de
+  // esperar a que expire sola a los 30 min.
+  removed.forEach(i => { void releaseStockReservation(i.product.name); });
   persistCart();
   notify();
 }
@@ -268,8 +274,13 @@ export function setCartItemQuantity(key: string, quantity: number) {
 }
 
 export function clearCart() {
+  const cleared = cartItems;
   cartItems = [];
   promoOverride = null;
+  // Cubre tanto un vaciado manual como el clear() que corre CheckoutDialog.tsx
+  // al confirmar una compra exitosa — la reserva temporal ya no hace falta,
+  // la venta real es la que ahora cuenta en el stock.
+  cleared.forEach(i => { void releaseStockReservation(i.product.name); });
   persistCart();
   notify();
 }

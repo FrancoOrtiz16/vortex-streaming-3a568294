@@ -75,3 +75,14 @@ export function useProviderStockMap(): Map<string, number> {
 
   return useSyncExternalStore(subscribe, getSnapshot);
 }
+
+/**
+ * Fuerza un refetch inmediato, ignorando el cache de 30s — se usa justo
+ * después de reservar el último cupo (ver stockReservations.ts) para que la
+ * propia pestaña del cliente vea "sin stock" al instante en vez de esperar
+ * el próximo ciclo de cache.
+ */
+export function invalidateProviderStock() {
+  fetchedAt = 0;
+  void fetchStock();
+}
