@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { User, ShoppingCart, LayoutDashboard, LogOut, Shield, Store, BadgePercent, Gamepad2, X } from 'lucide-react';
+import { User, ShoppingCart, LayoutDashboard, LogOut, Shield, Store, BadgePercent, Gamepad2, BookOpen, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -144,6 +144,14 @@ const UserMenu = () => {
             <Link to="/reseller/precios-gaming" className="flex items-center gap-2">
               <Gamepad2 className="w-4 h-4" />
               Comparativa de Precios Gaming
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {isReseller && (
+          <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
+            <Link to="/reseller/guia" className="flex items-center gap-2">
+              <BookOpen className="w-4 h-4" />
+              Guía del Reseller
             </Link>
           </DropdownMenuItem>
         )}
