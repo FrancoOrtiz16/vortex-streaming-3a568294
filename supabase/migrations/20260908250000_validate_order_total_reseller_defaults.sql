@@ -1,5 +1,5 @@
 -- Mismo bug que la migración hermana de este momento
--- (20260908231500_subscription_price_reseller_defaults_and_owner_credit.sql):
+-- (20260908245000_subscription_price_reseller_defaults_and_owner_credit.sql):
 -- un reseller sin fila propia en `reseller_prices` (el caso más común, ya
 -- que el admin suele configurar un precio "default" para todos los
 -- resellers en `reseller_price_defaults` en vez de uno por uno) tenía el
