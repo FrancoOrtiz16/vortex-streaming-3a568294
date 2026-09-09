@@ -24,7 +24,7 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: 'Tu panel de reseller 👋',
       description:
-        'Este es el centro de control de tu negocio de reventa: acá administrás a quién le vendiste, cuánto le cobraste a cada uno, cuánto te queda de ganancia, qué está por vencer y qué pago todavía no confirmaste. Todo lo que vendas — streaming o recargas gaming — termina apareciendo acá. Este recorrido te va a mostrar cada parte, en orden, y al final te va a llevar también a las dos pantallas de comparativa de precios.',
+        'Acá administrás a quién le vendiste, cuánto ganás, qué está por vencer y qué pago falta confirmar. Te mostramos cada parte y, al final, te llevamos también a las 2 comparativas de precios.',
     },
   },
   {
@@ -32,7 +32,7 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: 'Tu resumen general (4 tarjetas)',
       description:
-        '"Total vendido" es la suma de "Tu precio" de todas tus suscripciones activas — lo que le facturaste a tus clientes. "Tu ganancia" es ese total menos lo que a ti te cuesta cada servicio; si todavía no le pusiste "Tu precio" a alguna, esa se cuenta aparte como "sin precio de venta" en vez de sumar como ganancia cero, para no mentirte con el número. "Por renovar" cuenta las suscripciones que vencen en los próximos 7 días — tu lista de a quién contactar pronto. "Pendientes" son pagos que todavía no confirmaste. Las 4 se recalculan solas cada vez que editás un precio o guardás un cambio.',
+        '"Total vendido" y "Tu ganancia" (venta menos costo) se recalculan solos con cada cambio. "Por renovar" cuenta lo que vence en 7 días, y "Pendientes" los pagos sin confirmar.',
     },
   },
   {
@@ -40,7 +40,7 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: '"Requieren tu atención"',
       description:
-        'Es el resumen de lo urgente, para que no tengas que revisar toda tu lista de clientes buscándolo: suscripciones que están por vencer o que tienen un pago sin confirmar todavía. El botón "Renovar" agrega esa renovación a tu carrito con tu precio de reseller ya puesto y te manda directo a pagarla. El botón "Contactar" te abre WhatsApp con un mensaje ya armado para escribirle a ese cliente puntual, sin que tengas que redactarlo de nuevo cada vez.',
+        'Lo urgente sin tener que buscarlo: suscripciones por vencer o con pago sin confirmar. "Renovar" la agrega al carrito con tu precio; "Contactar" te abre WhatsApp con ese cliente.',
     },
   },
   {
@@ -48,7 +48,7 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: 'Filtros, búsqueda y orden',
       description:
-        'Las pestañas de arriba filtran tu lista completa: "Todas", "Vence pronto", "Confirmaciones pendientes", "Expirados" y "Cancelados" — cada una te muestra cuántas suscripciones tenés en ese estado, así sabés de un vistazo dónde enfocarte. El buscador filtra por nombre de cliente, nombre de servicio, correo o teléfono — no hace falta escribir la palabra exacta completa. El selector de orden te deja acomodar la lista por: la que vence primero, las más recientes, cliente de A a Z, o la que te da mayor ganancia.',
+        'Filtrá por estado (vence pronto, pendientes, expirados, cancelados), buscá por cliente/servicio/correo/teléfono, y ordená la lista como prefieras.',
     },
   },
   {
@@ -56,7 +56,7 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: 'Tus clientes, agrupados',
       description:
-        'Todas tus ventas están agrupadas por el nombre de cliente que le pusiste (no por servicio) — así ves de un vistazo cuánto te está generando cada persona. Tocá el nombre de un cliente para desplegar todas sus suscripciones, y después tocá una suscripción puntual dentro del grupo para ver su detalle completo. Ahí adentro vas a ver, en modo solo lectura: el correo y contraseña de acceso (con un botón para copiarlos), la próxima fecha de renovación y el estado actual. Si esa suscripción es un combo, vas a ver una credencial separada por cada servicio incluido, no una sola.',
+        'Tus ventas agrupadas por cliente. Tocá un nombre para ver sus suscripciones, y una suscripción para ver sus credenciales (con botón de copiar), próxima renovación y estado.',
     },
   },
   {
@@ -64,9 +64,7 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: 'Editar precio, cliente y avisar por WhatsApp',
       description:
-        'Dentro del mismo detalle de la suscripción, del lado editable, tenés: "Tu precio" (lo que le cobrás a ese cliente — mientras lo escribís vas viendo el costo y tu ganancia calculados en vivo, antes de guardar nada), el nombre del cliente, el PIN del perfil, y el WhatsApp del cliente. Después de cambiar algo, tocá "Guardar cambios" para que quede grabado — si no guardás, se pierde.<br><br>' +
-        'El botón "Enviar mensaje" es el que más vas a usar día a día: abre un menú con 3 opciones, cada una pensada para un momento distinto de la relación con tu cliente. "Enviar credenciales" te sirve justo después de que le asignaste el correo/contraseña reales — le manda el acceso completo ya formateado, sin que tengas que escribir el mensaje de nuevo cada vez. "Notificar renovación" es para avisarle con anticipación que su servicio está por vencer, para que no te lo pierdas ni lo tome por sorpresa. "Renovación aprobada" se lo mandás apenas confirmás el pago de una renovación, para que sepa que ya quedó todo al día. Las 3 opciones abren WhatsApp con el texto de la plantilla correspondiente ya redactado y con los datos de ESE cliente puntual completados solos (nombre, servicio, correo) — vos solo revisás y mandás.<br><br>' +
-        'Por último, "Renovar servicio" agrega esa renovación puntual al carrito con tu precio ya aplicado, mostrándote el costo antes de que confirmes el pago — es el mismo botón que hace lo mismo desde "Requieren tu atención", pero acá lo tenés disponible para cualquier suscripción, no solo las urgentes.',
+        'Del lado editable: "Tu precio" (con costo y ganancia en vivo), nombre, PIN y WhatsApp del cliente — tocá "Guardar cambios" para que quede. "Enviar mensaje" abre WhatsApp con la plantilla correcta ya redactada (credenciales, aviso de renovación, o aprobación). "Renovar servicio" la agrega al carrito con tu precio.',
     },
   },
   {
@@ -84,7 +82,7 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: 'Tus recargas gaming',
       description:
-        'Más abajo en el mismo panel está "Mis Recargas Gaming": tus pedidos de recarga de juegos, cada uno con su estado (Pendiente, En proceso, Entregado o Rechazado) y el costo que te corresponde según tu precio de reseller para ese producto. Funciona igual que las suscripciones de streaming: escribís el precio de venta al cliente para cada pedido y tocás "Guardar" — la ganancia total de todo el grupo se recalcula sola apenas guardás. Esta sección solo aparece cuando ya tenés al menos un pedido de recarga; si todavía no vendiste ninguna, no vas a ver nada acá — es normal.',
+        'Tus pedidos de recarga, con estado y costo según tu precio de reseller. Poné el precio de venta y tocá "Guardar" — la ganancia se recalcula sola. Solo aparece si ya tenés algún pedido.',
     },
   },
   {
@@ -92,7 +90,7 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: 'Plantillas de mensajes de WhatsApp',
       description:
-        'Este botón abre el editor de las 3 plantillas que se usan cuando tocás "Enviar mensaje" en una suscripción: una para enviar las credenciales de acceso, otra para avisar que una renovación se acerca, y otra para confirmar que un pago fue aprobado. Podés reescribir cada una a tu gusto usando variables como el nombre del cliente, el servicio o el correo — el editor te muestra qué variables están disponibles para cada plantilla, y si te arrepentís de un cambio, "Restaurar" te devuelve el texto original. Ahora te llevamos a la comparativa de precios — tocá "Siguiente".',
+        'Editá las 3 plantillas que usa "Enviar mensaje" (credenciales, aviso de renovación y aprobación) con variables como el nombre del cliente. "Restaurar" vuelve al texto original. Ahora vamos a la comparativa de precios.',
     },
   },
 ];
@@ -103,7 +101,7 @@ const PRICE_STREAMING_STEPS: DriveStep[] = [
     popover: {
       title: 'Comparativa de precios — Streaming',
       description:
-        'Esta pantalla existe para que armes tu margen con toda la información a la vista, sin tener que ir servicio por servicio dentro del panel. Acá ves, de una, tu costo al lado del precio con el que revendés cada servicio de streaming del catálogo — Netflix, Disney+, combos, todo.',
+        'Tu costo al lado de tu precio de venta, para armar tu margen sin ir servicio por servicio en el panel.',
     },
   },
   {
@@ -111,7 +109,7 @@ const PRICE_STREAMING_STEPS: DriveStep[] = [
     popover: {
       title: 'Precio configurado vs. tu precio de venta',
       description:
-        '"Precio configurado" es lo que a ti te cuesta ese servicio — no lo editás, lo definimos nosotros. "Tu precio de venta" es el campo que SÍ editás: escribí el precio al que querés revenderlo, y mientras lo tipeás vas viendo tu margen (en dólares y en bolívares con la tasa del día) calculado en vivo. No hay que tocar ningún botón de guardar — se guarda solo apenas salís del campo. Este precio que configurás acá es además el que se usa automáticamente en cualquier suscripción nueva que todavía no tenga un "Tu precio" puesto a mano en el panel principal.',
+        '"Precio configurado" es tu costo. "Tu precio de venta" lo editás vos, con el margen calculado en vivo — se guarda solo al salir del campo.',
     },
   },
   {
@@ -119,7 +117,7 @@ const PRICE_STREAMING_STEPS: DriveStep[] = [
     popover: {
       title: 'Copiar precios',
       description:
-        'Este botón genera un mensaje de texto con absolutamente toda tu lista de precios de venta configurados (ya convertidos a bolívares con la tasa del día) y lo copia al portapapeles — pegalo directo en un chat o un grupo de WhatsApp para mandarle tu lista completa a tus clientes, sin tener que escribirla a mano. Ahora vamos a la comparativa de precios de gaming — tocá "Siguiente".',
+        'Genera un mensaje con toda tu lista de precios (en Bs. con la tasa del día), lista para pegar en WhatsApp. Ahora vamos a la comparativa de gaming.',
     },
   },
 ];
@@ -129,16 +127,14 @@ const PRICE_GAMING_STEPS: DriveStep[] = [
     element: '#tour-reseller-price-intro',
     popover: {
       title: 'Comparativa de precios — Gaming',
-      description:
-        'Es la misma idea que la comparativa de streaming que acabás de ver, pero para recargas de juegos: acá el catálogo está agrupado por juego en vez de por servicio de streaming.',
+      description: 'Misma idea que la de streaming, pero agrupada por juego en vez de por servicio.',
     },
   },
   {
     element: '#tour-reseller-price-table',
     popover: {
       title: 'Precio configurado vs. tu precio de venta',
-      description:
-        'Igual que antes: "Precio configurado" es tu costo por esa recarga, y "Tu precio de venta" es lo que editás para definir cuánto le cobrás al cliente — se guarda solo al salir del campo, y vas viendo tu margen en vivo mientras escribís.',
+      description: 'Mismo sistema: tu costo al lado de tu precio de venta, editable y con margen en vivo.',
     },
   },
   {
@@ -146,7 +142,7 @@ const PRICE_GAMING_STEPS: DriveStep[] = [
     popover: {
       title: 'Copiar precios',
       description:
-        'Igual que en streaming, genera el mensaje con toda tu lista de precios de gaming configurados, listo para pegar en WhatsApp. Con esto ya recorriste las 3 pantallas de tu panel — cualquier duda, repetí este tutorial cuando quieras desde el botón "Repetir tutorial".',
+        'Genera tu lista de precios de gaming lista para WhatsApp. Ya viste las 3 pantallas — repetí el tutorial cuando quieras.',
     },
   },
 ];
