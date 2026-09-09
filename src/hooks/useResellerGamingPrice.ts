@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
-
-interface GamingResellerPriceRow {
-  gaming_product_id: string;
-  custom_price: number | null;
-  discount_percent: number | null;
-}
+import {
+  applyGamingResellerPriceEntry,
+  mergeGamingResellerPriceRows,
+  type GamingResellerPriceOverrideRow,
+} from '@/lib/gamingResellerPricing';
 
 interface UseResellerGamingPriceResult {
   isReseller: boolean;
@@ -16,7 +15,7 @@ interface UseResellerGamingPriceResult {
 export default function useResellerGamingPrice(): UseResellerGamingPriceResult {
   const { user } = useAuth();
   const [isReseller, setIsReseller] = useState(false);
-  const [resellerPrices, setResellerPrices] = useState<Record<string, GamingResellerPriceRow>>({});
+  const [resellerPrices, setResellerPrices] = useState<Record<string, GamingResellerPriceOverrideRow>>({});
 
   useEffect(() => {
     if (!user?.id) {
@@ -51,27 +50,36 @@ export default function useResellerGamingPrice(): UseResellerGamingPriceResult {
         return;
       }
 
-      const { data: pricesData, error: pricesError } = await supabase
-        .from('gaming_reseller_prices')
-        .select('gaming_product_id, custom_price, discount_percent')
-        .eq('reseller_id', user.id);
+      // Los defaults globales se aplican primero; la fila propia del
+      // reseller (si existe) manda — mismo criterio que useResellerPrice.ts
+      // (streaming). Antes acá solo se leía gaming_reseller_prices: un
+      // reseller sin fila propia para un producto pagaba precio completo
+      // aunque hubiera un default configurado para todos.
+      const [defaultsRes, overridesRes] = await Promise.all([
+        supabase.from('gaming_reseller_price_defaults').select('gaming_product_id, custom_price, discount_percent'),
+        supabase
+          .from('gaming_reseller_prices')
+          .select('gaming_product_id, custom_price, discount_percent')
+          .eq('reseller_id', user.id),
+      ]);
 
       if (!isMounted) return;
 
-      if (pricesError) {
-        console.error('[useResellerGamingPrice] Failed to load reseller prices', pricesError);
+      if (overridesRes.error) {
+        console.error('[useResellerGamingPrice] Failed to load reseller prices', overridesRes.error);
         setResellerPrices({});
         return;
       }
+      if (defaultsRes.error) {
+        console.error('[useResellerGamingPrice] Failed to load reseller price defaults', defaultsRes.error);
+      }
 
-      const prices = (pricesData ?? []) as GamingResellerPriceRow[];
-      const nextPrices: Record<string, GamingResellerPriceRow> = {};
-      prices.forEach((priceRow) => {
-        if (priceRow?.gaming_product_id) {
-          nextPrices[priceRow.gaming_product_id] = priceRow;
-        }
-      });
-      setResellerPrices(nextPrices);
+      setResellerPrices(
+        mergeGamingResellerPriceRows(
+          (defaultsRes.data ?? []) as GamingResellerPriceOverrideRow[],
+          (overridesRes.data ?? []) as GamingResellerPriceOverrideRow[],
+        ),
+      );
     };
 
     void loadResellerPrices();
@@ -82,25 +90,7 @@ export default function useResellerGamingPrice(): UseResellerGamingPriceResult {
   }, [user?.id]);
 
   const getPrice = useCallback(
-    (gamingProductId: string, regularPrice: number) => {
-      const priceEntry = resellerPrices[gamingProductId];
-      if (!priceEntry) {
-        return regularPrice;
-      }
-
-      if (priceEntry.custom_price !== null && !Number.isNaN(priceEntry.custom_price)) {
-        return priceEntry.custom_price;
-      }
-
-      if (
-        priceEntry.discount_percent !== null &&
-        !Number.isNaN(priceEntry.discount_percent)
-      ) {
-        return regularPrice * (1 - priceEntry.discount_percent / 100);
-      }
-
-      return regularPrice;
-    },
+    (gamingProductId: string, regularPrice: number) => applyGamingResellerPriceEntry(resellerPrices[gamingProductId], regularPrice),
     [resellerPrices],
   );
 

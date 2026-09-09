@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { applyGamingResellerPriceEntry, mergeGamingResellerPriceRows, type GamingResellerPriceOverrideRow } from '@/lib/gamingResellerPricing';
 
 /**
  * Tope de descuento por código promocional/crédito acumulado para TODA
@@ -55,19 +56,27 @@ export async function resolveLegitimateGamingUnitPrice(
     return { price: regularPrice * (1 - pct / 100) };
   }
 
-  const { data: priceRow } = await supabase
-    .from('gaming_reseller_prices')
-    .select('custom_price, discount_percent')
-    .eq('reseller_id', userId)
-    .eq('gaming_product_id', gamingProductId)
-    .maybeSingle();
+  // Los defaults globales se aplican primero; la fila propia del reseller
+  // (si existe) manda — mismo criterio que useResellerPrice.ts (streaming)
+  // y useResellerGamingPrice.ts. Antes acá solo se leía
+  // gaming_reseller_prices: un reseller sin fila propia para un producto
+  // pagaba precio completo aunque hubiera un default configurado para
+  // todos, y como esta es la función que fija el precio REAL cobrado (acá
+  // y en la aprobación), el sobrecobro era silencioso y real.
+  const [defaultsRes, overrideRes] = await Promise.all([
+    supabase.from('gaming_reseller_price_defaults').select('gaming_product_id, custom_price, discount_percent'),
+    supabase
+      .from('gaming_reseller_prices')
+      .select('gaming_product_id, custom_price, discount_percent')
+      .eq('reseller_id', userId)
+      .eq('gaming_product_id', gamingProductId)
+      .maybeSingle(),
+  ]);
 
-  if (!priceRow) return { price: regularPrice };
-  if (priceRow.custom_price !== null && !Number.isNaN(priceRow.custom_price)) {
-    return { price: Number(priceRow.custom_price) };
-  }
-  if (priceRow.discount_percent !== null && !Number.isNaN(priceRow.discount_percent)) {
-    return { price: regularPrice * (1 - Number(priceRow.discount_percent) / 100) };
-  }
-  return { price: regularPrice };
+  const merged = mergeGamingResellerPriceRows(
+    (defaultsRes.data ?? []) as GamingResellerPriceOverrideRow[],
+    overrideRes.data ? [overrideRes.data as GamingResellerPriceOverrideRow] : [],
+  );
+
+  return { price: applyGamingResellerPriceEntry(merged[gamingProductId], regularPrice) };
 }

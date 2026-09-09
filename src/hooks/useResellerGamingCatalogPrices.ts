@@ -2,6 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import type { GamingCatalogPriceRow } from '@/components/reseller/resellerGamingCatalogMessage';
+import {
+  applyGamingResellerPriceEntry,
+  mergeGamingResellerPriceRows,
+  type GamingResellerPriceOverrideRow,
+} from '@/lib/gamingResellerPricing';
 
 interface UseResellerGamingCatalogPricesResult {
   rows: GamingCatalogPriceRow[];
@@ -9,39 +14,6 @@ interface UseResellerGamingCatalogPricesResult {
   saveSalePrice: (gamingProductId: string, salePrice: number | null) => Promise<boolean>;
   refresh: () => Promise<void>;
 }
-
-type PriceOverrideRow = { gaming_product_id: string | null; custom_price: number | null; discount_percent: number | null };
-
-/** Igual a la resolución de precio de reseller usada en ResellerDashboard: los
- * defaults globales se aplican primero, y el precio propio del reseller manda. */
-const resolveConfiguredPrices = (
-  basePrices: Record<string, number>,
-  defaults: PriceOverrideRow[],
-  overrides: PriceOverrideRow[],
-): Record<string, number> => {
-  const byProduct: Record<string, number> = { ...basePrices };
-
-  const applyRows = (rows: PriceOverrideRow[]) => {
-    rows.forEach((row) => {
-      if (!row.gaming_product_id) return;
-      if (row.custom_price !== null && row.custom_price !== undefined) {
-        byProduct[row.gaming_product_id] = Number(row.custom_price);
-        return;
-      }
-      if (row.discount_percent !== null && row.discount_percent !== undefined) {
-        const base = basePrices[row.gaming_product_id];
-        if (base !== undefined) {
-          byProduct[row.gaming_product_id] = base * (1 - Number(row.discount_percent) / 100);
-        }
-      }
-    });
-  };
-
-  applyRows(defaults);
-  applyRows(overrides);
-
-  return byProduct;
-};
 
 export default function useResellerGamingCatalogPrices(): UseResellerGamingCatalogPricesResult {
   const { user } = useAuth();
@@ -85,11 +57,14 @@ export default function useResellerGamingCatalogPrices(): UseResellerGamingCatal
       basePrices[product.id] = Number(product.price ?? 0);
     });
 
-    const configuredPrices = resolveConfiguredPrices(
-      basePrices,
-      (defaultsRes.data ?? []) as PriceOverrideRow[],
-      (overridesRes.data ?? []) as PriceOverrideRow[],
+    const mergedEntries = mergeGamingResellerPriceRows(
+      (defaultsRes.data ?? []) as GamingResellerPriceOverrideRow[],
+      (overridesRes.data ?? []) as GamingResellerPriceOverrideRow[],
     );
+    const configuredPrices: Record<string, number> = {};
+    Object.keys(basePrices).forEach((productId) => {
+      configuredPrices[productId] = applyGamingResellerPriceEntry(mergedEntries[productId], basePrices[productId]);
+    });
 
     const salePriceByProduct = new Map<string, number>(
       ((salePricesRes.data ?? []) as SalePriceRow[]).map((row) => [row.gaming_product_id, Number(row.sale_price)]),
