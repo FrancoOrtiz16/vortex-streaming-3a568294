@@ -26,6 +26,11 @@ export interface ServiceRowData {
   receipt_url?: string | null;
   phone?: string | null;
   profile_phone?: string | null;
+  /** Teléfono real del cliente que compró ESTA suscripción puntual —
+   * distinto de `phone`/`profile_phone` de arriba, que son los de la
+   * CUENTA (necesario para cuentas genéricas usadas con clientes sin
+   * registro propio, ver UserSubscriptionGroupComponent.tsx). */
+  client_phone?: string | null;
   service_id?: string | null;
   profit?: number | null;
   custom_price?: number | null;

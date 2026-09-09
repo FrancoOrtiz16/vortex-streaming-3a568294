@@ -323,7 +323,12 @@ export function UserSubscriptionGroupComponent({
                                     + '📌 Gracias por su tiempo. 🙌';
                                 }
 
-                                const rawPhone = sub.phone || sub.profile_phone || null;
+                                // Prioriza el teléfono de ESTA suscripción (client_phone) por sobre
+                                // el de la cuenta (phone/profile_phone) — necesario porque, con una
+                                // cuenta genérica usada para clientes sin registro propio, el
+                                // teléfono real del comprador solo puede venir de client_phone
+                                // (mismo criterio que ya usa EditSubscriptionModal.getMessagingPhone()).
+                                const rawPhone = sub.client_phone || sub.phone || sub.profile_phone || null;
                                 const encoded = encodeURIComponent(message);
 
                                 const normalizePhone = (raw: string): string => {
