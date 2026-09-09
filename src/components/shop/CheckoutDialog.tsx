@@ -14,6 +14,7 @@ import { createGamingTopupOrder } from '@/lib/gamingTopupManager';
 import { GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE } from '@/lib/gamingPricing';
 import { getEffectiveDiscountPercentage } from '@/store/cartStore';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
+import { acquireCheckoutLock, releaseCheckoutLock } from '@/lib/cartPersistence';
 import { WhatsAppRequiredModal } from './WhatsAppRequiredModal';
 import PaymentMethods, { PaymentMethod as PMType } from './PaymentMethods';
 import PaymentDetailsCard from './PaymentDetailsCard';
@@ -390,6 +391,16 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       return;
     }
 
+    // Mutex entre pestañas: si el cliente tiene el checkout abierto en dos
+    // pestañas del mismo navegador y confirma en ambas casi al mismo
+    // tiempo, isSubmittingRef (por pestaña) no alcanza a evitar la
+    // duplicación — localStorage sí es compartido entre pestañas.
+    if (!acquireCheckoutLock(user.id)) {
+      isSubmittingRef.current = false;
+      toast.error('Ya hay una compra en proceso en otra pestaña. Esperá a que termine antes de reintentar.', { duration: 6000 });
+      return;
+    }
+
     // RATE LIMITING: Max 2 pending orders without receipt per user
     // This check runs only when no receipt is uploaded in this session
     try {
@@ -402,6 +413,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
 
       if ((pendingOrders?.length ?? 0) >= 2) {
         isSubmittingRef.current = false;
+        releaseCheckoutLock(user.id);
         toast.error(
           'Tienes 2 órdenes pendientes sin comprobante. Envía tu comprobante por WhatsApp antes de realizar una nueva compra.',
           { duration: 6000 }
@@ -887,6 +899,7 @@ ${comprobante}`;
     } finally {
       setSubmitting(false);
       isSubmittingRef.current = false;
+      releaseCheckoutLock(user.id);
     }
   };
 

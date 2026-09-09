@@ -95,3 +95,48 @@ export function subscribeCartStorage(listener: (items: unknown[]) => void, userI
     }
   };
 }
+
+// El mismo cliente puede tener el checkout abierto en dos pestañas a la
+// vez (el carrito ya se sincroniza entre ellas vía localStorage/
+// BroadcastChannel arriba) — sin esto, confirmar el pago casi al mismo
+// tiempo en ambas puede crear dos compras del mismo carrito, porque cada
+// pestaña es un proceso de React independiente y el guard `isSubmittingRef`
+// del diálogo solo protege contra un doble click DENTRO de la misma
+// pestaña. `localStorage` sí es compartido entre pestañas del mismo
+// origen, así que sirve como mutex real entre procesos.
+const CHECKOUT_LOCK_TTL_MS = 60_000;
+
+function getCheckoutLockKey(userId: string): string {
+  return `vortex_checkout_lock_v1_${userId}`;
+}
+
+/** Intenta tomar el lock; devuelve false si otra pestaña ya lo tiene
+ * tomado y todavía no expiró (checkout en curso ahí). */
+export function acquireCheckoutLock(userId: string): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const key = getCheckoutLockKey(userId);
+    const raw = window.localStorage.getItem(key);
+    if (raw) {
+      const lockedAt = Number(raw);
+      if (!Number.isNaN(lockedAt) && Date.now() - lockedAt < CHECKOUT_LOCK_TTL_MS) {
+        return false;
+      }
+    }
+    window.localStorage.setItem(key, String(Date.now()));
+    return true;
+  } catch {
+    // Si localStorage falla (modo privado, cuota llena), no bloquear la
+    // compra por esto — el guard de la misma pestaña sigue protegiendo.
+    return true;
+  }
+}
+
+export function releaseCheckoutLock(userId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(getCheckoutLockKey(userId));
+  } catch {
+    // no-op
+  }
+}
