@@ -64,15 +64,27 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: 'Editar precio, cliente y avisar por WhatsApp',
       description:
-        'Dentro del mismo detalle de la suscripción, del lado editable, tenés: "Tu precio" (lo que le cobrás a ese cliente — mientras lo escribís vas viendo el costo y tu ganancia calculados en vivo, antes de guardar nada), el nombre del cliente, el PIN del perfil, y el WhatsApp del cliente. Después de cambiar algo, tocá "Guardar cambios" para que quede grabado — si no guardás, se pierde. El botón "Enviar mensaje" abre un menú con 3 opciones (enviar credenciales, notificar renovación, avisar que se aprobó una renovación) que abren WhatsApp con la plantilla correspondiente ya redactada. Y "Renovar servicio" agrega esa renovación puntual al carrito con tu precio, mostrándote el costo antes de que confirmes el pago.',
+        'Dentro del mismo detalle de la suscripción, del lado editable, tenés: "Tu precio" (lo que le cobrás a ese cliente — mientras lo escribís vas viendo el costo y tu ganancia calculados en vivo, antes de guardar nada), el nombre del cliente, el PIN del perfil, y el WhatsApp del cliente. Después de cambiar algo, tocá "Guardar cambios" para que quede grabado — si no guardás, se pierde.<br><br>' +
+        'El botón "Enviar mensaje" es el que más vas a usar día a día: abre un menú con 3 opciones, cada una pensada para un momento distinto de la relación con tu cliente. "Enviar credenciales" te sirve justo después de que le asignaste el correo/contraseña reales — le manda el acceso completo ya formateado, sin que tengas que escribir el mensaje de nuevo cada vez. "Notificar renovación" es para avisarle con anticipación que su servicio está por vencer, para que no te lo pierdas ni lo tome por sorpresa. "Renovación aprobada" se lo mandás apenas confirmás el pago de una renovación, para que sepa que ya quedó todo al día. Las 3 opciones abren WhatsApp con el texto de la plantilla correspondiente ya redactado y con los datos de ESE cliente puntual completados solos (nombre, servicio, correo) — vos solo revisás y mandás.<br><br>' +
+        'Por último, "Renovar servicio" agrega esa renovación puntual al carrito con tu precio ya aplicado, mostrándote el costo antes de que confirmes el pago — es el mismo botón que hace lo mismo desde "Requieren tu atención", pero acá lo tenés disponible para cualquier suscripción, no solo las urgentes.',
     },
   },
   {
     element: '#tour-reseller-gaming',
+    // Si todavía no vendiste ninguna recarga gaming, ResellerGamingOrders no
+    // renderiza nada y este contenedor queda con tamaño cero — no hay nada
+    // real para resaltar ahí. En vez de dejar el popover flotando sin
+    // apuntar a nada, se salta directo al siguiente paso.
+    onHighlightStarted: (element, _step, opts) => {
+      const rect = element?.getBoundingClientRect();
+      if (rect && rect.width === 0 && rect.height === 0) {
+        opts.driver.moveNext();
+      }
+    },
     popover: {
       title: 'Tus recargas gaming',
       description:
-        'Más abajo en el mismo panel está "Mis Recargas Gaming": tus pedidos de recarga de juegos, cada uno con su estado (Pendiente, En proceso, Entregado o Rechazado) y el costo que te corresponde según tu precio de reseller para ese producto. Funciona igual que las suscripciones de streaming: escribís el precio de venta al cliente para cada pedido y tocás "Guardar" — la ganancia total de todo el grupo se recalcula sola apenas guardás.',
+        'Más abajo en el mismo panel está "Mis Recargas Gaming": tus pedidos de recarga de juegos, cada uno con su estado (Pendiente, En proceso, Entregado o Rechazado) y el costo que te corresponde según tu precio de reseller para ese producto. Funciona igual que las suscripciones de streaming: escribís el precio de venta al cliente para cada pedido y tocás "Guardar" — la ganancia total de todo el grupo se recalcula sola apenas guardás. Esta sección solo aparece cuando ya tenés al menos un pedido de recarga; si todavía no vendiste ninguna, no vas a ver nada acá — es normal.',
     },
   },
   {
