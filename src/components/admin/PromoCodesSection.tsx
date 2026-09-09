@@ -26,6 +26,7 @@ type EmailStatus = 'idle' | 'searching' | 'found' | 'not_found' | 'invalid';
 export function PromoCodesSection() {
   const { user } = useAuth();
   const [codes, setCodes] = useState<PromoCode[]>([]);
+  const deletingIdsRef = useRef<Set<string>>(new Set());
   const [ownerNames, setOwnerNames] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<Partial<PromoCode> | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
@@ -212,14 +213,20 @@ export function PromoCodesSection() {
   };
 
   const handleDelete = async (row: PromoCode) => {
+    if (deletingIdsRef.current.has(row.id)) return;
     if (!window.confirm(`¿Eliminar el código "${row.code}"?`)) return;
-    const { error } = await (supabase.from('promo_codes' as any) as any).delete().eq('id', row.id);
-    if (error) {
-      toast.error('No se pudo eliminar');
-      return;
+    deletingIdsRef.current.add(row.id);
+    try {
+      const { error } = await (supabase.from('promo_codes' as any) as any).delete().eq('id', row.id);
+      if (error) {
+        toast.error('No se pudo eliminar');
+        return;
+      }
+      toast.success('Código eliminado');
+      await fetchData();
+    } finally {
+      deletingIdsRef.current.delete(row.id);
     }
-    toast.success('Código eliminado');
-    await fetchData();
   };
 
   const handleSaveCap = async () => {

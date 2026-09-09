@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   Plus,
   Pencil,
@@ -222,6 +222,7 @@ function computeProfileEconomics(
 
 export function ProviderCostsSection() {
   const [costs, setCosts] = useState<ProviderCost[]>([]);
+  const deletingIdsRef = useRef<Set<string>>(new Set());
   const [providers, setProviders] = useState<Provider[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [tipoFilter, setTipoFilter] = useState<'all' | 'profile' | 'account'>('account');
@@ -841,13 +842,20 @@ export function ProviderCostsSection() {
   };
 
   const handleDelete = async (id: string) => {
-    const { error } = await supabase.from('provider_costs').delete().eq('id', id);
-    if (error) {
-      toast.error('Error al eliminar el costo');
-      return;
+    if (deletingIdsRef.current.has(id)) return;
+    if (!window.confirm('¿Eliminar este costo de proveedor? Esta acción no se puede deshacer.')) return;
+    deletingIdsRef.current.add(id);
+    try {
+      const { error } = await supabase.from('provider_costs').delete().eq('id', id);
+      if (error) {
+        toast.error('Error al eliminar el costo');
+        return;
+      }
+      toast.success('Costo eliminado');
+      fetchCosts();
+    } finally {
+      deletingIdsRef.current.delete(id);
     }
-    toast.success('Costo eliminado');
-    fetchCosts();
   };
 
   const toggleActive = async (cost: ProviderCost) => {

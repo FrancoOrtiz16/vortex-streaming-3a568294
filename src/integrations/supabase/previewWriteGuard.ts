@@ -26,6 +26,7 @@ const READ_ONLY_RPCS = new Set([
   'get_active_profile_counts_by_email',
   'get_active_profile_revenue_by_email',
   'get_combo_items_credentials',
+  'get_combo_items_credentials_batch',
   'get_combo_stock',
   'get_combo_stock_breakdown',
   'get_latest_credential_change',

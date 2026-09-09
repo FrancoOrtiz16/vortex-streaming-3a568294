@@ -205,6 +205,7 @@ export function StockSection() {
   };
 
   const handleDelete = async (id: string) => {
+    if (!window.confirm('¿Eliminar esta cuenta de proveedor? Esta acción no se puede deshacer.')) return;
     const { error } = await supabase.from('provider_accounts').delete().eq('id', id);
     if (error) {
       toast.error('Error al eliminar la cuenta');

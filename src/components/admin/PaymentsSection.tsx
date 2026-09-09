@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Bitcoin, CreditCard, Plus, Trash2, Pencil, Smartphone, ArrowUp, ArrowDown, Power } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
@@ -32,6 +32,7 @@ const getMethodColor = (type: string) => {
 
 export function PaymentsSection() {
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  const deletingIdsRef = useRef<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Partial<PaymentMethod> | null>(null);
   const [detailFields, setDetailFields] = useState<StructuredPaymentFields>({});
@@ -87,10 +88,17 @@ export function PaymentsSection() {
   };
 
   const handleDelete = async (id: string) => {
-    const { error } = await supabase.from('payment_methods').delete().eq('id', id);
-    if (error) { toast.error('Error eliminando'); return; }
-    toast.success('Método eliminado');
-    fetchMethods();
+    if (deletingIdsRef.current.has(id)) return;
+    if (!window.confirm('¿Eliminar este método de pago? Esta acción no se puede deshacer.')) return;
+    deletingIdsRef.current.add(id);
+    try {
+      const { error } = await supabase.from('payment_methods').delete().eq('id', id);
+      if (error) { toast.error('Error eliminando'); return; }
+      toast.success('Método eliminado');
+      fetchMethods();
+    } finally {
+      deletingIdsRef.current.delete(id);
+    }
   };
 
   const handleToggleActive = async (m: PaymentMethod) => {

@@ -434,24 +434,23 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
         return;
       }
 
-      // Step 1: Delete related records first to avoid FK violations
-      // Delete subscriptions
-      await supabase
-        .from('subscriptions')
-        .delete()
-        .eq('user_id', profile.user_id);
+      // Step 1: Delete related records first to avoid FK violations. Si
+      // cualquiera de estos falla, cortar acá en vez de seguir borrando el
+      // perfil/la cuenta de Auth — antes se ignoraban los errores y podían
+      // quedar subscriptions/orders/payment_history huérfanas con un
+      // user_id que ya no tiene perfil ni cuenta.
+      const cascadeDeletes: Array<{ table: string; result: { error: { message: string } | null } }> = [
+        { table: 'subscriptions', result: await supabase.from('subscriptions').delete().eq('user_id', profile.user_id) },
+        { table: 'orders', result: await supabase.from('orders').delete().eq('user_id', profile.user_id) },
+        { table: 'payment_history', result: await supabase.from('payment_history').delete().eq('user_id', profile.user_id) },
+        { table: 'notifications', result: await (supabase as any).from('notifications').delete().eq('user_id', profile.user_id) },
+        { table: 'user_roles', result: await supabase.from('user_roles').delete().eq('user_id', profile.user_id) },
+      ];
 
-      // Delete orders
-      await supabase.from('orders').delete().eq('user_id', profile.user_id);
-
-      // Delete payment_history
-      await supabase.from('payment_history').delete().eq('user_id', profile.user_id);
-
-      // Delete notifications
-      await (supabase as any).from('notifications').delete().eq('user_id', profile.user_id);
-
-      // Delete user_roles
-      await supabase.from('user_roles').delete().eq('user_id', profile.user_id);
+      const failedDelete = cascadeDeletes.find((d) => d.result.error);
+      if (failedDelete) {
+        throw new Error(`Error eliminando ${failedDelete.table}: ${failedDelete.result.error!.message}`);
+      }
 
       // Step 2: Delete from profiles table
       const { error: profileError } = await supabase

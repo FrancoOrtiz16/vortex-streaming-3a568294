@@ -187,7 +187,7 @@ export async function renewExistingSubscription(subscriptionId: string) {
     // Primero, obtener la suscripción actual para conocer la duración
     const { data: currentSub, error: fetchError } = await supabase
       .from('subscriptions')
-      .select('duration_days, next_renewal')
+      .select('duration_days, next_renewal, status')
       .eq('id', subscriptionId)
       .maybeSingle();
 
@@ -196,6 +196,12 @@ export async function renewExistingSubscription(subscriptionId: string) {
     }
     if (!currentSub) {
       return { data: null, error: { message: 'Suscripción no encontrada o no accesible para el usuario actual' } };
+    }
+    // Entre que el cliente agregó la renovación al carrito y confirmó el
+    // pago, un admin pudo haber cancelado la suscripción — no "revivirla"
+    // en silencio pisando ese estado.
+    if ((currentSub as { status?: string }).status === 'cancelled') {
+      return { data: null, error: { message: 'Esta suscripción fue cancelada y ya no se puede renovar. Contacta a soporte.' } };
     }
 
     // En la fase de renovación pendiente, solo cambiar el estado.

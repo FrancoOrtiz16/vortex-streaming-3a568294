@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Zap, Download } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -29,6 +29,7 @@ import type { ServiceRowData } from './ServiceRow';
  */
 export default function AdminSubscriptionsNew() {
   const [approvingSubIds, setApprovingSubIds] = useState<Set<string>>(new Set());
+  const deletingSubIdsRef = useRef<Set<string>>(new Set());
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'pending' | 'dueSoon' | 'expired' | 'cancelled' | 'waitingReplacement'>('all');
   const [pendingRenewalScope, setPendingRenewalScope] = useState<'all' | 'renewals'>('all');
@@ -257,7 +258,11 @@ export default function AdminSubscriptionsNew() {
   };
 
   const handleDeleteSubscription = async (subId: string) => {
+    // Guard contra doble click/doble confirm mientras la primera request
+    // sigue en vuelo (mismo criterio que handleApprovePayment más abajo).
+    if (deletingSubIdsRef.current.has(subId)) return;
     if (!window.confirm('¿Eliminar esta suscripción? Esta acción no se puede deshacer.')) return;
+    deletingSubIdsRef.current.add(subId);
 
     try {
       const { error } = await supabase.from('subscriptions').delete().eq('id', subId);
@@ -268,6 +273,8 @@ export default function AdminSubscriptionsNew() {
     } catch (err: any) {
       console.error('[AdminSubscriptionsNew] delete subscription error:', err);
       toast.error(err?.message || 'Error eliminando suscripción');
+    } finally {
+      deletingSubIdsRef.current.delete(subId);
     }
   };
 

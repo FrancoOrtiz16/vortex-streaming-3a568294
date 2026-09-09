@@ -137,6 +137,16 @@ export function TransferSubscriptionModal({
 
       if (error) throw error;
 
+      // Sin esto, el historial de pagos de esta suscripción quedaba
+      // atribuido para siempre al dueño anterior.
+      const { error: paymentHistoryErr } = await supabase
+        .from('payment_history')
+        .update({ user_id: foundProfile.user_id })
+        .eq('subscription_id', subscription.id);
+      if (paymentHistoryErr) {
+        console.warn('[TransferSubscriptionModal] No se pudo reasignar payment_history:', paymentHistoryErr.message);
+      }
+
       toast.success('✅ Suscripción transferida');
       onSuccess(foundProfile.user_id);
     } catch (err: any) {

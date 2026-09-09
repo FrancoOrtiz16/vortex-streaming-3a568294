@@ -400,6 +400,12 @@ export function ManualSubscriptionModal({
         duration_days: durationDays,
         last_renewal: getVETDateInputISO(startDate),
         next_renewal: getVETDateInputISO(expiryDate),
+        // Sin esto, la suscripción quedaba con custom_price NULL y el
+        // panel (AdminSubscriptionsNew, SalesSection) mostraba "Ganancia"
+        // calculada contra el precio de catálogo/reseller vigente en vez
+        // del precio real que se tipeó acá — el trigger de precio no lo
+        // pisa porque quien inserta es un admin (auth.uid() con rol admin).
+        custom_price: form.servicePrice || null,
       };
 
       const { data: newSub, error } = await supabase
