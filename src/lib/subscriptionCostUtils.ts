@@ -1,4 +1,4 @@
-import type { ServiceRowData } from '@/components/admin/ServiceRow';
+import type { ServiceRowData } from '@/types/serviceRowData';
 
 export interface ProviderCostEntry {
   id: string;

@@ -1,0 +1,36 @@
+/**
+ * Forma de una fila de suscripción tal como la consume el panel admin
+ * (AdminSubscriptionsNew, UserSubscriptionGroupComponent, EditSubscriptionModal,
+ * TransferSubscriptionModal) y los cálculos de costo/ganancia
+ * (subscriptionCostUtils.ts). Vivía antes como export nombrado de
+ * ServiceRow.tsx — un componente que ya no se renderiza en ningún lado
+ * (el flujo actual usa UserSubscriptionGroupComponent), pero cuyo tipo sí
+ * se seguía importando en ~7 archivos. Se extrae acá para poder borrar ese
+ * componente muerto sin arrastrar el tipo con él.
+ */
+export interface ServiceRowData {
+  id: string;
+  user_id: string;
+  service_name: string;
+  status: string | null;
+  next_renewal: string | null;
+  last_renewal: string | null;
+  credential_email: string | null;
+  credential_password: string | null;
+  requested_email?: string | null;
+  profile_name: string | null;
+  profile_pin: string | null;
+  profile_display_name?: string | null;
+  profile_email?: string | null;
+  subscription_code?: string | null;
+  receipt_url?: string | null;
+  phone?: string | null;
+  profile_phone?: string | null;
+  service_id?: string | null;
+  profit?: number | null;
+  custom_price?: number | null;
+  discount_percentage?: number | null;
+  promo_code_id?: string | null;
+  client_label: string;
+  order_id?: string | null;
+}

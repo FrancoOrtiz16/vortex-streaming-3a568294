@@ -5,7 +5,7 @@ import { Lock, CalendarClock, Send, AlertTriangle, Loader2 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth';
 import { formatUTCDate } from '@/lib/trafficLightUtils';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
-import type { ServiceRowData } from './ServiceRow';
+import type { ServiceRowData } from '@/types/serviceRowData';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { useServices } from '@/hooks/useServices';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';

@@ -2,7 +2,7 @@ import { ChevronDown, Eye, Pencil, Trash2, MessageCircle, ArrowRightLeft } from 
 import { toast } from 'sonner';
 import { getDaysUntilExpiry, formatUTCDate, isFrozenSubscriptionStatus } from '@/lib/trafficLightUtils';
 import { supabase } from '@/integrations/supabase/client';
-import type { ServiceRowData } from './ServiceRow';
+import type { ServiceRowData } from '@/types/serviceRowData';
 
 export type UserGroup = {
   user_id: string;

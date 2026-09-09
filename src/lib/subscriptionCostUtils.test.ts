@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculateSubscriptionProfit, classifySubscriptionCost, findProviderCostForSubscription } from './subscriptionCostUtils';
-import type { ServiceRowData } from '@/components/admin/ServiceRow';
+import type { ServiceRowData } from '@/types/serviceRowData';
 
 describe('subscriptionCostUtils', () => {
   const subscription: ServiceRowData = {

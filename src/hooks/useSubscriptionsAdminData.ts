@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import type { ServiceRowData } from '@/components/admin/ServiceRow';
+import type { ServiceRowData } from '@/types/serviceRowData';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
 import { getPromoCodeTextsByIds } from '@/lib/promoCodes';
 

@@ -3,7 +3,7 @@ import { Loader2, ArrowRightLeft } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import type { ServiceRowData } from './ServiceRow';
+import type { ServiceRowData } from '@/types/serviceRowData';
 
 interface FoundProfile {
   user_id: string;

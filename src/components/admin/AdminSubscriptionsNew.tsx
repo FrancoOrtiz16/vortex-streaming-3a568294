@@ -17,7 +17,7 @@ import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
 import { useAuth } from '@/hooks/useAuth';
 import { calculateSubscriptionProfit, findProviderCostForSubscription } from '@/lib/subscriptionCostUtils';
 import { useOrderSync } from '@/hooks/useOrderSync';
-import type { ServiceRowData } from './ServiceRow';
+import type { ServiceRowData } from '@/types/serviceRowData';
 /**
  * AdminSubscriptionsNew — Vista en tabla con filas independientes (Sandboxing).
  * Cada ServiceRow gestiona su propio estado. Si una fila falla, el resto sigue.
