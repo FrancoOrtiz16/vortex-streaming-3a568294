@@ -13,10 +13,23 @@ let comboStockRows: ComboStockRow[] = [];
 let fetchedAt = 0;
 let inFlight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
-const CACHE_MS = 30_000;
+const CACHE_MS = 20_000;
+// Cuántas instancias montadas del hook tienen enabled=true ahora mismo —
+// separado de `listeners` (que incluye también las que no lo necesitan),
+// para no pollear get_combo_stock() cuando ninguna tarjeta de combo está
+// realmente en pantalla.
+let enabledCount = 0;
 
 function notify() {
   listeners.forEach((listener) => listener());
+}
+
+// Mismo motivo que useProviderStockMap.ts: antes el stock de combos
+// quedaba congelado si el cliente no navegaba/remontaba la tarjeta.
+if (typeof window !== 'undefined') {
+  setInterval(() => {
+    if (enabledCount > 0) void fetchComboStock();
+  }, CACHE_MS);
 }
 
 function fetchComboStock(): Promise<void> {
@@ -57,9 +70,13 @@ function getSnapshot() {
 export function useComboStockMap(enabled: boolean): ComboStockRow[] {
   useEffect(() => {
     if (!enabled) return;
+    enabledCount += 1;
     if (Date.now() - fetchedAt > CACHE_MS) {
       void fetchComboStock();
     }
+    return () => {
+      enabledCount -= 1;
+    };
   }, [enabled]);
 
   return useSyncExternalStore(subscribe, getSnapshot);

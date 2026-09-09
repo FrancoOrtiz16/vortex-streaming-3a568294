@@ -1,13 +1,21 @@
 -- Reserva temporal del último cupo de stock de un servicio individual
 -- (get_public_stock, no combos: los combos dependen del stock de sus
--- servicios individuales, no de un cupo propio). Se dispara desde el
--- frontend cuando un cliente ya tiene 1 unidad en el carrito y trata de
--- agregar una segunda que excedería el stock real (ver
--- useLastSlotReservation.ts) — reserva el cupo por 30 minutos a su nombre
--- para que get_public_stock() lo muestre sin stock a todos los demás
--- clientes, y se libera sola pasado ese tiempo si no completa la compra
--- (expiración perezosa: se filtra expires_at > now() en la propia consulta,
--- sin necesidad de pg_cron, que este proyecto no tiene).
+-- servicios individuales, no de un cupo propio). Cubre DOS escenarios de
+-- venta de más:
+--   1) Un mismo cliente que ya tiene 1 unidad en el carrito intenta sumar
+--      una 2ª que excedería el stock real.
+--   2) Dos clientes DISTINTOS agarran, cada uno, el mismo último cupo casi
+--      al mismo tiempo — esto no se puede resolver comparando solo contra
+--      el stock cacheado en el frontend (siempre hay una ventana donde los
+--      dos "ven" 1 disponible), así que claim_stock_unit() bloquea las
+--      cuentas de proveedor de ese servicio (SELECT ... FOR UPDATE) hasta
+--      el final de la transacción: el segundo claim concurrente espera a
+--      que el primero termine y ya ve el cupo descontado.
+--
+-- La reserva dura 30 minutos y se libera sola si el cliente no completa la
+-- compra (expiración perezosa: se filtra expires_at > now() en la propia
+-- consulta de stock, sin pg_cron, que este proyecto no tiene) — o antes,
+-- si sale del carrito (ver useStockClaim.ts / stockReservations.ts).
 --
 -- IMPORTANTE: este archivo no se aplica solo contra producción — hay que
 -- pegarlo a mano en el SQL Editor de Supabase, igual que el resto de las
@@ -32,31 +40,96 @@ create policy "users manage their own stock reservations"
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
+-- Reemplaza cualquier reserve_last_stock_slot() de una versión anterior de
+-- este mismo archivo que ya hayas corrido — claim_stock_unit() la sustituye
+-- por completo (misma tabla, chequeo atómico en vez de solo un upsert).
 drop function if exists public.reserve_last_stock_slot(text, integer);
-create or replace function public.reserve_last_stock_slot(p_service_name_key text, p_ttl_minutes integer default 30)
- returns void
+
+drop function if exists public.claim_stock_unit(text, integer);
+create or replace function public.claim_stock_unit(p_service_name_key text, p_ttl_minutes integer default 30)
+ returns boolean
  language plpgsql
  security definer
  set search_path to 'public'
 as $function$
+declare
+  v_key text := trim(lower(p_service_name_key));
+  v_current_qty integer;
+  v_available bigint;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
   end if;
 
+  -- Serializa los reclamos concurrentes de este servicio: bloquea tanto las
+  -- cuentas cuyo service_name coincide como las que le aportan cupo extra
+  -- (extra_profile_target_service, ver get_public_stock) hasta el final de
+  -- esta transacción — dos llamadas a la vez para el mismo servicio quedan
+  -- en fila, la segunda ve el cupo ya descontado por la primera.
+  perform 1 from public.provider_accounts
+    where is_active = true
+      and (trim(lower(service_name)) = v_key or trim(lower(extra_profile_target_service)) = v_key)
+    for update;
+
   -- Housekeeping oportunista: no hay cron en este proyecto, así que se
-  -- limpian reservas vencidas de cualquier usuario en cada nueva reserva
-  -- para que la tabla no acumule filas muertas indefinidamente.
+  -- limpian reservas vencidas de cualquier usuario en cada claim para que
+  -- la tabla no acumule filas muertas indefinidamente.
   delete from public.stock_reservations where expires_at < now();
 
+  select coalesce(quantity, 0) into v_current_qty
+  from public.stock_reservations
+  where service_name_key = v_key and user_id = auth.uid();
+
+  select profiles_available into v_available
+  from public.get_public_stock()
+  where service_name = v_key;
+
+  -- Sin fila en get_public_stock (servicio sin cuentas de proveedor
+  -- asociadas, ej. "Cuenta Completa") no hay nada que reclamar — se deja
+  -- pasar, mismo criterio "sin datos → se asume disponible" que ya usa el
+  -- chequeo binario del frontend.
+  if v_available is null then
+    return true;
+  end if;
+
+  -- get_public_stock() ya resta las reservas activas de TODOS los
+  -- usuarios (incluida la propia, si existe) al calcular v_available, así
+  -- que alcanza con pedir que quede al menos 1 más disponible.
+  if v_available < 1 then
+    return false;
+  end if;
+
   insert into public.stock_reservations (service_name_key, user_id, quantity, expires_at)
-  values (trim(lower(p_service_name_key)), auth.uid(), 1, now() + (p_ttl_minutes || ' minutes')::interval)
+  values (v_key, auth.uid(), coalesce(v_current_qty, 0) + 1, now() + (p_ttl_minutes || ' minutes')::interval)
   on conflict (user_id, service_name_key)
-  do update set expires_at = excluded.expires_at, quantity = 1;
+  do update set expires_at = excluded.expires_at, quantity = excluded.quantity;
+
+  return true;
 end;
 $function$;
 
-grant execute on function public.reserve_last_stock_slot(text, integer) to authenticated;
+grant execute on function public.claim_stock_unit(text, integer) to authenticated;
+
+drop function if exists public.release_one_stock_unit(text);
+create or replace function public.release_one_stock_unit(p_service_name_key text)
+ returns void
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare
+  v_key text := trim(lower(p_service_name_key));
+begin
+  update public.stock_reservations
+  set quantity = quantity - 1
+  where user_id = auth.uid() and service_name_key = v_key and quantity > 1;
+
+  delete from public.stock_reservations
+  where user_id = auth.uid() and service_name_key = v_key and quantity <= 1;
+end;
+$function$;
+
+grant execute on function public.release_one_stock_unit(text) to authenticated;
 
 drop function if exists public.release_stock_reservation(text);
 create or replace function public.release_stock_reservation(p_service_name_key text)
@@ -74,7 +147,8 @@ grant execute on function public.release_stock_reservation(text) to authenticate
 -- get_public_stock() queda idéntica a la versión vigente en
 -- supabase/migrations/20260904030000_combo_item_status_in_stock_functions.sql,
 -- solo se agrega la CTE active_reservations (mismo patrón que
--- pending_by_name) y se resta en el SELECT final.
+-- pending_by_name, ya suma quantity por servicio a través de todos los
+-- usuarios) y se resta en el SELECT final.
 create or replace function public.get_public_stock()
  returns table(service_name text, profiles_available bigint)
  language sql

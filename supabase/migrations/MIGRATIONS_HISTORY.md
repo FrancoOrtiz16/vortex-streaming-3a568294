@@ -1076,32 +1076,53 @@ base de datos vista con un desglose adicional, no un conteo paralelo.
 
 ---
 
-### 2026-09-09 — Reserva temporal del último cupo de stock
+### 2026-09-09 — Reclamo atómico del último cupo de stock + refresco periódico del catálogo
 Antes, si quedaba 1 solo perfil disponible de un servicio, nada impedía
-que un cliente agregara una 2ª unidad al carrito (ni el botón "+" del
-carrito ni volver a tocar "Añadir" en la tienda miraban el stock una vez
-que el producto ya estaba en el carrito) — se terminaba cobrando algo que
-no había para entregar de inmediato. Se agrega la tabla
-`stock_reservations` (una fila por usuario+servicio, con `expires_at`) y
-dos funciones `SECURITY DEFINER`: `reserve_last_stock_slot()` (crea o
-renueva la reserva por 30 minutos, con limpieza oportunista de las
-vencidas ya que este proyecto no tiene `pg_cron`) y
-`release_stock_reservation()` (la borra antes de que expire, al sacar el
-ítem del carrito o al concretar la compra). `get_public_stock()` se
-actualiza para restar las reservas activas (`expires_at > now()`) igual
-que ya restaba las ventas `pending` sin credencial — así el servicio
-aparece sin stock para todos los demás clientes mientras dure la reserva.
-Solo cubre servicios individuales: los combos dependen del stock de sus
-servicios incluidos, no de un cupo propio, así que `get_combo_stock()`
-(que además no está versionada, solo vive en producción) no se tocó. El
-frontend dispara la reserva y muestra un modal (nuevo
-`ImmediateStockLimitModal.tsx`) desde `ProductCard.tsx` y `CartPage.tsx`
-cuando agregar una unidad más excedería el stock real, ofreciendo
-consultar por WhatsApp si se puede reponer. SQL completo (tabla + las dos
-funciones + `get_public_stock()` actualizada) en
-`supabase/migrations/20260909040000_stock_reservations.sql` — como
-siempre, ese archivo no se aplica solo, hay que pegarlo a mano en el SQL
-Editor de Supabase.
+vender de más de dos formas: (a) un mismo cliente agregaba una 2ª unidad
+al carrito sin que nadie mirara el stock una vez que el producto ya
+estaba ahí, y (b) dos clientes DISTINTOS podían agarrar, cada uno, ese
+mismo último cupo casi al mismo tiempo — esto último no se puede resolver
+comparando solo contra el stock cacheado en el frontend, siempre hay una
+ventana donde los dos "ven" 1 disponible. Se agrega la tabla
+`stock_reservations` (una fila por usuario+servicio, con `quantity` y
+`expires_at`) y tres funciones `SECURITY DEFINER`:
+- `claim_stock_unit()`: intenta reclamar atómicamente 1 unidad más (la 1ª
+  o cualquier adicional) — bloquea con `SELECT ... FOR UPDATE` las cuentas
+  de proveedor de ese servicio (incluidas las que aportan cupo extra vía
+  `extra_profile_target_service`) hasta el final de la transacción, así
+  que dos reclamos concurrentes para el mismo servicio quedan en fila: el
+  segundo ve el cupo ya descontado por el primero. Devuelve `false` si no
+  queda cupo. De paso limpia reservas vencidas (no hay `pg_cron` en este
+  proyecto, expiración perezosa + housekeeping oportunista).
+- `release_one_stock_unit()`: baja la reserva en 1 (o la borra si llega a
+  0) — al bajar la cantidad en el carrito sin sacar el ítem del todo.
+- `release_stock_reservation()`: la borra entera — al sacar el ítem del
+  carrito o al concretar la compra.
+
+`get_public_stock()` resta las reservas activas (`expires_at > now()`,
+sumando `quantity` por servicio a través de todos los usuarios) igual que
+ya restaba las ventas `pending` sin credencial — así el servicio aparece
+sin stock para todos los demás clientes mientras dure cualquier reserva,
+propia o de otro cliente. Solo cubre servicios individuales: los combos
+dependen del stock de sus servicios incluidos, no de un cupo propio, así
+que `get_combo_stock()` (que además no está versionada, solo vive en
+producción) no se tocó.
+
+El frontend llama `claim_stock_unit()` antes de agregar CUALQUIER unidad
+de un servicio no-combo (`ProductCard.tsx`, `CartPage.tsx`) — si falla,
+muestra un modal (`ImmediateStockLimitModal.tsx`) con dos variantes de
+texto según si ya tenía otra unidad garantizada en el carrito o si
+directamente se quedó sin cupo justo ahora, y ofrece consultar por
+WhatsApp si se puede reponer. `useProviderStockMap.ts`/`useComboStockMap.ts`
+pasan de cachear "hasta que alguien remonte el componente" a re-consultar
+cada 20s mientras haya al menos una tarjeta del catálogo en pantalla, así
+una reserva liberada por otro cliente se refleja sola sin depender de que
+alguien navegue o recargue la página.
+
+SQL completo (tabla + las tres funciones + `get_public_stock()`
+actualizada) en `supabase/migrations/20260909040000_stock_reservations.sql`
+— como siempre, ese archivo no se aplica solo, hay que pegarlo a mano en
+el SQL Editor de Supabase.
 
 ---
 

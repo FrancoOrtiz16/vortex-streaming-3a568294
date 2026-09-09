@@ -11,13 +11,20 @@ import { getWhatsAppUrl } from '@/lib/whatsapp';
 
 interface ImmediateStockLimitModalProps {
   serviceName: string | null;
+  /** true: ya tenía otra unidad de este servicio en el carrito (esa sigue
+   * garantizada) y esta 2ª es la que no se pudo reclamar. false: era su
+   * primer intento y justo se quedó sin cupo (otro cliente se lo llevó, o
+   * ya no había). */
+  alreadyInCart: boolean;
   onClose: () => void;
 }
 
-export function ImmediateStockLimitModal({ serviceName, onClose }: ImmediateStockLimitModalProps) {
+export function ImmediateStockLimitModal({ serviceName, alreadyInCart, onClose }: ImmediateStockLimitModalProps) {
   if (!serviceName) return null;
 
-  const message = `Hola, quiero consultar si pueden reponer stock de ${serviceName}. Ya tengo una unidad en el carrito, pero necesito otra más y me aparece sin cupo para entrega inmediata.`;
+  const message = alreadyInCart
+    ? `Hola, quiero consultar si pueden reponer stock de ${serviceName}. Ya tengo una unidad en el carrito, pero necesito otra más y me aparece sin cupo para entrega inmediata.`
+    : `Hola, quiero consultar si pueden reponer stock de ${serviceName}. Justo se agotó cuando intenté agregarlo al carrito.`;
 
   return (
     <Dialog open={!!serviceName} onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -28,11 +35,19 @@ export function ImmediateStockLimitModal({ serviceName, onClose }: ImmediateStoc
             <DialogTitle className="font-display">Nos quedamos sin stock inmediato</DialogTitle>
           </div>
         </DialogHeader>
-        <p className="text-sm text-slate-300">
-          La unidad de <strong>{serviceName}</strong> que ya tenés en el carrito está garantizada,
-          pero no tenemos otra cuenta/perfil libre para entregarte una segunda unidad de forma
-          inmediata.
-        </p>
+        {alreadyInCart ? (
+          <p className="text-sm text-slate-300">
+            La unidad de <strong>{serviceName}</strong> que ya tenés en el carrito está garantizada,
+            pero no tenemos otra cuenta/perfil libre para entregarte una segunda unidad de forma
+            inmediata.
+          </p>
+        ) : (
+          <p className="text-sm text-slate-300">
+            Justo se quedó sin stock que podamos entregarte de forma inmediata de{' '}
+            <strong>{serviceName}</strong> — probablemente otro cliente se quedó con el último cupo
+            unos segundos antes.
+          </p>
+        )}
         <p className="text-sm text-slate-300 mt-2">
           Podés consultarnos por WhatsApp si podemos reponer stock pronto.
         </p>

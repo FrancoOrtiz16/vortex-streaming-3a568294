@@ -256,9 +256,9 @@ export function removeFromCart(key: string) {
       key,
     });
   }
-  // Best-effort: si este ítem tenía reservado el último cupo (ver
-  // useLastSlotReservation.ts), liberarlo apenas sale del carrito en vez de
-  // esperar a que expire sola a los 30 min.
+  // Best-effort: si este ítem tenía stock reclamado (ver
+  // hooks/shop/useStockClaim.ts), liberarlo apenas sale del carrito en vez
+  // de esperar a que expire sola a los 30 min.
   removed.forEach(i => { void releaseStockReservation(i.product.name); });
   persistCart();
   notify();

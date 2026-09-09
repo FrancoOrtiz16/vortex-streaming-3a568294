@@ -11,9 +11,8 @@ import { CheckoutErrorBoundary } from '@/components/shop/CheckoutErrorBoundary';
 import { toast } from 'sonner';
 import { formatDurationLabel } from '@/lib/durationVariants';
 import { useSEO } from '@/hooks/useSEO';
-import { useProviderStockMap } from '@/hooks/useProviderStockMap';
-import { useLastSlotReservation } from '@/hooks/shop/useLastSlotReservation';
-import { wouldExceedStock } from '@/lib/shop/stockAvailability';
+import { useStockClaim } from '@/hooks/shop/useStockClaim';
+import { releaseOneStockUnit } from '@/lib/shop/stockReservations';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 
 const PLAN_ADJECTIVES: Record<number, string> = {
@@ -37,8 +36,7 @@ const CartPage = () => {
   const { items, count, subtotal, discount, total, discountSettings, promoOverride, removeItem, setQuantity, clear } = useCart();
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const stockMap = useProviderStockMap();
-  const { blockedServiceName, attemptAdd, closeModal: closeStockLimitModal } = useLastSlotReservation();
+  const { blocked: blockedStock, claimAndAdd, closeModal: closeStockLimitModal } = useStockClaim();
   const renewalItems = items.filter(item => item.product.renewal);
 
   useSEO({
@@ -164,7 +162,17 @@ const CartPage = () => {
                         {!item.product.renewal && (
                           <div className="flex items-center rounded-lg border border-border overflow-hidden">
                             <button
-                              onClick={() => setQuantity(key, item.quantity - 1)}
+                              onClick={() => {
+                                const isCombo = (item.product.category as string) === 'Combos';
+                                const isGaming = item.product.product_type === 'gaming_topup';
+                                // Best-effort: libera 1 unidad de la reserva de este
+                                // servicio (no bloquea la UI si falla, se limpiaría
+                                // sola por TTL).
+                                if (!isCombo && !isGaming) {
+                                  void releaseOneStockUnit(item.product.name);
+                                }
+                                setQuantity(key, item.quantity - 1);
+                              }}
                               disabled={item.quantity <= 1}
                               aria-label={`Quitar una unidad de ${item.product.name}`}
                               className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
@@ -180,13 +188,12 @@ const CartPage = () => {
                                 // Los combos dependen del stock de sus servicios
                                 // individuales (no de get_public_stock directamente)
                                 // y gaming no maneja stock de perfiles — solo se
-                                // chequea acá para servicios individuales.
+                                // reclama acá para servicios individuales.
                                 if (isCombo || isGaming) {
                                   proceed();
                                   return;
                                 }
-                                const exceeds = wouldExceedStock(item.product.name, item.quantity, stockMap);
-                                attemptAdd(item.product.name, exceeds, proceed);
+                                void claimAndAdd(item.product.name, item.quantity, proceed);
                               }}
                               aria-label={`Agregar una unidad de ${item.product.name}`}
                               className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
@@ -311,7 +318,11 @@ const CartPage = () => {
       <CheckoutErrorBoundary key={checkoutOpen ? 'checkout-open' : 'checkout-closed'}>
         <CheckoutDialog open={checkoutOpen} onOpenChange={setCheckoutOpen} />
       </CheckoutErrorBoundary>
-      <ImmediateStockLimitModal serviceName={blockedServiceName} onClose={closeStockLimitModal} />
+      <ImmediateStockLimitModal
+        serviceName={blockedStock?.serviceName ?? null}
+        alreadyInCart={blockedStock?.alreadyInCart ?? false}
+        onClose={closeStockLimitModal}
+      />
     </div>
   );
 };

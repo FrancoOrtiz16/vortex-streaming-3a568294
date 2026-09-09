@@ -3,24 +3,42 @@ import { supabase } from '@/integrations/supabase/client';
 const RESERVATION_TTL_MINUTES = 30;
 
 /**
- * Reserva el último cupo disponible de un servicio a nombre del usuario
- * logueado por RESERVATION_TTL_MINUTES: mientras esté activa, get_public_stock()
- * la resta para todos los demás clientes (ver useLastSlotReservation.ts,
- * que la dispara cuando agregar una unidad más excedería el stock real).
- * Se libera sola pasado el TTL (expiración perezosa en la propia consulta
- * de stock, sin cron) o antes, vía releaseStockReservation.
+ * Intenta reservar atómicamente una unidad más de un servicio (la 1ª o
+ * cualquier adicional) a nombre del cliente logueado, por
+ * RESERVATION_TTL_MINUTES. La comparación no puede resolverse solo en el
+ * frontend contra el stock cacheado: dos clientes distintos podrían leer
+ * "1 disponible" al mismo tiempo y quedarse los dos con el mismo cupo. El
+ * RPC bloquea las cuentas de proveedor de ese servicio hasta el final de la
+ * transacción, así que solo uno de los dos claims concurrentes gana.
+ * Devuelve false si ya no queda cupo — el llamador decide qué mostrar
+ * (ver useStockClaim.ts).
  */
-export async function reserveLastStockSlot(serviceName: string): Promise<void> {
+export async function claimStockUnit(serviceName: string): Promise<boolean> {
   const key = serviceName.trim().toLowerCase();
-  if (!key) return;
-  const { error } = await supabase.rpc('reserve_last_stock_slot', {
+  if (!key) return true;
+  const { data, error } = await supabase.rpc('claim_stock_unit', {
     p_service_name_key: key,
     p_ttl_minutes: RESERVATION_TTL_MINUTES,
   });
-  if (error) throw error;
+  if (error) {
+    console.error('[stockReservations] Error reclamando stock de', key, error);
+    // Ante un error de red/servidor no bloqueamos la compra por un problema
+    // ajeno al stock real — mismo criterio "sin datos → se asume disponible"
+    // que ya usa el chequeo binario de ProductCard.
+    return true;
+  }
+  return data === true;
 }
 
-/** Best-effort: no hay nada que deshacer si falla, solo se limpiaría sola por TTL. */
+/** Baja en 1 la reserva de este cliente para ese servicio (o la borra si llega a 0) — se usa al bajar la cantidad en el carrito sin sacarlo del todo. */
+export async function releaseOneStockUnit(serviceName: string): Promise<void> {
+  const key = serviceName.trim().toLowerCase();
+  if (!key) return;
+  const { error } = await supabase.rpc('release_one_stock_unit', { p_service_name_key: key });
+  if (error) console.warn('[stockReservations] Error liberando 1 unidad de', key, error);
+}
+
+/** Libera toda la reserva de este cliente para ese servicio — al sacarlo del carrito del todo o al concretar la compra. */
 export async function releaseStockReservation(serviceName: string): Promise<void> {
   const key = serviceName.trim().toLowerCase();
   if (!key) return;

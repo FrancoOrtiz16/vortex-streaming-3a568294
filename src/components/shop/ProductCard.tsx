@@ -31,8 +31,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useComboEmailRequirementMap } from '@/hooks/useComboEmailRequirement';
 import { useProviderStockMap } from '@/hooks/useProviderStockMap';
 import { useComboStockMap } from '@/hooks/useComboStockMap';
-import { useLastSlotReservation } from '@/hooks/shop/useLastSlotReservation';
-import { wouldExceedStock } from '@/lib/shop/stockAvailability';
+import { useStockClaim } from '@/hooks/shop/useStockClaim';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import {
   Dialog,
@@ -138,7 +137,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   // alguno tuviera cupo propio, y viceversa. Cada nombre de servicio debe
   // resolverse contra su propio stock.
   const stockMap = useProviderStockMap();
-  const { blockedServiceName, attemptAdd, closeModal: closeStockLimitModal } = useLastSlotReservation();
+  const { blocked: blockedStock, claimAndAdd, closeModal: closeStockLimitModal } = useStockClaim();
   const isComboCard = (selected.category as string) === 'Combos';
   const comboStockRows = useComboStockMap(isComboCard);
   // Sin fila para este combo (sin combo_items, o ningún componente matcheó
@@ -264,7 +263,14 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
       ).accent
     : serviceStyles.accent;
 
-  const addVariantToCart = (variant: Product, { silent = false, email }: { silent?: boolean; email?: string } = {}) => {
+  // Devuelve si la unidad efectivamente se agregó (false si el reclamo de
+  // stock la bloqueó) — los llamadores que encadenan un paso más (ej. el
+  // paso "added" del modal de planes) esperan esto para no avanzar como si
+  // hubiera salido bien.
+  const addVariantToCart = (
+    variant: Product,
+    { silent = false, email }: { silent?: boolean; email?: string } = {},
+  ): Promise<boolean> => {
     const durationDays = getDurationDaysFromLabel(variant.plan_type);
     // `email` viaja explícito desde el resume del prompt (ver ensureAccountEmail
     // más abajo): leer pendingRequestedEmail aquí en vez de recibirlo por
@@ -297,17 +303,16 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
     // El stock de perfiles (get_public_stock) no cubre combos — el usuario ya
     // confirmó que un combo depende del stock de sus servicios individuales,
-    // así que solo se chequea acá para variantes que no son combo.
+    // así que solo se reclama acá para variantes que no son combo.
     if ((variant.category as string) === 'Combos') {
       commitAdd();
-      return;
+      return Promise.resolve(true);
     }
 
     const quantityAlreadyInCart = items.find(
       (i) => i.product.cart_key === cartKey || i.product.id === variant.id,
     )?.quantity ?? 0;
-    const exceeds = wouldExceedStock(variant.name, quantityAlreadyInCart, stockMap);
-    attemptAdd(variant.name, exceeds, commitAdd);
+    return claimAndAdd(variant.name, quantityAlreadyInCart, commitAdd);
   };
 
   // "Cuenta Completa" (cualquier account_type que no sea perfil/pantalla)
@@ -391,15 +396,21 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         return;
       }
 
-      addVariantToCart(variant, { silent: true, email });
-      const tierLabel = useTierAxis ? (variant.tier_name || '') : (variant.plan_type || '');
-      const tierInfo = getTierInfo(tierLabel, variant.description || '');
-      setJustAdded({
-        accountType: variant.account_type || variant.name,
-        variantLabel: tierLabel ? formatVariantSummary(tierLabel, tierInfo) : variant.name,
-        price: getPrice(variant.id, variant.price),
+      void addVariantToCart(variant, { silent: true, email }).then((added) => {
+        // El reclamo de stock puede tardar un round-trip y fallar (ver
+        // useStockClaim.ts) — si no se agregó, el modal de "sin stock" ya
+        // se mostró; no tiene sentido pasar al paso "added" como si hubiera
+        // salido bien.
+        if (!added) return;
+        const tierLabel = useTierAxis ? (variant.tier_name || '') : (variant.plan_type || '');
+        const tierInfo = getTierInfo(tierLabel, variant.description || '');
+        setJustAdded({
+          accountType: variant.account_type || variant.name,
+          variantLabel: tierLabel ? formatVariantSummary(tierLabel, tierInfo) : variant.name,
+          price: getPrice(variant.id, variant.price),
+        });
+        setPlanModalStep('added');
       });
-      setPlanModalStep('added');
     };
 
     const proceed = () => runEmailGateThenFinish(variant, finish);
@@ -452,7 +463,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         return;
       }
 
-      addVariantToCart(variant, { email });
+      void addVariantToCart(variant, { email });
     };
 
     const proceed = () => runEmailGateThenFinish(variant, finish);
@@ -474,7 +485,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
   const handleConfirmContinue = () => {
     const finish = (email?: string) => {
-      addVariantToCart(selected, { email });
+      void addVariantToCart(selected, { email });
       setConfirmOpen(false);
     };
 
@@ -1286,7 +1297,11 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
           </DialogContent>
         </Dialog>
 
-        <ImmediateStockLimitModal serviceName={blockedServiceName} onClose={closeStockLimitModal} />
+        <ImmediateStockLimitModal
+          serviceName={blockedStock?.serviceName ?? null}
+          alreadyInCart={blockedStock?.alreadyInCart ?? false}
+          onClose={closeStockLimitModal}
+        />
       </div>
     </motion.div>
   );

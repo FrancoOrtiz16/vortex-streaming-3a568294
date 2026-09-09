@@ -1905,6 +1905,10 @@ export type Database = {
         Args: { _key: string; _max_count: number; _window_seconds: number }
         Returns: boolean
       }
+      claim_stock_unit: {
+        Args: { p_service_name_key: string; p_ttl_minutes?: number }
+        Returns: boolean
+      }
       consume_pending_discount: { Args: { p_user_id: string }; Returns: number }
       current_tenant_owner: { Args: never; Returns: string }
       delete_user_by_id: {
@@ -2147,12 +2151,12 @@ export type Database = {
           promo_code_id: string
         }[]
       }
-      release_stock_reservation: {
+      release_one_stock_unit: {
         Args: { p_service_name_key: string }
         Returns: undefined
       }
-      reserve_last_stock_slot: {
-        Args: { p_service_name_key: string; p_ttl_minutes?: number }
+      release_stock_reservation: {
+        Args: { p_service_name_key: string }
         Returns: undefined
       }
       reset_user_password: {

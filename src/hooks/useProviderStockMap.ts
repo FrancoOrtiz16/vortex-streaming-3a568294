@@ -17,10 +17,23 @@ let stockMap = new Map<string, number>();
 let fetchedAt = 0;
 let inFlight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
-const CACHE_MS = 30_000;
+const CACHE_MS = 20_000;
 
 function notify() {
   listeners.forEach((listener) => listener());
+}
+
+// Antes solo se revisaba el cache al montar cada instancia del hook — si el
+// cliente dejaba el catálogo abierto sin navegar (sin desmontar/remontar
+// ProductCard), el stock quedaba congelado indefinidamente. Con esto, en
+// vez de eso, se reconsulta cada CACHE_MS mientras haya al menos un
+// ProductCard/CartPage montado en pantalla — así una reserva liberada por
+// otro cliente (ver stockReservations.ts) se refleja sola, sin depender de
+// que alguien navegue o recargue la página.
+if (typeof window !== 'undefined') {
+  setInterval(() => {
+    if (listeners.size > 0) void fetchStock();
+  }, CACHE_MS);
 }
 
 function fetchStock(): Promise<void> {
