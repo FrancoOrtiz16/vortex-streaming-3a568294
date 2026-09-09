@@ -24,8 +24,14 @@ interface UseResellerPriceResult {
  * vez los precios configurados (defaults + su propia fila).
  */
 export default function useResellerPrice(): UseResellerPriceResult {
-  const demoMode = useResellerDemoMode();
   const { user, isReseller, loading: authLoading } = useAuth();
+  // El modo demo (/hazte-reseller) es para visitantes SIN sesión — si un
+  // cliente ya logueado (reseller o no) entra a esa página igual, tiene que
+  // ver y pagar su propio precio real, nunca el precio demo público. Sin
+  // este chequeo, "Agregar al carrito" en esa página escribía el precio
+  // demo en el carrito persistente real de ese cliente.
+  const demoModeRequested = useResellerDemoMode();
+  const demoMode = demoModeRequested && !user;
   const [resellerPrices, setResellerPrices] = useState<Record<string, ResellerPriceOverrideRow>>({});
   const [pricesLoading, setPricesLoading] = useState(true);
 
