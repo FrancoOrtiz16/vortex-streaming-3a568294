@@ -9,7 +9,7 @@ export function useTermsText() {
     const fetchTerms = async () => {
       try {
         const { data } = await supabase
-          .from('app_settings' as any)
+          .from('app_settings')
           .select('value')
           .eq('key', 'terms_and_conditions')
           .maybeSingle();

@@ -8,19 +8,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { calculateNextRenewal, PLAN_TYPE_TO_DAYS, planTypeToDays } from '@/lib/durationManager';
-
-async function isUserAdmin(userId: string | null) {
-  if (!userId) return false;
-  try {
-    const { data, error } = await supabase.from('user_roles').select('role').eq('user_id', userId);
-    if (error) return false;
-    const roles = (data || []).map((r: any) => r.role);
-    return roles.includes('admin');
-  } catch (err) {
-    console.error('[subscriptionManager] isUserAdmin error:', err);
-    return false;
-  }
-}
+import { isUserAdmin } from '@/lib/userRoles';
 
 export interface NewInstanceInput {
   userId: string;

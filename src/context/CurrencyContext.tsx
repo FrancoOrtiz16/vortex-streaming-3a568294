@@ -67,7 +67,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         const { data } = await supabase
-          .from('app_settings' as any)
+          .from('app_settings')
           .select('value')
           .eq('key', 'usd_ves_rate')
           .maybeSingle();
@@ -105,7 +105,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   const refreshRate = useCallback(async () => {
     try {
       const { data } = await supabase
-        .from('app_settings' as any)
+        .from('app_settings')
         .select('value')
         .eq('key', 'usd_ves_rate')
         .maybeSingle();

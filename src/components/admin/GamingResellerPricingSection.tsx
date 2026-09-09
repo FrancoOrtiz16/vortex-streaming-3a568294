@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useGamingProducts } from '@/hooks/useGamingProducts';
+import { formatCurrency } from '@/lib/priceFormat';
 import { toast } from 'sonner';
 
 interface DefaultRow {
@@ -21,8 +22,6 @@ const parseNumber = (value: string) => {
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : null;
 };
-
-const formatCurrency = (value: number) => `$${value.toFixed(2)}`;
 
 export function GamingResellerPricingSection() {
   const { products, loading: productsLoading } = useGamingProducts();

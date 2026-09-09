@@ -132,7 +132,10 @@ export default function AdminSubscriptionsNew() {
 
   const formatDate = (value?: string | null) => {
     if (!value) return 'N/A';
-    return new Date(value).toLocaleDateString('es-VE', { timeZone: 'America/Caracas' });
+    // UTC, no America/Caracas: el resto del admin (Excel, resellerUtils)
+    // ya formatea fechas en UTC — usar una zona distinta acá podía mostrar
+    // un día distinto para la misma suscripción según la pantalla.
+    return new Date(value).toLocaleDateString('es-VE', { timeZone: 'UTC' });
   };
 
   const getInitials = (label: string) => {

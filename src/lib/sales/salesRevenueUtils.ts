@@ -1,9 +1,19 @@
 export function getSubscriptionValue(
-  subscription: { user_id: string; service_id?: string | null; service_name: string },
+  subscription: { user_id: string; service_id?: string | null; service_name: string; custom_price?: number | null },
   servicePricesById: Record<string, number>,
   servicePrices: Record<string, number>,
   resellerPriceMap: Record<string, number>,
 ): number {
+  // Precio realmente cobrado en esta venta puntual (código promocional,
+  // crédito acumulado, o precio manual del admin) — igual prioridad que
+  // calculateSubscriptionProfit() en subscriptionCostUtils.ts. Sin esto,
+  // "Ventas" recalculaba el ingreso contra el precio de reseller/catálogo
+  // VIGENTE HOY en vez del que efectivamente se cobró, sobreestimando
+  // cualquier venta con descuento o precio manual.
+  if (subscription.custom_price !== null && subscription.custom_price !== undefined) {
+    return Number(subscription.custom_price);
+  }
+
   const resellerKey = subscription.service_id
     ? `${subscription.user_id}::${subscription.service_id}`
     : null;

@@ -13,6 +13,14 @@ export interface SalesSubscription {
   service_id?: string | null;
   discount_percentage?: number | null;
   promo_code_id?: string | null;
+  /** Precio realmente cobrado, congelado al momento de la venta (código
+   * promocional, crédito acumulado, o precio manual del admin). Antes esta
+   * pantalla no lo leía y recalculaba el ingreso contra el precio de
+   * catálogo/reseller vigente HOY, sobreestimando ventas con descuento o
+   * con un precio manual distinto al de catálogo — ver
+   * calculateSubscriptionProfit() en subscriptionCostUtils.ts, que sí lo
+   * prioriza (misma fuente que usa AdminSubscriptionsNew). */
+  custom_price?: number | null;
 }
 
 export interface ServicePrice {
@@ -82,13 +90,13 @@ export function useSalesData() {
         { data: resellerPricesData, error: resellerPricesError },
         { data: comboItemsData, error: comboItemsError },
       ] = await Promise.all([
-        supabase.from('subscriptions' as any).select('id, user_id, service_name, status, next_renewal, created_at, service_id, discount_percentage, promo_code_id').order('created_at', { ascending: false }),
-        supabase.from('services' as any).select('id, name, price'),
-        supabase.from('provider_costs' as any).select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id, account_email'),
-        supabase.from('profiles' as any).select('user_id, display_name, email'),
+        supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at, service_id, discount_percentage, promo_code_id, custom_price').order('created_at', { ascending: false }),
+        supabase.from('services').select('id, name, price'),
+        supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id, account_email'),
+        supabase.from('profiles').select('user_id, display_name, email'),
         supabase.rpc('get_provider_accounts_decrypted'),
-        supabase.from('reseller_prices' as any).select('reseller_id, service_id, custom_price'),
-        supabase.from('combo_items' as any).select('combo_service_id, included_service_id'),
+        supabase.from('reseller_prices').select('reseller_id, service_id, custom_price'),
+        supabase.from('combo_items').select('combo_service_id, included_service_id'),
       ]);
 
       if (subsError) throw subsError;
@@ -112,6 +120,7 @@ export function useSalesData() {
           service_id?: string | null;
           discount_percentage?: number | null;
           promo_code_id?: string | null;
+          custom_price?: number | null;
         };
 
         const mapped = (subsData as unknown as SubscriptionRow[] | null)?.map((s) => ({
@@ -124,6 +133,7 @@ export function useSalesData() {
           service_id: s.service_id,
           discount_percentage: s.discount_percentage ?? null,
           promo_code_id: s.promo_code_id ?? null,
+          custom_price: s.custom_price ?? null,
         })) || [];
         setSubscriptions(mapped);
 

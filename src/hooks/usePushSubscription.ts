@@ -79,7 +79,7 @@ export function usePushSubscription() {
         });
       }
 
-      const { error } = await supabase.from('push_subscriptions' as any).upsert(
+      const { error } = await supabase.from('push_subscriptions').upsert(
         {
           user_id: user.id,
           endpoint: sub.endpoint,
@@ -103,7 +103,7 @@ export function usePushSubscription() {
       const reg = await navigator.serviceWorker.getRegistration();
       const sub = await reg?.pushManager.getSubscription();
       if (sub) {
-        await supabase.from('push_subscriptions' as any).delete().eq('endpoint', sub.endpoint);
+        await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
         await sub.unsubscribe();
       }
       setStatus('off');

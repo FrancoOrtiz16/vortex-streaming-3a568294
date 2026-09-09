@@ -15,12 +15,10 @@ import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
 import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import { toast } from 'sonner';
 import type { GamingProduct } from '@/hooks/useGamingProducts';
 import type { GamingGroup } from './GamingTopupGrid';
-
-const formatPrice = (value: number) =>
-  `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 type ModalStep = 'packages' | 'details' | 'added';
 

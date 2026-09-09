@@ -34,11 +34,11 @@ export function useAdminPendingCounts() {
         { count: inactiveCostsCount, error: costsError },
         { data: cartRows, error: cartError },
       ] = await Promise.all([
-        supabase.from('subscriptions' as any).select('status, next_renewal'),
-        supabase.from('service_reviews' as any).select('id', { count: 'exact', head: true }).eq('is_approved', false),
-        supabase.from('gaming_topup_orders' as any).select('id', { count: 'exact', head: true }).eq('status', 'pending_approval'),
-        supabase.from('provider_costs' as any).select('id', { count: 'exact', head: true }).eq('is_active', false),
-        supabase.from('abandoned_carts_view' as any).select('converted'),
+        supabase.from('subscriptions').select('status, next_renewal'),
+        supabase.from('service_reviews').select('id', { count: 'exact', head: true }).eq('is_approved', false),
+        supabase.from('gaming_topup_orders').select('id', { count: 'exact', head: true }).eq('status', 'pending_approval'),
+        supabase.from('provider_costs').select('id', { count: 'exact', head: true }).eq('is_active', false),
+        supabase.from('abandoned_carts_view').select('converted'),
       ]);
 
       if (subsError) throw subsError;

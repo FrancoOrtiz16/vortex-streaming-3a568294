@@ -4,10 +4,8 @@ import { Gamepad2, Loader2, ShoppingCart } from 'lucide-react';
 import { useGamingProducts, type GamingProduct } from '@/hooks/useGamingProducts';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
 import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import GamingTopupDialog from './GamingTopupDialog';
-
-const formatPrice = (value: number) =>
-  `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export interface GamingGroup {
   gameName: string;

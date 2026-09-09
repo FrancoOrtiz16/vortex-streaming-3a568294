@@ -5,6 +5,7 @@ import { useServices } from '@/hooks/useServices';
 import { useCurrency } from '@/context/CurrencyContext';
 import { toast } from 'sonner';
 import { buildDefaultPriceCatalogMessage } from '@/lib/resellerDefaultPriceCatalog';
+import { formatCurrency } from '@/lib/priceFormat';
 
 interface DefaultRow {
   id: string | null;
@@ -24,8 +25,6 @@ const parseNumber = (value: string) => {
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : null;
 };
-
-const formatCurrency = (value: number) => `$${value.toFixed(2)}`;
 
 const sameValue = (a: number | null, b: number | null) => (a === null || b === null ? a === b : Math.abs(a - b) < 1e-9);
 

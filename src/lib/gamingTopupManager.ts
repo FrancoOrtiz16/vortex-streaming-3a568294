@@ -9,19 +9,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { fetchProfileWhatsAppPhone, isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { createVortexCode } from '@/lib/subscriptionManager';
 import { resolveLegitimateGamingUnitPrice } from '@/lib/gamingPricing';
-
-async function isUserAdmin(userId: string | null) {
-  if (!userId) return false;
-  try {
-    const { data, error } = await supabase.from('user_roles').select('role').eq('user_id', userId);
-    if (error) return false;
-    const roles = (data || []).map((r: any) => r.role);
-    return roles.includes('admin');
-  } catch (err) {
-    console.error('[gamingTopupManager] isUserAdmin error:', err);
-    return false;
-  }
-}
+import { isUserAdmin } from '@/lib/userRoles';
 
 export interface NewGamingTopupOrderInput {
   userId: string;

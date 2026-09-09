@@ -138,8 +138,8 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       setFetchError(null);
       setLoading(true);
       const [subsRes, profilesRes, costsRes, accountsRes, resellerPricesRes, comboItemsRes] = await Promise.all([
-        (supabase
-          .from('subscriptions') as any)
+        supabase
+          .from('subscriptions')
           .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, requested_email, profile_name, profile_pin, receipt_url, service_id, custom_price, discount_percentage, promo_code_id')
           .order('created_at', { ascending: false }),
         supabase.from('profiles').select('user_id, display_name, email, phone, profile_phone'),

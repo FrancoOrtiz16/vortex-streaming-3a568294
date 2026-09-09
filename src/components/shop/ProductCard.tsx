@@ -26,6 +26,7 @@ import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
 import { toast } from 'sonner';
 import { getDurationDaysFromLabel } from '@/lib/durationVariants';
 import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import { useComboEmailRequirementMap } from '@/hooks/useComboEmailRequirement';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -53,13 +54,6 @@ interface ProductCardProps {
   index: number;
   activeSubsByServiceName?: Map<string, ActiveSubscriptionMatch>;
 }
-
-const formatPrice = (value: number) => {
-  return `$${value.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-};
 
 type PlanModalStep = 'types' | 'variants' | 'added';
 
