@@ -1,10 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 
 /**
- * Para cada combo (services.category === 'Combos') en `comboServiceIds`,
- * resuelve los nombres de sus servicios incluidos (combo_items) que exigen
- * el correo del cliente (services.requires_email).
+ * Para cada combo (services.category === 'Combos'), resuelve los nombres de
+ * sus servicios incluidos (combo_items) que exigen el correo del cliente
+ * (services.requires_email).
+ *
+ * Antes cada ProductCard pedía esto SOLO para sus propias variantes
+ * (`.in('combo_service_id', ids)`), disparando su propio par de consultas
+ * (combo_items + services) — con varias tarjetas de combo en el catálogo,
+ * ese par se repetía una vez por tarjeta. Acá se cachea a nivel de módulo
+ * y se comparte entre todas las instancias (mismo patrón que
+ * useProviderStockMap.ts/useComboStockMap.ts): una sola consulta trae la
+ * relación completa de TODOS los combos, sin importar cuántas tarjetas la
+ * pidan al mismo tiempo.
  *
  * Se indexa por variant id en vez de depender de un único "combo
  * seleccionado": el prompt de correo se dispara antes de que el estado
@@ -13,30 +22,27 @@ import { supabase } from '@/integrations/supabase/client';
  * atar el resultado a un solo id dejaba el aviso pegado al combo anterior
  * en cuanto el combo tuviera más de una variante.
  */
-export function useComboEmailRequirementMap(comboServiceIds: string[]): Record<string, string[]> {
-  const key = Array.from(new Set(comboServiceIds)).sort().join(',');
-  const [map, setMap] = useState<Record<string, string[]>>({});
+let comboEmailMap: Record<string, string[]> = {};
+let fetchedAt = 0;
+let inFlight: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+const CACHE_MS = 30_000;
 
-  useEffect(() => {
-    if (!key) {
-      setMap({});
-      return;
-    }
+function notify() {
+  listeners.forEach((listener) => listener());
+}
 
-    const ids = key.split(',');
-    let cancelled = false;
+function fetchComboEmailRequirements(): Promise<void> {
+  if (inFlight) return inFlight;
 
-    (async () => {
+  inFlight = (async () => {
+    try {
       const { data: comboItems, error: comboItemsError } = await supabase
         .from('combo_items')
-        .select('combo_service_id, included_service_id')
-        .in('combo_service_id', ids);
-
-      if (cancelled) return;
+        .select('combo_service_id, included_service_id');
 
       if (comboItemsError) {
         console.error('[useComboEmailRequirementMap] Error cargando combo_items:', comboItemsError);
-        setMap({});
         return;
       }
 
@@ -45,7 +51,9 @@ export function useComboEmailRequirementMap(comboServiceIds: string[]): Record<s
       );
 
       if (includedIds.length === 0) {
-        setMap({});
+        comboEmailMap = {};
+        fetchedAt = Date.now();
+        notify();
         return;
       }
 
@@ -54,11 +62,8 @@ export function useComboEmailRequirementMap(comboServiceIds: string[]): Record<s
         .select('id, name, requires_email')
         .in('id', includedIds);
 
-      if (cancelled) return;
-
       if (servicesError) {
         console.error('[useComboEmailRequirementMap] Error cargando services incluidos:', servicesError);
-        setMap({});
         return;
       }
 
@@ -75,11 +80,37 @@ export function useComboEmailRequirementMap(comboServiceIds: string[]): Record<s
         }
       });
 
-      setMap(result);
-    })();
+      comboEmailMap = result;
+      fetchedAt = Date.now();
+      notify();
+    } catch (err) {
+      console.error('[useComboEmailRequirementMap] Error inesperado:', err);
+    } finally {
+      inFlight = null;
+    }
+  })();
 
-    return () => { cancelled = true; };
-  }, [key]);
+  return inFlight;
+}
 
-  return map;
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function getSnapshot() {
+  return comboEmailMap;
+}
+
+export function useComboEmailRequirementMap(comboServiceIds: string[]): Record<string, string[]> {
+  const enabled = comboServiceIds.length > 0;
+
+  useEffect(() => {
+    if (!enabled) return;
+    if (Date.now() - fetchedAt > CACHE_MS) {
+      void fetchComboEmailRequirements();
+    }
+  }, [enabled]);
+
+  return useSyncExternalStore(subscribe, getSnapshot);
 }
