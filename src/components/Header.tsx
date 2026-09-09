@@ -11,7 +11,7 @@ const Header = () => {
   const { count } = useCart();
   const { shouldAnimateOnDevice } = useResponsive();
   const { rate, loadingRate, formatMoney } = useCurrency();
-  const { user } = useAuth();
+  const { user, isReseller } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -50,7 +50,7 @@ const Header = () => {
           <button onClick={() => handleNavScroll('how-it-works')}>
             Cómo funciona
           </button>
-          <Link to="/dashboard">
+          <Link to={isReseller ? '/reseller' : '/dashboard'}>
             <button>Mi panel</button>
           </Link>
         </nav>

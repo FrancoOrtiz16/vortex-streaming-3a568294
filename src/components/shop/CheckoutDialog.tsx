@@ -861,8 +861,10 @@ ${comprobante}`;
       onOpenChange(false);
       toast.success('✅ Pedido registrado. Envía tu comprobante por WhatsApp.');
 
-      // Navegar al panel de cliente después de la compra/renovación
-      navigate('/dashboard', { replace: false });
+      // Navegar al panel correspondiente después de la compra/renovación:
+      // un reseller no tiene "suscripciones propias" en /dashboard, su panel
+      // real es /reseller.
+      navigate(isReseller ? '/reseller' : '/dashboard', { replace: false });
       
       if (typeof window !== 'undefined') {
         setTimeout(() => {
