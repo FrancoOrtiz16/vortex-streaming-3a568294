@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useSEO } from '@/hooks/useSEO';
-import { Copy, Loader2, MessageSquareText } from 'lucide-react';
+import { Copy, Loader2, MessageSquareText, PlayCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import Header from '@/components/Header';
 import { useAuth } from '@/hooks/useAuth';
@@ -11,6 +11,7 @@ import { ResellerCatalogPriceTable } from '@/components/reseller/ResellerCatalog
 import { ResellerMessageTemplatesDialog } from '@/components/reseller/ResellerMessageTemplatesDialog';
 import { buildPriceListBlock } from '@/components/reseller/resellerCatalogMessage';
 import { PRICE_CATALOG_TEMPLATE_TYPES, renderMessageTemplate } from '@/components/reseller/resellerMessageTemplates';
+import { launchResellerPriceTour } from '@/components/onboarding/resellerTour';
 
 export default function ResellerPriceComparison() {
   useSEO({
@@ -75,7 +76,7 @@ export default function ResellerPriceComparison() {
       <Header />
       <main className="flex-1 px-4 py-6 text-white sm:px-6 lg:px-8">
         <div className="mx-auto max-w-[1180px] space-y-5">
-          <section className="rounded-3xl border border-white/[0.07] bg-[#0b0d14] p-5 sm:p-6">
+          <section id="tour-reseller-price-intro" className="rounded-3xl border border-white/[0.07] bg-[#0b0d14] p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-[10px] uppercase tracking-[0.35em] text-[#60A5FA] sm:text-[11px]">
@@ -92,6 +93,14 @@ export default function ResellerPriceComparison() {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  onClick={() => launchResellerPriceTour(user?.id ?? null)}
+                  className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+                >
+                  <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  Repetir tutorial
+                </button>
+                <button
+                  type="button"
                   onClick={() => setMessagesDialogOpen(true)}
                   className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
                 >
@@ -99,6 +108,7 @@ export default function ResellerPriceComparison() {
                   Editar mensaje
                 </button>
                 <button
+                  id="tour-reseller-price-copy"
                   type="button"
                   onClick={handleCopy}
                   disabled={copying}
@@ -115,7 +125,9 @@ export default function ResellerPriceComparison() {
             </div>
           </section>
 
-          <ResellerCatalogPriceTable rows={rows} exchangeRate={rate} onSave={saveSalePrice} />
+          <div id="tour-reseller-price-table">
+            <ResellerCatalogPriceTable rows={rows} exchangeRate={rate} onSave={saveSalePrice} />
+          </div>
         </div>
       </main>
 

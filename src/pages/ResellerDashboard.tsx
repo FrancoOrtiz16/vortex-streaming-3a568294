@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSEO } from '@/hooks/useSEO';
 import { Link, useNavigate } from 'react-router-dom';
-import { Loader2, MessageSquareText, BookOpen } from 'lucide-react';
+import { Loader2, MessageSquareText, PlayCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -19,6 +19,7 @@ import {
 } from '@/components/reseller/ResellerClientGroup';
 import { ResellerMessageTemplatesDialog } from '@/components/reseller/ResellerMessageTemplatesDialog';
 import { ResellerGamingOrders } from '@/components/reseller/ResellerGamingOrders';
+import { launchResellerDashboardTour } from '@/components/onboarding/resellerTour';
 import { ResellerPushButton } from '@/components/reseller/ResellerPushButton';
 import {
   buildTemplateContext,
@@ -897,7 +898,7 @@ const ResellerDashboard = () => {
       <main className="flex-1 px-4 py-6 text-white sm:px-6 lg:px-8">
         <div className="mx-auto max-w-[1180px] space-y-4 sm:space-y-5">
           {/* Encabezado */}
-          <section className="rounded-3xl border border-white/[0.07] bg-[#0b0d14] p-5 sm:p-6">
+          <section id="tour-reseller-hero" className="rounded-3xl border border-white/[0.07] bg-[#0b0d14] p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-[10px] uppercase tracking-[0.35em] text-[#60A5FA] sm:text-[11px]">
@@ -913,14 +914,16 @@ const ResellerDashboard = () => {
               </div>
               <div className="flex flex-wrap gap-2">
                 <ResellerPushButton />
-                <Link
-                  to="/reseller/guia"
+                <button
+                  type="button"
+                  onClick={() => launchResellerDashboardTour(user?.id ?? null)}
                   className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
                 >
-                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                  Guía
-                </Link>
+                  <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  Repetir tutorial
+                </button>
                 <button
+                  id="tour-reseller-messages"
                   type="button"
                   onClick={() => setMessagesDialogOpen(true)}
                   className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
@@ -938,37 +941,43 @@ const ResellerDashboard = () => {
             </div>
           )}
 
-          <ResellerKpiCards
-            totalSold={kpis.totalSold}
-            totalProfit={kpis.totalProfit}
-            pricedCount={kpis.pricedCount}
-            unpricedCount={kpis.unpricedCount}
-            dueSoonCount={counts.dueSoon}
-            pendingCount={counts.pending}
-          />
+          <div id="tour-reseller-kpis">
+            <ResellerKpiCards
+              totalSold={kpis.totalSold}
+              totalProfit={kpis.totalProfit}
+              pricedCount={kpis.pricedCount}
+              unpricedCount={kpis.unpricedCount}
+              dueSoonCount={counts.dueSoon}
+              pendingCount={counts.pending}
+            />
+          </div>
 
-          <ResellerAttentionPanel
-            items={attentionItems}
-            renewingId={renewingId}
-            onRenew={handleRenew}
-            onContact={handleQuickContact}
-          />
+          <div id="tour-reseller-attention">
+            <ResellerAttentionPanel
+              items={attentionItems}
+              renewingId={renewingId}
+              onRenew={handleRenew}
+              onContact={handleQuickContact}
+            />
+          </div>
 
-          <ResellerFiltersBar
-            filter={filter}
-            onFilterChange={setFilter}
-            search={search}
-            onSearchChange={setSearch}
-            sort={sort}
-            onSortChange={setSort}
-            totalCount={counts.total}
-            dueSoonCount={counts.dueSoon}
-            pendingCount={counts.pending}
-            expiredCount={counts.expired}
-            cancelledCount={counts.cancelled}
-          />
+          <div id="tour-reseller-filters">
+            <ResellerFiltersBar
+              filter={filter}
+              onFilterChange={setFilter}
+              search={search}
+              onSearchChange={setSearch}
+              sort={sort}
+              onSortChange={setSort}
+              totalCount={counts.total}
+              dueSoonCount={counts.dueSoon}
+              pendingCount={counts.pending}
+              expiredCount={counts.expired}
+              cancelledCount={counts.cancelled}
+            />
+          </div>
 
-          <div className="space-y-2.5">
+          <div id="tour-reseller-clients" className="space-y-2.5">
             {groups.map((group) => (
               <ResellerClientGroup
                 key={group.key}
@@ -1000,7 +1009,9 @@ const ResellerDashboard = () => {
             )}
           </div>
 
-          <ResellerGamingOrders userId={user.id} />
+          <div id="tour-reseller-gaming">
+            <ResellerGamingOrders userId={user.id} />
+          </div>
         </div>
       </main>
 
