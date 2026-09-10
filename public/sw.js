@@ -2,6 +2,7 @@
 const VERSION = 'vortex-v2';
 const APP_SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
+const CATALOG_CACHE = `${VERSION}-catalog`;
 
 const APP_SHELL = ['/', '/index.html', '/icons/icon.svg'];
 
@@ -36,6 +37,19 @@ const fetchWithTimeout = (request, ms) => {
   return fetch(new Request(request, { signal: controller.signal })).finally(() => clearTimeout(timer));
 };
 
+// Catálogo público: tablas de solo lectura, iguales para cualquier
+// visitante (sin filtro por usuario, sin credenciales/PII en las columnas
+// que pide el front — ver servicesStore.ts/gamingProductsStore.ts). Cachear
+// la respuesta acá es seguro porque es exactamente el mismo JSON que
+// recibiría cualquier otro visitante anónimo.
+const PUBLIC_CATALOG_TABLES = ['services', 'gaming_products', 'categories'];
+
+const isPublicCatalogRequest = (request, url) =>
+  request.method === 'GET' &&
+  isSupabaseRequest(url) &&
+  url.pathname.startsWith('/rest/v1/') &&
+  PUBLIC_CATALOG_TABLES.includes(url.pathname.replace('/rest/v1/', ''));
+
 const isStaticAsset = (url) => {
   if (url.origin !== self.location.origin) return false;
   return (
@@ -48,6 +62,31 @@ const isStaticAsset = (url) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
+
+  // Catálogo público (services/gaming_products/categories) → network-first,
+  // pero si el backend no responde a tiempo se cae al último catálogo REAL
+  // que sí cargó bien, en vez del 503 genérico o el catálogo hardcodeado de
+  // respaldo del frontend. Esto es justo lo que hubiera mejorado la
+  // experiencia durante el incidente del 2026-09-10: los visitantes habrían
+  // seguido viendo precios y stock reales (aunque desactualizados unos
+  // minutos) en vez de "no se pudo cargar el catálogo".
+  if (isPublicCatalogRequest(request, url)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CATALOG_CACHE);
+      try {
+        const fresh = await fetchWithTimeout(request, SUPABASE_TIMEOUT_MS);
+        if (fresh.ok) cache.put(request, fresh.clone()).catch(() => {});
+        return fresh;
+      } catch {
+        const cached = await cache.match(request);
+        return cached || new Response(JSON.stringify({ offline: true }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    })());
+    return;
+  }
 
   // Supabase / API → network-first, con timeout. Va ANTES del filtro de GET
   // de más abajo a propósito: login, checkout y los RPC de stock son POST,

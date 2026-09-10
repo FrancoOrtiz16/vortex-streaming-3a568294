@@ -5,9 +5,19 @@ import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
  * Fuente única para la tabla `services`: antes `useProducts`, `useServices`
  * y `StandaloneCatalog` pedían esta misma tabla cada uno por su cuenta, con
  * su propio canal de Realtime — cada visita a la home disparaba 3 queries
- * y abría 3 websockets para el mismo dato. Este store hace 1 sola consulta
- * y 1 solo canal, compartidos por los tres (y por cualquier otro consumidor
- * futuro): cada hook solo filtra/mapea el snapshot ya cacheado.
+ * y abría 3 websockets para el mismo dato. Este store hace como máximo 2
+ * consultas (una por variante, ver abajo) y 1 solo canal, compartidos por
+ * todos los consumidores.
+ *
+ * Dos variantes, no una: 'public' (is_available=true, is_upcoming=false,
+ * lo que necesita cualquier visitante anónimo navegando el catálogo) y
+ * 'full' (sin filtrar, solo para quien de verdad necesita ver también lo
+ * no disponible — CombosSection calcula el ahorro contra el precio de
+ * catálogo de los componentes del combo aunque estén agotados, y el admin
+ * necesita ver/editar todo el inventario). Filtrar 'public' en la propia
+ * consulta (no solo en el cliente) evita mandarle a cada visitante anónimo
+ * de más el detalle de servicios no publicados/agotados en la respuesta
+ * de red, aunque la UI nunca los muestre.
  */
 
 const SELECT_COLUMNS =
@@ -38,23 +48,26 @@ export interface ServiceRow {
   secondary_color: string | null;
 }
 
+export type ServicesVariant = 'public' | 'full';
+
 type Listener = () => void;
 
-let cachedRows: ServiceRow[] | null = null;
-let cachedError: string | null = null;
-let inFlight: Promise<void> | null = null;
+const cachedRows: Record<ServicesVariant, ServiceRow[] | null> = { public: null, full: null };
+const cachedError: Record<ServicesVariant, string | null> = { public: null, full: null };
+const inFlight: Record<ServicesVariant, Promise<void> | null> = { public: null, full: null };
 const listeners = new Set<Listener>();
 let realtimeChannel: ReturnType<typeof supabase.channel> | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 const notify = () => listeners.forEach((listener) => listener());
 
-async function fetchAndCache(): Promise<void> {
+async function fetchAndCache(variant: ServicesVariant): Promise<void> {
   try {
-    const withRenewable = await supabase
-      .from('services')
-      .select(SELECT_COLUMNS)
-      .order('sort_order', { ascending: true });
+    let query = supabase.from('services').select(SELECT_COLUMNS).order('sort_order', { ascending: true });
+    if (variant === 'public') {
+      query = query.eq('is_available', true).eq('is_upcoming', false);
+    }
+    const withRenewable = await query;
 
     let data: Array<Record<string, unknown>> | null = withRenewable.data;
     let error = withRenewable.error;
@@ -63,20 +76,21 @@ async function fetchAndCache(): Promise<void> {
     // a mano en el editor SQL — se reintenta sin ella (mismo fallback que
     // ya usaban useProducts/useServices/StandaloneCatalog por separado).
     if (error && isSchemaCacheMissingColumnError(error)) {
-      const fallback = await supabase
-        .from('services')
-        .select(SELECT_COLUMNS_NO_RENEWABLE)
-        .order('sort_order', { ascending: true });
+      let fallbackQuery = supabase.from('services').select(SELECT_COLUMNS_NO_RENEWABLE).order('sort_order', { ascending: true });
+      if (variant === 'public') {
+        fallbackQuery = fallbackQuery.eq('is_available', true).eq('is_upcoming', false);
+      }
+      const fallback = await fallbackQuery;
       data = (fallback.data ?? []).map((row) => ({ ...row, is_renewable: true }));
       error = fallback.error;
     }
 
     if (error) throw error;
-    cachedRows = (data as unknown as ServiceRow[]) ?? [];
-    cachedError = null;
+    cachedRows[variant] = (data as unknown as ServiceRow[]) ?? [];
+    cachedError[variant] = null;
   } catch (err: any) {
-    console.error('[servicesStore] Fetch error:', err);
-    cachedError = err?.message || 'Error al cargar el catálogo';
+    console.error(`[servicesStore:${variant}] Fetch error:`, err);
+    cachedError[variant] = err?.message || 'Error al cargar el catálogo';
     // Ante un fallo transitorio se conserva el último snapshot bueno en vez
     // de vaciarlo, para no romper pantallas que ya habían cargado bien.
   } finally {
@@ -86,10 +100,13 @@ async function fetchAndCache(): Promise<void> {
 
 function scheduleRefetch() {
   // Debounce: una ráfaga de cambios seguidos en `services` no debe apilar
-  // un fetch nuevo por cada evento de Realtime.
+  // un fetch nuevo por cada evento de Realtime. Solo se refresca la
+  // variante que algún consumidor haya pedido alguna vez.
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
-    void fetchAndCache();
+    (Object.keys(cachedRows) as ServicesVariant[]).forEach((variant) => {
+      if (cachedRows[variant] !== null) void fetchAndCache(variant);
+    });
   }, 500);
 }
 
@@ -111,16 +128,16 @@ function teardownRealtimeChannel() {
   }
 }
 
-/** Se suscribe al store: dispara el fetch inicial si hace falta, abre el
- * canal de Realtime compartido si es el primer suscriptor, y llama a
- * `listener` cada vez que el snapshot cambia. Devuelve la función de
- * limpieza (llamar en el cleanup del useEffect del hook consumidor). */
-export function subscribeToServices(listener: Listener): () => void {
+/** Se suscribe al store para la variante dada: dispara el fetch inicial si
+ * hace falta, abre el canal de Realtime compartido si es el primer
+ * suscriptor (de cualquier variante), y llama a `listener` cada vez que
+ * cambia el snapshot. Devuelve la función de limpieza. */
+export function subscribeToServices(variant: ServicesVariant, listener: Listener): () => void {
   listeners.add(listener);
   ensureRealtimeChannel();
-  if (!cachedRows && !inFlight) {
-    inFlight = fetchAndCache().finally(() => {
-      inFlight = null;
+  if (!cachedRows[variant] && !inFlight[variant]) {
+    inFlight[variant] = fetchAndCache(variant).finally(() => {
+      inFlight[variant] = null;
     });
   }
   return () => {
@@ -129,11 +146,11 @@ export function subscribeToServices(listener: Listener): () => void {
   };
 }
 
-export function getServicesSnapshot(): { rows: ServiceRow[] | null; error: string | null } {
-  return { rows: cachedRows, error: cachedError };
+export function getServicesSnapshot(variant: ServicesVariant): { rows: ServiceRow[] | null; error: string | null } {
+  return { rows: cachedRows[variant], error: cachedError[variant] };
 }
 
-/** Fuerza un refetch inmediato (ej. botón "Reintentar" de un hook). */
-export function refetchServices(): Promise<void> {
-  return fetchAndCache();
+/** Fuerza un refetch inmediato de una variante (ej. botón "Reintentar"). */
+export function refetchServices(variant: ServicesVariant): Promise<void> {
+  return fetchAndCache(variant);
 }

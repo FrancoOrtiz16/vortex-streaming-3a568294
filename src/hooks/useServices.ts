@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getServicesSnapshot, subscribeToServices, type ServiceRow } from '@/lib/shop/servicesStore';
+import { getServicesSnapshot, subscribeToServices, type ServiceRow, type ServicesVariant } from '@/lib/shop/servicesStore';
 
 export interface Service {
   id: string;
@@ -41,8 +41,10 @@ export function useServices(options: UseServicesOptions = {}) {
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const variant: ServicesVariant = includeUnavailable ? 'full' : 'public';
+
   const applySnapshot = useCallback(() => {
-    const { rows, error } = getServicesSnapshot();
+    const { rows, error } = getServicesSnapshot(variant);
     if (!rows) {
       if (error) {
         console.error('[useServices] Fetch error:', error);
@@ -51,18 +53,17 @@ export function useServices(options: UseServicesOptions = {}) {
       }
       return;
     }
-    const filtered = includeUnavailable ? rows : rows.filter((r) => r.is_available && !r.is_upcoming);
-    setServices(filtered.map(toService));
+    setServices(rows.map(toService));
     setLoading(false);
-  }, [includeUnavailable]);
+  }, [variant]);
 
   useEffect(() => {
-    const unsubscribe = subscribeToServices(applySnapshot);
+    const unsubscribe = subscribeToServices(variant, applySnapshot);
     // Si el snapshot ya estaba cacheado (otro hook lo pidió antes), no hay
     // notify() que dispare applySnapshot — nos aseguramos de aplicarlo ya.
     applySnapshot();
     return unsubscribe;
-  }, [applySnapshot]);
+  }, [variant, applySnapshot]);
 
   return { services, loading };
 }

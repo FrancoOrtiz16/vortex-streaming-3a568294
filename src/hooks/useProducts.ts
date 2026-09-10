@@ -84,7 +84,7 @@ export function useProducts() {
   const [error, setError] = useState<string | null>(null);
 
   const applySnapshot = useCallback(() => {
-    const { rows, error: snapError } = getServicesSnapshot();
+    const { rows, error: snapError } = getServicesSnapshot('public');
     if (!rows) {
       if (snapError) {
         setError(snapError);
@@ -93,8 +93,7 @@ export function useProducts() {
       }
       return;
     }
-    const filtered = rows.filter((r) => r.is_available && !r.is_upcoming);
-    setProducts(filtered.map(toProduct));
+    setProducts(rows.map(toProduct));
     setError(snapError);
     setLoading(false);
   }, []);
@@ -107,7 +106,7 @@ export function useProducts() {
       return;
     }
 
-    const unsubscribe = subscribeToServices(applySnapshot);
+    const unsubscribe = subscribeToServices('public', applySnapshot);
     // Si el snapshot ya estaba cacheado (otro hook lo pidió antes), no hay
     // notify() que dispare applySnapshot — nos aseguramos de aplicarlo ya.
     applySnapshot();
@@ -116,7 +115,7 @@ export function useProducts() {
 
   const retry = useCallback(() => {
     setLoading(true);
-    void refetchServices();
+    void refetchServices('public');
   }, []);
 
   return { products, loading, error, retry };

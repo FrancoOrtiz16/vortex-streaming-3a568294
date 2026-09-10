@@ -228,7 +228,7 @@ const StandaloneCatalog: React.FC = () => {
     // la misma tabla en cada visita a la home.
     const applyProductsSnapshot = () => {
       if (!isMounted) return;
-      const { rows, error: snapError } = getServicesSnapshot();
+      const { rows, error: snapError } = getServicesSnapshot('public');
       if (!rows) {
         if (snapError) {
           setError('No se pudo cargar el catálogo desde Supabase. Mostrando catálogo local de respaldo.');
@@ -239,7 +239,7 @@ const StandaloneCatalog: React.FC = () => {
         }
         return;
       }
-      const fresh = rows.filter((r) => r.is_available && !r.is_upcoming).map(mapServiceToProduct);
+      const fresh = rows.map(mapServiceToProduct);
       setProducts(fresh);
       setError(null);
       setLastUpdated(new Date());
@@ -255,7 +255,7 @@ const StandaloneCatalog: React.FC = () => {
       maybeFinishInitialLoad();
     };
 
-    const unsubscribeProducts = subscribeToServices(applyProductsSnapshot);
+    const unsubscribeProducts = subscribeToServices('public', applyProductsSnapshot);
     // Si el snapshot ya estaba cacheado (otro hook lo pidió antes), no hay
     // notify() que dispare applyProductsSnapshot — nos aseguramos de
     // aplicarlo ya.
