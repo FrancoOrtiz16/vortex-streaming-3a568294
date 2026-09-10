@@ -2,11 +2,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
-import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone, COUNTRY_CODES, isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
+import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone, COUNTRY_CODES } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { useGamingProducts } from '@/hooks/useGamingProducts';
+import { getServicesSnapshot, subscribeToServices } from '@/lib/shop/servicesStore';
 import { getUserSubscriptions } from '@/integrations/supabase/subscriptions-helpers';
 import ProductCard, { ActiveSubscriptionMatch } from './ProductCard';
 import GamingTopupGrid from './GamingTopupGrid';
@@ -193,41 +194,6 @@ const StandaloneCatalog: React.FC = () => {
     return suffix ? commonDomains.includes(suffix) : false;
   };
 
-  const fetchProducts = async (): Promise<Product[]> => {
-    try {
-      console.debug('[StandaloneCatalog] Fetching catalog from Supabase products');
-      const withRenewable = await supabase
-        .from('services')
-        .select('id, name, price, image_url, description, category, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_upcoming, requires_email, is_renewable, color, secondary_color')
-        .eq('is_available', true)
-        .eq('is_upcoming', false)
-        .order('sort_order', { ascending: true });
-
-      let data: Array<Record<string, unknown>> | null = withRenewable.data;
-      let supabaseError = withRenewable.error;
-
-      // `is_renewable` puede no existir todavía si la migración no se corrió
-      // a mano en el editor SQL — se reintenta sin ella para no romper el catálogo.
-      if (supabaseError && isSchemaCacheMissingColumnError(supabaseError)) {
-        const fallback = await supabase
-          .from('services')
-          .select('id, name, price, image_url, description, category, badge, plan_type, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_upcoming, requires_email, color, secondary_color')
-          .eq('is_available', true)
-          .eq('is_upcoming', false)
-          .order('sort_order', { ascending: true });
-        data = fallback.data;
-        supabaseError = fallback.error;
-      }
-
-      if (supabaseError) throw supabaseError;
-
-      return (data ?? []).map(mapServiceToProduct);
-    } catch (err: any) {
-      console.error('[StandaloneCatalog] Fetch error:', err);
-      throw new Error(err?.message || 'Error al cargar catálogo');
-    }
-  };
-
   const fetchCategories = async (): Promise<Category[]> => {
     try {
       const { data, error } = await supabase
@@ -249,95 +215,74 @@ const StandaloneCatalog: React.FC = () => {
 
   useEffect(() => {
     let isMounted = true;
-    let isLoadingCatalog = false;
+    let productsReady = false;
+    let categoriesReady = false;
 
-    // silent=true se usa en el auto-refresco cada 30s: solo actualiza los
-    // datos en el fondo, sin mostrar el skeleton de carga ni tocar `error`,
-    // para no resetear filtros, tarjetas expandidas o el scroll del usuario.
-    const loadCatalog = async (opts: { silent?: boolean } = {}) => {
-      const silent = opts.silent ?? false;
+    const maybeFinishInitialLoad = () => {
+      if (!isMounted || !productsReady || !categoriesReady) return;
+      setLoading(false);
+      setCategoriesLoading(false);
+    };
+
+    if (!supabaseIsConfigured) {
+      setError('Catálogo en modo de respaldo. Verifica VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.');
+      setProducts(fallbackProducts as unknown as Product[]);
+      setLoading(false);
+      setCategoriesLoading(false);
+      return;
+    }
+
+    // Los productos ya no se piden acá directo: se leen del store
+    // compartido de `services` (ver servicesStore.ts), la misma fuente que
+    // usan useProducts/useServices — antes esta pantalla hacía su propia
+    // consulta + su propio canal de Realtime, triplicando la carga sobre
+    // la misma tabla en cada visita a la home.
+    const applyProductsSnapshot = () => {
       if (!isMounted) return;
-      // Si el auto-refresco de 30s se dispara mientras la carga anterior
-      // sigue esperando respuesta (ej. la base está lenta), se salta este
-      // ciclo en vez de apilar otro fetch encima.
-      if (isLoadingCatalog) return;
-      isLoadingCatalog = true;
-      if (!silent) {
-        setLoading(true);
-        setError(null);
-      }
-
-      if (!supabaseIsConfigured) {
-        if (!silent) {
-          setError('Catálogo en modo de respaldo. Verifica VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.');
-          setProducts(fallbackProducts as unknown as Product[]);
-          setLoading(false);
-          setCategoriesLoading(false);
-        }
-        isLoadingCatalog = false;
-        return;
-      }
-
-      try {
-        const [fresh, loadedCategories] = await Promise.all([fetchProducts(), fetchCategories()]);
-        if (!isMounted) return;
-        setProducts(fresh);
-        setCategories(loadedCategories);
-        setLastUpdated(new Date());
-      } catch (err: any) {
-        if (!isMounted) return;
-        if (silent) {
-          console.warn('[StandaloneCatalog] Auto-refresco silencioso falló, se mantiene el catálogo actual:', err);
-        } else {
+      const { rows, error: snapError } = getServicesSnapshot();
+      if (!rows) {
+        if (snapError) {
           setError('No se pudo cargar el catálogo desde Supabase. Mostrando catálogo local de respaldo.');
           setProducts(fallbackProducts as unknown as Product[]);
           setLastUpdated(new Date());
+          productsReady = true;
+          maybeFinishInitialLoad();
         }
-      } finally {
-        isLoadingCatalog = false;
-        if (isMounted && !silent) {
-          setLoading(false);
-          setCategoriesLoading(false);
-        }
+        return;
       }
+      const fresh = rows.filter((r) => r.is_available && !r.is_upcoming).map(mapServiceToProduct);
+      setProducts(fresh);
+      setError(null);
+      setLastUpdated(new Date());
+      productsReady = true;
+      maybeFinishInitialLoad();
     };
 
-    loadCatalog();
+    const loadCategories = async () => {
+      const loaded = await fetchCategories();
+      if (!isMounted) return;
+      setCategories(loaded);
+      categoriesReady = true;
+      maybeFinishInitialLoad();
+    };
 
-    // Auto-refresco cada 30s sin recargar la página ni mostrar el skeleton.
+    const unsubscribeProducts = subscribeToServices(applyProductsSnapshot);
+    // Si el snapshot ya estaba cacheado (otro hook lo pidió antes), no hay
+    // notify() que dispare applyProductsSnapshot — nos aseguramos de
+    // aplicarlo ya.
+    applyProductsSnapshot();
+    void loadCategories();
+
+    // Auto-refresco de categorías cada 30s (los productos ya se mantienen
+    // al día solos vía el store compartido + su propio canal de Realtime).
     const refreshInterval = setInterval(() => {
-      void loadCatalog({ silent: true });
+      void loadCategories();
     }, 30000);
-
-    const channel = supabase
-      .channel('standalone-catalog-realtime')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, (payload) => {
-        setLastUpdated(new Date());
-        if (payload.eventType === 'INSERT') {
-          const newProduct = mapServiceToProduct(payload.new);
-          if (newProduct.is_available && !newProduct.is_upcoming) {
-            setProducts(prev => [...prev, newProduct]);
-          }
-        } else if (payload.eventType === 'UPDATE') {
-          const updated = mapServiceToProduct(payload.new);
-          setProducts(prev => {
-            if (!updated.is_available || updated.is_upcoming) {
-              return prev.filter(p => p.id !== updated.id);
-            }
-            const exists = prev.find(p => p.id === updated.id);
-            if (exists) return prev.map(p => p.id === updated.id ? updated : p);
-            return [...prev, updated];
-          });
-        } else if (payload.eventType === 'DELETE') {
-          setProducts(prev => prev.filter(p => p.id !== (payload.old as any).id));
-        }
-      })
-      .subscribe();
 
     return () => {
       isMounted = false;
       clearInterval(refreshInterval);
-      supabase.removeChannel(channel);
+      unsubscribeProducts();
     };
   }, [isAdminPreview]);
 

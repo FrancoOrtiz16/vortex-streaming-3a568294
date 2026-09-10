@@ -1202,6 +1202,60 @@ no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
 
 ---
 
+### 2026-09-10 — Rediseño post-incidente: lock más liviano en `claim_stock_unit()` y límites de rol
+Segunda parte del mismo incidente, ahora enfocada en que no vuelva a
+pasar y en que la base aguante más carga concurrente:
+
+- `claim_stock_unit()` cambia el `select ... for update` sobre las filas
+  de `provider_accounts` del servicio por un `pg_advisory_xact_lock`
+  con clave = el nombre del servicio. Da la misma exclusión mutua
+  necesaria entre compras concurrentes del mismo servicio, pero sin
+  bloquear ninguna fila real (antes competía sin necesidad con
+  ediciones de catálogo del admin sobre esas mismas cuentas) y más
+  barato de tomar/soltar. Sigue respetando el `lock_timeout` de 5s.
+- El `delete from stock_reservations where expires_at < now()`
+  (housekeeping de reservas vencidas) se movió a ANTES de tomar el
+  advisory lock — no necesita exclusión mutua, así que ya no alarga la
+  sección crítica que sí debe serializarse por servicio.
+- Nuevo índice `idx_stock_reservations_expires_at`: ese mismo `delete`
+  corría como *seq scan* completo de la tabla en cada claim.
+- `alter role authenticated/anon set statement_timeout = '20s'` y
+  `set idle_in_transaction_session_timeout = '15s'`: red de seguridad a
+  nivel de rol para que ninguna consulta ni transacción abierta y
+  abandonada (una conexión colgada, un cliente desconectado a mitad de
+  camino) pueda volver a agotar el pool de conexiones indefinidamente,
+  sea cual sea la causa puntual. Si alguna consulta legítima empieza a
+  fallar por esto, es señal de que hay que optimizarla, no de subir el
+  timeout a ciegas.
+
+Del lado del frontend, `useProducts.ts`, `useServices.ts` y
+`StandaloneCatalog.tsx` pedían la tabla `services` cada uno por su
+cuenta, con su propio canal de Realtime — cada visita a la home
+disparaba 3 queries y abría 3 websockets para el mismo dato (el mismo
+patrón de "fuentes de datos duplicadas" ya documentado en este
+historial, aplicado esta vez a un hook de React en vez de a un
+trigger). Se creó `src/lib/shop/servicesStore.ts`: una única consulta y
+un único canal de Realtime compartidos, con debounce; los tres ahora
+solo leen/filtran ese snapshot cacheado. `StandaloneCatalog.tsx` perdió
+de paso su parche incremental por evento de Realtime (INSERT/UPDATE/
+DELETE fila por fila) a cambio de un refetch completo pero debounced
+del store compartido — algo menos instantáneo (hasta 500ms de latencia)
+pero mucho más simple y sin una tercera suscripción redundante.
+
+SQL completo en
+`supabase/migrations/20260910020000_claim_stock_unit_advisory_lock_and_role_timeouts.sql`
+— no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
+
+No se tocó el modelo de datos de `provider_accounts`/`get_public_stock()`
+en sí (seguir pasando de un conteo agregado a filas de cupo individual
+con `FOR UPDATE SKIP LOCKED` sería el siguiente paso para eliminar del
+todo la serialización entre compras del mismo servicio, no solo
+abaratarla) — es un cambio de mayor alcance que toca la gestión de
+cuentas de proveedor del admin, y se dejó fuera de este cambio por
+riesgo/beneficio en un sistema que acababa de recuperarse de una caída.
+
+---
+
 **Nota de precisión**: algunas políticas y funciones mencionadas como
 "corregidas" (las RLS de `subscriptions` reescritas el 2026-05-16,
 `get_active_profile_counts_by_email()`, el trigger `validate_order_total()`)
