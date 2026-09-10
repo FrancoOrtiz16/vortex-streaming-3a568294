@@ -5,8 +5,7 @@ import { useServices } from '@/hooks/useServices';
 import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
-import { useAuth } from '@/hooks/useAuth';
-import { getUserSubscriptions } from '@/integrations/supabase/subscriptions-helpers';
+import { useMyActiveSubscriptions } from '@/hooks/shop/useMyActiveSubscriptions';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -28,7 +27,6 @@ const CombosSection = () => {
   const { addItem } = useCart();
   const { convertToVES, formatMoney } = useCurrency();
   const { isReseller, getPrice } = useResellerPrice();
-  const { user } = useAuth();
 
   const featuredCombo = useMemo(
     () => services.find(
@@ -126,22 +124,22 @@ const CombosSection = () => {
   // productos sueltos vía el modal de "ya tienes esta suscripción").
   const [activeComboSubscription, setActiveComboSubscription] = useState<{ id: string; next_renewal?: string } | null>(null);
 
+  // Antes esta pantalla pedía getUserSubscriptions(user.id) por su cuenta;
+  // ahora lee del store compartido (ver useMyActiveSubscriptions.ts) — la
+  // home renderiza esta sección junto con StandaloneCatalog, que necesita
+  // lo mismo, y antes cada una disparaba su propia consulta idéntica.
+  const myActiveSubscriptions = useMyActiveSubscriptions();
   useEffect(() => {
-    if (!user?.id || !comboProduct) {
+    if (!comboProduct) {
       setActiveComboSubscription(null);
       return;
     }
-    let cancelled = false;
-    getUserSubscriptions(user.id).then(({ data, error }) => {
-      if (cancelled || error || !data) return;
-      const comboKey = normalizeServiceName(comboProduct.name);
-      const match = (data as Array<{ id: string; service_name: string; status: string; next_renewal?: string }>).find(
-        (sub) => (sub.status === 'active' || sub.status === 'confirmed') && normalizeServiceName(sub.service_name || '') === comboKey,
-      );
-      setActiveComboSubscription(match ? { id: match.id, next_renewal: match.next_renewal } : null);
-    });
-    return () => { cancelled = true; };
-  }, [user?.id, comboProduct]);
+    const comboKey = normalizeServiceName(comboProduct.name);
+    const match = myActiveSubscriptions.find(
+      (sub) => (sub.status === 'active' || sub.status === 'confirmed') && normalizeServiceName(sub.service_name || '') === comboKey,
+    );
+    setActiveComboSubscription(match ? { id: match.id, next_renewal: match.next_renewal } : null);
+  }, [comboProduct, myActiveSubscriptions]);
 
   const [ownershipWarningOpen, setOwnershipWarningOpen] = useState(false);
 

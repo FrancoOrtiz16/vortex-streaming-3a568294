@@ -12,14 +12,23 @@ interface UseResellerGamingPriceResult {
   getPrice: (gamingProductId: string, regularPrice: number) => number;
 }
 
+/**
+ * El rol (reseller o no) ya se resuelve una sola vez, al iniciar sesión, en
+ * useAuth()/refreshProfile — este hook NO vuelve a consultarlo por su
+ * cuenta. Antes sí lo hacía: exactamente el mismo bug que useResellerPrice.ts
+ * (streaming) ya tuvo y arregló — una consulta duplicada a `user_roles` por
+ * cada pantalla/diálogo de gaming que monta este hook (grid, diálogo de
+ * recarga, landing del juego), multiplicando la carga sobre la base para un
+ * dato que useAuth ya tiene resuelto y cacheado.
+ */
 export default function useResellerGamingPrice(): UseResellerGamingPriceResult {
-  const { user } = useAuth();
-  const [isReseller, setIsReseller] = useState(false);
+  const { user, isReseller, loading: authLoading } = useAuth();
   const [resellerPrices, setResellerPrices] = useState<Record<string, GamingResellerPriceOverrideRow>>({});
 
   useEffect(() => {
-    if (!user?.id) {
-      setIsReseller(false);
+    if (authLoading) return;
+
+    if (!user?.id || !isReseller) {
       setResellerPrices({});
       return;
     }
@@ -27,29 +36,6 @@ export default function useResellerGamingPrice(): UseResellerGamingPriceResult {
     let isMounted = true;
 
     const loadResellerPrices = async () => {
-      const { data: rolesData, error: rolesError } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', user.id);
-
-      if (!isMounted) return;
-
-      if (rolesError) {
-        console.error('[useResellerGamingPrice] Failed to load user roles', rolesError);
-        setIsReseller(false);
-        setResellerPrices({});
-        return;
-      }
-
-      const roles = (rolesData ?? []) as Array<{ role: string }>;
-      const isUserReseller = roles.some((roleRow) => roleRow.role === 'reseller');
-      setIsReseller(isUserReseller);
-
-      if (!isUserReseller) {
-        setResellerPrices({});
-        return;
-      }
-
       // Los defaults globales se aplican primero; la fila propia del
       // reseller (si existe) manda — mismo criterio que useResellerPrice.ts
       // (streaming). Antes acá solo se leía gaming_reseller_prices: un
@@ -87,7 +73,7 @@ export default function useResellerGamingPrice(): UseResellerGamingPriceResult {
     return () => {
       isMounted = false;
     };
-  }, [user?.id]);
+  }, [authLoading, user?.id, isReseller]);
 
   const getPrice = useCallback(
     (gamingProductId: string, regularPrice: number) => applyGamingResellerPriceEntry(resellerPrices[gamingProductId], regularPrice),

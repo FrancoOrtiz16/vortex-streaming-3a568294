@@ -8,7 +8,7 @@ import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { useGamingProducts } from '@/hooks/useGamingProducts';
 import { getServicesSnapshot, subscribeToServices } from '@/lib/shop/servicesStore';
-import { getUserSubscriptions } from '@/integrations/supabase/subscriptions-helpers';
+import { useMyActiveSubscriptions } from '@/hooks/shop/useMyActiveSubscriptions';
 import ProductCard, { ActiveSubscriptionMatch } from './ProductCard';
 import GamingTopupGrid from './GamingTopupGrid';
 import { AdminPreviewBar } from '../AdminPreviewBar';
@@ -123,37 +123,26 @@ const StandaloneCatalog: React.FC = () => {
   const [nameError, setNameError] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [shouldAskName, setShouldAskName] = useState(false);
-  const [activeSubsByServiceName, setActiveSubsByServiceName] = useState<Map<string, ActiveSubscriptionMatch>>(new Map());
-
-  useEffect(() => {
-    let isMounted = true;
-
-    if (!user?.id) {
-      setActiveSubsByServiceName(new Map());
-      return;
-    }
-
-    (async () => {
-      const { data, error } = await getUserSubscriptions(user.id);
-      if (!isMounted || error || !data) return;
-
-      const map = new Map<string, ActiveSubscriptionMatch>();
-      (data as Array<{ id: string; service_id: string | null; service_name: string; status: string; next_renewal?: string }>).forEach((sub) => {
-        if (sub.status !== 'active' && sub.status !== 'confirmed') return;
-        const key = normalizeServiceName(sub.service_name || '');
-        if (!key || map.has(key)) return;
-        map.set(key, {
-          id: sub.id,
-          service_id: sub.service_id ?? null,
-          service_name: sub.service_name,
-          next_renewal: sub.next_renewal,
-        });
+  // Antes esta pantalla pedía getUserSubscriptions(user.id) por su cuenta;
+  // ahora lee del store compartido (ver useMyActiveSubscriptions.ts) — la
+  // home renderiza esta pantalla junto con CombosSection, que necesita lo
+  // mismo, y antes cada una disparaba su propia consulta idéntica.
+  const myActiveSubscriptions = useMyActiveSubscriptions();
+  const activeSubsByServiceName = useMemo(() => {
+    const map = new Map<string, ActiveSubscriptionMatch>();
+    myActiveSubscriptions.forEach((sub) => {
+      if (sub.status !== 'active' && sub.status !== 'confirmed') return;
+      const key = normalizeServiceName(sub.service_name || '');
+      if (!key || map.has(key)) return;
+      map.set(key, {
+        id: sub.id,
+        service_id: sub.service_id ?? null,
+        service_name: sub.service_name,
+        next_renewal: sub.next_renewal,
       });
-      setActiveSubsByServiceName(map);
-    })();
-
-    return () => { isMounted = false; };
-  }, [user?.id]);
+    });
+    return map;
+  }, [myActiveSubscriptions]);
 
   // Detectar si estamos en modo previsualización admin
   const isAdminPreview = searchParams.get('preview') === 'admin' && isAdmin;
