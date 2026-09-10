@@ -47,11 +47,13 @@ const isStaticAsset = (url) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
-
   const url = new URL(request.url);
 
-  // Supabase / API → network-first (no cache fallback for auth/data)
+  // Supabase / API → network-first, con timeout. Va ANTES del filtro de GET
+  // de más abajo a propósito: login, checkout y los RPC de stock son POST,
+  // y son justo las llamadas que más urge no dejar colgadas para siempre si
+  // el backend no responde (el incidente del 2026-09-10 mostró un POST de
+  // refresh de sesión colgado 1,5 min hasta que Cloudflare lo cortó solo).
   if (isSupabaseRequest(url)) {
     event.respondWith(
       fetchWithTimeout(request, SUPABASE_TIMEOUT_MS).catch(
@@ -63,6 +65,8 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+
+  if (request.method !== 'GET') return;
 
   // HTML navigations → network-first with cached index.html fallback
   if (request.mode === 'navigate' || request.destination === 'document') {
