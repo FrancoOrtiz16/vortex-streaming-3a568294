@@ -1,5 +1,5 @@
 // Vortex Streaming — App shell service worker
-const VERSION = 'vortex-v2';
+const VERSION = 'vortex-v3';
 const APP_SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const CATALOG_CACHE = `${VERSION}-catalog`;
@@ -21,6 +21,12 @@ self.addEventListener('activate', (event) => {
         .filter((k) => !k.startsWith(VERSION))
         .map((k) => caches.delete(k)),
     );
+    // Sin esto, una pestaña ya abierta sigue controlada por el Service
+    // Worker VIEJO hasta el próximo reload/navegación — el nuevo se instala
+    // en segundo plano pero no toma control de inmediato. Esto generó
+    // confusión real durante el incidente del 2026-09-10 (una pestaña ya
+    // abierta seguía sin el fix de timeout hasta abrir una nueva).
+    await self.clients.claim();
   })());
 });
 

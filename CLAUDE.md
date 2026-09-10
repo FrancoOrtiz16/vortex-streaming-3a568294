@@ -87,3 +87,30 @@ distintos confundidos, que recortaban en silencio un descuento legítimo.
 una política RLS), buscar explícitamente todos los triggers/RLS
 relacionados a esa tabla y confirmar que siguen siendo correctos con el
 cambio nuevo — no asumir que "si el frontend ya lo hace bien, alcanza".
+
+## Subir la versión del Service Worker en el mismo commit que lo toca
+
+Cualquier commit que modifique `public/sw.js` tiene que subir la
+constante `VERSION` (arriba del todo del archivo) **en ese mismo commit**,
+y decirlo explícitamente en el mensaje del commit (ej. "sube VERSION a
+vortex-v4"). No hace falta para que el navegador detecte la actualización
+— eso lo hace comparando el archivo byte a byte, sin importar el valor de
+`VERSION` — pero sin el bump no hay forma de saber de un vistazo qué
+versión del Service Worker está corriendo en producción en un momento
+dado, ni de confirmar que un fix puntual ya está o no en la versión que
+alguien tiene cargada.
+
+**Ejemplo real ya encontrado en este proyecto (incidente 2026-09-10):**
+tres commits seguidos (`1450ccd`, `72d11f3`, `f404d80`) modificaron
+`public/sw.js` — agregaron timeout a los fetches de Supabase, extendieron
+ese timeout a los métodos POST, y agregaron caché de catálogo con
+fallback — sin subir `VERSION` ninguna de las tres veces. Quedó en
+`vortex-v2` desde el 2026-09-01 (commit `4c0b018`) hasta que se detectó y
+corrigió recién en un chequeo posterior, lo que hizo imposible auditar
+"¿esta pestaña ya tiene el fix de timeout aplicado?" mirando solo la
+constante.
+
+**Regla derivada:** al terminar cualquier cambio en `public/sw.js`,
+incrementar `VERSION` (`vortex-vN` → `vortex-vN+1`) como parte del mismo
+diff, y mencionarlo en el mensaje de commit — nunca como un commit
+separado ni "para después".
