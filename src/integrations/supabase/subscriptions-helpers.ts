@@ -20,32 +20,11 @@ import { toast } from 'sonner';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { getWhatsAppUrl } from '@/lib/whatsapp';
 import { getDaysUntilExpiry, formatUTCDate } from '@/lib/trafficLightUtils';
+import { isUserAdmin, isUserReseller } from '@/lib/userRoles';
 
-async function isUserAdmin(userId: string | null) {
-  if (!userId) return false;
-  try {
-    const { data, error } = await supabase.from('user_roles').select('role').eq('user_id', userId);
-    if (error) return false;
-    const roles = (data || []).map((r: any) => r.role);
-    return roles.includes('admin');
-  } catch (err) {
-    console.error('[Subscriptions] isUserAdmin error:', err);
-    return false;
-  }
-}
-
-export async function isUserReseller(userId: string | null) {
-  if (!userId) return false;
-  try {
-    const { data, error } = await supabase.from('user_roles').select('role').eq('user_id', userId);
-    if (error) return false;
-    const roles = (data || []).map((r: any) => r.role);
-    return roles.includes('reseller');
-  } catch (err) {
-    console.error('[Subscriptions] isUserReseller error:', err);
-    return false;
-  }
-}
+// Re-exportado por compatibilidad: este módulo lo exportaba antes con su
+// propia implementación duplicada de la de lib/userRoles.ts.
+export { isUserReseller };
 
 // Simple type: only the fields that actually exist
 export interface SimpleSubscriptionPayload {
