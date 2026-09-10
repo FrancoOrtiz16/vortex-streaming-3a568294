@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Lock, CalendarClock, Send, AlertTriangle, Loader2 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-import { formatUTCDate } from '@/lib/trafficLightUtils';
+import { formatUTCDate, formatUTCDateLong } from '@/lib/trafficLightUtils';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import type { ServiceRowData } from '@/types/serviceRowData';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
@@ -586,21 +586,7 @@ export function EditSubscriptionModal({
     }
   };
 
-  const formatExpiryDateLong = (dateString: string | null | undefined) => {
-    if (!dateString) return '';
-    try {
-      const date = new Date(dateString);
-      return new Intl.DateTimeFormat('es-ES', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'UTC',
-      }).format(date);
-    } catch {
-      return '';
-    }
-  };
+  const formatExpiryDateLong = formatUTCDateLong;
 
   const normalizePhone = (rawPhone: string) => {
     const cleaned = rawPhone.replace(/[\s+\-]/g, '');

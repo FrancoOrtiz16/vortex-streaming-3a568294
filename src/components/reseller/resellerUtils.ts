@@ -1,4 +1,4 @@
-import { getDaysUntilExpiry, isFrozenSubscriptionStatus, parseUTCDate } from '@/lib/trafficLightUtils';
+import { getDaysUntilExpiry, isFrozenSubscriptionStatus, parseUTCDate, formatUTCDateLong } from '@/lib/trafficLightUtils';
 
 export type ResellerSubscription = {
   id: string;
@@ -108,20 +108,8 @@ export const formatDate = (value?: string | null) => {
 };
 
 export const formatDateLong = (value?: string | null) => {
-  if (!value) return '—';
-  try {
-    const parsed = parseUTCDate(value);
-    if (Number.isNaN(parsed.getTime())) return '—';
-    return new Intl.DateTimeFormat('es-ES', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(parsed);
-  } catch {
-    return '—';
-  }
+  const formatted = formatUTCDateLong(value);
+  return formatted || '—';
 };
 
 export const formatMoney = (value: number) =>

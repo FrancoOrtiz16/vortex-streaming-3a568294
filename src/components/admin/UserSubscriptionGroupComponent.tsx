@@ -1,7 +1,8 @@
 import { ChevronDown, Eye, Pencil, Trash2, MessageCircle, ArrowRightLeft } from 'lucide-react';
 import { toast } from 'sonner';
-import { getDaysUntilExpiry, formatUTCDate, isFrozenSubscriptionStatus } from '@/lib/trafficLightUtils';
+import { getDaysUntilExpiry, formatUTCDateLong, isFrozenSubscriptionStatus } from '@/lib/trafficLightUtils';
 import { supabase } from '@/integrations/supabase/client';
+import { isUserReseller } from '@/lib/userRoles';
 import type { ServiceRowData } from '@/types/serviceRowData';
 
 export type UserGroup = {
@@ -262,23 +263,14 @@ export function UserSubscriptionGroupComponent({
                                   console.error('[UserSubscriptionGroup] Error descifrando credencial:', err);
                                 }
 
-                                let isReseller = false;
-                                try {
-                                  const { data: roleRows } = await supabase
-                                    .from('user_roles')
-                                    .select('role')
-                                    .eq('user_id', group.user_id);
-                                  isReseller = (roleRows || []).some((r: any) => r.role === 'reseller');
-                                } catch (err) {
-                                  console.error('[UserSubscriptionGroup] Error consultando rol:', err);
-                                }
+                                const isReseller = await isUserReseller(group.user_id);
                                 const destinationPath = isReseller ? '/reseller' : '/dashboard';
                                 const daysLeft = sub.next_renewal
                                   ? getDaysUntilExpiry(sub.next_renewal)
                                   : null;
 
                                 const expiryDate = sub.next_renewal
-                                  ? formatUTCDate(sub.next_renewal)
+                                  ? formatUTCDateLong(sub.next_renewal)
                                   : 'proximamente';
 
                                 // Si la suscripción está en pausa por reposición, no incluir fecha de expiración

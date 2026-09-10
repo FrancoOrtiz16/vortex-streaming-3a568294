@@ -19,7 +19,7 @@ import { supabase } from './client';
 import { toast } from 'sonner';
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { getWhatsAppUrl } from '@/lib/whatsapp';
-import { getDaysUntilExpiry, formatUTCDate } from '@/lib/trafficLightUtils';
+import { getDaysUntilExpiry, formatUTCDateLong } from '@/lib/trafficLightUtils';
 import { isUserAdmin, isUserReseller } from '@/lib/userRoles';
 
 // Re-exportado por compatibilidad: este módulo lo exportaba antes con su
@@ -392,7 +392,7 @@ export async function createSubscriptionExpirationNotification(
     }
     const isCombo = comboItems.length > 0;
 
-    const expiryDate = nextRenewal ? formatUTCDate(nextRenewal) : 'pronto';
+    const expiryDate = nextRenewal ? formatUTCDateLong(nextRenewal) : 'pronto';
 
     // Compute days remaining using existing util to respect VET timezone semantics
     const daysLeft = getDaysUntilExpiry(nextRenewal);

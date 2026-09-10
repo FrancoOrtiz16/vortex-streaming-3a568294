@@ -54,6 +54,28 @@ export const formatUTCDate = (value: string | Date | null | undefined): string =
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
 };
 
+/** Fecha larga en español (ej. "jueves, 10 de septiembre de 2026") para
+ * mensajes al cliente — antes duplicada por separado en
+ * resellerUtils.ts (formatDateLong) y EditSubscriptionModal.tsx
+ * (formatExpiryDateLong), cada una con su propio parseo de fecha. */
+export const formatUTCDateLong = (value: string | Date | null | undefined): string => {
+  if (!value) return '';
+
+  const date = typeof value === 'string'
+    ? parseUTCDate(value)
+    : new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+
+  if (Number.isNaN(date.getTime())) return '';
+
+  return new Intl.DateTimeFormat('es-ES', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+};
+
 /**
  * Extrae la fecha local en Venezuela (sin hora) de un Date.
  */
