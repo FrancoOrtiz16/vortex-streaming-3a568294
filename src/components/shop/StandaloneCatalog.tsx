@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
-import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone, COUNTRY_CODES } from '@/lib/profilePhone';
+import { fetchProfileRecord, saveProfileWhatsAppPhone, COUNTRY_CODES } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
@@ -292,14 +292,12 @@ const StandaloneCatalog: React.FC = () => {
     const loadProfile = async () => {
       if (!user?.id) return;
       try {
-        const { data } = await supabase
-          .from('profiles')
-          .select('display_name, email')
-          .eq('user_id', user.id)
-          .limit(1)
-          .single();
+        // Antes: un select propio (display_name, email) + fetchProfileWhatsAppPhone,
+        // que internamente hace su propio select('*') a la misma fila — dos
+        // round-trips a `profiles` para el mismo usuario en el mismo efecto.
+        const { data } = await fetchProfileRecord(user.id);
 
-        const phone = await fetchProfileWhatsAppPhone(user.id);
+        const phone = data?.phone ?? data?.profile_phone ?? null;
         setProfilePhone(phone);
         setDisplayName(data?.display_name || '');
         setPhoneDigits('');
@@ -722,10 +720,15 @@ const StandaloneCatalog: React.FC = () => {
                     return [
                       <CategoryDivider key={`divider-${categoryName}`} label={cat?.name ?? categoryName} color={cat?.color ?? '#64748b'} />,
                       ...items.map((item, i) => {
-                        const toHookProduct = (p: Product) => ({ 
-                          ...p, 
+                        // El precio de reseller lo aplica ProductCard con su
+                        // propia instancia de useResellerPrice() (necesario
+                        // para ProductGrid.tsx, que también lo usa y NO
+                        // pre-aplica el precio) — aplicarlo también acá lo
+                        // aplicaba dos veces: un descuento por porcentaje
+                        // (no precio fijo) quedaba compuesto (20% → ~36%).
+                        const toHookProduct = (p: Product) => ({
+                          ...p,
                           image: p.image_url,
-                          price: getPrice(p.id, p.price)
                         });
                         return (
                           <ProductCard

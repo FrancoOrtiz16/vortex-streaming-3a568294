@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useResellerDemoMode } from '@/context/ResellerDemoModeContext';
 import useResellerDemoPrices from '@/hooks/useResellerDemoPrices';
-import { applyResellerPriceEntry, mergeResellerPriceRows, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
+import { applyResellerPriceEntry, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
+import { getResellerPricesSnapshot, subscribeToResellerPrices } from '@/lib/shop/resellerPriceStore';
 
 interface UseResellerPriceResult {
   isReseller: boolean;
@@ -19,9 +19,12 @@ interface UseResellerPriceResult {
  * useAuth()/refreshProfile — este hook NO vuelve a consultarlo por su cuenta
  * (antes lo hacía, y esa segunda consulta corriendo en paralelo era la causa
  * de que la pantalla mostrara primero el precio de cliente normal y luego,
- * un instante después, el precio real del reseller). Solo espera a que
- * useAuth termine de cargar y, si el usuario es reseller, consulta una única
- * vez los precios configurados (defaults + su propia fila).
+ * un instante después, el precio real del reseller).
+ *
+ * Los precios configurados (defaults + fila propia) se leen del store
+ * compartido `resellerPriceStore.ts` — antes este hook los pedía por su
+ * cuenta en cada instancia (una por cada ProductCard/ServiceCard del
+ * catálogo), multiplicando la misma consulta por cada producto en pantalla.
  */
 export default function useResellerPrice(): UseResellerPriceResult {
   const { user, isReseller, loading: authLoading } = useAuth();
@@ -44,6 +47,13 @@ export default function useResellerPrice(): UseResellerPriceResult {
     [demoRows],
   );
 
+  const applySnapshot = useCallback(() => {
+    const snapshot = getResellerPricesSnapshot();
+    if (!snapshot) return;
+    setResellerPrices(snapshot);
+    setPricesLoading(false);
+  }, []);
+
   useEffect(() => {
     if (demoMode) return;
     if (authLoading) {
@@ -57,49 +67,13 @@ export default function useResellerPrice(): UseResellerPriceResult {
       return;
     }
 
-    let isMounted = true;
     setPricesLoading(true);
-
-    const loadResellerPrices = async () => {
-      // Los defaults globales se aplican primero; la fila propia del
-      // reseller (si existe) manda. Un reseller sin fila propia para un
-      // servicio no debe pagar el precio normal de cliente si hay un
-      // default configurado para todos los resellers.
-      const [defaultsRes, overridesRes] = await Promise.all([
-        supabase.from('reseller_price_defaults').select('service_id, custom_price, discount_percent'),
-        supabase
-          .from('reseller_prices')
-          .select('service_id, custom_price, discount_percent')
-          .eq('reseller_id', user.id),
-      ]);
-
-      if (!isMounted) return;
-
-      if (overridesRes.error) {
-        console.error('[useResellerPrice] Failed to load reseller prices', overridesRes.error);
-        setResellerPrices({});
-        setPricesLoading(false);
-        return;
-      }
-      if (defaultsRes.error) {
-        console.error('[useResellerPrice] Failed to load reseller price defaults', defaultsRes.error);
-      }
-
-      setResellerPrices(
-        mergeResellerPriceRows(
-          (defaultsRes.data ?? []) as ResellerPriceOverrideRow[],
-          (overridesRes.data ?? []) as ResellerPriceOverrideRow[],
-        ),
-      );
-      setPricesLoading(false);
-    };
-
-    void loadResellerPrices();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [demoMode, authLoading, user?.id, isReseller]);
+    const unsubscribe = subscribeToResellerPrices(user.id, applySnapshot);
+    // Si el snapshot ya estaba cacheado (otra tarjeta ya lo pidió antes), no
+    // hay notify() que dispare applySnapshot — nos aseguramos de aplicarlo ya.
+    applySnapshot();
+    return unsubscribe;
+  }, [demoMode, authLoading, user?.id, isReseller, applySnapshot]);
 
   const getPrice = useCallback(
     (serviceId: string, regularPrice: number) => {

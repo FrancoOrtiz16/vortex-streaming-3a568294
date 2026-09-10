@@ -33,7 +33,10 @@ export function isSchemaCacheMissingColumnError(error: any) {
   );
 }
 
-async function fetchProfileRecord(userId: string) {
+/** Trae la fila completa de `profiles` de una sola vez — reusar esto en vez
+ * de un `select` propio más `fetchProfileWhatsAppPhone` por separado, que
+ * hace exactamente el mismo `select('*')` por dentro una segunda vez. */
+export async function fetchProfileRecord(userId: string) {
   const { data, error } = await supabase
     .from('profiles')
     .select('*')
