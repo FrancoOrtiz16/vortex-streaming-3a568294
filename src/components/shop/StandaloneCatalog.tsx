@@ -249,6 +249,7 @@ const StandaloneCatalog: React.FC = () => {
 
   useEffect(() => {
     let isMounted = true;
+    let isLoadingCatalog = false;
 
     // silent=true se usa en el auto-refresco cada 30s: solo actualiza los
     // datos en el fondo, sin mostrar el skeleton de carga ni tocar `error`,
@@ -256,6 +257,11 @@ const StandaloneCatalog: React.FC = () => {
     const loadCatalog = async (opts: { silent?: boolean } = {}) => {
       const silent = opts.silent ?? false;
       if (!isMounted) return;
+      // Si el auto-refresco de 30s se dispara mientras la carga anterior
+      // sigue esperando respuesta (ej. la base está lenta), se salta este
+      // ciclo en vez de apilar otro fetch encima.
+      if (isLoadingCatalog) return;
+      isLoadingCatalog = true;
       if (!silent) {
         setLoading(true);
         setError(null);
@@ -268,6 +274,7 @@ const StandaloneCatalog: React.FC = () => {
           setLoading(false);
           setCategoriesLoading(false);
         }
+        isLoadingCatalog = false;
         return;
       }
 
@@ -287,6 +294,7 @@ const StandaloneCatalog: React.FC = () => {
           setLastUpdated(new Date());
         }
       } finally {
+        isLoadingCatalog = false;
         if (isMounted && !silent) {
           setLoading(false);
           setCategoriesLoading(false);

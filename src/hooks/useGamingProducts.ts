@@ -30,6 +30,7 @@ export function useGamingProducts() {
 
   useEffect(() => {
     let isMounted = true;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
     const fetchProducts = async () => {
       if (!isMounted) return;
@@ -78,12 +79,18 @@ export function useGamingProducts() {
     const channel = supabase
       .channel('gaming-products-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gaming_products' }, () => {
-        fetchProducts();
+        // Debounce: una ráfaga de recargas seguidas no debe apilar un fetch
+        // nuevo por cada evento.
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+          if (isMounted) fetchProducts();
+        }, 500);
       })
       .subscribe();
 
     return () => {
       isMounted = false;
+      if (debounceTimer) clearTimeout(debounceTimer);
       supabase.removeChannel(channel);
     };
   }, []);

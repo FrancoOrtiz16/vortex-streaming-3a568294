@@ -26,6 +26,16 @@ self.addEventListener('activate', (event) => {
 const isSupabaseRequest = (url) =>
   url.hostname.endsWith('.supabase.co') || url.hostname.endsWith('.supabase.in');
 
+// Si Postgres tarda de más (ej. un lock), sin esto el fetch queda "pendiente"
+// para siempre y toda la app se ve colgada — se corta y se devuelve 503 en
+// vez de esperar indefinidamente.
+const SUPABASE_TIMEOUT_MS = 15000;
+const fetchWithTimeout = (request, ms) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return fetch(new Request(request, { signal: controller.signal })).finally(() => clearTimeout(timer));
+};
+
 const isStaticAsset = (url) => {
   if (url.origin !== self.location.origin) return false;
   return (
@@ -44,7 +54,7 @@ self.addEventListener('fetch', (event) => {
   // Supabase / API → network-first (no cache fallback for auth/data)
   if (isSupabaseRequest(url)) {
     event.respondWith(
-      fetch(request).catch(
+      fetchWithTimeout(request, SUPABASE_TIMEOUT_MS).catch(
         () => new Response(JSON.stringify({ offline: true }), {
           status: 503,
           headers: { 'Content-Type': 'application/json' },

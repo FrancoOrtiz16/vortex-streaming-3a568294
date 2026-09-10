@@ -49,6 +49,7 @@ export function useGamingSalesData(): GamingSalesTotals {
 
   useEffect(() => {
     let isMounted = true;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
     const fetchGamingSales = async () => {
       const [{ data: ordersData, error: ordersError }, { data: costsData, error: costsError }] = await Promise.all([
@@ -70,14 +71,24 @@ export function useGamingSalesData(): GamingSalesTotals {
 
     void fetchGamingSales();
 
+    const scheduleRefetch = () => {
+      // Debounce: una ráfaga de pedidos gaming seguidos no debe apilar un
+      // fetch nuevo por cada evento.
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        if (isMounted) void fetchGamingSales();
+      }, 500);
+    };
+
     const channel = supabase
       .channel('gaming-sales-totals')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaming_topup_orders' }, fetchGamingSales)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaming_provider_costs' }, fetchGamingSales)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaming_topup_orders' }, scheduleRefetch)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaming_provider_costs' }, scheduleRefetch)
       .subscribe();
 
     return () => {
       isMounted = false;
+      if (debounceTimer) clearTimeout(debounceTimer);
       supabase.removeChannel(channel);
     };
   }, []);

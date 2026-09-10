@@ -35,6 +35,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   const profileCacheRef = useRef<Map<string, ProfileInfo>>(new Map());
   const highlightTimerRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const rowsRef = useRef<ServiceRowData[]>([]);
+  const paymentHistoryDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => { rowsRef.current = rows; }, [rows]);
 
@@ -354,10 +355,16 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     };
 
     const handlePaymentHistoryChange = () => {
-      if (isMountedRef.current) {
-        fetchAll();
-        toast.info('Actividad de pago registrada, tabla actualizada.');
-      }
+      if (!isMountedRef.current) return;
+      // Una compra puede insertar varias filas de payment_history (una por
+      // suscripción/pedido). Sin debounce, una ráfaga de compras seguidas
+      // dispara un fetchAll() completo (pesado: descifra credenciales de
+      // todas las suscripciones) por cada fila, apilando decenas de fetches.
+      if (paymentHistoryDebounceRef.current) clearTimeout(paymentHistoryDebounceRef.current);
+      paymentHistoryDebounceRef.current = setTimeout(() => {
+        if (isMountedRef.current) fetchAll();
+      }, 800);
+      toast.info('Actividad de pago registrada, tabla actualizada.');
     };
 
     channel
@@ -368,6 +375,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
 
     return () => {
       Object.values(highlightTimerRef.current).forEach(clearTimeout);
+      if (paymentHistoryDebounceRef.current) clearTimeout(paymentHistoryDebounceRef.current);
       supabase.removeChannel(channel);
     };
   }, [fetchAll]);

@@ -36,6 +36,9 @@ export function useServices(options: UseServicesOptions = {}) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let isMounted = true;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
     const fetchServices = async () => {
       const loadTimeout = setTimeout(() => {
         if (loading) setLoading(false);
@@ -70,6 +73,7 @@ export function useServices(options: UseServicesOptions = {}) {
           error = fallback.error;
         }
 
+        if (!isMounted) return;
         if (error) {
           console.error('[useServices] Silent error catch:', error);
           setServices([]);
@@ -79,7 +83,7 @@ export function useServices(options: UseServicesOptions = {}) {
       } catch (err) {
         console.error('[useServices] Fetch crash prevented:', err);
       } finally {
-        setLoading(false);
+        if (isMounted) setLoading(false);
         clearTimeout(loadTimeout);
       }
     };
@@ -92,12 +96,19 @@ export function useServices(options: UseServicesOptions = {}) {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'services' },
         () => {
-          fetchServices();
+          // Debounce: una ráfaga de cambios seguidos no debe apilar un fetch
+          // nuevo por cada evento.
+          if (debounceTimer) clearTimeout(debounceTimer);
+          debounceTimer = setTimeout(() => {
+            if (isMounted) fetchServices();
+          }, 500);
         }
       )
       .subscribe();
 
     return () => {
+      isMounted = false;
+      if (debounceTimer) clearTimeout(debounceTimer);
       supabase.removeChannel(channel);
     };
   }, []);

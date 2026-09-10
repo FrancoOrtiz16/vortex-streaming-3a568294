@@ -58,6 +58,7 @@ export function useProducts() {
 
   useEffect(() => {
     let isMounted = true;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
     const fetchProducts = async () => {
       if (!isMounted) return;
@@ -160,12 +161,18 @@ export function useProducts() {
     const channel = supabase
       .channel('products-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, () => {
-        fetchProducts();
+        // Debounce: una ráfaga de compras/cambios seguidos en `services` no
+        // debe apilar un fetch nuevo por cada evento.
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+          if (isMounted) fetchProducts();
+        }, 500);
       })
       .subscribe();
 
     return () => {
       isMounted = false;
+      if (debounceTimer) clearTimeout(debounceTimer);
       supabase.removeChannel(channel);
     };
   }, [retryKey]);

@@ -1163,6 +1163,45 @@ su fallback a `formatDurationLabel()` ya produce "18 meses" sin romperse.
 
 ---
 
+### 2026-09-10 — `lock_timeout` en `claim_stock_unit()` (incidente: web colgada tras varias compras seguidas)
+`claim_stock_unit()` (creada el día anterior en
+`20260909040000_stock_reservations.sql`) hace `select ... for update` sobre
+las filas de `provider_accounts` del servicio comprado, sin ningún límite
+de tiempo de espera. El 2026-09-10, después de una ráfaga de compras
+seguidas (streaming + varios pedidos gaming), la web quedó completamente
+colgada: en el Service Worker (`public/sw.js`) el `fetch(request)` que
+reenvía cada llamada a Supabase tampoco tenía timeout, así que cuando una
+consulta quedó esperando ese lock, la promesa nunca resolvió ni rechazó, y
+el navegador de todo el mundo (no solo de quien compraba) se quedó
+esperando para siempre — varios hooks de la home además re-disparaban su
+fetch en cada evento de Realtime sin debounce, apilando docenas de
+requests duplicados sobre los que ya estaban colgados.
+
+Fix de dos partes:
+- `public/sw.js`: el fetch a Supabase ahora corre con un `AbortController`
+  con timeout de 15s (antes ninguno), devolviendo 503 en vez de colgar la
+  respuesta indefinidamente.
+- `claim_stock_unit()`: se agrega `set lock_timeout to '5s'` a la función,
+  para que si no consigue el lock rápido falle con error en vez de
+  encolarse sin límite. Es seguro: `claimStockUnit()`
+  (`src/lib/shop/stockReservations.ts`) ya trata cualquier error del RPC
+  como "no bloquear la compra por un problema ajeno al stock real" (mismo
+  criterio que ya usaba para errores de red), así que un timeout de lock
+  no puede tumbar un checkout legítimo.
+
+De paso se agregó debounce/guard contra fetches apilados en los hooks que
+se re-disparan por Realtime sobre las mismas tablas: `useProducts.ts`,
+`useGamingProducts.ts`, `useServices.ts`, `useGamingSalesData.ts`,
+`StandaloneCatalog.tsx` (su auto-refresco de 30s) y el `fetchAll()` de
+`useSubscriptionsAdminData.ts` (dispara por cada fila de
+`payment_history`, y una compra inserta varias).
+
+SQL completo (misma función, solo agrega el `set lock_timeout`) en
+`supabase/migrations/20260910000000_claim_stock_unit_lock_timeout.sql` —
+no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
+
+---
+
 **Nota de precisión**: algunas políticas y funciones mencionadas como
 "corregidas" (las RLS de `subscriptions` reescritas el 2026-05-16,
 `get_active_profile_counts_by_email()`, el trigger `validate_order_total()`)
