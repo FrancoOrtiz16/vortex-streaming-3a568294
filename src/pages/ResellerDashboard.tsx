@@ -711,6 +711,43 @@ const ResellerDashboard = () => {
         return;
       }
 
+      // El "cliente" que se ve agrupado en la lista no es una entidad propia:
+      // es puramente el resultado de agrupar suscripciones que comparten el
+      // mismo profile_name (ver el useMemo de `groups`). Si el cliente tiene
+      // más de una suscripción y acá solo se actualiza esta fila, el grupo
+      // queda partido en dos — una tarjeta vieja con el resto de las
+      // suscripciones y el nombre anterior, y una nueva con esta sola
+      // suscripción y el nombre nuevo (el reseller ve esto como "no se
+      // guardó el cambio"). El nombre y el teléfono son conceptualmente del
+      // cliente, no de la suscripción puntual, así que se propagan al resto
+      // de las suscripciones que hoy comparten el mismo grupo. El PIN y el
+      // precio de venta sí son por suscripción (cada servicio puede tener su
+      // propio PIN de perfil y su propio precio) y no se tocan.
+      const previousGroupKey = (sub.profile_name || 'Sin nombre').trim() || 'Sin nombre';
+      const nameChanged = (draft.name.trim() || '') !== (sub.profile_name ?? '').trim();
+      const phoneChanged = trimmedPhone !== (sub.client_phone ?? '').trim();
+      if (nameChanged || phoneChanged) {
+        const siblingIds = subscriptions
+          .filter((s) => s.id !== sub.id && ((s.profile_name || 'Sin nombre').trim() || 'Sin nombre') === previousGroupKey)
+          .map((s) => s.id);
+
+        if (siblingIds.length > 0) {
+          const siblingPatch: { profile_name?: string | null; client_phone?: string | null } = {};
+          if (nameChanged) siblingPatch.profile_name = draft.name.trim() || null;
+          if (phoneChanged) siblingPatch.client_phone = trimmedPhone || null;
+
+          const { error: siblingError } = await supabase
+            .from('subscriptions')
+            .update(siblingPatch)
+            .in('id', siblingIds);
+
+          if (siblingError) {
+            console.error('[ResellerDashboard] Error propagando nombre/teléfono al resto de las suscripciones del cliente:', siblingError);
+            toast.error('Se guardó esta suscripción, pero no se pudo actualizar el nombre/teléfono en el resto de las suscripciones de este cliente.');
+          }
+        }
+      }
+
       setDraftOverrides((prev) => {
         const next = { ...prev };
         delete next[sub.id];
@@ -720,7 +757,7 @@ const ResellerDashboard = () => {
       toast.success('Cambios guardados');
       await loadDashboardData();
     },
-    [drafts, loadDashboardData],
+    [drafts, subscriptions, loadDashboardData],
   );
 
   const handleRenew = useCallback(
