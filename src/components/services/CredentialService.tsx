@@ -31,7 +31,7 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
   triggerLabel = 'Ver credenciales',
   variant = 'button',
 }) => {
-  const { credentials, isLoading, error, refetch } = useCredentialData(subscriptionId);
+  const { credentials, hasCredentials, isLoading, isDecrypting, error, refetch, ensureDecrypted } = useCredentialData(subscriptionId);
   const DIALOG_STATE_KEY = subscriptionId ? `credential_dialog_state_${subscriptionId}_v1` : null;
   const [showPassword, setShowPassword] = useState(() => {
     if (typeof window === 'undefined' || !DIALOG_STATE_KEY) return false;
@@ -87,8 +87,14 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
     }
   }, [DIALOG_STATE_KEY, isOpen, showPassword, showPin]);
 
+  // El descifrado real (RPC, caro) solo se pide cuando el diálogo está
+  // abierto — incluye el caso de reabrir una sesión con el diálogo ya
+  // marcado como abierto en sessionStorage.
+  useEffect(() => {
+    if (isOpen) ensureDecrypted();
+  }, [isOpen, ensureDecrypted]);
+
   // Estados calculados
-  const hasCredentials = credentials?.password_cuenta && credentials.password_cuenta.trim() !== '';
   const daysUntilExpiry = getDaysUntilExpiry(credentials?.next_renewal);
   const isExpired = credentials?.next_renewal ? daysUntilExpiry <= 0 : false;
   const trafficLightStatus = getTrafficLightStatus(credentials?.next_renewal);
@@ -313,6 +319,12 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
                 </div>
               )}
 
+              {isDecrypting && !credentials?.password_cuenta ? (
+                <div className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-black/25 p-6 text-sm text-muted-foreground">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Descifrando credenciales...
+                </div>
+              ) : (
               <div className="overflow-hidden rounded-2xl border border-white/10 bg-black/25">
                 <CredentialField
                   label="Usuario/Correo"
@@ -346,6 +358,7 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
                   icon={Lock}
                 />
               </div>
+              )}
 
               <div className="mt-3 border-t border-white/10 pt-3 text-center">
                 <p className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">
