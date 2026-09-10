@@ -1,7 +1,6 @@
 import { RotateCcw } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
-import { launchSiteTour } from '@/components/onboarding/siteTour';
 
 const STEPS = [
   {
@@ -59,7 +58,14 @@ const HowItWorksSection = () => {
             </button>
             <button
               type="button"
-              onClick={() => launchSiteTour(user?.id ?? null, location.pathname)}
+              onClick={() => {
+                // driver.js (+ su CSS) es pesado y esta sección se renderiza
+                // siempre en la home (no es lazy) — se difiere del bundle
+                // inicial hasta que alguien realmente pide repetir el tour.
+                const userId = user?.id ?? null;
+                const pathname = location.pathname;
+                void import('@/components/onboarding/siteTour').then(({ launchSiteTour }) => launchSiteTour(userId, pathname));
+              }}
               className="flex items-center gap-1.5 rounded-full border border-[#374151] bg-transparent px-5 py-3 text-sm font-semibold text-[#cbd5e1] transition-colors hover:bg-white/5 hover:text-white"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />

@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-import { launchSiteTour } from './siteTour';
 
 const SEEN_KEY = 'vortex_welcome_tour_seen';
 // Mismo cartel de "¿Nuevo por aquí?" que ya mostraba UserMenu.tsx junto al
@@ -86,7 +85,12 @@ export function FirstVisitTourModal() {
   const handleIsNew = () => {
     markSeen();
     setOpen(false);
-    launchSiteTour(user?.id ?? null, location.pathname);
+    // driver.js (+ su CSS) pesa y solo hace falta para esta minoría de
+    // visitantes que confirma que es nueva — se difiere del bundle inicial
+    // en vez de cargarlo siempre para todo el mundo.
+    const userId = user?.id ?? null;
+    const pathname = location.pathname;
+    void import('./siteTour').then(({ launchSiteTour }) => launchSiteTour(userId, pathname));
   };
 
   return (

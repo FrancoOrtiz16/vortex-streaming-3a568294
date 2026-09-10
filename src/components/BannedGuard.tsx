@@ -1,6 +1,5 @@
 import { useAuth } from '@/hooks/useAuth';
 import BannedScreen from './BannedScreen';
-import { motion } from 'framer-motion';
 import { ReactNode } from 'react';
 
 interface BannedGuardProps {
