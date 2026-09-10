@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { Suspense, lazy, useEffect } from "react";
 import { trackPageView } from "@/lib/analytics";
@@ -32,8 +31,6 @@ const KeywordLanding = lazy(() => import("./pages/KeywordLanding"));
 const GameLanding = lazy(() => import("./pages/GameLanding"));
 
 
-const queryClient = new QueryClient();
-
 function AnalyticsTracker() {
   const location = useLocation();
   const { user, loading, isAdmin } = useAuth();
@@ -66,7 +63,6 @@ function AppContent() {
   }, [loading, isAdmin]);
 
   return (
-    <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
         <Sonner />
@@ -159,7 +155,6 @@ function AppContent() {
           <SplashScreen />
         </div>
       </TooltipProvider>
-    </QueryClientProvider>
   );
 }
 
