@@ -1,5 +1,5 @@
 // Vortex Streaming — App shell service worker
-const VERSION = 'vortex-v3';
+const VERSION = 'vortex-v4';
 const APP_SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const CATALOG_CACHE = `${VERSION}-catalog`;
@@ -32,6 +32,14 @@ self.addEventListener('activate', (event) => {
 
 const isSupabaseRequest = (url) =>
   url.hostname.endsWith('.supabase.co') || url.hostname.endsWith('.supabase.in');
+
+// Storage (comprobantes de pago, avatares, etc.): archivos que pueden pesar
+// varios MB y tardar más que una llamada REST/RPC típica en una conexión
+// lenta. El timeout de 15s de SUPABASE_TIMEOUT_MS está pensado para JSON
+// chico — aplicado acá también cortaba subidas que iban a buen puerto,
+// mostrando "Error subiendo comprobante" aunque solo necesitaban más tiempo.
+const isSupabaseStorageRequest = (url) =>
+  isSupabaseRequest(url) && url.pathname.startsWith('/storage/v1/');
 
 // Si Postgres tarda de más (ej. un lock), sin esto el fetch queda "pendiente"
 // para siempre y toda la app se ve colgada — se corta y se devuelve 503 en
@@ -91,6 +99,14 @@ self.addEventListener('fetch', (event) => {
         });
       }
     })());
+    return;
+  }
+
+  // Storage va ANTES del bloque de abajo a propósito: sin esto, matchea
+  // isSupabaseRequest() (mismo hostname) y hereda el timeout de 15s pensado
+  // para REST/RPC. Se deja pasar sin interceptar — el navegador la maneja
+  // con su propio timeout de red, sin el corte artificial.
+  if (isSupabaseStorageRequest(url)) {
     return;
   }
 
