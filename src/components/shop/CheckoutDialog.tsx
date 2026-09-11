@@ -102,7 +102,7 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user, isAdmin } = useAuth();
-  const { items, count, streamingCount, total, discount, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, removeItem, refreshPrices, setPromoOverride } = useCart();
+  const { items, count, streamingCount, promoEligibleCount, total, discount, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, removeItem, refreshPrices, setPromoOverride } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
   const navigate = useNavigate();
@@ -262,11 +262,13 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     const code = promoCodeInput.trim();
     if (!code || !user) return;
     // Los códigos promocionales son solo para compras nuevas, nunca para
-    // renovaciones (streamingCount ya las excluye, ver
-    // getCartStreamingCount() en cartStore.ts). Sin esto, un carrito de solo
+    // renovaciones (promoEligibleCount ya las excluye, ver
+    // getCartPromoEligibleCount() en cartStore.ts — a diferencia de
+    // streamingCount, esta sí cuenta gaming/gift cards, que también reciben
+    // descuento vía getCartDiscount()). Sin esto, un carrito de solo
     // renovaciones igual canjearía el código (gastando el único uso que
     // tiene ese cliente) sin que el descuento termine aplicándose a nada.
-    if (streamingCount <= 0) {
+    if (promoEligibleCount <= 0) {
       toast.error('Los códigos promocionales no aplican a renovaciones. Agrega un servicio nuevo al carrito para poder usarlo.');
       return;
     }

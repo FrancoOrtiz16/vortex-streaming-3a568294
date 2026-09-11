@@ -447,14 +447,26 @@ export function getCartCount() {
  * en el carrito. Un gaming/gift card o una renovación sumados al lado no
  * deben subir a un cliente de la franja "1 producto" (20%) a la de "2+"
  * (30%) — el 20%/30% del código promocional se decide mirando solo esta
- * cantidad. Esta es también la única función que usa el checkout para
- * decidir si hay algo elegible para un código promocional: un carrito de
- * solo renovaciones da 0 acá (ver handleApplyPromo en CheckoutDialog.tsx). */
+ * cantidad. Para saber si hay algo elegible para un código promocional en
+ * general (incluye gaming/gift card, ver getCartDiscount()) usar
+ * getCartPromoEligibleCount() en su lugar. */
 export function getCartStreamingCount() {
   return cartItems.reduce(
     (sum, i) => (i.product.product_type === 'gaming_topup' || i.product.renewal ? sum : sum + i.quantity),
     0,
   );
+}
+
+/** Cantidad de productos en el carrito a los que SÍ se les puede aplicar un
+ * código promocional / crédito acumulado: todo menos renovaciones (streaming
+ * nuevo Y gaming/gift card, ver getCartDiscount() donde ambos reciben
+ * descuento — gaming/gift card topado a GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE).
+ * Un carrito de solo renovaciones da 0 acá; un carrito de solo gift card (sin
+ * ninguna renovación) NO debe dar 0 — antes se usaba getCartStreamingCount()
+ * para este gate y eso bloqueaba mal ese caso, mostrando "no aplica a
+ * renovaciones" en un carrito que no tenía ninguna. */
+export function getCartPromoEligibleCount() {
+  return cartItems.reduce((sum, i) => (i.product.renewal ? sum : sum + i.quantity), 0);
 }
 
 export function subscribeCart(listener: () => void) {
