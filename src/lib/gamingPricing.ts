@@ -7,8 +7,8 @@ import { applyGamingResellerPriceEntry, mergeGamingResellerPriceRows, type Gamin
  * el margen ya es más ajustado que en streaming, así que un 20-30% de código
  * encima lo deja negativo. Streaming no pasa por esta función y sigue
  * recibiendo el % completo. Único valor compartido con `cartStore.ts` y
- * `CheckoutDialog.tsx` para que el carrito muestre lo mismo que termina
- * cobrando `resolveLegitimateGamingUnitPrice`.
+ * `CheckoutDialog/submitOrder.ts` para que el carrito muestre lo mismo que
+ * termina cobrando `resolveLegitimateGamingUnitPrice`.
  */
 export const GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE = 5;
 

@@ -277,8 +277,8 @@ export function clearCart() {
   const cleared = cartItems;
   cartItems = [];
   promoOverride = null;
-  // Cubre tanto un vaciado manual como el clear() que corre CheckoutDialog.tsx
-  // al confirmar una compra exitosa — la reserva temporal ya no hace falta,
+  // Cubre tanto un vaciado manual como el clear() que corre CheckoutDialog/
+  // index.tsx al confirmar una compra exitosa — la reserva temporal ya no hace falta,
   // la venta real es la que ahora cuenta en el stock.
   cleared.forEach(i => { void releaseStockReservation(i.product.name); });
   persistCart();

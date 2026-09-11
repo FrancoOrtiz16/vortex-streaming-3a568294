@@ -1,0 +1,441 @@
+import type { User } from '@supabase/supabase-js';
+import { supabase } from '@/integrations/supabase/client';
+import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/subscriptionManager';
+import { createGamingTopupOrder } from '@/lib/gamingTopupManager';
+import { GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE } from '@/lib/gamingPricing';
+import { formatDurationLabel } from '@/lib/durationVariants';
+import { getWhatsAppUrl } from '@/lib/whatsapp';
+import { redeemPromoCode, consumeOwnerPendingDiscount } from '@/lib/promoCodes';
+import type { CartItem } from '@/store/cartStore';
+import type { PaymentMethod as PMType } from '../PaymentMethods';
+import type { AppliedPromo } from './usePromoCode';
+import { buildCheckoutConfirmationMessage } from './checkoutWhatsappMessage';
+
+/** Se lanza cuando falla algo a mitad de la creación del pedido. Carga las
+ * cart_key de los ítems que sí se llegaron a comprar antes del error, para
+ * que quien la capture pueda sacarlos del carrito (un reintento no debe
+ * volver a crear una segunda instancia del mismo producto). */
+export class CheckoutSubmissionError extends Error {
+  succeededItemKeys: Set<string>;
+  constructor(message: string, succeededItemKeys: Set<string>) {
+    super(message);
+    this.name = 'CheckoutSubmissionError';
+    this.succeededItemKeys = succeededItemKeys;
+  }
+}
+
+export interface SubmitCheckoutOrderParams {
+  user: User;
+  isAdmin: boolean;
+  isReseller: boolean;
+  items: CartItem[];
+  total: number;
+  receiptUrl: string;
+  selectedMethod: PMType;
+  profilePhone: string | null;
+  appliedPromo: AppliedPromo | null;
+  ownerPendingDiscount: number;
+  /** Solo productos streaming nuevos — misma franja que usó la vista previa
+   * del código, para que el % canjeado acá coincida con el que se le mostró
+   * al cliente al aplicarlo (ver usePromoCode.ts). */
+  streamingCount: number;
+  isVES: boolean;
+  totalConvertedAmount: number;
+  safeExchangeRate: number;
+}
+
+export interface SubmitCheckoutOrderResult {
+  whatsappUrl: string;
+}
+
+const cartItemKey = (item: { product: { cart_key?: string; id: string } }) => item.product.cart_key ?? item.product.id;
+
+/**
+ * Crea la orden, procesa cada ítem del carrito (suscripciones nuevas,
+ * recargas gaming, renovaciones), canjea el código promocional/crédito
+ * acumulado si corresponde, registra el historial de pago y arma el mensaje
+ * de WhatsApp de confirmación. Si algo falla a mitad de camino, borra la
+ * orden huérfana y relanza un CheckoutSubmissionError con lo que sí se
+ * llegó a comprar, para que el llamador pueda sacarlo del carrito.
+ */
+export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Promise<SubmitCheckoutOrderResult> {
+  const {
+    user, isAdmin, isReseller, items, total, receiptUrl, selectedMethod, profilePhone,
+    appliedPromo, ownerPendingDiscount, streamingCount, isVES, totalConvertedAmount, safeExchangeRate,
+  } = params;
+
+  let createdOrderIdForCleanup: string | null = null;
+  const succeededItemKeys = new Set<string>();
+
+  try {
+    console.debug('[Checkout] Starting order creation');
+
+    // Step 1: Create order
+    const formatDurationForOrder = (days?: number) => formatDurationLabel(days ?? 30);
+    // `total` ya refleja el precio de reseller correcto: cada item se agrega
+    // al carrito con getResellerPrice ya aplicado (o se corrige antes de
+    // pagar vía refreshPrices/getResellerPrice), y el descuento automático
+    // por cantidad -si corresponde a resellers- ya está restado. Antes acá
+    // se recalculaba aparte con getResellerPrice(item.product.id,
+    // item.product.price), lo que podía descontar dos veces (el precio ya
+    // venía ajustado) y siempre ignoraba el descuento por cantidad,
+    // cobrándole de más al reseller sin que el total mostrado en pantalla
+    // coincidiera con el enviado.
+    const orderTotal = total;
+    const orderNotes = isReseller ? `reseller_price:${Number(orderTotal.toFixed(2))}` : undefined;
+
+    // Código promocional o crédito acumulado del dueño de un código: nunca
+    // para resellers (ya compran a su propio precio configurado).
+    const effectiveDiscountPercentage = isReseller
+      ? null
+      : appliedPromo
+        ? appliedPromo.discountPercentage
+        : (ownerPendingDiscount > 0 ? ownerPendingDiscount : null);
+
+    const productNames = items
+      .map(i => i.product.renewal
+        ? `${i.product.name} (Renovación: ${i.product.unique_service_id || i.product.subscription_id}) x${i.quantity}`
+        : `${i.product.name}${i.product.duration_days ? ` (${formatDurationForOrder(i.product.duration_days)})` : ''} x${i.quantity}`
+      )
+      .join(', ');
+    const orderPayload = {
+      user_id: user.id,
+      customer_email: user.email || '',
+      product_name: productNames,
+      total: orderTotal,
+      status: 'pending',
+      notes: orderNotes,
+      // Se manda ya en el insert inicial (no solo en el UPDATE de auditoría
+      // de más abajo, tras canjear el código): si el trigger que valida
+      // `total` contra el catálogo mira estas columnas para saber que debe
+      // esperar un total con descuento, encontrarlas en NULL en este insert
+      // rechaza cualquier compra con código promocional o crédito
+      // acumulado del dueño de un código, aunque el total enviado sea el
+      // correcto.
+      promo_code_id: appliedPromo?.codeId ?? null,
+      promo_discount_percentage: effectiveDiscountPercentage,
+    } as any;
+    const { data: orderData, error: orderErr } = await supabase
+      .from('orders')
+      .insert(orderPayload)
+      .select('id')
+      .maybeSingle();
+
+    if (orderErr) {
+      throw new Error(`Order error: ${orderErr.message}`);
+    }
+    const createdOrderId: string | null = (orderData as { id: string } | null)?.id ?? null;
+    createdOrderIdForCleanup = createdOrderId;
+    console.debug('[Checkout] Order created');
+
+    // Step 2: Procesar cada item del carrito.
+    // - Renovaciones: actualizar la suscripción existente.
+    // - Compras nuevas: crear SIEMPRE una fila independiente por unidad (multi-instancia).
+    // ⭐ RULE: Asociar receipt a cada suscripción creada en esta transacción
+    const renewalItems = items.filter(i => i.product.renewal && i.product.subscription_id);
+    const newOrderItems = items.filter(i => !i.product.renewal);
+    const gamingItems = newOrderItems.filter(i => i.product.product_type === 'gaming_topup');
+    const newStreamingItems = newOrderItems.filter(i => i.product.product_type !== 'gaming_topup');
+
+    // Sesión/rol admin/teléfono son los mismos para todo este checkout —
+    // resolverlos una vez acá evita que createNewSubscriptionInstance/
+    // createGamingTopupOrder repitan esas 3 consultas por cada unidad de
+    // cantidad de cada ítem (ya se validó hasPhone antes de llegar a este
+    // punto, así que el teléfono ya está confirmado).
+    const precheckedAuth = { currentUserId: user.id, isAdmin, hasPhone: Boolean(profilePhone) };
+
+    const createdSubscriptionIds: string[] = [];
+    // Precio real de cada suscripción creada (el que confirmó el trigger del
+    // servidor, no el total del carrito) — antes payment_history.amount
+    // guardaba el total COMPLETO del carrito en cada fila, así que un
+    // pedido de 3 ítems dejaba 3 filas afirmando cada una haber cobrado el
+    // total entero.
+    const subscriptionAmountById: Record<string, number> = {};
+
+    for (const item of newStreamingItems) {
+      for (let i = 0; i < item.quantity; i++) {
+        const sentCustomPrice = effectiveDiscountPercentage !== null
+          ? Number((item.product.price * (1 - effectiveDiscountPercentage / 100)).toFixed(2))
+          : null;
+        const { data: subData, error: insertError } = await createNewSubscriptionInstance({
+          userId: user.id,
+          serviceName: item.product.name,
+          serviceId: item.product.id,
+          status: 'pending_approval',
+          durationDays: item.product.duration_days ?? 30,
+          receiptUrl: receiptUrl,
+          requestedEmail: item.product.email,
+          customPrice: sentCustomPrice,
+          discountPercentage: effectiveDiscountPercentage,
+          promoCodeId: appliedPromo?.codeId ?? null,
+          precheckedAuth,
+        });
+        if (insertError) {
+          throw new Error(`No se pudo crear la suscripción: ${insertError.message}`);
+        }
+        if (subData?.id) {
+          createdSubscriptionIds.push(subData.id);
+          subscriptionAmountById[subData.id] = Number((subData as { custom_price?: number | null }).custom_price ?? sentCustomPrice ?? item.product.price);
+
+          // If this item is a combo service, create combo_subscription_items rows
+          // so the admin modal and client dashboard can show per-service credentials.
+          try {
+            const { data: serviceInfo } = await supabase
+              .from('services')
+              .select('id, category')
+              .eq('id', item.product.id)
+              .maybeSingle();
+
+            if (serviceInfo?.category === 'Combos' && serviceInfo?.id) {
+              const { data: comboItemsData } = await supabase
+                .from('combo_items')
+                .select('included_service_id')
+                .eq('combo_service_id', serviceInfo.id)
+                .order('sort_order', { ascending: true });
+
+              const includedServiceIds = (comboItemsData || [])
+                .map((ci: any) => ci.included_service_id)
+                .filter(Boolean);
+
+              if (includedServiceIds.length > 0) {
+                const { data: includedServices } = await supabase
+                  .from('services')
+                  .select('id, name')
+                  .in('id', includedServiceIds);
+
+                const serviceById = (includedServices || []).reduce(
+                  (acc: Record<string, { id: string; name: string }>, s: any) => {
+                    if (s?.id) acc[s.id] = s;
+                    return acc;
+                  },
+                  {},
+                );
+
+                const comboRows = includedServiceIds.map((svcId: string, index: number) => ({
+                  subscription_id: subData.id,
+                  service_id: svcId,
+                  service_name: serviceById[svcId]?.name ?? '',
+                  sort_order: index,
+                }));
+
+                const { error: comboInsertError } = await supabase
+                  .from('combo_subscription_items')
+                  .insert(comboRows);
+
+                if (comboInsertError) {
+                  console.warn('[Checkout] combo_subscription_items insert warning:', comboInsertError.message);
+                } else {
+                  console.debug('[Checkout] Combo items created for subscription:', subData.id, '| Services:', comboRows.map(r => r.service_name).join(', '));
+                }
+              }
+            }
+          } catch (comboErr) {
+            console.warn('[Checkout] Error creating combo items (non-fatal):', comboErr);
+          }
+        }
+      }
+      // Todas las unidades de este ítem se crearon sin errores: si algo
+      // falla más adelante (otro ítem, el canje del código, etc.), este ya
+      // no debe volver a comprarse en un reintento.
+      succeededItemKeys.add(cartItemKey(item));
+    }
+
+    // Recargas gaming: cada unidad es un pedido independiente (sin credenciales
+    // ni vigencia), entregado manualmente por el admin al Player ID indicado.
+    const createdGamingOrderIds: string[] = [];
+    const gamingOrderAmountById: Record<string, number> = {};
+
+    for (const item of gamingItems) {
+      // Toda recarga gaming (topup o gift card) ya tiene margen más ajustado
+      // que streaming: un código promocional completo (20-30%) encima lo
+      // deja negativo, así que acá se topa igual que hace
+      // `resolveLegitimateGamingUnitPrice` al recalcular el precio real —
+      // si no, el pedido se crea con un precio que el servidor va a
+      // rechazar por no coincidir. Este loop ya son solo items gaming
+      // (`gamingItems`), streaming se procesa aparte arriba sin este tope.
+      const itemDiscountPercentage = effectiveDiscountPercentage !== null
+        ? Math.min(effectiveDiscountPercentage, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE)
+        : null;
+
+      for (let i = 0; i < item.quantity; i++) {
+        const sentGamingCustomPrice = itemDiscountPercentage !== null
+          ? Number((item.product.price * (1 - itemDiscountPercentage / 100)).toFixed(2))
+          : null;
+        const { data: gamingOrderData, error: gamingInsertError } = await createGamingTopupOrder({
+          userId: user.id,
+          gamingProductId: item.product.gaming_product_id!,
+          productName: item.product.name,
+          playerId: item.product.player_id,
+          serverId: item.product.server_id,
+          email: item.product.email,
+          category: item.product.gaming_category,
+          unitPrice: item.product.price,
+          customPrice: sentGamingCustomPrice,
+          receiptUrl,
+          expectedDiscountPercentage: itemDiscountPercentage,
+          promoCodeId: appliedPromo?.codeId ?? null,
+          precheckedAuth,
+        });
+        if (gamingInsertError) {
+          throw new Error(`No se pudo crear el pedido de recarga: ${gamingInsertError.message}`);
+        }
+        if (gamingOrderData?.id) {
+          createdGamingOrderIds.push(gamingOrderData.id);
+          const confirmedAmount = (gamingOrderData as { custom_price?: number | null; unit_price?: number | null }).custom_price
+            ?? (gamingOrderData as { custom_price?: number | null; unit_price?: number | null }).unit_price
+            ?? sentGamingCustomPrice
+            ?? item.product.price;
+          gamingOrderAmountById[gamingOrderData.id] = Number(confirmedAmount);
+        }
+      }
+      succeededItemKeys.add(cartItemKey(item));
+    }
+
+    // Canje del código promocional o consumo del crédito acumulado: se hace
+    // SOLO acá, después de que las suscripciones/pedidos ya se crearon con
+    // éxito, para no gastar un uso (ni el crédito del dueño) en una compra
+    // que nunca llegó a completarse.
+    let promoAuditCodeId: string | null = null;
+    let promoAuditDiscountPercentage: number | null = null;
+    let ownerCreditConsumedPercentage: number | null = null;
+
+    if (!isReseller && appliedPromo && createdOrderId) {
+      // Mismo criterio que en la vista previa: la franja depende solo de
+      // los productos streaming, para que el % canjeado acá coincida con
+      // el que se le mostró al cliente al aplicar el código.
+      const redeemResult = await redeemPromoCode(appliedPromo.code, user.id, createdOrderId, streamingCount);
+      if ('error' in redeemResult) {
+        console.warn('[Checkout] No se pudo registrar el canje del código promocional:', redeemResult.error);
+      } else {
+        promoAuditCodeId = redeemResult.promoCodeId;
+        promoAuditDiscountPercentage = redeemResult.discountPercentage;
+      }
+    } else if (!isReseller && ownerPendingDiscount > 0) {
+      const consumed = await consumeOwnerPendingDiscount(user.id);
+      if (consumed > 0) ownerCreditConsumedPercentage = consumed;
+    }
+
+    if (createdOrderId && (promoAuditCodeId || promoAuditDiscountPercentage !== null || ownerCreditConsumedPercentage !== null)) {
+      const { error: promoUpdateErr } = await supabase
+        .from('orders')
+        .update({
+          promo_code_id: promoAuditCodeId,
+          promo_discount_percentage: promoAuditDiscountPercentage,
+          owner_credit_consumed_percentage: ownerCreditConsumedPercentage,
+        } as any)
+        .eq('id', createdOrderId);
+      if (promoUpdateErr) {
+        console.warn('[Checkout] No se pudo guardar la auditoría de promoción en la orden:', promoUpdateErr.message);
+      }
+    }
+
+    // Create payment_history entry for EACH suscripción/pedido en esta transacción
+    // This ensures audit trail is complete and each item can be linked to receipt
+    try {
+      const paymentHistoryNotes = JSON.stringify({
+        payment_currency: isVES ? 'VES' : 'USD',
+        total_usd: total,
+        total_ves: isVES ? parseFloat(totalConvertedAmount.toFixed(2)) : null,
+        exchange_rate: isVES ? safeExchangeRate : null,
+        transaction_type: 'multi_purchase',
+        total_subscriptions: createdSubscriptionIds.length,
+        total_gaming_orders: createdGamingOrderIds.length,
+      });
+
+      const amount = isVES ? parseFloat(totalConvertedAmount.toFixed(2)) : total;
+      // Monto por fila: el precio real de ESE ítem (ya convertido a VES si
+      // corresponde), no el total del carrito completo repetido en cada
+      // una — antes un pedido de 3 ítems dejaba 3 filas de payment_history
+      // afirmando cada una haber cobrado el total entero.
+      const toRowAmount = (usdAmount: number) => isVES ? parseFloat((usdAmount * safeExchangeRate).toFixed(2)) : parseFloat(usdAmount.toFixed(2));
+
+      // Create a payment history entry for each subscription/gaming order.
+      // If none were created (e.g., renewals only), create a single entry.
+      const promoAuditFields = {
+        promo_code_id: promoAuditCodeId,
+        promo_discount_percentage: promoAuditDiscountPercentage,
+        owner_credit_consumed_percentage: ownerCreditConsumedPercentage,
+      };
+      const paymentHistoryEntries = [
+        ...createdSubscriptionIds.map(subId => ({
+          subscription_id: subId,
+          user_id: user.id,
+          amount: toRowAmount(subscriptionAmountById[subId] ?? total),
+          receipt_url: receiptUrl,
+          method: selectedMethod?.method_name || null,
+          notes: paymentHistoryNotes,
+          status: 'pending_approval',
+          ...promoAuditFields,
+        })),
+        ...createdGamingOrderIds.map(orderId => ({
+          gaming_order_id: orderId,
+          user_id: user.id,
+          amount: toRowAmount(gamingOrderAmountById[orderId] ?? total),
+          receipt_url: receiptUrl,
+          method: selectedMethod?.method_name || null,
+          notes: paymentHistoryNotes,
+          status: 'pending_approval',
+          ...promoAuditFields,
+        })),
+      ];
+
+      if (paymentHistoryEntries.length === 0) {
+        paymentHistoryEntries.push({
+          subscription_id: null,
+          user_id: user.id,
+          amount,
+          receipt_url: receiptUrl,
+          method: selectedMethod?.method_name || null,
+          notes: paymentHistoryNotes,
+          status: 'pending_approval',
+          ...promoAuditFields,
+        } as any);
+      }
+
+      const { error: phErr } = await supabase.from('payment_history').insert(paymentHistoryEntries as any);
+      if (phErr) console.warn('[Checkout] payment_history insert warning:', phErr.message);
+    } catch (phErr) {
+      console.warn('[Checkout] payment_history insert failed:', phErr);
+    }
+
+    for (const item of renewalItems) {
+      const subscriptionId = item.product.subscription_id!;
+      const { error: updateError } = await renewExistingSubscription(subscriptionId);
+      if (updateError) {
+        throw new Error(`Renewal update error: ${updateError.message}`);
+      }
+    }
+
+    // Refresh Supabase session to recognize new permissions
+    await supabase.auth.refreshSession();
+
+    // Step 3: Build the WhatsApp confirmation message
+    const message = await buildCheckoutConfirmationMessage({
+      user,
+      isVES,
+      total,
+      totalConvertedAmount,
+      renewalItems,
+      newStreamingItems,
+      gamingItems,
+    });
+
+    return { whatsappUrl: getWhatsAppUrl(message) };
+  } catch (err: unknown) {
+    const errorMessage = err instanceof Error ? err.message : 'Error desconocido';
+    console.error('[Checkout] Error:', err);
+
+    // La orden ya insertada no tiene ninguna fila que la referencie por FK
+    // (subscriptions/gaming_topup_orders no guardan order_id), así que
+    // borrarla acá es seguro y evita dejarla huérfana en 'pending' sin
+    // nada asociado, imposible de aprobar desde el admin.
+    if (createdOrderIdForCleanup) {
+      const { error: cleanupErr } = await supabase.from('orders').delete().eq('id', createdOrderIdForCleanup);
+      if (cleanupErr) {
+        console.warn('[Checkout] No se pudo limpiar la orden huérfana tras el error:', cleanupErr.message);
+      }
+    }
+
+    throw new CheckoutSubmissionError(errorMessage, succeededItemKeys);
+  }
+}

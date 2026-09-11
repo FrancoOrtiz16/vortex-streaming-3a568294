@@ -1,0 +1,112 @@
+import type { User } from '@supabase/supabase-js';
+import { supabase } from '@/integrations/supabase/client';
+import { formatDurationLabel } from '@/lib/durationVariants';
+import type { CartItem } from '@/store/cartStore';
+
+interface BuildConfirmationMessageParams {
+  user: User;
+  isVES: boolean;
+  total: number;
+  totalConvertedAmount: number;
+  renewalItems: CartItem[];
+  newStreamingItems: CartItem[];
+  gamingItems: CartItem[];
+}
+
+/** Arma el mensaje de WhatsApp que confirma el pedido recién creado — un
+ * detalle por servicio si son solo renovaciones, o un resumen de la compra
+ * (streaming + recargas gaming) en cualquier otro caso. */
+export async function buildCheckoutConfirmationMessage({
+  user,
+  isVES,
+  total,
+  totalConvertedAmount,
+  renewalItems,
+  newStreamingItems,
+  gamingItems,
+}: BuildConfirmationMessageParams): Promise<string> {
+  let displayName = user.user_metadata?.display_name || 'Cliente';
+  try {
+    const { data: profileData } = await supabase
+      .from('profiles')
+      .select('display_name')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (profileData?.display_name) {
+      displayName = profileData.display_name;
+    } else if (!user.user_metadata?.display_name) {
+      displayName = user.email?.split('@')[0] || 'Cliente';
+    }
+  } catch {
+    // non-fatal: keep fallback name
+  }
+
+  const hasOnlyRenewals = newStreamingItems.length === 0 && gamingItems.length === 0 && renewalItems.length > 0;
+
+  if (hasOnlyRenewals) {
+    const renewalDetailsArr = await Promise.all(
+      renewalItems.map(async (item, idx) => {
+        const serviceName = item.product.name;
+        const durationDays = item.product.duration_days ?? 30;
+        const durationLabel = formatDurationLabel(durationDays);
+
+        let credentialEmail = 'Pendiente';
+        if (item.product.subscription_id) {
+          try {
+            const { data: credData } = await supabase.rpc('get_subscription_credentials', {
+              _subscription_id: item.product.subscription_id,
+            });
+            const row = Array.isArray(credData) ? credData[0] : credData;
+            if (row?.credential_email) {
+              credentialEmail = row.credential_email;
+            }
+          } catch {
+            // non-fatal: keep 'Pendiente'
+          }
+        }
+
+        return `🎬 Servicio (${idx + 1}/${renewalItems.length}): ${serviceName}\n📧 Correo: ${credentialEmail}\n🗓️ Tiempo: ${durationLabel}\n📌 Comprobante: Pendiente`;
+      })
+    );
+
+    const renewalDetails = renewalDetailsArr.join('\n\n');
+
+    return `♻️ ¡RENOVACIÓN PENDIENTE! ♻️
+
+Hola Vortex, mi renovación se ha procesado.
+
+📌 DETALLE DEL SERVICIO:
+${renewalDetails}`;
+  }
+
+  // Format new purchase message without a receipt link
+  const serviceList = newStreamingItems
+    .map(item => `${item.product.name} x${item.quantity}`)
+    .join(', ');
+
+  const gamingList = gamingItems
+    .map(item => {
+      const identifiers = [
+        item.product.player_id ? `ID: ${item.product.player_id}` : null,
+        item.product.server_id ? `Servidor: ${item.product.server_id}` : null,
+        item.product.email ? `Correo: ${item.product.email}` : null,
+      ].filter(Boolean).join(' · ');
+      return `${item.product.name} → ${identifiers} x${item.quantity}`;
+    })
+    .join('\n');
+
+  const monto = isVES
+    ? `Bs ${totalConvertedAmount.toFixed(2)}`
+    : `$${total.toFixed(2)}`;
+
+  const comprobante = '\n📌 Comprobante: Cargado ✅';
+
+  const gamingBlock = gamingItems.length > 0 ? `\n🎮 *Recargas gaming:*\n${gamingList}` : '';
+
+  return `🛒 *NUEVA COMPRA RECIBIDA*
+
+👤 *Cliente:* ${displayName}
+📺 *Servicio:* ${serviceList || 'Ver detalle abajo'}${gamingBlock}
+💰 *Monto:* ${monto}
+${comprobante}`;
+}
