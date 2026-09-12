@@ -27,6 +27,7 @@ const emptyService: EditableService = {
   image_url: '',
   badge: null,
   plan_type: '1 Mes',
+  duration_days: planTypeToDays('1 Mes'),
   is_available: true,
   sort_order: 0,
   group_name: null,

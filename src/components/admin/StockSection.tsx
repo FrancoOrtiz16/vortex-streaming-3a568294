@@ -291,7 +291,7 @@ export function StockSection() {
         toast.error(getProviderAccountResyncFeedbackMessage(0));
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al repartir la contraseña';
+      const message = err instanceof Error ? err.message : 'Error al repartir las credenciales';
       toast.error(message);
     }
   };
@@ -635,7 +635,7 @@ export function StockSection() {
                               type="button"
                               onClick={() => handleResyncPassword(acc)}
                               className="icon-btn"
-                              title="Repartir contraseña ahora"
+                              title="Repartir correo y contraseña ahora"
                             >
                               <Send className="w-4 h-4" />
                             </button>
@@ -735,7 +735,7 @@ export function StockSection() {
                 )}
 
                 <div className="mt-3 flex items-center justify-end gap-2">
-                  <button type="button" onClick={() => handleResyncPassword(acc)} className="icon-btn" title="Repartir contraseña ahora">
+                  <button type="button" onClick={() => handleResyncPassword(acc)} className="icon-btn" title="Repartir correo y contraseña ahora">
                     <Send className="w-4 h-4" />
                   </button>
                   <button type="button" onClick={() => handleEdit(acc)} className="icon-btn" title="Editar cuenta">

@@ -81,7 +81,7 @@ async function fetchAndCache(variant: ServicesVariant): Promise<void> {
         fallbackQuery = fallbackQuery.eq('is_available', true).eq('is_upcoming', false);
       }
       const fallback = await fallbackQuery;
-      data = (fallback.data ?? []).map((row) => ({ ...row, is_renewable: true }));
+      data = ((fallback.data ?? []) as unknown as Array<Record<string, unknown>>).map((row) => ({ ...row, is_renewable: true }));
       error = fallback.error;
     }
 
