@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { getDaysUntilExpiry, formatUTCDateLong, isFrozenSubscriptionStatus } from '@/lib/trafficLightUtils';
 import { supabase } from '@/integrations/supabase/client';
 import { isUserReseller } from '@/lib/userRoles';
+import { pickMessagingPhone } from '@/lib/messagingPhone';
 import type { ServiceRowData } from '@/types/serviceRowData';
 
 export type UserGroup = {
@@ -315,12 +316,16 @@ export function UserSubscriptionGroupComponent({
                                     + '📌 Gracias por su tiempo. 🙌';
                                 }
 
-                                // Prioriza el teléfono de ESTA suscripción (client_phone) por sobre
-                                // el de la cuenta (phone/profile_phone) — necesario porque, con una
-                                // cuenta genérica usada para clientes sin registro propio, el
-                                // teléfono real del comprador solo puede venir de client_phone
-                                // (mismo criterio que ya usa EditSubscriptionModal.getMessagingPhone()).
-                                const rawPhone = sub.client_phone || sub.phone || sub.profile_phone || null;
+                                // Regla compartida con EditSubscriptionModal
+                                // (src/lib/messagingPhone.ts): client_phone solo manda
+                                // para la cuenta especializada; a un reseller siempre se
+                                // le escribe a su propio teléfono, no al de su cliente.
+                                const rawPhone = pickMessagingPhone({
+                                  ownerEmail: group.email,
+                                  ownerIsReseller: isReseller,
+                                  clientPhone: sub.client_phone,
+                                  accountPhone: sub.phone || sub.profile_phone,
+                                });
                                 const encoded = encodeURIComponent(message);
 
                                 const normalizePhone = (raw: string): string => {

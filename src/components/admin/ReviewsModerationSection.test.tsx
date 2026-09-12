@@ -9,18 +9,28 @@ const mockDelete = vi.fn();
 const mockOrder = vi.fn();
 const mockIn = vi.fn();
 
-vi.mock('@/integrations/supabase/client', () => ({
-  supabase: {
-    from: vi.fn(() => ({
-      select: mockSelect,
-      update: mockUpdate,
-      delete: mockDelete,
-      eq: mockEq,
-      order: mockOrder,
-      in: mockIn,
-    })),
-  },
-}));
+vi.mock('@/integrations/supabase/client', () => {
+  // El canal de tiempo real (useRealtimeRefresh) también se monta en esta
+  // sección, así que el mock necesita channel/removeChannel.
+  const channel = {
+    on: vi.fn(() => channel),
+    subscribe: vi.fn(() => channel),
+  };
+  return {
+    supabase: {
+      from: vi.fn(() => ({
+        select: mockSelect,
+        update: mockUpdate,
+        delete: mockDelete,
+        eq: mockEq,
+        order: mockOrder,
+        in: mockIn,
+      })),
+      channel: vi.fn(() => channel),
+      removeChannel: vi.fn(),
+    },
+  };
+});
 
 vi.mock('sonner', () => ({
   toast: {

@@ -8,6 +8,8 @@ import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import type { ServiceRowData } from '@/types/serviceRowData';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { useServices } from '@/hooks/useServices';
+import { pickMessagingPhone } from '@/lib/messagingPhone';
+import { isUserReseller } from '@/lib/userRoles';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { isValidWhatsAppFormat, normalizeWhatsAppPhone } from '@/components/reseller/resellerUtils';
 
@@ -69,6 +71,9 @@ export function EditSubscriptionModal({
   const [loadingSiblings, setLoadingSiblings] = useState(false);
   const [changingPlanId, setChangingPlanId] = useState<string | null>(null);
   const [phone, setPhone] = useState<string | null>(null);
+  // La cuenta dueña de la suscripción es un reseller: en ese caso siempre
+  // se le escribe a su propio teléfono, nunca al de su cliente final.
+  const [ownerIsReseller, setOwnerIsReseller] = useState(false);
   // Teléfono propio de esta suscripción (subscriptions.client_phone) — igual
   // que en el dashboard de resellers, independiente del teléfono de la
   // cuenta (`profiles.phone`, arriba). Existe para clientes que compran sin
@@ -229,9 +234,11 @@ export function EditSubscriptionModal({
 
       const fetchPhone = async () => {
         try {
+          void isUserReseller(subscription.user_id).then(setOwnerIsReseller);
+
           const { data, error } = await supabase
             .from('profiles')
-            .select('phone, display_name')
+            .select('phone, profile_phone, display_name')
             .eq('user_id', subscription.user_id)
             .single();
 
@@ -240,8 +247,8 @@ export function EditSubscriptionModal({
             return;
           }
 
-          if (data?.phone) {
-            setPhone(data.phone);
+          if (data?.phone || data?.profile_phone) {
+            setPhone(data.phone || data.profile_phone);
           }
 
           if (data?.display_name) {
@@ -398,6 +405,7 @@ export function EditSubscriptionModal({
       fetchProviderCatalog();
     } else {
       setPhone(null);
+      setOwnerIsReseller(false);
       setClientPhone('');
       setClientDisplayName(null);
       setReposicionStartedAt(null);
@@ -596,21 +604,22 @@ export function EditSubscriptionModal({
     return cleaned;
   };
 
-  // Teléfono a usar para mandar WhatsApp: prioriza el de la suscripción
-  // (client_phone, el que carga el admin acá o un reseller desde su panel)
-  // por sobre el de la cuenta (profiles.phone) — necesario porque, con una
-  // cuenta genérica para clientes sin registro, el teléfono real del
-  // comprador solo puede venir de client_phone.
+  // Teléfono a usar para mandar WhatsApp — regla compartida con el listado
+  // de suscripciones (src/lib/messagingPhone.ts): client_phone solo manda
+  // para la cuenta especializada de clientes sin registro; si la cuenta es
+  // de un reseller, siempre se le escribe a su propio teléfono.
   const getMessagingPhone = (): string | null => {
-    const trimmedClientPhone = clientPhone.trim();
-    if (trimmedClientPhone) {
-      return isValidWhatsAppFormat(trimmedClientPhone) ? normalizeWhatsAppPhone(trimmedClientPhone) : null;
+    const chosen = pickMessagingPhone({
+      ownerEmail: subscription?.profile_email,
+      ownerIsReseller,
+      clientPhone,
+      accountPhone: phone,
+    });
+    if (!chosen) return null;
+    if (chosen === clientPhone.trim()) {
+      return isValidWhatsAppFormat(chosen) ? normalizeWhatsAppPhone(chosen) : null;
     }
-    if (phone) {
-      const legacy = normalizePhone(phone);
-      return legacy || null;
-    }
-    return null;
+    return normalizePhone(chosen) || null;
   };
 
   const handleSendCredentials = () => {
