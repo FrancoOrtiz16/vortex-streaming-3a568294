@@ -515,7 +515,7 @@ export function ResellerClientGroup({
                           ) : (
                             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                           )}
-                          Renovar servicio
+                          Añadir al carrito
                           {cost !== null ? ` · ${formatMoney(cost)}` : ''}
                         </button>
                       </div>

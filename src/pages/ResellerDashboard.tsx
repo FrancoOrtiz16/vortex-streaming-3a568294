@@ -817,7 +817,7 @@ const ResellerDashboard = () => {
           cart_key: `renewal-${sub.id}`,
         } as Parameters<typeof addToCart>[0]);
 
-        navigate('/cart');
+        toast.success('Renovación añadida al carrito.');
       } catch (error) {
         console.error('[ResellerDashboard] Renew to cart error:', error);
         toast.error('No se pudo agregar la renovación al carrito.');
