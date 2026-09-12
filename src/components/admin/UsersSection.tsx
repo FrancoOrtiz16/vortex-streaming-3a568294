@@ -10,6 +10,7 @@ import type { Tables } from '@/integrations/supabase/types';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { MetricTile } from './MetricTile';
 import { FilterChip } from './FilterChip';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 type Profile = Tables<'profiles'>;
 
@@ -283,6 +284,13 @@ export function UsersSection() {
       supabase.removeChannel(profilesChannel);
     };
   }, [profiles.length]);
+
+  useRealtimeRefresh('admin-users', ['user_roles', 'subscriptions', 'profiles'], () => {
+    void fetchData();
+    void fetchAllAdminUserIds();
+    void fetchAllResellerUserIds();
+  });
+
 
   const [resellerActiveCount, setResellerActiveCount] = useState(0);
   const [activeServiceUserIds, setActiveServiceUserIds] = useState<Set<string>>(new Set());
