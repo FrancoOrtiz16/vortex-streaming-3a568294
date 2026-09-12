@@ -229,9 +229,11 @@ export function EditSubscriptionModal({
 
       const fetchPhone = async () => {
         try {
+          void isUserReseller(subscription.user_id).then(setOwnerIsReseller);
+
           const { data, error } = await supabase
             .from('profiles')
-            .select('phone, display_name')
+            .select('phone, profile_phone, display_name')
             .eq('user_id', subscription.user_id)
             .single();
 
@@ -240,8 +242,8 @@ export function EditSubscriptionModal({
             return;
           }
 
-          if (data?.phone) {
-            setPhone(data.phone);
+          if (data?.phone || data?.profile_phone) {
+            setPhone(data.phone || data.profile_phone);
           }
 
           if (data?.display_name) {
