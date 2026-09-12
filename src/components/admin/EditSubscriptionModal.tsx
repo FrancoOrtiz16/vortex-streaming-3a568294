@@ -602,21 +602,22 @@ export function EditSubscriptionModal({
     return cleaned;
   };
 
-  // Teléfono a usar para mandar WhatsApp: prioriza el de la suscripción
-  // (client_phone, el que carga el admin acá o un reseller desde su panel)
-  // por sobre el de la cuenta (profiles.phone) — necesario porque, con una
-  // cuenta genérica para clientes sin registro, el teléfono real del
-  // comprador solo puede venir de client_phone.
+  // Teléfono a usar para mandar WhatsApp — regla compartida con el listado
+  // de suscripciones (src/lib/messagingPhone.ts): client_phone solo manda
+  // para la cuenta especializada de clientes sin registro; si la cuenta es
+  // de un reseller, siempre se le escribe a su propio teléfono.
   const getMessagingPhone = (): string | null => {
-    const trimmedClientPhone = clientPhone.trim();
-    if (trimmedClientPhone) {
-      return isValidWhatsAppFormat(trimmedClientPhone) ? normalizeWhatsAppPhone(trimmedClientPhone) : null;
+    const chosen = pickMessagingPhone({
+      ownerEmail: subscription?.profile_email,
+      ownerIsReseller,
+      clientPhone,
+      accountPhone: phone,
+    });
+    if (!chosen) return null;
+    if (chosen === clientPhone.trim()) {
+      return isValidWhatsAppFormat(chosen) ? normalizeWhatsAppPhone(chosen) : null;
     }
-    if (phone) {
-      const legacy = normalizePhone(phone);
-      return legacy || null;
-    }
-    return null;
+    return normalizePhone(chosen) || null;
   };
 
   const handleSendCredentials = () => {
