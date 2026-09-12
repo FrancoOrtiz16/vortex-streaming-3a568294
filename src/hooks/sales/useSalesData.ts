@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { getPromoCodeTextsByIds } from '@/lib/promoCodes';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 export interface SalesSubscription {
   id: string;
@@ -233,6 +234,14 @@ export function useSalesData() {
       isMountedRef.current = false;
     };
   }, [fetchSubscriptionsAndPrices]);
+
+  useRealtimeRefresh(
+    'admin-sales',
+    ['subscriptions', 'payment_history', 'provider_costs', 'services', 'profiles', 'gaming_topup_orders'],
+    () => {
+      void fetchSubscriptionsAndPrices();
+    },
+  );
 
   return {
     subscriptions,

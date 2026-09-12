@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import type { Json, Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
 import { FilterChip } from './FilterChip';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 type AbandonedCartRow = Tables<'abandoned_carts_view'>;
 
@@ -62,6 +63,10 @@ export function AbandonedCartsSection() {
     };
     void load();
   }, []);
+
+  useRealtimeRefresh('admin-abandoned-carts', ['cart_snapshots', 'orders', 'subscriptions'], () => {
+    void fetchCarts();
+  });
 
   const handleRefresh = async () => {
     setRefreshing(true);

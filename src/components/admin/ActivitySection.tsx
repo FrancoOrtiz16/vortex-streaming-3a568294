@@ -11,6 +11,7 @@ import type { Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
 import { FilterChip } from './FilterChip';
 import { isBotUserAgent } from '@/lib/botDetection';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 type PageEvent = Tables<'page_events'>;
 
@@ -132,6 +133,10 @@ export function ActivitySection() {
     };
     void load();
   }, []);
+
+  useRealtimeRefresh('admin-activity', ['page_events'], () => {
+    void fetchEvents();
+  }, { debounceMs: 1500 });
 
   const handleRefresh = async () => {
     setRefreshing(true);

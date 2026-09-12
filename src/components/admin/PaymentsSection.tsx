@@ -7,6 +7,7 @@ import type { Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import {
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
   serializePaymentDetails,
   deserializePaymentDetails,
   type StructuredPaymentFields,
@@ -48,6 +49,11 @@ export function PaymentsSection() {
   };
 
   useEffect(() => { fetchMethods(); }, []);
+
+  useRealtimeRefresh('admin-payment-methods', ['payment_methods'], () => {
+    void fetchMethods();
+  });
+
 
   const handleSave = async () => {
     if (!editing) return;
