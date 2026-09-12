@@ -22,7 +22,7 @@ function makeFakeClient() {
   });
 
   const makeInsertChain = () => ({
-    select: () => makeInsertChain(),
+    select: (_columns?: string) => makeInsertChain(),
     then: (resolve: (v: unknown) => unknown) => {
       insertCalled();
       return Promise.resolve(resolve({ data: { id: 'real-row' }, error: null }));
@@ -30,36 +30,36 @@ function makeFakeClient() {
   });
 
   const table = {
-    select: () => makeSelectChain(),
-    insert: () => makeInsertChain(),
-    update: () => makeInsertChain(),
-    upsert: () => makeInsertChain(),
-    delete: () => makeInsertChain(),
+    select: (_columns?: string) => makeSelectChain(),
+    insert: (_values?: unknown) => makeInsertChain(),
+    update: (_values?: unknown) => makeInsertChain(),
+    upsert: (_values?: unknown) => makeInsertChain(),
+    delete: (_options?: unknown) => makeInsertChain(),
   };
 
   const bucket = {
-    download: () => {
+    download: (_path?: string) => {
       downloadCalled();
       return Promise.resolve({ data: new Blob(), error: null });
     },
     getPublicUrl: () => ({ data: { publicUrl: 'https://example.com/x.png' } }),
-    upload: () => {
+    upload: (_path?: string, _body?: unknown) => {
       uploadCalled();
       return Promise.resolve({ data: { path: 'x' }, error: null });
     },
-    remove: () => {
+    remove: (_paths?: string[]) => {
       uploadCalled();
       return Promise.resolve({ data: [], error: null });
     },
   };
 
   const fakeClient = {
-    from: () => table,
+    from: (_table?: string) => table,
     rpc: (fn: string) => {
       rpcCalled(fn);
       return Promise.resolve({ data: 'real-rpc-result', error: null });
     },
-    storage: { from: () => bucket },
+    storage: { from: (_bucket?: string) => bucket },
     functions: {
       invoke: (name: string) => {
         invokeCalled(name);
