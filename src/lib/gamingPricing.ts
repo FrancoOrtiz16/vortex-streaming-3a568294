@@ -14,10 +14,10 @@ export const GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE = 5;
 
 /**
  * Comisión de servicio que se suma en el carrito SOLO a las recargas gaming
- * (`product_type === 'gaming_topup'`, sea topup o gift card). El precio del
- * catálogo sigue siendo el de costo/referencia del proveedor y la ganancia se
- * cobra acá, visible aparte en la línea "Comisión" del resumen del pedido.
- * Streaming nunca la paga; los resellers tampoco (ya compran a su tarifa).
+ * (`product_type === 'gaming_topup'` con `gaming_category` distinto de
+ * 'gift_card'). Las gift cards quedan exactamente como estaban: precio del
+ * catálogo, sin comisión. Streaming nunca la paga; los resellers tampoco (ya
+ * compran a su tarifa).
  */
 export const GAMING_COMMISSION_PERCENTAGE = 8;
 

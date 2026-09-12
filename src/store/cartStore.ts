@@ -436,8 +436,9 @@ export function getEffectiveDiscountPercentage() {
 }
 
 /**
- * Comisión de servicio sobre las recargas gaming del carrito (excluye Zinli y
- * cualquier producto de streaming). Se calcula sobre el importe gaming ya
+ * Comisión de servicio sobre las RECARGAS gaming del carrito. Quedan fuera:
+ * streaming, las gift cards (`gaming_category === 'gift_card'`, se venden al
+ * precio del catálogo tal cual) y Zinli. Se calcula sobre el importe ya
  * descontado, para que un código promocional no termine cobrando comisión
  * sobre plata que el cliente no paga. Un reseller nunca la paga.
  */
@@ -445,6 +446,7 @@ export function getCartGamingCommission() {
   if (currentUserIsReseller) return 0;
   const base = cartItems.reduce((sum, i) => {
     if (i.product.product_type !== 'gaming_topup') return sum;
+    if (i.product.gaming_category === 'gift_card') return sum;
     if (isCommissionExemptGamingProduct(i.product.name)) return sum;
     return sum + i.product.price * i.quantity;
   }, 0);
