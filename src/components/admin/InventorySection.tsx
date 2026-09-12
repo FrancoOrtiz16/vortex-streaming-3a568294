@@ -9,6 +9,7 @@ import { planTypeToDays } from '@/lib/durationManager';
 import ComboServiceManager from '@/components/admin/ComboServiceManager';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 type Category = {
   id: string;
@@ -103,6 +104,12 @@ export function InventorySection() {
     fetchCategories();
     fetchServices();
   }, []);
+
+  useRealtimeRefresh('admin-inventory', ['services', 'categories', 'service_durations', 'combo_items'], () => {
+    void fetchCategories();
+    void fetchServices();
+  });
+
 
   const handleSave = async () => {
     if (!editing) return;

@@ -11,6 +11,7 @@ import {
   deserializePaymentDetails,
   type StructuredPaymentFields,
 } from '@/lib/paymentDetailsParser';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 type PaymentMethod = Tables<'payment_methods'>;
 
@@ -48,6 +49,11 @@ export function PaymentsSection() {
   };
 
   useEffect(() => { fetchMethods(); }, []);
+
+  useRealtimeRefresh('admin-payment-methods', ['payment_methods'], () => {
+    void fetchMethods();
+  });
+
 
   const handleSave = async () => {
     if (!editing) return;

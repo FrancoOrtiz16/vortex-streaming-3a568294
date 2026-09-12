@@ -19,6 +19,7 @@ import { MetricTile } from './MetricTile';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { FilterChip } from './FilterChip';
 import { mergeResellerPriceRows, applyResellerPriceEntry, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 interface ProviderCost {
   id: string;
@@ -536,6 +537,18 @@ export function ProviderCostsSection() {
     fetchProviderAccountsAndActiveCounts();
     fetchProviderAccountOptions();
   }, []);
+
+  useRealtimeRefresh(
+    'admin-provider-costs',
+    ['provider_costs', 'providers', 'subscriptions', 'reseller_price_defaults', 'services'],
+    () => {
+      void fetchCosts();
+      void fetchResellerPriceDefaults();
+      void fetchProviders();
+      void fetchProviderAccountsAndActiveCounts();
+    },
+  );
+
 
   // Precio reseller efectivo por servicio: precio base del catálogo con el
   // default global de reseller_price_defaults aplicado encima (misma regla

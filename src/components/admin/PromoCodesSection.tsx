@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import type { PromoCode } from '@/lib/promoCodes';
 import { MetricTile } from './MetricTile';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 /**
  * Las tablas `promo_codes`/`promo_code_redemptions` son nuevas y todavía no
@@ -87,6 +88,11 @@ export function PromoCodesSection() {
     };
     void load();
   }, []);
+
+  useRealtimeRefresh('admin-promo-codes', ['promo_codes', 'promo_code_redemptions'], () => {
+    void fetchData();
+    void fetchCap();
+  });
 
   // Buscador de titular por correo (solo en alta — el titular es inmutable
   // una vez creado el código, para no romper el historial de canjes).

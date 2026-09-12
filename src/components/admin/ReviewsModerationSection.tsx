@@ -3,6 +3,7 @@ import { Star, Check, Trash2, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { FilterChip } from './FilterChip';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 interface PendingReview {
   id: string;
@@ -75,6 +76,10 @@ export function ReviewsModerationSection() {
   useEffect(() => {
     fetchReviews();
   }, [fetchReviews]);
+
+  useRealtimeRefresh('admin-reviews', ['service_reviews'], () => {
+    void fetchReviews();
+  });
 
   const handleApprove = async (id: string) => {
     setProcessingId(id);

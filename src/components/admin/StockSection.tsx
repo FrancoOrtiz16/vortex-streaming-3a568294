@@ -9,6 +9,7 @@ import {
   getProviderAccountResyncFeedbackMessage,
 } from './providerAccounts.utils';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 interface ProviderAccount {
   id: string;
@@ -171,6 +172,14 @@ export function StockSection() {
     fetchStock();
     fetchServiceNames();
   }, []);
+
+  // `provider_accounts` queda fuera del Realtime a propósito (sus filas llevan
+  // credenciales); el stock se recalcula ante cambios de suscripciones.
+  useRealtimeRefresh('admin-stock', ['subscriptions', 'combo_subscription_items', 'services'], () => {
+    void fetchStock();
+    void fetchServiceNames();
+  });
+
 
   const openNewAccountForm = () => {
     setEditing({
