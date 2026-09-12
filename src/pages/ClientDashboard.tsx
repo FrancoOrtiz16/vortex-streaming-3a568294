@@ -561,7 +561,6 @@ const ClientDashboard = () => {
 
       addItem(renewalProduct);
       toast.success('Servicio añadido al carrito para renovación.');
-      navigate('/cart');
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : String(err);
       console.error('[ClientDashboard] Renew to cart error:', err);
@@ -766,7 +765,7 @@ const ClientDashboard = () => {
                       disabled={renewing === sub?.id}
                       className="text-xs px-3 py-1.5 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
                     >
-                      {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar'}
+                      {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Añadir al carrito'}
                     </button>
                   </div>
                 ))}
@@ -985,7 +984,7 @@ const ClientDashboard = () => {
                                           disabled={renewing === sub?.id}
                                           className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
                                         >
-                                          {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar paquete'}
+                                          {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Añadir al carrito'}
                                         </button>
                                       </div>
                                     </div>
@@ -1041,7 +1040,7 @@ const ClientDashboard = () => {
                                   disabled={renewing === sub?.id}
                                   className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
                                 >
-                                  {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Renovar'}
+                                  {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Añadir al carrito'}
                                 </button>
                               )}
                             </div>
