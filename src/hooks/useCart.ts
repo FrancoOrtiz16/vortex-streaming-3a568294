@@ -10,6 +10,7 @@ import {
   getCartTotal,
   getCartSubtotal,
   getCartDiscount,
+  getCartGamingCommission,
   getEffectiveDiscountPercentage,
   getCartDiscountSettings,
   getPromoOverride,

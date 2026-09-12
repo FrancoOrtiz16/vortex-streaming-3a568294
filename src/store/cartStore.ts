@@ -26,7 +26,11 @@ export interface CartProduct {
 import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage } from '@/lib/cartPersistence';
 import { supabase } from '@/integrations/supabase/client';
 import { trackEvent } from '@/lib/analytics';
-import { GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE } from '@/lib/gamingPricing';
+import {
+  GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE,
+  GAMING_COMMISSION_PERCENTAGE,
+  isCommissionExemptGamingProduct,
+} from '@/lib/gamingPricing';
 import { releaseStockReservation } from '@/lib/shop/stockReservations';
 
 export interface CartItem {
