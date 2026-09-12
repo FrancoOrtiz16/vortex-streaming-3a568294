@@ -403,6 +403,7 @@ export function EditSubscriptionModal({
       fetchProviderCatalog();
     } else {
       setPhone(null);
+      setOwnerIsReseller(false);
       setClientPhone('');
       setClientDisplayName(null);
       setReposicionStartedAt(null);
