@@ -169,6 +169,24 @@ export type Database = {
         }
         Relationships: []
       }
+      blocked_email_domains: {
+        Row: {
+          created_at: string
+          domain: string
+          reason: string | null
+        }
+        Insert: {
+          created_at?: string
+          domain: string
+          reason?: string | null
+        }
+        Update: {
+          created_at?: string
+          domain?: string
+          reason?: string | null
+        }
+        Relationships: []
+      }
       cart_snapshots: {
         Row: {
           created_at: string
@@ -1716,6 +1734,33 @@ export type Database = {
           },
         ]
       }
+      stock_reservations: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          quantity: number
+          service_name_key: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          quantity?: number
+          service_name_key: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          quantity?: number
+          service_name_key?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       subscriptions: {
         Row: {
           client_phone: string | null
@@ -1964,7 +2009,11 @@ export type Database = {
         Args: { _subscription_ids: string[] }
         Returns: {
           credential_email: string
+          credential_password: string
           id: string
+          profile_name: string
+          profile_pin: string
+          service_name: string
           subscription_id: string
         }[]
       }
