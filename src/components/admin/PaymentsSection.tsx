@@ -7,11 +7,11 @@ import type { Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import {
-import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
   serializePaymentDetails,
   deserializePaymentDetails,
   type StructuredPaymentFields,
 } from '@/lib/paymentDetailsParser';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 type PaymentMethod = Tables<'payment_methods'>;
 
