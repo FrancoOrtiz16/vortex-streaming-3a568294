@@ -261,7 +261,9 @@ const CartPage = () => {
                     </div>
                   )}
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Comisión</span>
+                    <span className="text-sm text-muted-foreground">
+                      {commission > 0 ? 'Comisión (recargas gaming)' : 'Comisión'}
+                    </span>
                     <span className="font-display font-semibold text-sm">
                       {formatMoney(commission, 'USD')}
                     </span>
