@@ -13,6 +13,23 @@ import { applyGamingResellerPriceEntry, mergeGamingResellerPriceRows, type Gamin
 export const GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE = 5;
 
 /**
+ * Comisión de servicio que se suma en el carrito SOLO a las recargas gaming
+ * (`product_type === 'gaming_topup'`, sea topup o gift card). El precio del
+ * catálogo sigue siendo el de costo/referencia del proveedor y la ganancia se
+ * cobra acá, visible aparte en la línea "Comisión" del resumen del pedido.
+ * Streaming nunca la paga; los resellers tampoco (ya compran a su tarifa).
+ */
+export const GAMING_COMMISSION_PERCENTAGE = 8;
+
+/**
+ * Productos gaming exentos de la comisión: Zinli se vende al precio del
+ * catálogo tal cual (pedido explícito del dueño del negocio).
+ */
+export function isCommissionExemptGamingProduct(productName: string | undefined | null) {
+  return /zinli/i.test(productName ?? '');
+}
+
+/**
  * gamingPricing — precio real (verificado contra la base de datos) de una
  * recarga gaming para un usuario puntual.
  *

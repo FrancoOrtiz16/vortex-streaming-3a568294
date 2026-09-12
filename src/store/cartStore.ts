@@ -26,7 +26,11 @@ export interface CartProduct {
 import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage } from '@/lib/cartPersistence';
 import { supabase } from '@/integrations/supabase/client';
 import { trackEvent } from '@/lib/analytics';
-import { GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE } from '@/lib/gamingPricing';
+import {
+  GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE,
+  GAMING_COMMISSION_PERCENTAGE,
+  isCommissionExemptGamingProduct,
+} from '@/lib/gamingPricing';
 import { releaseStockReservation } from '@/lib/shop/stockReservations';
 
 export interface CartItem {
@@ -431,8 +435,34 @@ export function getEffectiveDiscountPercentage() {
   return Math.round((getCartDiscount() / subtotal) * 1000) / 10;
 }
 
+/**
+ * Comisión de servicio sobre las recargas gaming del carrito (excluye Zinli y
+ * cualquier producto de streaming). Se calcula sobre el importe gaming ya
+ * descontado, para que un código promocional no termine cobrando comisión
+ * sobre plata que el cliente no paga. Un reseller nunca la paga.
+ */
+export function getCartGamingCommission() {
+  if (currentUserIsReseller) return 0;
+  const base = cartItems.reduce((sum, i) => {
+    if (i.product.product_type !== 'gaming_topup') return sum;
+    if (isCommissionExemptGamingProduct(i.product.name)) return sum;
+    return sum + i.product.price * i.quantity;
+  }, 0);
+  if (base <= 0) return 0;
+
+  const { gaming } = getCartSubtotalsByCategory();
+  const discount = getCartDiscount();
+  const subtotal = getCartSubtotal();
+  // Porción del descuento que cae sobre gaming (el resto es streaming).
+  const gamingDiscount = subtotal > 0 && gaming > 0
+    ? Math.min(discount * (gaming / subtotal), base)
+    : 0;
+  const netBase = Math.max(base - gamingDiscount, 0);
+  return Math.round(netBase * (GAMING_COMMISSION_PERCENTAGE / 100) * 100) / 100;
+}
+
 export function getCartTotal() {
-  return getCartSubtotal() - getCartDiscount();
+  return getCartSubtotal() - getCartDiscount() + getCartGamingCommission();
 }
 
 export function getCartDiscountSettings(): CartDiscountSettings {
