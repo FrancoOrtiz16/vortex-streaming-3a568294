@@ -33,7 +33,7 @@ const getPlanBadge = (category: string, durationDays: number) => {
 };
 
 const CartPage = () => {
-  const { items, count, subtotal, discount, total, discountSettings, promoOverride, removeItem, setQuantity, clear } = useCart();
+  const { items, count, subtotal, discount, gamingCommission, total, discountSettings, promoOverride, removeItem, setQuantity, clear } = useCart();
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const { blocked: blockedStock, claimAndAdd, closeModal: closeStockLimitModal } = useStockClaim();
@@ -72,8 +72,10 @@ const CartPage = () => {
     };
   }, []);
 
-  const commission = 0;
-  const localTotal = total + commission;
+  // La comisión ya viene incluida en `total` (getCartTotal en cartStore.ts):
+  // acá solo se muestra desglosada para que el cliente vea de dónde sale.
+  const commission = gamingCommission;
+  const localTotal = total;
   const rateLabel = rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   return (
