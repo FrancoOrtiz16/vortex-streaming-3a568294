@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { getDaysUntilExpiry, formatUTCDateLong, isFrozenSubscriptionStatus } from '@/lib/trafficLightUtils';
 import { supabase } from '@/integrations/supabase/client';
 import { isUserReseller } from '@/lib/userRoles';
+import { pickMessagingPhone } from '@/lib/messagingPhone';
 import type { ServiceRowData } from '@/types/serviceRowData';
 
 export type UserGroup = {
