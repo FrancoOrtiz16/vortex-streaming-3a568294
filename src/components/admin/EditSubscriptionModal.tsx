@@ -69,6 +69,9 @@ export function EditSubscriptionModal({
   const [loadingSiblings, setLoadingSiblings] = useState(false);
   const [changingPlanId, setChangingPlanId] = useState<string | null>(null);
   const [phone, setPhone] = useState<string | null>(null);
+  // La cuenta dueña de la suscripción es un reseller: en ese caso siempre
+  // se le escribe a su propio teléfono, nunca al de su cliente final.
+  const [ownerIsReseller, setOwnerIsReseller] = useState(false);
   // Teléfono propio de esta suscripción (subscriptions.client_phone) — igual
   // que en el dashboard de resellers, independiente del teléfono de la
   // cuenta (`profiles.phone`, arriba). Existe para clientes que compran sin
