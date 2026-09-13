@@ -33,7 +33,7 @@ const getPlanBadge = (category: string, durationDays: number) => {
 };
 
 const CartPage = () => {
-  const { items, count, subtotal, discount, gamingCommission, total, discountSettings, promoOverride, removeItem, setQuantity, clear } = useCart();
+  const { items, count, subtotal, discountBreakdown, gamingCommission, total, removeItem, setQuantity, clear } = useCart();
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const { blocked: blockedStock, claimAndAdd, closeModal: closeStockLimitModal } = useStockClaim();
