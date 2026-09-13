@@ -350,10 +350,24 @@ export async function refreshCartPrices(
   let changed = false;
   cartItems = cartItems.map(item => {
     const catalogId = item.product.product_type === 'gaming_topup' ? item.product.gaming_product_id : item.product.id;
-    const freshPrice = catalogId ? priceById[catalogId] : undefined;
-    if (freshPrice !== undefined && Math.abs(freshPrice - item.product.price) > 0.001) {
+    const catalogPrice = catalogId ? priceById[catalogId] : undefined;
+    if (catalogPrice === undefined) return item;
+    // Un ítem con promoción de complemento debe volver a rebajarse sobre el
+    // precio de catálogo vigente; si no, el refresco le borraría el descuento.
+    const pct = item.product.bundle_promo_id ? (item.product.bundle_promo_percentage ?? 0) : 0;
+    const freshPrice = pct > 0
+      ? Math.round(catalogPrice * (1 - pct / 100) * 100) / 100
+      : catalogPrice;
+    if (Math.abs(freshPrice - item.product.price) > 0.001 || (pct > 0 && item.product.base_price !== catalogPrice)) {
       changed = true;
-      return { ...item, product: { ...item.product, price: freshPrice } };
+      return {
+        ...item,
+        product: {
+          ...item.product,
+          price: freshPrice,
+          ...(pct > 0 ? { base_price: catalogPrice } : {}),
+        },
+      };
     }
     return item;
   });
