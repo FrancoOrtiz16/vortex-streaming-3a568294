@@ -278,7 +278,11 @@ export function removeFromCart(key: string) {
 export function setCartItemQuantity(key: string, quantity: number) {
   if (quantity < 1) return;
   cartItems = cartItems.map(i =>
-    (i.product.cart_key === key || i.product.id === key) ? { ...i, quantity } : i
+    (i.product.cart_key === key || i.product.id === key)
+      // El producto en oferta de una promoción de complemento se lleva con
+      // descuento UNA sola vez por compra.
+      ? { ...i, quantity: i.product.bundle_promo_id ? 1 : quantity }
+      : i
   );
   persistCart();
   notify();
