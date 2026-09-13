@@ -79,12 +79,18 @@ export function BundlePromotionsSection() {
       toast.error('El descuento debe estar entre 1% y 90%');
       return;
     }
+    const resellerPct = Number(editing.reseller_discount_percentage ?? 0);
+    if (!Number.isFinite(resellerPct) || resellerPct < 0 || resellerPct > 90) {
+      toast.error('El descuento de revendedores debe estar entre 0% y 90%');
+      return;
+    }
 
     setSaving(true);
     const payload = {
       trigger_service_id: editing.trigger_service_id,
       reward_service_id: editing.reward_service_id,
       discount_percentage: pct,
+      reseller_discount_percentage: resellerPct,
       headline: editing.headline?.trim() || null,
       is_active: editing.is_active ?? true,
       sort_order: Number(editing.sort_order) || 0,
