@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 interface ServiceInfo {
   id: string;
@@ -137,6 +138,11 @@ export function ProviderCatalogSection() {
     fetchServiceNames();
     fetchProviders();
   }, []);
+
+  useRealtimeRefresh('admin-provider-catalog', ['providers', 'services'], () => {
+    void fetchServiceNames();
+    void fetchProviders();
+  });
 
   const openNewProviderForm = (prefillName?: string) =>
     setEditingProvider({ ...emptyProvider, name: prefillName ?? '' });

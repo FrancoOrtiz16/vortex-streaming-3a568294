@@ -8,6 +8,7 @@ import { MetricTile } from './MetricTile';
 import { Slider } from '@/components/ui/slider';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { FilterChip } from './FilterChip';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 type GamingProduct = Tables<'gaming_products'>;
 
@@ -79,6 +80,10 @@ export function GamingInventorySection() {
     };
     void load();
   }, []);
+
+  useRealtimeRefresh('admin-gaming-inventory', ['gaming_products'], () => {
+    void fetchProducts();
+  });
 
   const grouped = useMemo(() => {
     const map = new Map<string, GamingProduct[]>();

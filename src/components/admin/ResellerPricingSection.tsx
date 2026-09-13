@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useServices } from '@/hooks/useServices';
 import { useCurrency } from '@/context/CurrencyContext';
 import { toast } from 'sonner';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 import { buildDefaultPriceCatalogMessage } from '@/lib/resellerDefaultPriceCatalog';
 import { formatCurrency } from '@/lib/priceFormat';
 
@@ -38,6 +39,10 @@ export function ResellerPricingSection() {
   const [categorySort, setCategorySort] = useState<Record<string, number>>({});
   const [copying, setCopying] = useState(false);
   const [copyingRegular, setCopyingRegular] = useState(false);
+
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useRealtimeRefresh('admin-reseller-pricing', ['reseller_price_defaults', 'services', 'categories', 'user_roles'], () => setReloadKey((k) => k + 1));
 
   useEffect(() => {
     let isMounted = true;
@@ -86,7 +91,7 @@ export function ResellerPricingSection() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   const serviceRows = useMemo(
     () =>

@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 type Category = Tables<'categories'>;
 
@@ -58,6 +59,11 @@ export function CategoriesSection() {
 
     void load();
   }, []);
+
+  useRealtimeRefresh('admin-categories', ['categories', 'services'], () => {
+    void fetchCategories();
+    void fetchServiceCategories();
+  });
 
   const categoryUsage = useMemo(() => {
     const counts = new Map<string, number>();
