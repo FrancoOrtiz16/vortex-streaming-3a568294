@@ -188,6 +188,7 @@
                 <Route path="reseller-pricing" element={<ResellerPricingSection />} />
                 <Route path="payments" element={<PaymentsSection />} />
                 <Route path="promo-codes" element={<PromoCodesSection />} />
+                <Route path="bundle-promotions" element={<BundlePromotionsSection />} />
                 <Route path="reviews" element={<ReviewsModerationSection />} />
                 <Route path="settings" element={<SettingsSection />} />
                 <Route path="gaming-inventory" element={<GamingInventorySection />} />
