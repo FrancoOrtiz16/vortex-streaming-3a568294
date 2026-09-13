@@ -1,5 +1,5 @@
 // Vortex Streaming — App shell service worker
-const VERSION = 'vortex-v4';
+const VERSION = 'vortex-v5';
 const APP_SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const CATALOG_CACHE = `${VERSION}-catalog`;
