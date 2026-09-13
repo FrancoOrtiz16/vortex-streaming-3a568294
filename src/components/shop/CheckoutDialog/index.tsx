@@ -271,6 +271,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         selectedMethod,
         profilePhone,
         appliedPromo,
+        discountBreakdown,
         ownerPendingDiscount,
         streamingCount,
         isVES,
