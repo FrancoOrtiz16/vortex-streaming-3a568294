@@ -187,6 +187,57 @@ export type Database = {
         }
         Relationships: []
       }
+      bundle_promotions: {
+        Row: {
+          created_at: string
+          discount_percentage: number
+          headline: string | null
+          id: string
+          is_active: boolean
+          reward_service_id: string
+          sort_order: number
+          trigger_service_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          discount_percentage?: number
+          headline?: string | null
+          id?: string
+          is_active?: boolean
+          reward_service_id: string
+          sort_order?: number
+          trigger_service_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          discount_percentage?: number
+          headline?: string | null
+          id?: string
+          is_active?: boolean
+          reward_service_id?: string
+          sort_order?: number
+          trigger_service_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bundle_promotions_reward_service_id_fkey"
+            columns: ["reward_service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bundle_promotions_trigger_service_id_fkey"
+            columns: ["trigger_service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cart_snapshots: {
         Row: {
           created_at: string

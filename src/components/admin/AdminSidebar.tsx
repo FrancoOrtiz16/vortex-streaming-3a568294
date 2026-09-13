@@ -37,6 +37,7 @@ const sidebarSections: Array<{ label: string; items: SidebarNavItem[] }> = [
       { title: 'Usuarios', url: '/admin-access/users', icon: Users },
       { title: 'Comentarios', url: '/admin-access/reviews', icon: MessageSquareText, badgeKey: 'pendingReviews' },
       { title: 'Códigos Promocionales', url: '/admin-access/promo-codes', icon: Ticket },
+      { title: 'Promociones', url: '/admin-access/bundle-promotions', icon: BadgePercent },
     ],
   },
   {

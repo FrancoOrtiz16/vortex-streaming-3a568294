@@ -32,6 +32,8 @@ import { useComboEmailRequirementMap } from '@/hooks/useComboEmailRequirement';
 import { useProviderStockMap } from '@/hooks/useProviderStockMap';
 import { useComboStockMap } from '@/hooks/useComboStockMap';
 import { useStockClaim } from '@/hooks/shop/useStockClaim';
+import { useBundlePromotions } from '@/hooks/shop/useBundlePromotions';
+import { applyBundleDiscount, type BundlePromotion } from '@/lib/bundlePromotions';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import {
   Dialog,
@@ -60,6 +62,21 @@ interface ProductCardProps {
 }
 
 type PlanModalStep = 'types' | 'variants' | 'added';
+
+/** Fila del catálogo usada para ofrecer el producto en promoción. */
+interface BundleOfferService {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  category: string;
+  image_url: string | null;
+  badge: string | null;
+  plan_type: string | null;
+  duration_days: number | null;
+  requires_email: boolean | null;
+  is_available: boolean | null;
+}
 
 type FeatureBadge = { icon: typeof Users; label: string };
 
@@ -165,6 +182,14 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const [planModalStep, setPlanModalStep] = useState<PlanModalStep>('types');
   const [activeAccountType, setActiveAccountType] = useState<string | null>(null);
   const [justAdded, setJustAdded] = useState<{ accountType: string; variantLabel: string; price: number } | null>(null);
+
+  // Promociones de complemento ("si lleva X, puede añadir Y con % off"),
+  // configuradas desde Admin → Promociones. Se ofrecen apenas el cliente
+  // agrega el producto que las dispara.
+  const bundlePromotions = useBundlePromotions();
+  const [bundleOffer, setBundleOffer] = useState<{ promo: BundlePromotion; service: BundleOfferService } | null>(null);
+  const [bundleAdding, setBundleAdding] = useState(false);
+
 
   // Cuenta Completa se registra con el correo del propio cliente (no sale
   // del cupo compartido de perfiles), así que antes de agregarla al
@@ -304,15 +329,73 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     // El stock de perfiles (get_public_stock) no cubre combos — el usuario ya
     // confirmó que un combo depende del stock de sus servicios individuales,
     // así que solo se reclama acá para variantes que no son combo.
-    if ((variant.category as string) === 'Combos') {
-      commitAdd();
-      return Promise.resolve(true);
-    }
+    const added = (variant.category as string) === 'Combos'
+      ? (commitAdd(), Promise.resolve(true))
+      : claimAndAdd(
+          variant.name,
+          items.find((i) => i.product.cart_key === cartKey || i.product.id === variant.id)?.quantity ?? 0,
+          commitAdd,
+        );
 
-    const quantityAlreadyInCart = items.find(
-      (i) => i.product.cart_key === cartKey || i.product.id === variant.id,
-    )?.quantity ?? 0;
-    return claimAndAdd(variant.name, quantityAlreadyInCart, commitAdd);
+    return added.then((ok) => {
+      if (ok) void maybeOfferBundlePromo(variant.id);
+      return ok;
+    });
+  };
+
+  /** Si el producto recién agregado dispara una promoción activa, abre la
+   * oferta del producto complementario con su descuento. Una sola vez por
+   * compra y nunca para resellers (ya compran a su propio precio). */
+  const maybeOfferBundlePromo = async (serviceId: string) => {
+    if (isReseller) return;
+    const promo = bundlePromotions.find((p) => p.trigger_service_id === serviceId);
+    if (!promo) return;
+    if (items.some((i) => i.product.bundle_promo_id === promo.id)) return;
+
+    const { data } = await supabase
+      .from('services')
+      .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, requires_email, is_available')
+      .eq('id', promo.reward_service_id)
+      .maybeSingle();
+
+    const service = data as BundleOfferService | null;
+    // Un producto que pide el correo del cliente necesita su propio flujo de
+    // datos, así que no se ofrece como complemento rápido.
+    if (!service || service.is_available === false || service.requires_email) return;
+    if (isNameOutOfStock(service.name)) return;
+
+    setBundleOffer({ promo, service });
+  };
+
+  const handleAcceptBundleOffer = () => {
+    if (!bundleOffer) return;
+    const { promo, service } = bundleOffer;
+    const basePrice = Number(service.price);
+    const durationDays = service.duration_days ?? getDurationDaysFromLabel(service.plan_type || '');
+
+    setBundleAdding(true);
+    const commitAdd = () => {
+      addItem({
+        id: service.id,
+        name: service.name,
+        description: service.description || '',
+        price: applyBundleDiscount(basePrice, promo.discount_percentage),
+        category: service.category,
+        image: service.image_url || '',
+        badge: service.badge || undefined,
+        duration_days: durationDays,
+        cart_key: `promo-${promo.id}`,
+        bundle_promo_id: promo.id,
+        bundle_promo_percentage: promo.discount_percentage,
+        base_price: basePrice,
+      });
+      toast.success(`${service.name} añadido con ${promo.discount_percentage}% de descuento`);
+    };
+
+    void claimAndAdd(service.name, 0, commitAdd).finally(() => {
+      setBundleAdding(false);
+      setBundleOffer(null);
+    });
   };
 
   // "Cuenta Completa" (cualquier account_type que no sea perfil/pantalla)
@@ -1293,6 +1376,63 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                 </button>
               </div>
             </DialogFooter>
+            <DialogClose />
+          </DialogContent>
+        </Dialog>
+
+        {/* Oferta de complemento: "si llevás X, añadí Y con % off" */}
+        <Dialog open={!!bundleOffer} onOpenChange={(open) => { if (!open) setBundleOffer(null); }}>
+          <DialogContent className="max-w-sm bg-slate-900/95 border border-blue-500/40 backdrop-blur-xl">
+            <DialogHeader>
+              <DialogTitle className="text-blue-300">
+                {bundleOffer?.promo.headline || 'Oferta especial para tu compra'}
+              </DialogTitle>
+            </DialogHeader>
+
+            {bundleOffer && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-3">
+                  {bundleOffer.service.image_url && (
+                    <img
+                      src={bundleOffer.service.image_url}
+                      alt={bundleOffer.service.name}
+                      loading="lazy"
+                      className="h-14 w-14 rounded-lg object-contain bg-slate-800/60 p-1"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-100 truncate">{bundleOffer.service.name}</p>
+                    <p className="text-sm text-slate-400">
+                      <span className="line-through mr-2">{formatPrice(Number(bundleOffer.service.price))}</span>
+                      <span className="text-emerald-400 font-bold">
+                        {formatPrice(applyBundleDiscount(Number(bundleOffer.service.price), bundleOffer.promo.discount_percentage))}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-sm text-slate-300">
+                  Añadilo ahora con <span className="font-bold text-emerald-400">{bundleOffer.promo.discount_percentage}% de descuento</span>.
+                  Válido una sola vez en esta compra.
+                </p>
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleAcceptBundleOffer}
+                    disabled={bundleAdding}
+                    className="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded-md py-2 font-semibold disabled:opacity-50 transition-opacity"
+                  >
+                    {bundleAdding ? 'Añadiendo...' : 'Añadir con descuento'}
+                  </button>
+                  <button
+                    onClick={() => setBundleOffer(null)}
+                    className="flex-1 border border-slate-500 text-slate-200 bg-transparent rounded-md py-2 font-semibold"
+                  >
+                    No, gracias
+                  </button>
+                </div>
+              </div>
+            )}
             <DialogClose />
           </DialogContent>
         </Dialog>

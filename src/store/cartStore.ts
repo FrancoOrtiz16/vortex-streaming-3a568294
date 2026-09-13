@@ -21,6 +21,13 @@ export interface CartProduct {
   player_id?: string;
   server_id?: string;
   email?: string;
+  /** Promoción de complemento aplicada a este ítem ("si lleva X, añade Y con
+   * % off", ver src/lib/bundlePromotions.ts). `price` ya viene rebajado y
+   * `base_price` guarda el precio sin promoción, para poder revalidarlo y
+   * para decidir el mayor descuento frente a un código promocional. */
+  bundle_promo_id?: string;
+  bundle_promo_percentage?: number;
+  base_price?: number;
 }
 
 import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage } from '@/lib/cartPersistence';
@@ -271,7 +278,11 @@ export function removeFromCart(key: string) {
 export function setCartItemQuantity(key: string, quantity: number) {
   if (quantity < 1) return;
   cartItems = cartItems.map(i =>
-    (i.product.cart_key === key || i.product.id === key) ? { ...i, quantity } : i
+    (i.product.cart_key === key || i.product.id === key)
+      // El producto en oferta de una promoción de complemento se lleva con
+      // descuento UNA sola vez por compra.
+      ? { ...i, quantity: i.product.bundle_promo_id ? 1 : quantity }
+      : i
   );
   persistCart();
   notify();
@@ -339,10 +350,24 @@ export async function refreshCartPrices(
   let changed = false;
   cartItems = cartItems.map(item => {
     const catalogId = item.product.product_type === 'gaming_topup' ? item.product.gaming_product_id : item.product.id;
-    const freshPrice = catalogId ? priceById[catalogId] : undefined;
-    if (freshPrice !== undefined && Math.abs(freshPrice - item.product.price) > 0.001) {
+    const catalogPrice = catalogId ? priceById[catalogId] : undefined;
+    if (catalogPrice === undefined) return item;
+    // Un ítem con promoción de complemento debe volver a rebajarse sobre el
+    // precio de catálogo vigente; si no, el refresco le borraría el descuento.
+    const pct = item.product.bundle_promo_id ? (item.product.bundle_promo_percentage ?? 0) : 0;
+    const freshPrice = pct > 0
+      ? Math.round(catalogPrice * (1 - pct / 100) * 100) / 100
+      : catalogPrice;
+    if (Math.abs(freshPrice - item.product.price) > 0.001 || (pct > 0 && item.product.base_price !== catalogPrice)) {
       changed = true;
-      return { ...item, product: { ...item.product, price: freshPrice } };
+      return {
+        ...item,
+        product: {
+          ...item.product,
+          price: freshPrice,
+          ...(pct > 0 ? { base_price: catalogPrice } : {}),
+        },
+      };
     }
     return item;
   });
@@ -369,6 +394,11 @@ function getCartSubtotalsByCategory() {
   return cartItems.reduce(
     (acc, i) => {
       const amount = i.product.price * i.quantity;
+      // Los ítems con promoción de complemento se calculan aparte
+      // (getBundleExtraDiscount): ya vienen rebajados y su descuento NO se
+      // suma al del código/crédito ni al automático por cantidad — se aplica
+      // el mayor de los dos.
+      if (i.product.bundle_promo_id) return acc;
       if (i.product.product_type === 'gaming_topup') acc.gaming += amount;
       else if (i.product.renewal) acc.renewal += amount;
       else acc.streaming += amount;
@@ -376,6 +406,22 @@ function getCartSubtotalsByCategory() {
     },
     { gaming: 0, streaming: 0, renewal: 0 },
   );
+}
+
+/**
+ * Descuento adicional que corresponde a los ítems con promoción de
+ * complemento cuando el otro descuento vigente (`pct`) es MAYOR que el de la
+ * promoción: el precio del ítem ya trae la rebaja de la promo, así que solo
+ * se agrega la diferencia. Si la promo es la más alta, no se agrega nada.
+ */
+function getBundleExtraDiscount(pct: number) {
+  return cartItems.reduce((sum, i) => {
+    if (!i.product.bundle_promo_id) return sum;
+    const bundlePct = i.product.bundle_promo_percentage ?? 0;
+    const base = (i.product.base_price ?? i.product.price) * i.quantity;
+    const extra = Math.max(pct - bundlePct, 0);
+    return sum + base * (extra / 100);
+  }, 0);
 }
 
 export function getCartDiscount() {
@@ -402,7 +448,7 @@ export function getCartDiscount() {
     // topa igual que hace `resolveLegitimateGamingUnitPrice` al recalcular
     // el precio real del pedido.
     const gamingPct = Math.min(pct, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE);
-    return streaming * (pct / 100) + gaming * (gamingPct / 100);
+    return streaming * (pct / 100) + gaming * (gamingPct / 100) + getBundleExtraDiscount(pct);
   }
 
   if (!discountSettings.active) return 0;
@@ -418,7 +464,8 @@ export function getCartDiscount() {
   // o gift card), pero sí sigue incluyendo renovaciones (a diferencia del
   // código/crédito de arriba, esto no cambió: no fue parte de este pedido).
   const { streaming, renewal } = getCartSubtotalsByCategory();
-  return (streaming + renewal) * (discountSettings.percentage / 100);
+  return (streaming + renewal) * (discountSettings.percentage / 100)
+    + getBundleExtraDiscount(discountSettings.percentage);
 }
 
 /**
