@@ -63,6 +63,21 @@ interface ProductCardProps {
 
 type PlanModalStep = 'types' | 'variants' | 'added';
 
+/** Fila del catálogo usada para ofrecer el producto en promoción. */
+interface BundleOfferService {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  category: string;
+  image_url: string | null;
+  badge: string | null;
+  plan_type: string | null;
+  duration_days: number | null;
+  requires_email: boolean | null;
+  is_available: boolean | null;
+}
+
 type FeatureBadge = { icon: typeof Users; label: string };
 
 const normalizeText = (value: string) =>
