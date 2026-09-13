@@ -464,7 +464,8 @@ export function getCartDiscount() {
   // o gift card), pero sí sigue incluyendo renovaciones (a diferencia del
   // código/crédito de arriba, esto no cambió: no fue parte de este pedido).
   const { streaming, renewal } = getCartSubtotalsByCategory();
-  return (streaming + renewal) * (discountSettings.percentage / 100);
+  return (streaming + renewal) * (discountSettings.percentage / 100)
+    + getBundleExtraDiscount(discountSettings.percentage);
 }
 
 /**
