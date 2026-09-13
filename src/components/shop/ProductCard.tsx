@@ -345,11 +345,12 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
   /** Si el producto recién agregado dispara una promoción activa, abre la
    * oferta del producto complementario con su descuento. Una sola vez por
-   * compra y nunca para resellers (ya compran a su propio precio). */
+   * compra. Los revendedores tienen su propio porcentaje configurable, que
+   * se aplica sobre SU precio; si está vacío o en 0, no se les ofrece. */
   const maybeOfferBundlePromo = async (serviceId: string) => {
-    if (isReseller) return;
     const promo = bundlePromotions.find((p) => p.trigger_service_id === serviceId);
     if (!promo) return;
+    if (getBundleDiscountPercentage(promo, isReseller) <= 0) return;
     if (items.some((i) => i.product.bundle_promo_id === promo.id)) return;
 
     const { data } = await supabase
@@ -367,10 +368,16 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     setBundleOffer({ promo, service });
   };
 
+  /** Precio base del producto en oferta según quién compra (los resellers
+   * parten de su propio precio, no del precio de lista). */
+  const bundleBasePrice = (service: BundleOfferService) =>
+    getPrice(service.id, Number(service.price));
+
   const handleAcceptBundleOffer = () => {
     if (!bundleOffer) return;
     const { promo, service } = bundleOffer;
-    const basePrice = Number(service.price);
+    const pct = getBundleDiscountPercentage(promo, isReseller);
+    const basePrice = bundleBasePrice(service);
     const durationDays = service.duration_days ?? getDurationDaysFromLabel(service.plan_type || '');
 
     setBundleAdding(true);
@@ -379,17 +386,17 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         id: service.id,
         name: service.name,
         description: service.description || '',
-        price: applyBundleDiscount(basePrice, promo.discount_percentage),
+        price: applyBundleDiscount(basePrice, pct),
         category: service.category,
         image: service.image_url || '',
         badge: service.badge || undefined,
         duration_days: durationDays,
         cart_key: `promo-${promo.id}`,
         bundle_promo_id: promo.id,
-        bundle_promo_percentage: promo.discount_percentage,
+        bundle_promo_percentage: pct,
         base_price: basePrice,
       });
-      toast.success(`${service.name} añadido con ${promo.discount_percentage}% de descuento`);
+      toast.success(`${service.name} añadido con ${pct}% de descuento`);
     };
 
     void claimAndAdd(service.name, 0, commitAdd).finally(() => {
