@@ -63,7 +63,7 @@ const cartItemKey = (item: { product: { cart_key?: string; id: string } }) => it
 export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Promise<SubmitCheckoutOrderResult> {
   const {
     user, isAdmin, isReseller, items, total, receiptUrl, selectedMethod, profilePhone,
-    appliedPromo, ownerPendingDiscount, streamingCount, isVES, totalConvertedAmount, safeExchangeRate,
+    appliedPromo, discountBreakdown, ownerPendingDiscount, streamingCount, isVES, totalConvertedAmount, safeExchangeRate,
   } = params;
 
   let createdOrderIdForCleanup: string | null = null;
