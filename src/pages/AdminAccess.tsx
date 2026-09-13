@@ -45,6 +45,7 @@
     '/admin-access/sales': { title: 'Ventas', subtitle: 'Monitorizar ingresos y pedidos', primaryAction: 'Actualizar datos' },
     '/admin-access/payments': { title: 'Pagos', subtitle: 'Configurar canales de pago', primaryAction: 'Nuevo método' },
     '/admin-access/promo-codes': { title: 'Códigos Promocionales', subtitle: 'Códigos de referido con descuento y crédito acumulado', primaryAction: 'Nuevo código' },
+    '/admin-access/bundle-promotions': { title: 'Promociones', subtitle: 'Si el cliente lleva un producto, ofrecele otro con descuento', primaryAction: 'Nueva promoción' },
     '/admin-access/provider-costs': { title: 'Costos de Proveedor', subtitle: 'Registra lo que pagas al proveedor por cada servicio', primaryAction: 'Nuevo costo' },
     '/admin-access/providers': { title: 'Proveedores', subtitle: 'Qué te cobra cada proveedor por producto, con duración y tipo de cuenta', primaryAction: 'Nuevo proveedor' },
     '/admin-access/stock': { title: 'Stock', subtitle: 'Cuentas de proveedor y perfiles disponibles por servicio', primaryAction: 'Nueva cuenta' },
