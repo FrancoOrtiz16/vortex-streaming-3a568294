@@ -278,7 +278,6 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
         if (isMountedRef.current) {
           setRows((prev) => [row, ...prev]);
           highlightRow(row.id);
-          toast.success('Nueva suscripción recibida');
         }
         if (row.promo_code_id) {
           getPromoCodeTextsByIds([row.promo_code_id]).then((map) => {
@@ -300,7 +299,6 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
             return [row, ...prev];
           });
           highlightRow(row.id);
-          toast.success('Suscripción actualizada en tiempo real');
         }
         if (row.promo_code_id) {
           getPromoCodeTextsByIds([row.promo_code_id]).then((map) => {
@@ -313,7 +311,6 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       if (eventType === 'DELETE' && oldRow) {
         if (isMountedRef.current) {
           setRows((prev) => prev.filter((item) => item.id !== oldRow.id));
-          toast.success('Suscripción eliminada');
         }
         return;
       }
@@ -351,7 +348,6 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
         return next;
       });
 
-      toast.success('Datos de contacto actualizados');
     };
 
     const handlePaymentHistoryChange = () => {
@@ -364,13 +360,14 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       paymentHistoryDebounceRef.current = setTimeout(() => {
         if (isMountedRef.current) fetchAll();
       }, 800);
-      toast.info('Actividad de pago registrada, tabla actualizada.');
     };
 
     channel
       .on('postgres_changes', { event: '*', schema: 'public', table: 'subscriptions' }, handleSubscriptionChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, handleProfileChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_history' }, handlePaymentHistoryChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, handlePaymentHistoryChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'combo_subscription_items' }, handlePaymentHistoryChange)
       .subscribe();
 
     return () => {
