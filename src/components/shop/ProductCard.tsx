@@ -1380,6 +1380,63 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
           </DialogContent>
         </Dialog>
 
+        {/* Oferta de complemento: "si llevás X, añadí Y con % off" */}
+        <Dialog open={!!bundleOffer} onOpenChange={(open) => { if (!open) setBundleOffer(null); }}>
+          <DialogContent className="max-w-sm bg-slate-900/95 border border-blue-500/40 backdrop-blur-xl">
+            <DialogHeader>
+              <DialogTitle className="text-blue-300">
+                {bundleOffer?.promo.headline || 'Oferta especial para tu compra'}
+              </DialogTitle>
+            </DialogHeader>
+
+            {bundleOffer && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-3">
+                  {bundleOffer.service.image_url && (
+                    <img
+                      src={bundleOffer.service.image_url}
+                      alt={bundleOffer.service.name}
+                      loading="lazy"
+                      className="h-14 w-14 rounded-lg object-contain bg-slate-800/60 p-1"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-100 truncate">{bundleOffer.service.name}</p>
+                    <p className="text-sm text-slate-400">
+                      <span className="line-through mr-2">{formatPrice(Number(bundleOffer.service.price))}</span>
+                      <span className="text-emerald-400 font-bold">
+                        {formatPrice(applyBundleDiscount(Number(bundleOffer.service.price), bundleOffer.promo.discount_percentage))}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-sm text-slate-300">
+                  Añadilo ahora con <span className="font-bold text-emerald-400">{bundleOffer.promo.discount_percentage}% de descuento</span>.
+                  Válido una sola vez en esta compra.
+                </p>
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleAcceptBundleOffer}
+                    disabled={bundleAdding}
+                    className="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded-md py-2 font-semibold disabled:opacity-50 transition-opacity"
+                  >
+                    {bundleAdding ? 'Añadiendo...' : 'Añadir con descuento'}
+                  </button>
+                  <button
+                    onClick={() => setBundleOffer(null)}
+                    className="flex-1 border border-slate-500 text-slate-200 bg-transparent rounded-md py-2 font-semibold"
+                  >
+                    No, gracias
+                  </button>
+                </div>
+              </div>
+            )}
+            <DialogClose />
+          </DialogContent>
+        </Dialog>
+
         <ImmediateStockLimitModal
           serviceName={blockedStock?.serviceName ?? null}
           alreadyInCart={blockedStock?.alreadyInCart ?? false}
