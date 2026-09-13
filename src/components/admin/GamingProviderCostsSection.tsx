@@ -6,6 +6,7 @@ import type { Tables } from '@/integrations/supabase/types';
 import { MetricTile } from './MetricTile';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { FilterChip } from './FilterChip';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 type GamingProviderCost = Tables<'gaming_provider_costs'>;
 type GamingProduct = Tables<'gaming_products'>;
@@ -97,6 +98,10 @@ export function GamingProviderCostsSection() {
     };
     void load();
   }, []);
+
+  useRealtimeRefresh('admin-gaming-provider-costs', ['gaming_provider_costs', 'gaming_topup_orders', 'gaming_products'], () => {
+    void fetchData();
+  });
 
   const productById = useMemo(() => {
     const map = new Map<string, GamingProduct>();

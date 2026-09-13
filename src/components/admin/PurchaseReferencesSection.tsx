@@ -6,6 +6,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { MetricTile } from './MetricTile';
 import { FilterChip } from './FilterChip';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 interface ProfileInfo {
   display_name: string | null;
@@ -145,6 +146,10 @@ export function PurchaseReferencesSection() {
     };
     void load();
   }, []);
+
+  useRealtimeRefresh('admin-purchase-references', ['subscriptions', 'payment_history', 'profiles'], () => {
+    void fetchRows();
+  });
 
   const handleRefresh = async () => {
     setRefreshing(true);

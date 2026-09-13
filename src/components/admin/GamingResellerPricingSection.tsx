@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useGamingProducts } from '@/hooks/useGamingProducts';
 import { formatCurrency } from '@/lib/priceFormat';
 import { toast } from 'sonner';
+import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 interface DefaultRow {
   id: string | null;
@@ -29,6 +30,10 @@ export function GamingResellerPricingSection() {
   const [loadingDefaults, setLoadingDefaults] = useState(true);
   const [resellerCount, setResellerCount] = useState<number | null>(null);
   const [savingAll, setSavingAll] = useState(false);
+
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useRealtimeRefresh('admin-gaming-reseller-pricing', ['gaming_reseller_price_defaults', 'gaming_products', 'user_roles'], () => setReloadKey((k) => k + 1));
 
   useEffect(() => {
     let isMounted = true;
@@ -68,7 +73,7 @@ export function GamingResellerPricingSection() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   const productRows = useMemo(
     () =>
