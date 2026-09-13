@@ -254,7 +254,6 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     : null;
 
   const sortedByPriceForActiveType = [...variantsForActiveType].sort((a, b) => getPrice(a.id, a.price) - getPrice(b.id, b.price));
-  const cheapestVariantIdForActiveType = sortedByPriceForActiveType[0]?.id ?? null;
   const recommendedVariantForActiveType = sortedByPriceForActiveType.length >= 3
     ? sortedByPriceForActiveType[Math.floor(sortedByPriceForActiveType.length / 2)]
     : sortedByPriceForActiveType.length === 2
