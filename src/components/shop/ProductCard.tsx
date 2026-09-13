@@ -1410,16 +1410,16 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                   <div className="min-w-0">
                     <p className="font-semibold text-slate-100 truncate">{bundleOffer.service.name}</p>
                     <p className="text-sm text-slate-400">
-                      <span className="line-through mr-2">{formatPrice(Number(bundleOffer.service.price))}</span>
+                      <span className="line-through mr-2">{formatPrice(bundleBasePrice(bundleOffer.service))}</span>
                       <span className="text-emerald-400 font-bold">
-                        {formatPrice(applyBundleDiscount(Number(bundleOffer.service.price), bundleOffer.promo.discount_percentage))}
+                        {formatPrice(applyBundleDiscount(bundleBasePrice(bundleOffer.service), getBundleDiscountPercentage(bundleOffer.promo, isReseller)))}
                       </span>
                     </p>
                   </div>
                 </div>
 
                 <p className="text-sm text-slate-300">
-                  Añadilo ahora con <span className="font-bold text-emerald-400">{bundleOffer.promo.discount_percentage}% de descuento</span>.
+                  Añadilo ahora con <span className="font-bold text-emerald-400">{getBundleDiscountPercentage(bundleOffer.promo, isReseller)}% de descuento</span>.
                   Válido una sola vez en esta compra.
                 </p>
 
