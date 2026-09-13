@@ -39,7 +39,7 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user, isAdmin } = useAuth();
-  const { items, count, streamingCount, promoEligibleCount, total, discount, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, removeItem, refreshPrices, setPromoOverride } = useCart();
+  const { items, count, streamingCount, promoEligibleCount, total, discount, discountBreakdown, hasBundlePromo, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, removeItem, refreshPrices, setPromoOverride } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
   const navigate = useNavigate();
@@ -66,7 +66,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     handleApplyPromo,
     handleRemovePromo,
     resetPromoState,
-  } = usePromoCode({ open, user, isReseller, promoEligibleCount, streamingCount, setPromoOverride });
+  } = usePromoCode({ open, user, isReseller, promoEligibleCount, streamingCount, hasBundlePromo, setPromoOverride });
   const isBinancePay = isBinancePayMethod(selectedMethod);
   const {
     amount: totalConvertedAmount,
@@ -271,6 +271,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         selectedMethod,
         profilePhone,
         appliedPromo,
+        discountBreakdown,
         ownerPendingDiscount,
         streamingCount,
         isVES,
@@ -425,9 +426,27 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
               })}
             </div>
 
+            {discountBreakdown.length > 0 && (
+              <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-emerald-300/80">
+                  Por qué pagas menos
+                </p>
+                {discountBreakdown.map((line) => (
+                  <div key={line.key} className="flex items-start justify-between gap-3 text-xs text-emerald-200">
+                    <span>{line.label}{line.alreadyInPrice ? ' (ya aplicado en el precio)' : ''}</span>
+                    <span className="shrink-0 font-semibold">-{formatMoney(line.amount, 'USD')}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {!isReseller && (
               <div className="rounded-xl border border-border bg-secondary/30 p-3">
-                {ownerPendingDiscount > 0 ? (
+                {hasBundlePromo ? (
+                  <p className="text-xs text-muted-foreground">
+                    Tu carrito tiene una promoción de complemento activa, así que no se pueden usar códigos promocionales en esta compra.
+                  </p>
+                ) : ownerPendingDiscount > 0 ? (
                   <p className="text-xs text-emerald-300">
                     🎁 Tienes un {cartEffectiveDiscountPercentage}% de descuento acumulado — se aplicará automáticamente en esta compra.
                   </p>
@@ -445,28 +464,21 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
                     </button>
                   </div>
                 ) : (
-                  <div className="space-y-2">
-                    {discount > 0 && (
-                      <p className="text-xs text-emerald-300">
-                        🛍️ Descuento por {discountSettings.minItems}+ servicios aplicado: {cartEffectiveDiscountPercentage}% ({formatMoney(discount, 'USD')})
-                      </p>
-                    )}
-                    <div className="flex items-center gap-2">
-                      <input
-                        value={promoCodeInput}
-                        onChange={(e) => setPromoCodeInput(e.target.value)}
-                        placeholder="¿Tienes un código promocional?"
-                        className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-secondary text-xs border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleApplyPromo}
-                        disabled={!promoCodeInput.trim() || promoChecking}
-                        className="shrink-0 px-3 py-2 rounded-lg bg-secondary/70 hover:bg-secondary text-xs font-semibold border border-border disabled:opacity-50 transition-colors"
-                      >
-                        {promoChecking ? 'Verificando...' : 'Aplicar'}
-                      </button>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={promoCodeInput}
+                      onChange={(e) => setPromoCodeInput(e.target.value)}
+                      placeholder="¿Tienes un código promocional?"
+                      className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-secondary text-xs border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleApplyPromo}
+                      disabled={!promoCodeInput.trim() || promoChecking}
+                      className="shrink-0 px-3 py-2 rounded-lg bg-secondary/70 hover:bg-secondary text-xs font-semibold border border-border disabled:opacity-50 transition-colors"
+                    >
+                      {promoChecking ? 'Verificando...' : 'Aplicar'}
+                    </button>
                   </div>
                 )}
               </div>

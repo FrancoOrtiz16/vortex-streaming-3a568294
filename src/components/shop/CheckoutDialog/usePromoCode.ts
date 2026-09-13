@@ -21,6 +21,9 @@ interface UsePromoCodeParams {
   /** Solo productos streaming nuevos: decide la franja 20%/30% del código,
    * ver getCartStreamingCount() en cartStore.ts. */
   streamingCount: number;
+  /** Hay un ítem con promoción de complemento en el carrito: las promociones
+   * NO se combinan con códigos promocionales ni con el crédito acumulado. */
+  hasBundlePromo: boolean;
   setPromoOverride: (override: PromoOverride | null) => void;
 }
 
@@ -29,7 +32,7 @@ interface UsePromoCodeParams {
  * código: ambos son mutuamente excluyentes con el descuento por cantidad
  * (ver getCartDiscount() en cartStore.ts) y exclusivos de clientes normales.
  */
-export function usePromoCode({ open, user, isReseller, promoEligibleCount, streamingCount, setPromoOverride }: UsePromoCodeParams) {
+export function usePromoCode({ open, user, isReseller, promoEligibleCount, streamingCount, hasBundlePromo, setPromoOverride }: UsePromoCodeParams) {
   const [ownerPendingDiscount, setOwnerPendingDiscount] = useState(0);
   const [promoCodeInput, setPromoCodeInput] = useState('');
   const [promoChecking, setPromoChecking] = useState(false);
@@ -39,7 +42,7 @@ export function usePromoCode({ open, user, isReseller, promoEligibleCount, strea
     // Crédito acumulado del dueño de un código promocional: se aplica solo y
     // automático en su próxima compra, sin que tenga que escribir nada. Solo
     // aplica a clientes normales — un reseller ya compra a su propio precio.
-    if (!open || !user || isReseller) {
+    if (!open || !user || isReseller || hasBundlePromo) {
       setOwnerPendingDiscount(0);
       return;
     }
@@ -50,11 +53,24 @@ export function usePromoCode({ open, user, isReseller, promoEligibleCount, strea
       if (pct > 0) setPromoOverride({ type: 'owner_credit', percentage: pct });
     });
     return () => { active = false; };
-  }, [open, user, isReseller, setPromoOverride]);
+  }, [open, user, isReseller, hasBundlePromo, setPromoOverride]);
+
+  useEffect(() => {
+    // Si el cliente aceptó una promoción de complemento después de aplicar un
+    // código, el código se quita: no son combinables.
+    if (!hasBundlePromo) return;
+    setPromoOverride(null);
+    setAppliedPromo(null);
+    setPromoCodeInput('');
+  }, [hasBundlePromo, setPromoOverride]);
 
   const handleApplyPromo = async () => {
     const code = promoCodeInput.trim();
     if (!code || !user) return;
+    if (hasBundlePromo) {
+      toast.error('Los códigos promocionales no se combinan con una promoción de complemento. Quita el producto en promoción para usar tu código.');
+      return;
+    }
     // Los códigos promocionales son solo para compras nuevas, nunca para
     // renovaciones (promoEligibleCount ya las excluye, ver
     // getCartPromoEligibleCount() en cartStore.ts — a diferencia de

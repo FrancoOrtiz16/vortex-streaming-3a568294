@@ -33,7 +33,7 @@ const getPlanBadge = (category: string, durationDays: number) => {
 };
 
 const CartPage = () => {
-  const { items, count, subtotal, discount, gamingCommission, total, discountSettings, promoOverride, removeItem, setQuantity, clear } = useCart();
+  const { items, count, subtotal, discountBreakdown, gamingCommission, total, removeItem, setQuantity, clear } = useCart();
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const { blocked: blockedStock, claimAndAdd, closeModal: closeStockLimitModal } = useStockClaim();
@@ -246,20 +246,19 @@ const CartPage = () => {
                       {formatMoney(subtotal, 'USD')}
                     </span>
                   </div>
-                  {discount > 0 && (
-                    <div className="flex items-center justify-between text-green-400">
+                  {discountBreakdown.map(line => (
+                    <div key={line.key} className="flex items-start justify-between gap-3 text-green-400">
                       <span className="text-sm">
-                        {promoOverride?.type === 'code'
-                          ? 'Código promocional aplicado'
-                          : promoOverride?.type === 'owner_credit'
-                            ? 'Descuento por crédito acumulado'
-                            : `Descuento por ${discountSettings.minItems}+ servicios`}
+                        {line.label}
+                        {line.alreadyInPrice && (
+                          <span className="block text-[11px] text-muted-foreground">Ya aplicado en el precio del producto</span>
+                        )}
                       </span>
-                      <span className="font-display font-semibold text-sm">
-                        {`-${formatMoney(discount, 'USD')}`}
+                      <span className="font-display font-semibold text-sm whitespace-nowrap">
+                        {`-${formatMoney(line.amount, 'USD')}`}
                       </span>
                     </div>
-                  )}
+                  ))}
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">
                       {commission > 0 ? 'Comisión (recargas gaming)' : 'Comisión'}

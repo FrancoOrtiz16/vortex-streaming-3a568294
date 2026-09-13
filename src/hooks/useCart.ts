@@ -10,6 +10,9 @@ import {
   getCartTotal,
   getCartSubtotal,
   getCartDiscount,
+  getCartDiscountBreakdown,
+  getCartBundleSavings,
+  getCartHasBundlePromo,
   getCartGamingCommission,
   getEffectiveDiscountPercentage,
   getCartDiscountSettings,
@@ -38,6 +41,9 @@ export function useCart() {
   const total = useSyncExternalStore(subscribeCart, getCartTotal);
   const subtotal = useSyncExternalStore(subscribeCart, getCartSubtotal);
   const discount = useSyncExternalStore(subscribeCart, getCartDiscount);
+  const discountBreakdown = useSyncExternalStore(subscribeCart, getCartDiscountBreakdown);
+  const bundleSavings = useSyncExternalStore(subscribeCart, getCartBundleSavings);
+  const hasBundlePromo = useSyncExternalStore(subscribeCart, getCartHasBundlePromo);
   const gamingCommission = useSyncExternalStore(subscribeCart, getCartGamingCommission);
   const effectiveDiscountPercentage = useSyncExternalStore(subscribeCart, getEffectiveDiscountPercentage);
   const discountSettings = useSyncExternalStore(subscribeCart, getCartDiscountSettings);
@@ -51,6 +57,9 @@ export function useCart() {
     total,
     subtotal,
     discount,
+    discountBreakdown,
+    bundleSavings,
+    hasBundlePromo,
     gamingCommission,
     effectiveDiscountPercentage,
     discountSettings,
