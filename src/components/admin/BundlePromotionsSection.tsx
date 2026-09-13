@@ -3,7 +3,7 @@ import { BadgePercent, Plus, Trash2, Pencil } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
-import type { BundlePromotion } from '@/lib/bundlePromotions';
+import { suggestedResellerDiscount, type BundlePromotion } from '@/lib/bundlePromotions';
 
 interface ServiceOption {
   id: string;
@@ -18,6 +18,7 @@ const emptyDraft: Draft = {
   trigger_service_id: '',
   reward_service_id: '',
   discount_percentage: 20,
+  reseller_discount_percentage: suggestedResellerDiscount(20),
   headline: '',
   is_active: true,
   sort_order: 0,
