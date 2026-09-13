@@ -61,7 +61,7 @@ export function BundlePromotionsSection() {
     void fetchData();
   }, []);
 
-  useRealtimeRefresh('admin-bundle-promotions', 'bundle_promotions', fetchData);
+  useRealtimeRefresh('admin-bundle-promotions', ['bundle_promotions'], fetchData);
 
   const handleSave = async () => {
     if (!editing) return;
