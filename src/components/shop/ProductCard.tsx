@@ -168,6 +168,14 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const [activeAccountType, setActiveAccountType] = useState<string | null>(null);
   const [justAdded, setJustAdded] = useState<{ accountType: string; variantLabel: string; price: number } | null>(null);
 
+  // Promociones de complemento ("si lleva X, puede añadir Y con % off"),
+  // configuradas desde Admin → Promociones. Se ofrecen apenas el cliente
+  // agrega el producto que las dispara.
+  const bundlePromotions = useBundlePromotions();
+  const [bundleOffer, setBundleOffer] = useState<{ promo: BundlePromotion; service: BundleOfferService } | null>(null);
+  const [bundleAdding, setBundleAdding] = useState(false);
+
+
   // Cuenta Completa se registra con el correo del propio cliente (no sale
   // del cupo compartido de perfiles), así que antes de agregarla al
   // carrito hay que pedírselo. pendingRequestedEmail viaja hasta el
