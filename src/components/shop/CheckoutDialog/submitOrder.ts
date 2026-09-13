@@ -6,7 +6,7 @@ import { GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE } from '@/lib/gamingPricing';
 import { formatDurationLabel } from '@/lib/durationVariants';
 import { getWhatsAppUrl } from '@/lib/whatsapp';
 import { redeemPromoCode, consumeOwnerPendingDiscount } from '@/lib/promoCodes';
-import type { CartItem } from '@/store/cartStore';
+import type { CartDiscountLine, CartItem } from '@/store/cartStore';
 import type { PaymentMethod as PMType } from '../PaymentMethods';
 import type { AppliedPromo } from './usePromoCode';
 import { buildCheckoutConfirmationMessage } from './checkoutWhatsappMessage';
@@ -34,6 +34,8 @@ export interface SubmitCheckoutOrderParams {
   selectedMethod: PMType;
   profilePhone: string | null;
   appliedPromo: AppliedPromo | null;
+  /** Motivos del descuento, para explicarlos en el mensaje de WhatsApp. */
+  discountBreakdown?: CartDiscountLine[];
   ownerPendingDiscount: number;
   /** Solo productos streaming nuevos — misma franja que usó la vista previa
    * del código, para que el % canjeado acá coincida con el que se le mostró
@@ -418,6 +420,7 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
       renewalItems,
       newStreamingItems,
       gamingItems,
+      discountBreakdown,
     });
 
     return { whatsappUrl: getWhatsAppUrl(message) };

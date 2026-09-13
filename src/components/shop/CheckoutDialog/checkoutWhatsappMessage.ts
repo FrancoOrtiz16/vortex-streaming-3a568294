@@ -1,7 +1,7 @@
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { formatDurationLabel } from '@/lib/durationVariants';
-import type { CartItem } from '@/store/cartStore';
+import type { CartDiscountLine, CartItem } from '@/store/cartStore';
 
 interface BuildConfirmationMessageParams {
   user: User;
@@ -11,6 +11,9 @@ interface BuildConfirmationMessageParams {
   renewalItems: CartItem[];
   newStreamingItems: CartItem[];
   gamingItems: CartItem[];
+  /** Motivos del descuento (promoción de complemento, código, crédito o
+   * cantidad), para que el mensaje explique de dónde sale la rebaja. */
+  discountBreakdown?: CartDiscountLine[];
 }
 
 /** Arma el mensaje de WhatsApp que confirma el pedido recién creado — un
@@ -24,6 +27,7 @@ export async function buildCheckoutConfirmationMessage({
   renewalItems,
   newStreamingItems,
   gamingItems,
+  discountBreakdown = [],
 }: BuildConfirmationMessageParams): Promise<string> {
   let displayName = user.user_metadata?.display_name || 'Cliente';
   try {
@@ -101,12 +105,18 @@ ${renewalDetails}`;
 
   const comprobante = '\n📌 Comprobante: Cargado ✅';
 
+  const discountBlock = discountBreakdown.length > 0
+    ? `\n🏷️ *Descuentos aplicados:*\n${discountBreakdown
+        .map(line => `• ${line.label}: -$${line.amount.toFixed(2)}`)
+        .join('\n')}`
+    : '';
+
   const gamingBlock = gamingItems.length > 0 ? `\n🎮 *Recargas gaming:*\n${gamingList}` : '';
 
   return `🛒 *NUEVA COMPRA RECIBIDA*
 
 👤 *Cliente:* ${displayName}
 📺 *Servicio:* ${serviceList || 'Ver detalle abajo'}${gamingBlock}
-💰 *Monto:* ${monto}
+💰 *Monto:* ${monto}${discountBlock}
 ${comprobante}`;
 }
