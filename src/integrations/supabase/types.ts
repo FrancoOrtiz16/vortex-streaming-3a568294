@@ -194,6 +194,7 @@ export type Database = {
           headline: string | null
           id: string
           is_active: boolean
+          reseller_discount_percentage: number | null
           reward_service_id: string
           sort_order: number
           trigger_service_id: string
@@ -205,6 +206,7 @@ export type Database = {
           headline?: string | null
           id?: string
           is_active?: boolean
+          reseller_discount_percentage?: number | null
           reward_service_id: string
           sort_order?: number
           trigger_service_id: string
@@ -216,6 +218,7 @@ export type Database = {
           headline?: string | null
           id?: string
           is_active?: boolean
+          reseller_discount_percentage?: number | null
           reward_service_id?: string
           sort_order?: number
           trigger_service_id?: string

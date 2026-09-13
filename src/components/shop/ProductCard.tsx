@@ -33,7 +33,7 @@ import { useProviderStockMap } from '@/hooks/useProviderStockMap';
 import { useComboStockMap } from '@/hooks/useComboStockMap';
 import { useStockClaim } from '@/hooks/shop/useStockClaim';
 import { useBundlePromotions } from '@/hooks/shop/useBundlePromotions';
-import { applyBundleDiscount, type BundlePromotion } from '@/lib/bundlePromotions';
+import { applyBundleDiscount, getBundleDiscountPercentage, type BundlePromotion } from '@/lib/bundlePromotions';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import {
   Dialog,
@@ -345,11 +345,12 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
   /** Si el producto recién agregado dispara una promoción activa, abre la
    * oferta del producto complementario con su descuento. Una sola vez por
-   * compra y nunca para resellers (ya compran a su propio precio). */
+   * compra. Los revendedores tienen su propio porcentaje configurable, que
+   * se aplica sobre SU precio; si está vacío o en 0, no se les ofrece. */
   const maybeOfferBundlePromo = async (serviceId: string) => {
-    if (isReseller) return;
     const promo = bundlePromotions.find((p) => p.trigger_service_id === serviceId);
     if (!promo) return;
+    if (getBundleDiscountPercentage(promo, isReseller) <= 0) return;
     if (items.some((i) => i.product.bundle_promo_id === promo.id)) return;
 
     const { data } = await supabase
@@ -367,10 +368,16 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     setBundleOffer({ promo, service });
   };
 
+  /** Precio base del producto en oferta según quién compra (los resellers
+   * parten de su propio precio, no del precio de lista). */
+  const bundleBasePrice = (service: BundleOfferService) =>
+    getPrice(service.id, Number(service.price));
+
   const handleAcceptBundleOffer = () => {
     if (!bundleOffer) return;
     const { promo, service } = bundleOffer;
-    const basePrice = Number(service.price);
+    const pct = getBundleDiscountPercentage(promo, isReseller);
+    const basePrice = bundleBasePrice(service);
     const durationDays = service.duration_days ?? getDurationDaysFromLabel(service.plan_type || '');
 
     setBundleAdding(true);
@@ -379,17 +386,17 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         id: service.id,
         name: service.name,
         description: service.description || '',
-        price: applyBundleDiscount(basePrice, promo.discount_percentage),
+        price: applyBundleDiscount(basePrice, pct),
         category: service.category,
         image: service.image_url || '',
         badge: service.badge || undefined,
         duration_days: durationDays,
         cart_key: `promo-${promo.id}`,
         bundle_promo_id: promo.id,
-        bundle_promo_percentage: promo.discount_percentage,
+        bundle_promo_percentage: pct,
         base_price: basePrice,
       });
-      toast.success(`${service.name} añadido con ${promo.discount_percentage}% de descuento`);
+      toast.success(`${service.name} añadido con ${pct}% de descuento`);
     };
 
     void claimAndAdd(service.name, 0, commitAdd).finally(() => {
@@ -1403,16 +1410,16 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                   <div className="min-w-0">
                     <p className="font-semibold text-slate-100 truncate">{bundleOffer.service.name}</p>
                     <p className="text-sm text-slate-400">
-                      <span className="line-through mr-2">{formatPrice(Number(bundleOffer.service.price))}</span>
+                      <span className="line-through mr-2">{formatPrice(bundleBasePrice(bundleOffer.service))}</span>
                       <span className="text-emerald-400 font-bold">
-                        {formatPrice(applyBundleDiscount(Number(bundleOffer.service.price), bundleOffer.promo.discount_percentage))}
+                        {formatPrice(applyBundleDiscount(bundleBasePrice(bundleOffer.service), getBundleDiscountPercentage(bundleOffer.promo, isReseller)))}
                       </span>
                     </p>
                   </div>
                 </div>
 
                 <p className="text-sm text-slate-300">
-                  Añadilo ahora con <span className="font-bold text-emerald-400">{bundleOffer.promo.discount_percentage}% de descuento</span>.
+                  Añadilo ahora con <span className="font-bold text-emerald-400">{getBundleDiscountPercentage(bundleOffer.promo, isReseller)}% de descuento</span>.
                   Válido una sola vez en esta compra.
                 </p>
 

@@ -13,6 +13,9 @@ export interface BundlePromotion {
   trigger_service_id: string;
   reward_service_id: string;
   discount_percentage: number;
+  /** Descuento propio para revendedores, sobre SU precio. null o 0 = los
+   * revendedores no ven esa oferta (ya compran con su precio especial). */
+  reseller_discount_percentage: number | null;
   headline: string | null;
   is_active: boolean;
   sort_order: number;
@@ -21,7 +24,7 @@ export interface BundlePromotion {
 export async function fetchActiveBundlePromotions(): Promise<BundlePromotion[]> {
   const { data, error } = await supabase
     .from('bundle_promotions' as never)
-    .select('id, trigger_service_id, reward_service_id, discount_percentage, headline, is_active, sort_order')
+    .select('id, trigger_service_id, reward_service_id, discount_percentage, reseller_discount_percentage, headline, is_active, sort_order')
     .eq('is_active', true)
     .order('sort_order', { ascending: true });
 
@@ -33,7 +36,29 @@ export async function fetchActiveBundlePromotions(): Promise<BundlePromotion[]> 
   return ((data as unknown as BundlePromotion[]) ?? []).map((row) => ({
     ...row,
     discount_percentage: Number(row.discount_percentage) || 0,
+    reseller_discount_percentage:
+      row.reseller_discount_percentage === null || row.reseller_discount_percentage === undefined
+        ? null
+        : Number(row.reseller_discount_percentage) || 0,
   }));
+}
+
+/**
+ * Porcentaje que corresponde a quien está comprando. Los revendedores usan
+ * su propio porcentaje; si no está configurado (o es 0), no hay oferta —
+ * misma regla que aplican los triggers validate_order_total y
+ * enforce_subscription_price_on_insert.
+ */
+export function getBundleDiscountPercentage(promo: BundlePromotion, isReseller: boolean): number {
+  if (!isReseller) return promo.discount_percentage;
+  return Number(promo.reseller_discount_percentage) || 0;
+}
+
+/** Default sugerido para revendedores: la mitad del descuento del cliente,
+ * con tope de 10 % para no erosionar el margen mayorista. */
+export function suggestedResellerDiscount(clientPercentage: number): number {
+  const half = Math.floor((Number(clientPercentage) || 0) / 2);
+  return Math.max(0, Math.min(half, 10));
 }
 
 /** Precio final de una unidad del producto en oferta, redondeado a centavos. */

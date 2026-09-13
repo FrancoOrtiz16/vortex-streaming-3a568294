@@ -3,7 +3,7 @@ import { BadgePercent, Plus, Trash2, Pencil } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
-import type { BundlePromotion } from '@/lib/bundlePromotions';
+import { suggestedResellerDiscount, type BundlePromotion } from '@/lib/bundlePromotions';
 
 interface ServiceOption {
   id: string;
@@ -18,6 +18,7 @@ const emptyDraft: Draft = {
   trigger_service_id: '',
   reward_service_id: '',
   discount_percentage: 20,
+  reseller_discount_percentage: suggestedResellerDiscount(20),
   headline: '',
   is_active: true,
   sort_order: 0,
@@ -78,12 +79,18 @@ export function BundlePromotionsSection() {
       toast.error('El descuento debe estar entre 1% y 90%');
       return;
     }
+    const resellerPct = Number(editing.reseller_discount_percentage ?? 0);
+    if (!Number.isFinite(resellerPct) || resellerPct < 0 || resellerPct > 90) {
+      toast.error('El descuento de revendedores debe estar entre 0% y 90%');
+      return;
+    }
 
     setSaving(true);
     const payload = {
       trigger_service_id: editing.trigger_service_id,
       reward_service_id: editing.reward_service_id,
       discount_percentage: pct,
+      reseller_discount_percentage: resellerPct,
       headline: editing.headline?.trim() || null,
       is_active: editing.is_active ?? true,
       sort_order: Number(editing.sort_order) || 0,
@@ -169,6 +176,12 @@ export function BundlePromotionsSection() {
                   </p>
                   <p className="text-sm text-emerald-400 font-bold">
                     {promo.discount_percentage}% de descuento
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Revendedores:{' '}
+                    {Number(promo.reseller_discount_percentage) > 0
+                      ? `${promo.reseller_discount_percentage}% de descuento`
+                      : 'sin oferta'}
                   </p>
                   {promo.headline && (
                     <p className="text-xs text-slate-400 mt-1">"{promo.headline}"</p>
@@ -257,9 +270,39 @@ export function BundlePromotionsSection() {
                 min={1}
                 max={90}
                 value={editing.discount_percentage ?? ''}
-                onChange={(e) => setEditing({ ...editing, discount_percentage: Number(e.target.value) })}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  setEditing({
+                    ...editing,
+                    discount_percentage: next,
+                    // Al crear una promo nueva, el % de revendedor sigue la
+                    // sugerencia hasta que el admin lo toque a mano.
+                    reseller_discount_percentage: editing.id
+                      ? editing.reseller_discount_percentage
+                      : suggestedResellerDiscount(next),
+                  });
+                }}
                 className="w-full rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-slate-100"
               />
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="bp-reseller-pct" className="text-sm text-slate-300">
+                Descuento para revendedores (%)
+              </label>
+              <input
+                id="bp-reseller-pct"
+                type="number"
+                min={0}
+                max={90}
+                value={editing.reseller_discount_percentage ?? 0}
+                onChange={(e) => setEditing({ ...editing, reseller_discount_percentage: Number(e.target.value) })}
+                className="w-full rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-slate-100"
+              />
+              <p className="text-xs text-slate-500">
+                Se aplica sobre el precio que ya paga el revendedor. Dejalo en 0 si no querés
+                ofrecerles esta promoción. Sugerido: {suggestedResellerDiscount(Number(editing.discount_percentage) || 0)}%.
+              </p>
             </div>
 
             <div className="space-y-1">
