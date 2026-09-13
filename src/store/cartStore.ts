@@ -394,6 +394,11 @@ function getCartSubtotalsByCategory() {
   return cartItems.reduce(
     (acc, i) => {
       const amount = i.product.price * i.quantity;
+      // Los ítems con promoción de complemento se calculan aparte
+      // (getBundleExtraDiscount): ya vienen rebajados y su descuento NO se
+      // suma al del código/crédito ni al automático por cantidad — se aplica
+      // el mayor de los dos.
+      if (i.product.bundle_promo_id) return acc;
       if (i.product.product_type === 'gaming_topup') acc.gaming += amount;
       else if (i.product.renewal) acc.renewal += amount;
       else acc.streaming += amount;
@@ -401,6 +406,22 @@ function getCartSubtotalsByCategory() {
     },
     { gaming: 0, streaming: 0, renewal: 0 },
   );
+}
+
+/**
+ * Descuento adicional que corresponde a los ítems con promoción de
+ * complemento cuando el otro descuento vigente (`pct`) es MAYOR que el de la
+ * promoción: el precio del ítem ya trae la rebaja de la promo, así que solo
+ * se agrega la diferencia. Si la promo es la más alta, no se agrega nada.
+ */
+function getBundleExtraDiscount(pct: number) {
+  return cartItems.reduce((sum, i) => {
+    if (!i.product.bundle_promo_id) return sum;
+    const bundlePct = i.product.bundle_promo_percentage ?? 0;
+    const base = (i.product.base_price ?? i.product.price) * i.quantity;
+    const extra = Math.max(pct - bundlePct, 0);
+    return sum + base * (extra / 100);
+  }, 0);
 }
 
 export function getCartDiscount() {
