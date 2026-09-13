@@ -1718,9 +1718,12 @@ export type Database = {
           is_upcoming: boolean
           name: string
           owner_id: string
+          plan_badge: string | null
           plan_type: string
           price: number
+          quality_label: string | null
           requires_email: boolean
+          screen_count: number | null
           secondary_color: string | null
           sort_order: number
           tier_name: string | null
@@ -1744,9 +1747,12 @@ export type Database = {
           is_upcoming?: boolean
           name: string
           owner_id?: string
+          plan_badge?: string | null
           plan_type?: string
           price?: number
+          quality_label?: string | null
           requires_email?: boolean
+          screen_count?: number | null
           secondary_color?: string | null
           sort_order?: number
           tier_name?: string | null
@@ -1770,9 +1776,12 @@ export type Database = {
           is_upcoming?: boolean
           name?: string
           owner_id?: string
+          plan_badge?: string | null
           plan_type?: string
           price?: number
+          quality_label?: string | null
           requires_email?: boolean
+          screen_count?: number | null
           secondary_color?: string | null
           sort_order?: number
           tier_name?: string | null

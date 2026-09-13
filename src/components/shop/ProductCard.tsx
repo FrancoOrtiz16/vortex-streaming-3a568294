@@ -114,23 +114,11 @@ const getAccountTypeInfo = (type: string, fallbackDescription: string) => {
   return { description: fallbackDescription, badges: [] as FeatureBadge[] };
 };
 
-const TIER_INFO: Record<string, { description: string; screens: number; quality: string }> = {
-  basico: { description: 'Una pantalla a la vez, calidad HD.', screens: 1, quality: '720p' },
-  estandar: { description: 'Dos pantallas simultáneas en Full HD.', screens: 2, quality: '1080p' },
-  premium: { description: 'Cuatro pantallas a la vez, la máxima calidad.', screens: 4, quality: '4K + HDR' },
-};
-
-const getTierInfo = (tierName: string | null | undefined, fallbackDescription: string) => {
-  const key = normalizeText(tierName || '');
-  const known = TIER_INFO[key];
-  if (known) return known;
-  const screensMatch = key.match(/(\d+)/);
-  return {
-    description: fallbackDescription,
-    screens: screensMatch ? parseInt(screensMatch[1], 10) : 0,
-    quality: '',
-  };
-};
+const getPlanDisplayInfo = (variant: Product) => ({
+  description: variant.description || '',
+  screens: variant.screen_count ?? 0,
+  quality: variant.quality_label?.trim() || '',
+});
 
 const formatVariantSummary = (label: string, info: { screens: number; quality: string }) => {
   const parts = [label];
@@ -266,7 +254,6 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     : null;
 
   const sortedByPriceForActiveType = [...variantsForActiveType].sort((a, b) => getPrice(a.id, a.price) - getPrice(b.id, b.price));
-  const cheapestVariantIdForActiveType = sortedByPriceForActiveType[0]?.id ?? null;
   const recommendedVariantForActiveType = sortedByPriceForActiveType.length >= 3
     ? sortedByPriceForActiveType[Math.floor(sortedByPriceForActiveType.length / 2)]
     : sortedByPriceForActiveType.length === 2
@@ -493,7 +480,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         // salido bien.
         if (!added) return;
         const tierLabel = useTierAxis ? (variant.tier_name || '') : (variant.plan_type || '');
-        const tierInfo = getTierInfo(tierLabel, variant.description || '');
+        const tierInfo = getPlanDisplayInfo(variant);
         setJustAdded({
           accountType: variant.account_type || variant.name,
           variantLabel: tierLabel ? formatVariantSummary(tierLabel, tierInfo) : variant.name,
@@ -948,10 +935,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                     >
                       {variantsForActiveType.map((v) => {
                         const tierLabel = useTierAxis ? (v.tier_name || '') : (v.plan_type || v.name);
-                        const info = getTierInfo(tierLabel, v.description || '');
+                        const info = getPlanDisplayInfo(v);
                         const price = getPrice(v.id, v.price);
-                        const isCheapest = v.id === cheapestVariantIdForActiveType;
-                        const isRecommended = !isCheapest && v.id === recommendedVariantForActiveType?.id;
+                        const isRecommended = v.id === recommendedVariantForActiveType?.id;
                         return (
                           <button
                             key={v.id}
@@ -967,14 +953,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="font-display font-bold text-white text-[15px]">{tierLabel}</span>
-                                  {isCheapest && (
-                                    <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                                      Más barato
-                                    </span>
-                                  )}
-                                  {isRecommended && (
-                                    <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                                      Más elegido
+                                  {v.plan_badge && (
+                                    <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide border ${isRecommended ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'}`}>
+                                      {v.plan_badge}
                                     </span>
                                   )}
                                 </div>

@@ -29,6 +29,9 @@ const emptyService: EditableService = {
   badge: null,
   plan_type: '1 Mes',
   duration_days: planTypeToDays('1 Mes'),
+  plan_badge: null,
+  screen_count: null,
+  quality_label: null,
   is_available: true,
   sort_order: 0,
   group_name: null,
@@ -81,7 +84,7 @@ export function InventorySection() {
   const fetchServices = async () => {
     const { data: withRenewable, error } = await supabase
       .from('services')
-      .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, is_renewable, color, secondary_color')
+      .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, is_renewable, color, secondary_color')
       .order('sort_order');
 
     let data: Array<Record<string, unknown>> | null = withRenewable;
@@ -91,7 +94,7 @@ export function InventorySection() {
     if (error && isSchemaCacheMissingColumnError(error)) {
       const fallback = await supabase
         .from('services')
-        .select('id, name, description, price, category, image_url, badge, plan_type, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
+        .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
         .order('sort_order');
       data = (fallback.data ?? []).map((row) => ({ ...row, is_renewable: true }));
     }
@@ -127,6 +130,9 @@ export function InventorySection() {
         image_url: editing.image_url,
         badge: editing.badge,
         plan_type: editing.plan_type,
+        plan_badge: editing.plan_badge?.trim() || null,
+        screen_count: editing.screen_count,
+        quality_label: editing.quality_label?.trim() || null,
         is_available: editing.is_available,
         sort_order: editing.sort_order,
         group_name: editing.group_name || null,
@@ -459,6 +465,39 @@ export function InventorySection() {
             placeholder="Ej: Básico, Estándar, Premium"
           />
           <p className="text-[10px] text-muted-foreground mt-1">Solo si el precio de este tipo de cuenta varía por nivel en vez de por duración.</p>
+        </DrawerField>
+        <DrawerField label="Etiqueta destacada (opcional)">
+          <input
+            value={editing?.plan_badge ?? ''}
+            onChange={e => setEditing(prev => prev ? { ...prev, plan_badge: e.target.value || null } : null)}
+            className={inputClass}
+            placeholder="Ej: Más barato, Más elegido"
+          />
+          <p className="text-[10px] text-muted-foreground mt-1">Aparece junto al nombre o duración de este plan.</p>
+        </DrawerField>
+        <DrawerField label="Cantidad de pantallas (opcional)">
+          <input
+            type="number"
+            min="0"
+            step="1"
+            value={editing?.screen_count ?? ''}
+            onChange={e => setEditing(prev => prev ? {
+              ...prev,
+              screen_count: e.target.value === '' ? null : Math.max(0, Math.floor(Number(e.target.value))),
+            } : null)}
+            className={inputClass}
+            placeholder="Ej: 1"
+          />
+          <p className="text-[10px] text-muted-foreground mt-1">Dejalo vacío si no querés mostrar pantallas.</p>
+        </DrawerField>
+        <DrawerField label="Calidad (opcional)">
+          <input
+            value={editing?.quality_label ?? ''}
+            onChange={e => setEditing(prev => prev ? { ...prev, quality_label: e.target.value || null } : null)}
+            className={inputClass}
+            placeholder="Ej: Full HD, 4K + HDR"
+          />
+          <p className="text-[10px] text-muted-foreground mt-1">Dejala vacía si este plan no necesita indicar calidad.</p>
         </DrawerField>
         <DrawerField label="" full>
           <button
