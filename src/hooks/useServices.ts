@@ -11,6 +11,9 @@ export interface Service {
   badge: string | null;
   plan_type: string;
   duration_days: number | null;
+  plan_badge: string | null;
+  screen_count: number | null;
+  quality_label: string | null;
   is_available: boolean;
   sort_order: number;
   group_name: string | null;

@@ -21,7 +21,7 @@ import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
  */
 
 const SELECT_COLUMNS =
-  'id, name, description, price, category, image_url, badge, plan_type, duration_days, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, is_renewable, color, secondary_color';
+  'id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, is_renewable, color, secondary_color';
 const SELECT_COLUMNS_NO_RENEWABLE = SELECT_COLUMNS.replace('is_renewable, ', '');
 
 export interface ServiceRow {
@@ -34,6 +34,9 @@ export interface ServiceRow {
   badge: string | null;
   plan_type: string | null;
   duration_days: number | null;
+  plan_badge: string | null;
+  screen_count: number | null;
+  quality_label: string | null;
   sort_order: number;
   is_available: boolean;
   group_name: string | null;
