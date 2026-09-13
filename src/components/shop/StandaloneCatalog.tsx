@@ -38,6 +38,10 @@ interface Product {
   image_scale?: number;
   badge: string | null;
   plan_type: string | null;
+  duration_days: number | null;
+  plan_badge: string | null;
+  screen_count: number | null;
+  quality_label: string | null;
   orden_prioridad: number | null;
   is_available: boolean;
   group_name: string | null;
@@ -66,6 +70,10 @@ const mapServiceToProduct = (item: any): Product => ({
   image_scale: item.image_scale ?? 100,
   badge: item.badge ?? null,
   plan_type: item.plan_type ?? null,
+  duration_days: item.duration_days ?? null,
+  plan_badge: item.plan_badge ?? null,
+  screen_count: item.screen_count ?? null,
+  quality_label: item.quality_label ?? null,
   orden_prioridad: item.sort_order ?? 999,
   is_available: item.is_available ?? false,
   group_name: item.group_name ?? null,
