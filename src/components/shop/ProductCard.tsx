@@ -32,6 +32,8 @@ import { useComboEmailRequirementMap } from '@/hooks/useComboEmailRequirement';
 import { useProviderStockMap } from '@/hooks/useProviderStockMap';
 import { useComboStockMap } from '@/hooks/useComboStockMap';
 import { useStockClaim } from '@/hooks/shop/useStockClaim';
+import { useBundlePromotions } from '@/hooks/shop/useBundlePromotions';
+import { applyBundleDiscount, type BundlePromotion } from '@/lib/bundlePromotions';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import {
   Dialog,
