@@ -21,6 +21,13 @@ export interface CartProduct {
   player_id?: string;
   server_id?: string;
   email?: string;
+  /** Promoción de complemento aplicada a este ítem ("si lleva X, añade Y con
+   * % off", ver src/lib/bundlePromotions.ts). `price` ya viene rebajado y
+   * `base_price` guarda el precio sin promoción, para poder revalidarlo y
+   * para decidir el mayor descuento frente a un código promocional. */
+  bundle_promo_id?: string;
+  bundle_promo_percentage?: number;
+  base_price?: number;
 }
 
 import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage } from '@/lib/cartPersistence';
