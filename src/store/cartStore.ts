@@ -52,7 +52,10 @@ let currentUserIsAdmin = false;
 let currentUserIsReseller = false;
 let unsubscribeStorage: (() => void) | null = null;
 
+let cartVersion = 0;
+
 function notify() {
+  cartVersion++;
   listeners.forEach(l => l());
 }
 
@@ -408,20 +411,22 @@ function getCartSubtotalsByCategory() {
   );
 }
 
-/**
- * Descuento adicional que corresponde a los ítems con promoción de
- * complemento cuando el otro descuento vigente (`pct`) es MAYOR que el de la
- * promoción: el precio del ítem ya trae la rebaja de la promo, así que solo
- * se agrega la diferencia. Si la promo es la más alta, no se agrega nada.
- */
-function getBundleExtraDiscount(pct: number) {
+/** Ahorro ya incluido en el precio de los ítems con promoción de complemento
+ * (precio de catálogo − precio rebajado). No se resta del subtotal: los
+ * ítems ya vienen con el precio promocional. */
+export function getCartBundleSavings() {
   return cartItems.reduce((sum, i) => {
     if (!i.product.bundle_promo_id) return sum;
-    const bundlePct = i.product.bundle_promo_percentage ?? 0;
-    const base = (i.product.base_price ?? i.product.price) * i.quantity;
-    const extra = Math.max(pct - bundlePct, 0);
-    return sum + base * (extra / 100);
+    const base = i.product.base_price ?? i.product.price;
+    return sum + Math.max(base - i.product.price, 0) * i.quantity;
   }, 0);
+}
+
+/** ¿Hay algún ítem con promoción de complemento en el carrito? Mientras lo
+ * haya, los códigos promocionales y el crédito acumulado no se pueden usar:
+ * las promociones no son combinables con cupones. */
+export function getCartHasBundlePromo() {
+  return cartItems.some(i => Boolean(i.product.bundle_promo_id));
 }
 
 export function getCartDiscount() {
@@ -431,6 +436,10 @@ export function getCartDiscount() {
   // precio configurado, ver Parte 4 del plan de códigos promocionales) y no
   // se apagan con `discount_active` (son una acción explícita del cliente,
   // no el descuento automático que ese interruptor controla).
+  //
+  // Los ítems con promoción de complemento quedan SIEMPRE fuera de estos
+  // descuentos (ver getCartSubtotalsByCategory): la promoción no se combina
+  // con cupones ni con el descuento por cantidad.
   if (promoOverride && !currentUserIsReseller) {
     // Un código promocional o el crédito acumulado del dueño son solo para
     // compras nuevas: una renovación ya es un cliente existente pagando por
@@ -448,7 +457,7 @@ export function getCartDiscount() {
     // topa igual que hace `resolveLegitimateGamingUnitPrice` al recalcular
     // el precio real del pedido.
     const gamingPct = Math.min(pct, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE);
-    return streaming * (pct / 100) + gaming * (gamingPct / 100) + getBundleExtraDiscount(pct);
+    return streaming * (pct / 100) + gaming * (gamingPct / 100);
   }
 
   if (!discountSettings.active) return 0;
@@ -464,8 +473,72 @@ export function getCartDiscount() {
   // o gift card), pero sí sigue incluyendo renovaciones (a diferencia del
   // código/crédito de arriba, esto no cambió: no fue parte de este pedido).
   const { streaming, renewal } = getCartSubtotalsByCategory();
-  return (streaming + renewal) * (discountSettings.percentage / 100)
-    + getBundleExtraDiscount(discountSettings.percentage);
+  return (streaming + renewal) * (discountSettings.percentage / 100);
+}
+
+/** Una línea del resumen de descuentos, con el motivo exacto por el que se
+ * aplicó. `alreadyInPrice` = el ahorro ya está reflejado en el precio de los
+ * ítems (promociones de complemento), así que no se vuelve a restar. */
+export interface CartDiscountLine {
+  key: string;
+  label: string;
+  amount: number;
+  alreadyInPrice: boolean;
+}
+
+function computeDiscountBreakdown(): CartDiscountLine[] {
+  const lines: CartDiscountLine[] = [];
+
+  cartItems.forEach((i) => {
+    if (!i.product.bundle_promo_id) return;
+    const base = i.product.base_price ?? i.product.price;
+    const saving = Math.max(base - i.product.price, 0) * i.quantity;
+    if (saving <= 0) return;
+    const pct = Math.round(i.product.bundle_promo_percentage ?? 0);
+    lines.push({
+      key: `bundle-${i.product.cart_key || i.product.id}`,
+      label: `Promoción: ${i.product.name} con ${pct}% de descuento`,
+      amount: saving,
+      alreadyInPrice: true,
+    });
+  });
+
+  const main = getCartDiscount();
+  if (main > 0) {
+    if (promoOverride?.type === 'code') {
+      const pct = getCartStreamingCount() <= 1 ? 20 : 30;
+      lines.push({ key: 'promo-code', label: `Código promocional (${pct}% por tu compra)`, amount: main, alreadyInPrice: false });
+    } else if (promoOverride?.type === 'owner_credit') {
+      lines.push({
+        key: 'owner-credit',
+        label: `Crédito acumulado de tu código (${Math.round(promoOverride.percentage)}%)`,
+        amount: main,
+        alreadyInPrice: false,
+      });
+    } else {
+      lines.push({
+        key: 'quantity',
+        label: `Descuento por llevar ${discountSettings.minItems}+ servicios (${discountSettings.percentage}%)`,
+        amount: main,
+        alreadyInPrice: false,
+      });
+    }
+  }
+
+  return lines;
+}
+
+let discountBreakdownCache: { version: number; lines: CartDiscountLine[] } | null = null;
+
+/** Detalle de por qué se descontó cada monto, para mostrarlo en el carrito,
+ * en el checkout y en el mensaje de WhatsApp. */
+export function getCartDiscountBreakdown(): CartDiscountLine[] {
+  if (discountBreakdownCache && discountBreakdownCache.version === cartVersion) {
+    return discountBreakdownCache.lines;
+  }
+  const lines = computeDiscountBreakdown();
+  discountBreakdownCache = { version: cartVersion, lines };
+  return lines;
 }
 
 /**
