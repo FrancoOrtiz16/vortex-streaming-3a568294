@@ -448,7 +448,7 @@ export function getCartDiscount() {
     // topa igual que hace `resolveLegitimateGamingUnitPrice` al recalcular
     // el precio real del pedido.
     const gamingPct = Math.min(pct, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE);
-    return streaming * (pct / 100) + gaming * (gamingPct / 100);
+    return streaming * (pct / 100) + gaming * (gamingPct / 100) + getBundleExtraDiscount(pct);
   }
 
   if (!discountSettings.active) return 0;
