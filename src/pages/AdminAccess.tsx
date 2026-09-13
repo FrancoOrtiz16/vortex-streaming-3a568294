@@ -32,6 +32,7 @@
   import { GamingProviderCostsSection } from '@/components/admin/GamingProviderCostsSection';
   import { GamingResellerPricingSection } from '@/components/admin/GamingResellerPricingSection';
   import { PromoCodesSection } from '@/components/admin/PromoCodesSection';
+  import { BundlePromotionsSection } from '@/components/admin/BundlePromotionsSection';
   import { ActivitySection } from '@/components/admin/ActivitySection';
   import { AbandonedCartsSection } from '@/components/admin/AbandonedCartsSection';
   import { PurchaseReferencesSection } from '@/components/admin/PurchaseReferencesSection';
