@@ -177,6 +177,12 @@ export function BundlePromotionsSection() {
                   <p className="text-sm text-emerald-400 font-bold">
                     {promo.discount_percentage}% de descuento
                   </p>
+                  <p className="text-xs text-slate-400">
+                    Revendedores:{' '}
+                    {Number(promo.reseller_discount_percentage) > 0
+                      ? `${promo.reseller_discount_percentage}% de descuento`
+                      : 'sin oferta'}
+                  </p>
                   {promo.headline && (
                     <p className="text-xs text-slate-400 mt-1">"{promo.headline}"</p>
                   )}
@@ -264,9 +270,39 @@ export function BundlePromotionsSection() {
                 min={1}
                 max={90}
                 value={editing.discount_percentage ?? ''}
-                onChange={(e) => setEditing({ ...editing, discount_percentage: Number(e.target.value) })}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  setEditing({
+                    ...editing,
+                    discount_percentage: next,
+                    // Al crear una promo nueva, el % de revendedor sigue la
+                    // sugerencia hasta que el admin lo toque a mano.
+                    reseller_discount_percentage: editing.id
+                      ? editing.reseller_discount_percentage
+                      : suggestedResellerDiscount(next),
+                  });
+                }}
                 className="w-full rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-slate-100"
               />
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="bp-reseller-pct" className="text-sm text-slate-300">
+                Descuento para revendedores (%)
+              </label>
+              <input
+                id="bp-reseller-pct"
+                type="number"
+                min={0}
+                max={90}
+                value={editing.reseller_discount_percentage ?? 0}
+                onChange={(e) => setEditing({ ...editing, reseller_discount_percentage: Number(e.target.value) })}
+                className="w-full rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-slate-100"
+              />
+              <p className="text-xs text-slate-500">
+                Se aplica sobre el precio que ya paga el revendedor. Dejalo en 0 si no querés
+                ofrecerles esta promoción. Sugerido: {suggestedResellerDiscount(Number(editing.discount_percentage) || 0)}%.
+              </p>
             </div>
 
             <div className="space-y-1">
