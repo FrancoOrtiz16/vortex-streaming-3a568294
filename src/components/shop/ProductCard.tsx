@@ -329,15 +329,73 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     // El stock de perfiles (get_public_stock) no cubre combos — el usuario ya
     // confirmó que un combo depende del stock de sus servicios individuales,
     // así que solo se reclama acá para variantes que no son combo.
-    if ((variant.category as string) === 'Combos') {
-      commitAdd();
-      return Promise.resolve(true);
-    }
+    const added = (variant.category as string) === 'Combos'
+      ? (commitAdd(), Promise.resolve(true))
+      : claimAndAdd(
+          variant.name,
+          items.find((i) => i.product.cart_key === cartKey || i.product.id === variant.id)?.quantity ?? 0,
+          commitAdd,
+        );
 
-    const quantityAlreadyInCart = items.find(
-      (i) => i.product.cart_key === cartKey || i.product.id === variant.id,
-    )?.quantity ?? 0;
-    return claimAndAdd(variant.name, quantityAlreadyInCart, commitAdd);
+    return added.then((ok) => {
+      if (ok) void maybeOfferBundlePromo(variant.id);
+      return ok;
+    });
+  };
+
+  /** Si el producto recién agregado dispara una promoción activa, abre la
+   * oferta del producto complementario con su descuento. Una sola vez por
+   * compra y nunca para resellers (ya compran a su propio precio). */
+  const maybeOfferBundlePromo = async (serviceId: string) => {
+    if (isReseller) return;
+    const promo = bundlePromotions.find((p) => p.trigger_service_id === serviceId);
+    if (!promo) return;
+    if (items.some((i) => i.product.bundle_promo_id === promo.id)) return;
+
+    const { data } = await supabase
+      .from('services')
+      .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, requires_email, is_available')
+      .eq('id', promo.reward_service_id)
+      .maybeSingle();
+
+    const service = data as BundleOfferService | null;
+    // Un producto que pide el correo del cliente necesita su propio flujo de
+    // datos, así que no se ofrece como complemento rápido.
+    if (!service || service.is_available === false || service.requires_email) return;
+    if (isNameOutOfStock(service.name)) return;
+
+    setBundleOffer({ promo, service });
+  };
+
+  const handleAcceptBundleOffer = () => {
+    if (!bundleOffer) return;
+    const { promo, service } = bundleOffer;
+    const basePrice = Number(service.price);
+    const durationDays = service.duration_days ?? getDurationDaysFromLabel(service.plan_type || '');
+
+    setBundleAdding(true);
+    const commitAdd = () => {
+      addItem({
+        id: service.id,
+        name: service.name,
+        description: service.description || '',
+        price: applyBundleDiscount(basePrice, promo.discount_percentage),
+        category: service.category,
+        image: service.image_url || '',
+        badge: service.badge || undefined,
+        duration_days: durationDays,
+        cart_key: `promo-${promo.id}`,
+        bundle_promo_id: promo.id,
+        bundle_promo_percentage: promo.discount_percentage,
+        base_price: basePrice,
+      });
+      toast.success(`${service.name} añadido con ${promo.discount_percentage}% de descuento`);
+    };
+
+    void claimAndAdd(service.name, 0, commitAdd).finally(() => {
+      setBundleAdding(false);
+      setBundleOffer(null);
+    });
   };
 
   // "Cuenta Completa" (cualquier account_type que no sea perfil/pantalla)
