@@ -27,7 +27,12 @@ export interface CartProduct {
    * para decidir el mayor descuento frente a un código promocional. */
   bundle_promo_id?: string;
   bundle_promo_percentage?: number;
+  /** Servicio que habilita la promoción: si sale del carrito, el descuento
+   * deja de ser válido (el trigger validate_order_total lo exige) y el ítem
+   * vuelve a su precio normal. */
+  bundle_trigger_service_id?: string;
   base_price?: number;
+
 }
 
 import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage } from '@/lib/cartPersistence';
