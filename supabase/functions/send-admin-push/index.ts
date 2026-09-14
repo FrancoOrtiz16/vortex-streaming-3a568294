@@ -41,13 +41,12 @@ async function getUsdVesRate(): Promise<number> {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : FALLBACK_RATE;
 }
 
-/** Formatea un monto en USD como Bs. si el método de pago es VES, o en $ si no. */
-function formatAmount(amountUsd: unknown, method: string | null | undefined, rate: number): string {
+/** Formatea un monto SIEMPRE en las dos monedas: $ y su equivalente en Bs. */
+function formatAmount(amountUsd: unknown, _method: string | null | undefined, rate: number): string {
   const amount = Number(amountUsd) || 0;
-  if (isVesPaymentMethod(method)) {
-    return `${(amount * rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs.`;
-  }
-  return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const usd = `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const ves = `${(amount * rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs.`;
+  return `${usd} (${ves})`;
 }
 
 async function getCustomerName(userId: string | null, emailFallback?: string | null) {
