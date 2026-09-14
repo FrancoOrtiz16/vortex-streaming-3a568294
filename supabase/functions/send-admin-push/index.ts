@@ -41,13 +41,12 @@ async function getUsdVesRate(): Promise<number> {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : FALLBACK_RATE;
 }
 
-/** Formatea un monto en USD como Bs. si el método de pago es VES, o en $ si no. */
-function formatAmount(amountUsd: unknown, method: string | null | undefined, rate: number): string {
+/** Formatea un monto SIEMPRE en las dos monedas: $ y su equivalente en Bs. */
+function formatAmount(amountUsd: unknown, _method: string | null | undefined, rate: number): string {
   const amount = Number(amountUsd) || 0;
-  if (isVesPaymentMethod(method)) {
-    return `${(amount * rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs.`;
-  }
-  return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const usd = `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const ves = `${(amount * rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs.`;
+  return `${usd} (${ves})`;
 }
 
 async function getCustomerName(userId: string | null, emailFallback?: string | null) {
@@ -88,7 +87,7 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
   if (type === 'purchase' && id) {
     const { data } = await admin
       .from('payment_history')
-      .select('amount, method, status, subscription_id, user_id')
+      .select('amount, method, status, subscription_id, gaming_order_id, user_id, created_at')
       .eq('id', id)
       .maybeSingle();
     if (!data) return null;
@@ -97,7 +96,7 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
     // gaming o alta manual) son registros de auditoría, no compras nuevas:
     // el admin ya generó ese evento él mismo, así que no debe re-notificarse.
     if (data.status !== 'pending_approval') return null;
-    const [customerName, rate, serviceName] = await Promise.all([
+    const [customerName, rate, serviceName, gamingName] = await Promise.all([
       getCustomerName(data.user_id),
       getUsdVesRate(),
       data.subscription_id
@@ -108,11 +107,34 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
             .maybeSingle()
             .then(({ data: sub }: any) => sub?.service_name ?? null)
         : Promise.resolve(null),
+      data.gaming_order_id
+        ? admin
+            .from('gaming_topup_orders')
+            .select('product_name, player_id')
+            .eq('id', data.gaming_order_id)
+            .maybeSingle()
+            .then(({ data: g }: any) => (g ? `${g.product_name}${g.player_id ? ` (ID ${g.player_id})` : ''}` : null))
+        : Promise.resolve(null),
     ]);
+    // Qué compró: preferimos el detalle completo del pedido (puede traer varios
+    // ítems del carrito); si no hay pedido, caemos a la suscripción o la recarga.
+    let productLabel: string | null = gamingName ?? serviceName;
+    if (data.user_id) {
+      const since = new Date(new Date(data.created_at).getTime() - 10 * 60 * 1000).toISOString();
+      const { data: order } = await admin
+        .from('orders')
+        .select('product_name, created_at')
+        .eq('user_id', data.user_id)
+        .gte('created_at', since)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (order?.product_name) productLabel = order.product_name;
+    }
     const methodLabel = data.method || 'pago manual';
     return {
       title: `💰 Nueva compra de ${customerName}`,
-      body: `${serviceName ? serviceName + ' — ' : ''}${formatAmount(data.amount, data.method, rate)} vía ${methodLabel} — pendiente de revisión`,
+      body: `${productLabel ? productLabel + '\n' : ''}${formatAmount(data.amount, data.method, rate)} vía ${methodLabel} — pendiente de revisión`,
       url: '/admin-access/payments',
       tag: `purchase-${id}`,
     };

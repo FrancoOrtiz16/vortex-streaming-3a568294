@@ -1,0 +1,1 @@
+DROP TRIGGER IF EXISTS notify_admin_push_orders ON public.orders;
