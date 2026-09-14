@@ -381,7 +381,9 @@ export async function refreshCartPrices(
     return false;
   }
 
-  let changed = false;
+  // Antes de repreciar: si el producto que activaba una promo ya no está en
+  // el carrito, el ítem en oferta vuelve a su precio normal.
+  let changed = reconcileBundleItems();
   cartItems = cartItems.map(item => {
     const catalogId = item.product.product_type === 'gaming_topup' ? item.product.gaming_product_id : item.product.id;
     const catalogPrice = catalogId ? priceById[catalogId] : undefined;
