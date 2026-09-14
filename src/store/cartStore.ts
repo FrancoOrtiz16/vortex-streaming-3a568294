@@ -267,9 +267,34 @@ export function addToCart(product: CartProduct) {
   notify();
 }
 
+/**
+ * Un ítem con promoción de complemento solo mantiene su descuento mientras el
+ * producto que la activa siga en el carrito. Si el cliente lo saca, el ítem
+ * vuelve a su precio de catálogo; de lo contrario el checkout enviaría un
+ * total que validate_order_total rechaza con un error genérico.
+ * Devuelve true si algo cambió.
+ */
+function reconcileBundleItems(): boolean {
+  let changed = false;
+  cartItems = cartItems.map(item => {
+    const triggerId = item.product.bundle_trigger_service_id;
+    if (!item.product.bundle_promo_id || !triggerId) return item;
+    const triggerPresent = cartItems.some(
+      other => other.product.id === triggerId && !other.product.bundle_promo_id
+    );
+    if (triggerPresent) return item;
+    changed = true;
+    const basePrice = item.product.base_price ?? item.product.price;
+    const { bundle_promo_id, bundle_promo_percentage, bundle_trigger_service_id, ...rest } = item.product;
+    return { ...item, product: { ...rest, price: basePrice } };
+  });
+  return changed;
+}
+
 export function removeFromCart(key: string) {
   const removed = cartItems.filter(i => i.product.cart_key === key || i.product.id === key);
   cartItems = cartItems.filter(i => i.product.cart_key !== key && i.product.id !== key);
+  reconcileBundleItems();
   if (!currentUserIsAdmin) {
     trackEvent('remove_from_cart', typeof window !== 'undefined' ? window.location.pathname : '/', currentUserId, {
       key,
@@ -282,6 +307,7 @@ export function removeFromCart(key: string) {
   persistCart();
   notify();
 }
+
 
 export function setCartItemQuantity(key: string, quantity: number) {
   if (quantity < 1) return;
