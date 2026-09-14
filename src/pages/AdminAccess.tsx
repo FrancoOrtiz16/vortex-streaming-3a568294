@@ -16,6 +16,7 @@
   import UserMenu from '@/components/UserMenu';
   import { UsersSection } from '@/components/admin/UsersSection';
   import { SalesSection } from '@/components/admin/SalesSection';
+  import { ResellerRankingSection } from '@/components/admin/ResellerRankingSection';
   import { PaymentsSection } from '@/components/admin/PaymentsSection';
   import { ProviderCostsSection } from '@/components/admin/ProviderCostsSection';
   import { ProviderCatalogSection } from '@/components/admin/ProviderCatalogSection';
@@ -44,6 +45,7 @@
     '/admin-access/inventory': { title: 'Inventario', subtitle: 'Gestionar servicios disponibles', primaryAction: 'Agregar servicio' },
     '/admin-access/subscriptions': { title: 'Suscripciones', subtitle: 'Controlar renovaciones y vencimientos', primaryAction: 'Nueva suscripción' },
     '/admin-access/sales': { title: 'Ventas', subtitle: 'Monitorizar ingresos y pedidos', primaryAction: 'Actualizar datos' },
+    '/admin-access/reseller-ranking': { title: 'Ranking de Resellers', subtitle: 'Top 3 del mes por ventas nuevas', primaryAction: 'Actualizar' },
     '/admin-access/payments': { title: 'Pagos', subtitle: 'Configurar canales de pago', primaryAction: 'Nuevo método' },
     '/admin-access/promo-codes': { title: 'Códigos Promocionales', subtitle: 'Códigos de referido con descuento y crédito acumulado', primaryAction: 'Nuevo código' },
     '/admin-access/bundle-promotions': { title: 'Promociones', subtitle: 'Si el cliente lleva un producto, ofrecele otro con descuento', primaryAction: 'Nueva promoción' },
@@ -182,6 +184,7 @@
                 <Route path="categories" element={<CategoriesSection />} />
                 <Route path="subscriptions" element={<ErrorBoundary><AdminSubscriptionsNew /></ErrorBoundary>} />
                 <Route path="sales" element={<SalesSection />} />
+                <Route path="reseller-ranking" element={<ResellerRankingSection />} />
                 <Route path="provider-costs" element={<ProviderCostsSection />} />
                 <Route path="providers" element={<ProviderCatalogSection />} />
                 <Route path="stock" element={<StockSection />} />
