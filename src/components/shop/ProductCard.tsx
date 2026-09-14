@@ -381,6 +381,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         cart_key: `promo-${promo.id}`,
         bundle_promo_id: promo.id,
         bundle_promo_percentage: pct,
+        bundle_trigger_service_id: promo.trigger_service_id,
         base_price: basePrice,
       });
       toast.success(`${service.name} añadido con ${pct}% de descuento`);
