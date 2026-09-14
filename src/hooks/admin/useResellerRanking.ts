@@ -5,18 +5,28 @@ import { isApprovedSalesStatus } from '@/hooks/sales/useSalesData';
 import { getPeriodRange } from '@/hooks/sales/useMonthlyMetrics';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
-/** Piso de ventas nuevas en el mes para entrar al podio. */
-export const MIN_SALES_TO_QUALIFY = 10;
+/**
+ * Piso de ventas nuevas en el mes para cada puesto del podio (índice 0 =
+ * 1er lugar, 1 = 2do, 2 = 3er). Cada puesto se evalúa contra quien lo
+ * ocupa por volumen de ventas, sin reordenar entre puestos: si el que más
+ * vendió no llega al piso de 1er lugar, ese puesto queda vacante ese mes
+ * — no se le pasa a quien vendió menos aunque sí llegue al piso de 2do
+ * lugar. Es una regla conocida y aceptada (ver conversación de diseño),
+ * no un bug.
+ */
+export const POSITION_MIN_SALES = [10, 8, 5] as const;
 
 /** Recompensa en USDT por puesto (1°, 2°, 3°) — ajustar acá si cambia el monto. */
 export const REWARD_TIERS_USDT = [15, 10, 5] as const;
 
 export interface ResellerRankingEntry {
+  /** Puesto por volumen de ventas (1 = más vendió, 2 = segundo, etc.), independiente de si ganó premio. */
   position: number;
   userId: string;
   displayName: string;
   salesCount: number;
   revenue: number;
+  /** 0 si no llegó al piso de su puesto (ver POSITION_MIN_SALES). */
   rewardUsdt: number;
 }
 
@@ -26,7 +36,7 @@ export function useResellerRanking() {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
   const [ranking, setRanking] = useState<ResellerRankingEntry[]>([]);
-  const [qualifying, setQualifying] = useState<ResellerRankingEntry[]>([]);
+  const [topSellers, setTopSellers] = useState<ResellerRankingEntry[]>([]);
   const [totalResellers, setTotalResellers] = useState(0);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -59,7 +69,7 @@ export function useResellerRanking() {
 
       if (resellerIds.length === 0) {
         setRanking([]);
-        setQualifying([]);
+        setTopSellers([]);
         setLoading(false);
         return;
       }
@@ -102,7 +112,10 @@ export function useResellerRanking() {
         statsByUserId.set(sub.user_id, current);
       });
 
-      const allEntries = resellerIds
+      // Orden único por volumen de ventas: quien más vendió es el candidato
+      // a 1er lugar, el siguiente a 2do, etc. — nunca se reordena entre
+      // puestos (ver comentario de POSITION_MIN_SALES más arriba).
+      const sortedBySales = resellerIds
         .map((userId) => {
           const stats = statsByUserId.get(userId) || { count: 0, revenue: 0 };
           return {
@@ -112,17 +125,20 @@ export function useResellerRanking() {
             revenue: stats.revenue,
           };
         })
-        .filter((entry) => entry.salesCount >= MIN_SALES_TO_QUALIFY)
+        .filter((entry) => entry.salesCount > 0)
         .sort((a, b) => (b.salesCount - a.salesCount) || (b.revenue - a.revenue));
 
-      const withPosition: ResellerRankingEntry[] = allEntries.map((entry, index) => ({
+      const withPosition: ResellerRankingEntry[] = sortedBySales.map((entry, index) => ({
         ...entry,
         position: index + 1,
-        rewardUsdt: REWARD_TIERS_USDT[index] ?? 0,
+        // 0 si el candidato de ese puesto no llega al piso correspondiente
+        // (ej. el más vendedor del mes tiene 9 ventas y el piso de 1er
+        // lugar es 10): el puesto queda sin premio, no se lo lleva otro.
+        rewardUsdt: entry.salesCount >= (POSITION_MIN_SALES[index] ?? Infinity) ? (REWARD_TIERS_USDT[index] ?? 0) : 0,
       }));
 
-      setQualifying(withPosition);
-      setRanking(withPosition.slice(0, 3));
+      setTopSellers(withPosition.slice(0, 10));
+      setRanking(withPosition.slice(0, POSITION_MIN_SALES.length));
     } catch (err: any) {
       const message = err?.message || 'Error cargando el ranking de resellers';
       console.error('[useResellerRanking] fetch error', err);
@@ -146,7 +162,7 @@ export function useResellerRanking() {
     setSelectedMonth,
     monthOptions,
     ranking,
-    qualifying,
+    topSellers,
     totalResellers,
     loading,
     fetchError,
