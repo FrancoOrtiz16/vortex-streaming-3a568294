@@ -87,7 +87,7 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
   if (type === 'purchase' && id) {
     const { data } = await admin
       .from('payment_history')
-      .select('amount, method, status, subscription_id, user_id')
+      .select('amount, method, status, subscription_id, gaming_order_id, user_id, created_at')
       .eq('id', id)
       .maybeSingle();
     if (!data) return null;
