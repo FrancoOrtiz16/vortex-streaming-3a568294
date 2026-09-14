@@ -4,8 +4,7 @@ import { getWhatsAppUrl } from '@/lib/whatsapp';
 /**
  * gamingOrderWhatsapp — arma y abre el mensaje de WhatsApp que confirma la
  * entrega de un pedido de recarga/gift card gaming. Sigue el mismo patrón
- * que el resto del admin (enlaces wa.me generados en el cliente, sin API):
- * ver createSubscriptionExpirationNotification en subscriptions-helpers.ts.
+ * que el resto del admin: enlaces wa.me generados en el cliente, sin API.
  */
 
 export interface GamingOrderForWhatsApp {
