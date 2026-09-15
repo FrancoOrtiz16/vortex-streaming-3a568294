@@ -33,7 +33,7 @@ import { useProviderStockMap } from '@/hooks/useProviderStockMap';
 import { useComboStockMap } from '@/hooks/useComboStockMap';
 import { useStockClaim } from '@/hooks/shop/useStockClaim';
 import { useBundlePromotions } from '@/hooks/shop/useBundlePromotions';
-import { applyBundleDiscount, getBundleDiscountPercentage, type BundlePromotion } from '@/lib/bundlePromotions';
+import { applyBundleDiscount, getBundleDiscountPercentage, formatOfferHeadline, type BundlePromotion } from '@/lib/bundlePromotions';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import {
   Dialog,
@@ -1374,7 +1374,12 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
           <DialogContent className="max-w-sm bg-slate-900/95 border border-blue-500/40 backdrop-blur-xl">
             <DialogHeader>
               <DialogTitle className="text-blue-300">
-                {bundleOffer?.promo.headline || 'Oferta especial para tu compra'}
+                {bundleOffer
+                  ? formatOfferHeadline(
+                      bundleOffer.promo.headline || 'Oferta especial para tu compra',
+                      getBundleDiscountPercentage(bundleOffer.promo, isReseller),
+                    )
+                  : 'Oferta especial para tu compra'}
               </DialogTitle>
             </DialogHeader>
 

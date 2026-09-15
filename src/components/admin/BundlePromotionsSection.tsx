@@ -326,11 +326,14 @@ export function BundlePromotionsSection() {
                 id="bp-headline"
                 type="text"
                 maxLength={120}
-                placeholder="Sumá una pantalla extra con descuento"
+                placeholder="¡Sumá esto con {{descuento}}% OFF!"
                 value={editing.headline || ''}
                 onChange={(e) => setEditing({ ...editing, headline: e.target.value })}
                 className="w-full rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-slate-100"
               />
+              <p className="text-xs text-slate-500">
+                Usá <code className="text-slate-400">{'{{descuento}}'}</code> en vez de escribir el número: se reemplaza solo por el % correcto según quien mire la oferta (cliente directo o reseller, cada uno con su propio descuento).
+              </p>
             </div>
           </div>
 

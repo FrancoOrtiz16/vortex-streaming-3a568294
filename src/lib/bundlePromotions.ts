@@ -65,3 +65,18 @@ export function suggestedResellerDiscount(clientPercentage: number): number {
 export function applyBundleDiscount(price: number, discountPercentage: number) {
   return Math.round(price * (1 - discountPercentage / 100) * 100) / 100;
 }
+
+/**
+ * Resuelve el "Texto de la oferta" (headline) reemplazando el token
+ * `{{descuento}}` por el % real de quien está mirando la oferta (cliente
+ * directo o reseller, ya resuelto por getBundleDiscountPercentage()).
+ *
+ * Antes el headline era texto libre con el número tipeado a mano (ej.
+ * "...con 40% OFF!"): correcto para el cliente directo pero mostraba el
+ * mismo 40% al reseller aunque su descuento real fuera otro (ej. 10%).
+ * Si el admin no usa el token, el texto queda igual que antes (no se
+ * fuerza a nadie a reescribir promos existentes).
+ */
+export function formatOfferHeadline(headline: string, discountPercentage: number): string {
+  return headline.replace(/\{\{\s*descuento\s*\}\}/gi, String(discountPercentage));
+}
