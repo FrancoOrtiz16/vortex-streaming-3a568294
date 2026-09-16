@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { isApprovedSalesStatus } from '@/hooks/sales/useSalesData';
 import { getPeriodRange } from '@/hooks/sales/useMonthlyMetrics';
+import { getVETDateInputISO } from '@/lib/trafficLightUtils';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 /**
@@ -97,7 +98,7 @@ export function useResellerRanking() {
       const { startDate: monthStart, endDate } = getPeriodRange(selectedMonth);
       const overrideDay = RANKING_START_DAY_OVERRIDE[selectedMonth];
       const startDate = overrideDay
-        ? new Date(monthStart.getFullYear(), monthStart.getMonth(), overrideDay)
+        ? new Date(getVETDateInputISO(`${selectedMonth}-${String(overrideDay).padStart(2, '0')}`))
         : monthStart;
 
       // Mismo criterio de "venta aprobada" que el resto del panel (ver

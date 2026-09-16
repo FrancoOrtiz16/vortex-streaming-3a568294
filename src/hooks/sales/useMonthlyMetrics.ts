@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { isApprovedSalesStatus, type SalesSubscription } from '@/hooks/sales/useSalesData';
+import { getVETDateInputISO } from '@/lib/trafficLightUtils';
 
 export interface MonthlyMetricsResult {
   revenue: number;
@@ -8,10 +9,18 @@ export interface MonthlyMetricsResult {
   margin: number;
 }
 
+/**
+ * Límites del mes anclados a medianoche en Venezuela (UTC-4), igual que el
+ * resto del código de fechas (ver trafficLightUtils.ts) — antes usaba
+ * `new Date(year, month, day)`, que resuelve en la zona horaria del
+ * navegador de quien mira el panel, no en la de Venezuela.
+ */
 export function getPeriodRange(monthKey: string) {
   const [year, month] = monthKey.split('-').map(Number);
-  const startDate = new Date(year, month - 1, 1);
-  const endDate = new Date(year, month, 1);
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
+  const startDate = new Date(getVETDateInputISO(`${year}-${String(month).padStart(2, '0')}-01`));
+  const endDate = new Date(getVETDateInputISO(`${nextYear}-${String(nextMonth).padStart(2, '0')}-01`));
   return { startDate, endDate };
 }
 
