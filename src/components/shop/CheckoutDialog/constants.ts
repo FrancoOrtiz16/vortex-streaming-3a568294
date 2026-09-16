@@ -24,3 +24,13 @@ export const isBinancePayMethod = (method?: { method_type?: string; method_name?
     .toLowerCase();
   return /binance[\s_-]*pay/.test(raw);
 };
+
+/** Detecta el método "PayPal" (se le suma la comisión de paymentFees.ts). */
+export const isPayPalMethod = (method?: { method_type?: string; method_name?: string } | null) => {
+  if (!method) return false;
+  const raw = `${method.method_type ?? ''} ${method.method_name ?? ''}`
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+  return /paypal/.test(raw);
+};

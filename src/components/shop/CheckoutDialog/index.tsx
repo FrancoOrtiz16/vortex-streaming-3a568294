@@ -23,7 +23,8 @@ import { useCurrencyConverter, shouldUseVES } from '@/hooks/useCurrencyConverter
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
-import { BINANCE_PAY_APP_URL, isMobileOS, isBinancePayMethod } from './constants';
+import { BINANCE_PAY_APP_URL, isMobileOS, isBinancePayMethod, isPayPalMethod } from './constants';
+import { PAYPAL_FEE_PERCENTAGE, getPayPalFeeAmount } from '@/lib/paymentFees';
 import {
   loadPersistedCheckoutState,
   savePersistedCheckoutState,
@@ -70,12 +71,18 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     resetPromoState,
   } = usePromoCode({ open, user, isReseller, promoEligibleCount, streamingCount, hasBundlePromo, setPromoOverride });
   const isBinancePay = isBinancePayMethod(selectedMethod);
+  // PayPal cobra comisión por pagos internacionales de bienes y servicios:
+  // se suma acá (recién con el método ya elegido) para que a la tienda le
+  // siga llegando el precio completo del catálogo — ver paymentFees.ts.
+  const isPayPal = isPayPalMethod(selectedMethod);
+  const paypalFee = isPayPal ? getPayPalFeeAmount(total) : 0;
+  const payableTotal = total + paypalFee;
   const {
     amount: totalConvertedAmount,
     formatted: totalConvertedFormatted,
     isVES,
     exchangeRate: safeExchangeRate,
-  } = useCurrencyConverter(total, selectedMethod);
+  } = useCurrencyConverter(payableTotal, selectedMethod);
 
   useEffect(() => {
     if (!open) return;
@@ -271,7 +278,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         isAdmin,
         isReseller,
         items,
-        total,
+        total: payableTotal,
         receiptUrl,
         selectedMethod,
         profilePhone,
@@ -282,6 +289,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         isVES,
         totalConvertedAmount,
         safeExchangeRate,
+        paypalFeeAmount: paypalFee,
       });
 
       clear();
@@ -543,6 +551,21 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
                       </button>
                     </div>
                   </div>
+
+                  {/* PayPal: cobra comisión por pagos internacionales, se explica el motivo */}
+                  {isPayPal && paypalFee > 0 && (
+                    <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 space-y-1.5">
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <span className="text-amber-200">Comisión PayPal ({PAYPAL_FEE_PERCENTAGE}%)</span>
+                        <span className="font-semibold text-amber-200">+{formatMoney(paypalFee, 'USD')}</span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        PayPal cobra esta comisión por procesar pagos internacionales de bienes y servicios.
+                        La sumamos al total del catálogo (${total.toFixed(2)}) para que el pedido llegue completo
+                        después de que PayPal descuente su parte.
+                      </p>
+                    </div>
+                  )}
 
                   {/* Binance Pay: cuenta personal, verificación manual */}
                   {isBinancePay && (

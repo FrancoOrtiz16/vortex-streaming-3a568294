@@ -44,6 +44,10 @@ export interface SubmitCheckoutOrderParams {
   isVES: boolean;
   totalConvertedAmount: number;
   safeExchangeRate: number;
+  /** Comisión de PayPal ya sumada dentro de `total` (ver paymentFees.ts).
+   *  Se guarda aparte solo para auditoría (notes) y para explicarla en el
+   *  mensaje de WhatsApp — no se usa para recalcular nada acá. */
+  paypalFeeAmount?: number;
 }
 
 export interface SubmitCheckoutOrderResult {
@@ -64,6 +68,7 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
   const {
     user, isAdmin, isReseller, items, total, receiptUrl, selectedMethod, profilePhone,
     appliedPromo, discountBreakdown, ownerPendingDiscount, streamingCount, isVES, totalConvertedAmount, safeExchangeRate,
+    paypalFeeAmount,
   } = params;
 
   let createdOrderIdForCleanup: string | null = null;
@@ -84,7 +89,10 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
     // cobrándole de más al reseller sin que el total mostrado en pantalla
     // coincidiera con el enviado.
     const orderTotal = total;
-    const orderNotes = isReseller ? `reseller_price:${Number(orderTotal.toFixed(2))}` : undefined;
+    const orderNoteFragments: string[] = [];
+    if (isReseller) orderNoteFragments.push(`reseller_price:${Number(orderTotal.toFixed(2))}`);
+    if (paypalFeeAmount && paypalFeeAmount > 0) orderNoteFragments.push(`paypal_fee:${Number(paypalFeeAmount.toFixed(2))}`);
+    const orderNotes = orderNoteFragments.length > 0 ? orderNoteFragments.join('|') : undefined;
 
     // Código promocional o crédito acumulado del dueño de un código: nunca
     // para resellers (ya compran a su propio precio configurado).
@@ -421,6 +429,7 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
       newStreamingItems,
       gamingItems,
       discountBreakdown,
+      paypalFeeAmount,
     });
 
     return { whatsappUrl: getWhatsAppUrl(message) };

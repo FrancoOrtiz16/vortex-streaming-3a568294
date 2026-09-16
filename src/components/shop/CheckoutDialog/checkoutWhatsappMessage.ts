@@ -14,6 +14,9 @@ interface BuildConfirmationMessageParams {
   /** Motivos del descuento (promoción de complemento, código, crédito o
    * cantidad), para que el mensaje explique de dónde sale la rebaja. */
   discountBreakdown?: CartDiscountLine[];
+  /** Comisión de PayPal ya incluida en `total` — se explica aparte para que
+   * el admin no piense que el pedido está cobrado de más contra catálogo. */
+  paypalFeeAmount?: number;
 }
 
 /** Arma el mensaje de WhatsApp que confirma el pedido recién creado — un
@@ -28,6 +31,7 @@ export async function buildCheckoutConfirmationMessage({
   newStreamingItems,
   gamingItems,
   discountBreakdown = [],
+  paypalFeeAmount = 0,
 }: BuildConfirmationMessageParams): Promise<string> {
   let displayName = user.user_metadata?.display_name || 'Cliente';
   try {
@@ -113,10 +117,14 @@ ${renewalDetails}`;
 
   const gamingBlock = gamingItems.length > 0 ? `\n🎮 *Recargas gaming:*\n${gamingList}` : '';
 
+  const paypalFeeBlock = paypalFeeAmount > 0
+    ? `\n💳 *Incluye comisión PayPal:* +$${paypalFeeAmount.toFixed(2)}`
+    : '';
+
   return `🛒 *NUEVA COMPRA RECIBIDA*
 
 👤 *Cliente:* ${displayName}
 📺 *Servicio:* ${serviceList || 'Ver detalle abajo'}${gamingBlock}
-💰 *Monto:* ${monto}${discountBlock}
+💰 *Monto:* ${monto}${discountBlock}${paypalFeeBlock}
 ${comprobante}`;
 }
