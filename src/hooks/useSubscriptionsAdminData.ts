@@ -335,6 +335,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     };
 
     const handleProfileChange = async (payload: any) => {
+      if (payload?.table && payload.table !== 'profiles') return;
       const profile = payload.new;
       if (!profile?.user_id) return;
       profileCacheRef.current.set(profile.user_id, {
