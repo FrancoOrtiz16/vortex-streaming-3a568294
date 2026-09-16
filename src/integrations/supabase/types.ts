@@ -2009,6 +2009,14 @@ export type Database = {
         Args: { key: string; val: string }
         Returns: string
       }
+      admin_set_promo_uses: {
+        Args: {
+          p_promo_code_id: string
+          p_sync_redemptions?: boolean
+          p_uses_count: number
+        }
+        Returns: number
+      }
       check_and_increment_rate_limit: {
         Args: { _key: string; _max_count: number; _window_seconds: number }
         Returns: boolean
