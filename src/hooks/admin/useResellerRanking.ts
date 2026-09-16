@@ -19,6 +19,15 @@ export const POSITION_MIN_SALES = [10, 8, 5] as const;
 /** Recompensa en USDT por puesto (1°, 2°, 3°) — ajustar acá si cambia el monto. */
 export const REWARD_TIERS_USDT = [15, 10, 5] as const;
 
+/**
+ * Meses donde el ranking arranca más tarde que el día 1 (día del mes
+ * inclusive). Septiembre 2026: el concurso empezó el 14, así que las ventas
+ * previas de ese mes no cuentan. El resto de los meses cuenta desde el día 1.
+ */
+export const RANKING_START_DAY_OVERRIDE: Record<string, number> = {
+  '2026-09': 14,
+};
+
 export interface ResellerRankingEntry {
   /** Puesto por volumen de ventas (1 = más vendió, 2 = segundo, etc.), independiente de si ganó premio. */
   position: number;
@@ -85,7 +94,11 @@ export function useResellerRanking() {
         nameByUserId.set(p.user_id, p.display_name || p.email || p.user_id.slice(0, 8).toUpperCase());
       });
 
-      const { startDate, endDate } = getPeriodRange(selectedMonth);
+      const { startDate: monthStart, endDate } = getPeriodRange(selectedMonth);
+      const overrideDay = RANKING_START_DAY_OVERRIDE[selectedMonth];
+      const startDate = overrideDay
+        ? new Date(monthStart.getFullYear(), monthStart.getMonth(), overrideDay)
+        : monthStart;
 
       // Mismo criterio de "venta aprobada" que el resto del panel (ver
       // isApprovedSalesStatus en useSalesData.ts) — si una suscripción se
@@ -166,5 +179,7 @@ export function useResellerRanking() {
     totalResellers,
     loading,
     fetchError,
+    /** Día del mes desde el que cuenta el ranking (undefined = desde el día 1). */
+    startDayOverride: RANKING_START_DAY_OVERRIDE[selectedMonth],
   };
 }
