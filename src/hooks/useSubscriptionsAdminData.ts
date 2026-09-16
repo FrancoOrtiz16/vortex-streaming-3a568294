@@ -272,6 +272,16 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     const handleSubscriptionChange = async (payload: any) => {
       const { eventType, new: newRow, old: oldRow } = payload;
 
+      // Un mismo canal tiene varias escuchas (subscriptions, orders,
+      // payment_history...). Si un evento de OTRA tabla llega hasta acá, el
+      // mapeo lo convierte en una "suscripción fantasma" (sin servicio, sin
+      // fecha, con el status de esa otra tabla) que solo desaparece al
+      // recargar. Confirmamos siempre la tabla real del evento.
+      if (payload?.table && payload.table !== 'subscriptions') {
+        handlePaymentHistoryChange();
+        return;
+      }
+
       if (eventType === 'INSERT' && newRow) {
         const profile = newRow.user_id ? await fetchProfile(newRow.user_id) : null;
         const row = mapSubscriptionRow(newRow, profile);
