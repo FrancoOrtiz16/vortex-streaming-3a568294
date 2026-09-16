@@ -11,6 +11,11 @@ import {
 
 interface UseResellerGamingPriceResult {
   isReseller: boolean;
+  /** true hasta que se sepa con certeza el rol y, si es reseller, ya estén
+   * cargados sus precios configurados. Mientras sea true, getPrice() todavía
+   * devuelve el precio de cliente normal, así que no hay que agregar nada al
+   * carrito ni revalidar precios con él (ver useResellerPrice, streaming). */
+  loading: boolean;
   getPrice: (gamingProductId: string, regularPrice: number) => number;
 }
 
@@ -25,11 +30,13 @@ interface UseResellerGamingPriceResult {
 export default function useResellerGamingPrice(): UseResellerGamingPriceResult {
   const { user, isReseller, loading: authLoading } = useAuth();
   const [resellerPrices, setResellerPrices] = useState<Record<string, GamingResellerPriceOverrideRow>>({});
+  const [pricesLoading, setPricesLoading] = useState(true);
 
   const applySnapshot = useCallback(() => {
     const snapshot = getResellerGamingPricesSnapshot();
     if (!snapshot) return;
     setResellerPrices(snapshot);
+    setPricesLoading(false);
   }, []);
 
   useEffect(() => {
@@ -37,9 +44,11 @@ export default function useResellerGamingPrice(): UseResellerGamingPriceResult {
 
     if (!user?.id || !isReseller) {
       setResellerPrices({});
+      setPricesLoading(false);
       return;
     }
 
+    setPricesLoading(getResellerGamingPricesSnapshot() === null);
     const unsubscribe = subscribeToResellerGamingPrices(user.id, applySnapshot);
     // Si el snapshot ya estaba cacheado (otra tarjeta ya lo pidió antes), no
     // hay notify() que dispare applySnapshot — nos aseguramos de aplicarlo ya.
@@ -52,5 +61,5 @@ export default function useResellerGamingPrice(): UseResellerGamingPriceResult {
     [resellerPrices],
   );
 
-  return { isReseller, getPrice };
+  return { isReseller, loading: authLoading || pricesLoading, getPrice };
 }
