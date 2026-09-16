@@ -381,7 +381,10 @@ export async function refreshCartPrices(
     }
     if (gamingIds.length > 0) {
       const { data } = await supabase.from('gaming_products').select('id, price').in('id', gamingIds);
-      (data || []).forEach((g: { id: string; price: number }) => { priceById[g.id] = Number(g.price); });
+      (data || []).forEach((g: { id: string; price: number }) => {
+        const regularPrice = Number(g.price);
+        priceById[g.id] = getResellerGamingPrice ? getResellerGamingPrice(g.id, regularPrice) : regularPrice;
+      });
     }
   } catch (error) {
     console.warn('[cartStore] Error revalidando precios del carrito:', error);
