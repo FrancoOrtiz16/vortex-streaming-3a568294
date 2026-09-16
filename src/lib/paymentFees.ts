@@ -11,13 +11,11 @@
  * montos grandes. Un % fijo único da mal en cualquier monto que no sea muy
  * cercano al que se usó para calibrarlo.
  *
- * Valores calibrados contra la comisión real observada en la cuenta usada
- * (tarifa comercial internacional típica de PayPal): para recibir $15 el
- * cliente tuvo que enviar $16,17 (fee de $1,17). Con 5.4% + $0.30:
- * (15 + 0.30) / (1 - 0.054) = 16.1741... ≈ $16,17, fee ≈ $1,17 — coincide.
+ * Valores confirmados por el dueño del negocio contra la tarifa real de la
+ * cuenta de PayPal usada para cobrar.
  */
-export const PAYPAL_FEE_PERCENTAGE = 5.4;
-export const PAYPAL_FEE_FIXED_USD = 0.30;
+export const PAYPAL_FEE_PERCENTAGE = 6.5;
+export const PAYPAL_FEE_FIXED_USD = 0.40;
 
 /**
  * Monto que hay que sumarle a `baseTotal` (precio de catálogo) para que,
