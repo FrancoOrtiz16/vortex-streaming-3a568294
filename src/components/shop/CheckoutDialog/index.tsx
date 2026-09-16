@@ -22,6 +22,7 @@ import { useNavigate } from 'react-router-dom';
 import { useCurrencyConverter, shouldUseVES } from '@/hooks/useCurrencyConverter';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
+import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
 import { BINANCE_PAY_APP_URL, isMobileOS, isBinancePayMethod } from './constants';
 import {
   loadPersistedCheckoutState,
