@@ -301,6 +301,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       }
 
       if (eventType === 'UPDATE' && newRow) {
+        if (!newRow.id || !newRow.service_name) return;
         const profile = newRow.user_id ? await fetchProfile(newRow.user_id) : null;
         const row = mapSubscriptionRow(newRow, profile);
         if (isMountedRef.current) {
