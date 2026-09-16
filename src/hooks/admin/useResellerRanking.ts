@@ -94,7 +94,11 @@ export function useResellerRanking() {
         nameByUserId.set(p.user_id, p.display_name || p.email || p.user_id.slice(0, 8).toUpperCase());
       });
 
-      const { startDate, endDate } = getPeriodRange(selectedMonth);
+      const { startDate: monthStart, endDate } = getPeriodRange(selectedMonth);
+      const overrideDay = RANKING_START_DAY_OVERRIDE[selectedMonth];
+      const startDate = overrideDay
+        ? new Date(monthStart.getFullYear(), monthStart.getMonth(), overrideDay)
+        : monthStart;
 
       // Mismo criterio de "venta aprobada" que el resto del panel (ver
       // isApprovedSalesStatus en useSalesData.ts) — si una suscripción se
