@@ -4,7 +4,7 @@ import { useResellerRanking, POSITION_MIN_SALES } from '@/hooks/admin/useReselle
 const MEDALS = ['🥇', '🥈', '🥉'];
 
 export function ResellerRankingSection() {
-  const { selectedMonth, setSelectedMonth, monthOptions, ranking, topSellers, totalResellers, loading, fetchError } = useResellerRanking();
+  const { selectedMonth, setSelectedMonth, monthOptions, ranking, topSellers, totalResellers, loading, fetchError, startDayOverride } = useResellerRanking();
 
   return (
     <div>
