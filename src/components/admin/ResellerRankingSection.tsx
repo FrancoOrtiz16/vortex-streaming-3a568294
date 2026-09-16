@@ -16,7 +16,7 @@ export function ResellerRankingSection() {
             Top 3 del mes por suscripciones nuevas vendidas. Piso por puesto: 1° {POSITION_MIN_SALES[0]} ventas, 2° {POSITION_MIN_SALES[1]}, 3° {POSITION_MIN_SALES[2]}.
           </p>
           <p className="text-[11px] text-muted-foreground/50 mt-2">
-            Cuenta suscripciones nuevas aprobadas (no renovaciones); un combo suma 1 sola venta. Cada puesto se evalúa contra quien lo ocupa por volumen — si no llega al piso, ese puesto queda sin premio ese mes. El pago en USDT se hace a mano, esto solo calcula quién ganó.
+            {startDayOverride ? `Este mes cuenta solo las ventas desde el día ${startDayOverride}. ` : ''}Cuenta suscripciones nuevas aprobadas (no renovaciones); un combo suma 1 sola venta. Cada puesto se evalúa contra quien lo ocupa por volumen — si no llega al piso, ese puesto queda sin premio ese mes. El pago en USDT se hace a mano, esto solo calcula quién ganó.
           </p>
         </div>
         <div className="relative flex-shrink-0">
