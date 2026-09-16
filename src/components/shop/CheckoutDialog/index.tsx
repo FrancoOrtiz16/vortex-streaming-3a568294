@@ -42,6 +42,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user, isAdmin } = useAuth();
   const { items, count, streamingCount, promoEligibleCount, total, discount, discountBreakdown, hasBundlePromo, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, removeItem, refreshPrices, setPromoOverride } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
+  const { loading: resellerGamingPriceLoading, getPrice: getResellerGamingPrice } = useResellerGamingPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
@@ -110,20 +111,23 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     // esto corre primero con el precio de cliente normal y luego otra vez
     // con el del reseller apenas termina de cargar — la función debe
     // llamarse una sola vez, ya con el dato correcto.
-    if (resellerPriceLoading) return;
+    if (resellerPriceLoading || resellerGamingPriceLoading) return;
 
     // El carrito puede tener precios de hace horas (localStorage); se
     // resincroniza con el catálogo antes de mostrar el monto a pagar para
     // que el pedido nunca se rechace por un precio desactualizado. Para un
     // reseller, se resincroniza contra SU precio (no el de cliente normal).
-    refreshPrices(isReseller ? getResellerPrice : undefined).then((changed) => {
+    refreshPrices(
+      isReseller ? getResellerPrice : undefined,
+      isReseller ? getResellerGamingPrice : undefined,
+    ).then((changed) => {
       if (changed) {
         toast.info('Actualizamos el precio de tu carrito según el catálogo vigente.');
       }
     }).catch((error) => {
       console.warn('[Checkout] Error revalidando precios del carrito:', error);
     });
-  }, [open, resellerPriceLoading, refreshPrices, isReseller, getResellerPrice]);
+  }, [open, resellerPriceLoading, resellerGamingPriceLoading, refreshPrices, isReseller, getResellerPrice, getResellerGamingPrice]);
 
   const hasMountedRef = React.useRef(false);
   const isSubmittingRef = React.useRef(false);
