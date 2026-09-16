@@ -272,7 +272,20 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     const handleSubscriptionChange = async (payload: any) => {
       const { eventType, new: newRow, old: oldRow } = payload;
 
+      // Un mismo canal tiene varias escuchas (subscriptions, orders,
+      // payment_history...). Si un evento de OTRA tabla llega hasta acá, el
+      // mapeo lo convierte en una "suscripción fantasma" (sin servicio, sin
+      // fecha, con el status de esa otra tabla) que solo desaparece al
+      // recargar. Confirmamos siempre la tabla real del evento.
+      if (payload?.table && payload.table !== 'subscriptions') {
+        handlePaymentHistoryChange();
+        return;
+      }
+
       if (eventType === 'INSERT' && newRow) {
+        // Segunda red de seguridad: una suscripción real siempre trae id y
+        // service_name. Si falta alguno, el payload no es una suscripción.
+        if (!newRow.id || !newRow.service_name) return;
         const profile = newRow.user_id ? await fetchProfile(newRow.user_id) : null;
         const row = mapSubscriptionRow(newRow, profile);
         if (isMountedRef.current) {
@@ -288,6 +301,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       }
 
       if (eventType === 'UPDATE' && newRow) {
+        if (!newRow.id || !newRow.service_name) return;
         const profile = newRow.user_id ? await fetchProfile(newRow.user_id) : null;
         const row = mapSubscriptionRow(newRow, profile);
         if (isMountedRef.current) {
@@ -321,6 +335,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     };
 
     const handleProfileChange = async (payload: any) => {
+      if (payload?.table && payload.table !== 'profiles') return;
       const profile = payload.new;
       if (!profile?.user_id) return;
       profileCacheRef.current.set(profile.user_id, {
