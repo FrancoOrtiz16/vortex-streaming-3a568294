@@ -24,7 +24,7 @@ import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
 import { BINANCE_PAY_APP_URL, isMobileOS, isBinancePayMethod, isPayPalMethod } from './constants';
-import { PAYPAL_FEE_PERCENTAGE, getPayPalFeeAmount } from '@/lib/paymentFees';
+import { PAYPAL_FEE_PERCENTAGE, PAYPAL_FEE_FIXED_USD, getPayPalFeeAmount } from '@/lib/paymentFees';
 import {
   loadPersistedCheckoutState,
   savePersistedCheckoutState,
@@ -556,7 +556,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
                   {isPayPal && paypalFee > 0 && (
                     <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 space-y-1.5">
                       <div className="flex items-center justify-between gap-3 text-xs">
-                        <span className="text-amber-200">Comisión PayPal ({PAYPAL_FEE_PERCENTAGE}%)</span>
+                        <span className="text-amber-200">Comisión PayPal ({PAYPAL_FEE_PERCENTAGE}% + ${PAYPAL_FEE_FIXED_USD.toFixed(2)})</span>
                         <span className="font-semibold text-amber-200">+{formatMoney(paypalFee, 'USD')}</span>
                       </div>
                       <p className="text-[11px] text-muted-foreground">
