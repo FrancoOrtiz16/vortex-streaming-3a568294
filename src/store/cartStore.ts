@@ -347,8 +347,15 @@ export function clearCart() {
 // (defaults + su propia fila) para los servicios de streaming — sin esto,
 // un reseller terminaría pagando el precio normal de cliente al refrescar,
 // aunque lo haya agregado al carrito a su precio correcto.
+// `getResellerGamingPrice` hace lo mismo para las RECARGAS gaming
+// (gaming_reseller_price_defaults + gaming_reseller_prices). Sin esto, al
+// abrir el checkout un reseller veía su recarga repreciada al precio de
+// cliente normal y el pedido se rechazaba con "El precio de este producto
+// cambió", porque el servidor sí recalcula la tarifa de reseller
+// (resolveLegitimateGamingUnitPrice) y los dos números no coincidían.
 export async function refreshCartPrices(
   getResellerPrice?: (serviceId: string, regularPrice: number) => number,
+  getResellerGamingPrice?: (gamingProductId: string, regularPrice: number) => number,
 ): Promise<boolean> {
   const refreshable = cartItems.filter(i => i.product.id);
   if (refreshable.length === 0) return false;
@@ -374,7 +381,10 @@ export async function refreshCartPrices(
     }
     if (gamingIds.length > 0) {
       const { data } = await supabase.from('gaming_products').select('id, price').in('id', gamingIds);
-      (data || []).forEach((g: { id: string; price: number }) => { priceById[g.id] = Number(g.price); });
+      (data || []).forEach((g: { id: string; price: number }) => {
+        const regularPrice = Number(g.price);
+        priceById[g.id] = getResellerGamingPrice ? getResellerGamingPrice(g.id, regularPrice) : regularPrice;
+      });
     }
   } catch (error) {
     console.warn('[cartStore] Error revalidando precios del carrito:', error);
