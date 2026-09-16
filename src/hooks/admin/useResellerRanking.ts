@@ -179,5 +179,7 @@ export function useResellerRanking() {
     totalResellers,
     loading,
     fetchError,
+    /** Día del mes desde el que cuenta el ranking (undefined = desde el día 1). */
+    startDayOverride: RANKING_START_DAY_OVERRIDE[selectedMonth],
   };
 }
