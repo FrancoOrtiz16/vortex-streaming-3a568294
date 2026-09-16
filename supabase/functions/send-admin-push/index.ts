@@ -41,11 +41,16 @@ async function getUsdVesRate(): Promise<number> {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : FALLBACK_RATE;
 }
 
-/** Formatea un monto SIEMPRE en las dos monedas: $ y su equivalente en Bs. */
-function formatAmount(amountUsd: unknown, _method: string | null | undefined, rate: number): string {
-  const amount = Number(amountUsd) || 0;
-  const usd = `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const ves = `${(amount * rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs.`;
+/** Formatea un monto SIEMPRE en las dos monedas: $ y su equivalente en Bs.
+ * OJO: `payment_history.amount` NO es siempre USD — el checkout lo guarda ya
+ * convertido a bolívares cuando el método es pago móvil/transferencia
+ * (submitOrder.ts `toRowAmount`). Hay que normalizar según el método o una
+ * compra de $10 aparecería como "$1,000 (100,000 Bs.)". */
+function formatAmount(storedAmount: unknown, method: string | null | undefined, rate: number): string {
+  const amount = Number(storedAmount) || 0;
+  const amountUsd = isVesPaymentMethod(method) ? amount / rate : amount;
+  const usd = `$${amountUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const ves = `${(amountUsd * rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs.`;
   return `${usd} (${ves})`;
 }
 
