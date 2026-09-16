@@ -305,10 +305,11 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
 
                 <button
                   onClick={handleConfirm}
-                  className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity hover:opacity-90"
+                  disabled={resellerPriceLoading}
+                  className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed"
                   style={{ background: serviceStyles.accent }}
                 >
-                  Añadir al carrito
+                  {resellerPriceLoading ? 'Cargando precios...' : 'Añadir al carrito'}
                 </button>
               </motion.div>
             )}
