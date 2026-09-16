@@ -31,7 +31,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
   const navigate = useNavigate();
   const { addItem, items, subtotal } = useCart();
   const { convertToVES, formatMoney } = useCurrency();
-  const { getPrice } = useResellerGamingPrice();
+  const { getPrice, loading: resellerPriceLoading } = useResellerGamingPrice();
 
   const [step, setStep] = useState<ModalStep>('packages');
   const [selected, setSelected] = useState<GamingProduct | null>(null);
@@ -71,6 +71,13 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
 
   const handleConfirm = () => {
     if (!selected) return;
+    // Mientras no estén cargados los precios de reseller, getPrice() todavía
+    // devuelve el precio de cliente normal: agregar acá dejaría el carrito
+    // con un precio que el servidor luego rechaza al crear el pedido.
+    if (resellerPriceLoading) {
+      toast.info('Cargando tus precios, intenta de nuevo en un segundo.');
+      return;
+    }
     const trimmedPlayerId = playerId.trim();
     const trimmedServerId = serverId.trim();
     const trimmedEmail = email.trim();
