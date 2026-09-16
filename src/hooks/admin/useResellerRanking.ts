@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { isApprovedSalesStatus } from '@/hooks/sales/useSalesData';
-import { getPeriodRange } from '@/hooks/sales/useMonthlyMetrics';
 import { getVETDateInputISO } from '@/lib/trafficLightUtils';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
@@ -95,11 +94,17 @@ export function useResellerRanking() {
         nameByUserId.set(p.user_id, p.display_name || p.email || p.user_id.slice(0, 8).toUpperCase());
       });
 
-      const { startDate: monthStart, endDate } = getPeriodRange(selectedMonth);
+      // Rango de fechas propio del ranking, anclado a medianoche en
+      // Venezuela (UTC-4, ver trafficLightUtils.ts) — no se reutiliza
+      // getPeriodRange de useMonthlyMetrics.ts a propósito, para no tocar
+      // el cálculo de mes del dashboard de Ventas, que es un cálculo
+      // aparte.
+      const [year, month] = selectedMonth.split('-').map(Number);
       const overrideDay = RANKING_START_DAY_OVERRIDE[selectedMonth];
-      const startDate = overrideDay
-        ? new Date(getVETDateInputISO(`${selectedMonth}-${String(overrideDay).padStart(2, '0')}`))
-        : monthStart;
+      const startDate = new Date(getVETDateInputISO(`${selectedMonth}-${String(overrideDay ?? 1).padStart(2, '0')}`));
+      const nextYear = month === 12 ? year + 1 : year;
+      const nextMonth = month === 12 ? 1 : month + 1;
+      const endDate = new Date(getVETDateInputISO(`${nextYear}-${String(nextMonth).padStart(2, '0')}-01`));
 
       // Mismo criterio de "venta aprobada" que el resto del panel (ver
       // isApprovedSalesStatus en useSalesData.ts) — si una suscripción se
