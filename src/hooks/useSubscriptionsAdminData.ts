@@ -283,6 +283,9 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       }
 
       if (eventType === 'INSERT' && newRow) {
+        // Segunda red de seguridad: una suscripción real siempre trae id y
+        // service_name. Si falta alguno, el payload no es una suscripción.
+        if (!newRow.id || !newRow.service_name) return;
         const profile = newRow.user_id ? await fetchProfile(newRow.user_id) : null;
         const row = mapSubscriptionRow(newRow, profile);
         if (isMountedRef.current) {
