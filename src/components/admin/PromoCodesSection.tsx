@@ -394,7 +394,8 @@ export function PromoCodesSection() {
                   className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
-                  Ajuste manual del contador — no borra ni crea canjes registrados.
+                  El número que pongas manda: al bajarlo se liberan los canjes más
+                  recientes, así esos clientes pueden volver a usar el código.
                 </p>
               </DrawerField>
             )}
