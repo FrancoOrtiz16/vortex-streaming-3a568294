@@ -19,6 +19,15 @@ export const POSITION_MIN_SALES = [10, 8, 5] as const;
 /** Recompensa en USDT por puesto (1°, 2°, 3°) — ajustar acá si cambia el monto. */
 export const REWARD_TIERS_USDT = [15, 10, 5] as const;
 
+/**
+ * Meses donde el ranking arranca más tarde que el día 1 (día del mes
+ * inclusive). Septiembre 2026: el concurso empezó el 14, así que las ventas
+ * previas de ese mes no cuentan. El resto de los meses cuenta desde el día 1.
+ */
+export const RANKING_START_DAY_OVERRIDE: Record<string, number> = {
+  '2026-09': 14,
+};
+
 export interface ResellerRankingEntry {
   /** Puesto por volumen de ventas (1 = más vendió, 2 = segundo, etc.), independiente de si ganó premio. */
   position: number;
