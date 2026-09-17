@@ -174,6 +174,31 @@ export function SettingsSection() {
     setSavingDiscountToggle(false);
   };
 
+  const handleToggleHours = async () => {
+    const next = !hoursEnabled;
+    setSavingHoursToggle(true);
+    const error = await updateSetting('business_hours_enabled', next ? 'true' : 'false');
+    if (error) {
+      toast.error('Error al cambiar el horario de atención');
+    } else {
+      setHoursEnabled(next);
+      toast.success(next ? 'Aviso de horario activado' : 'Aviso de horario desactivado');
+    }
+    setSavingHoursToggle(false);
+  };
+
+  const handleSaveHours = async () => {
+    setSavingHours(true);
+    const e1 = await updateSetting('business_hours_open', hoursOpen);
+    const e2 = await updateSetting('business_hours_close', hoursClose);
+    if (e1 || e2) {
+      toast.error('Error al guardar el horario');
+    } else {
+      toast.success('Horario de atención actualizado');
+    }
+    setSavingHours(false);
+  };
+
   const handleToggleMaintenance = async () => {
     const next = !maintenanceMode;
     setSavingMaintenance(true);
