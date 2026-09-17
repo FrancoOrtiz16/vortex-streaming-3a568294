@@ -33,6 +33,7 @@ import {
 import { usePromoCode } from './usePromoCode';
 import { useReceiptUpload } from './useReceiptUpload';
 import { submitCheckoutOrder, CheckoutSubmissionError } from './submitOrder';
+import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 
 interface CheckoutDialogProps {
   open: boolean;
@@ -405,6 +406,9 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
                 </div>
               </div>
             </DialogHeader>
+
+            <BusinessHoursNotice />
+
 
             <div className="flex items-center">
               {STEPS.map((step, idx) => {

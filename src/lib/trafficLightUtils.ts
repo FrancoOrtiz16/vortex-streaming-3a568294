@@ -265,3 +265,24 @@ export function getExpiryMessage(expiryDate: string | Date | null | undefined): 
   
   return `Vence en ${daysLeft} día(s)`;
 }
+
+/**
+ * Minutos transcurridos desde la medianoche en la hora local de Venezuela (UTC-4).
+ */
+export function getVETTimeMinutes(date: Date = new Date()): number {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Caracas',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  const parts = formatter.formatToParts(date).reduce(
+    (acc, part) => ({ ...acc, [part.type]: part.value }),
+    {} as Record<string, string>
+  );
+
+  const hour = Number(parts.hour) % 24;
+  const minute = Number(parts.minute);
+  return hour * 60 + minute;
+}

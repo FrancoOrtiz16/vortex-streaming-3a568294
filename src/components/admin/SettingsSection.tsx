@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send, ScrollText, Users, User, Wrench } from 'lucide-react';
+import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send, ScrollText, Users, User, Wrench, Clock } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
@@ -29,13 +29,18 @@ export function SettingsSection() {
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [savingMaintenance, setSavingMaintenance] = useState(false);
+  const [hoursEnabled, setHoursEnabled] = useState(false);
+  const [savingHoursToggle, setSavingHoursToggle] = useState(false);
+  const [hoursOpen, setHoursOpen] = useState('08:00');
+  const [hoursClose, setHoursClose] = useState('20:00');
+  const [savingHours, setSavingHours] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
       const { data, error } = await supabase
         .from('app_settings' as any)
         .select('key,value')
-        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_active', 'discount_min_items', 'discount_percentage', 'discount_enabled', 'terms_and_conditions', 'maintenance_mode']);
+        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_active', 'discount_min_items', 'discount_percentage', 'discount_enabled', 'terms_and_conditions', 'maintenance_mode', 'business_hours_enabled', 'business_hours_open', 'business_hours_close']);
 
       const rows = (data as any[] | null) || [];
       if (!error && rows.length) {
@@ -55,6 +60,10 @@ export function SettingsSection() {
         setTerms(termsRow?.value ?? '');
         const maintenanceRow = rows.find((row: any) => row.key === 'maintenance_mode');
         setMaintenanceMode(String(maintenanceRow?.value ?? 'false').toLowerCase() === 'true');
+        const hoursEnabledRow = rows.find((row: any) => row.key === 'business_hours_enabled');
+        setHoursEnabled(String(hoursEnabledRow?.value ?? 'false').toLowerCase() === 'true');
+        setHoursOpen(rows.find((row: any) => row.key === 'business_hours_open')?.value || '08:00');
+        setHoursClose(rows.find((row: any) => row.key === 'business_hours_close')?.value || '20:00');
       }
 
       setLoading(false);
@@ -165,6 +174,31 @@ export function SettingsSection() {
     setSavingDiscountToggle(false);
   };
 
+  const handleToggleHours = async () => {
+    const next = !hoursEnabled;
+    setSavingHoursToggle(true);
+    const error = await updateSetting('business_hours_enabled', next ? 'true' : 'false');
+    if (error) {
+      toast.error('Error al cambiar el horario de atención');
+    } else {
+      setHoursEnabled(next);
+      toast.success(next ? 'Aviso de horario activado' : 'Aviso de horario desactivado');
+    }
+    setSavingHoursToggle(false);
+  };
+
+  const handleSaveHours = async () => {
+    setSavingHours(true);
+    const e1 = await updateSetting('business_hours_open', hoursOpen);
+    const e2 = await updateSetting('business_hours_close', hoursClose);
+    if (e1 || e2) {
+      toast.error('Error al guardar el horario');
+    } else {
+      toast.success('Horario de atención actualizado');
+    }
+    setSavingHours(false);
+  };
+
   const handleToggleMaintenance = async () => {
     const next = !maintenanceMode;
     setSavingMaintenance(true);
@@ -256,6 +290,68 @@ export function SettingsSection() {
               disabled={savingMaintenance}
               aria-label="Activar o desactivar modo mantenimiento"
             />
+          </div>
+        </div>
+      </div>
+
+      <div className="admin-card rounded-2xl">
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-amber-400 shrink-0">
+              <Clock className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display font-semibold text-sm text-white">Horario de atención</h3>
+              <p className="text-xs text-white/50 leading-relaxed mt-1 max-w-md">
+                Fuera de este horario (hora de Venezuela) el cliente ve un aviso en el carrito y en el pago:
+                puede comprar igual, pero le avisamos que lo más probable es que se procese al día siguiente.
+                No bloquea las compras.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {savingHoursToggle && <Loader2 className="w-3.5 h-3.5 animate-spin text-white/50" />}
+            <Switch
+              checked={hoursEnabled}
+              onCheckedChange={handleToggleHours}
+              disabled={savingHoursToggle}
+              aria-label="Activar o desactivar el aviso de horario"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+          <div>
+            <label htmlFor="business-hours-open" className="text-xs font-medium text-white/60 mb-2 block">Abre a las</label>
+            <input
+              id="business-hours-open"
+              type="time"
+              value={hoursOpen}
+              onChange={e => setHoursOpen(e.target.value)}
+              className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
+            />
+          </div>
+          <div>
+            <label htmlFor="business-hours-close" className="text-xs font-medium text-white/60 mb-2 block">Cierra a las</label>
+            <input
+              id="business-hours-close"
+              type="time"
+              value={hoursClose}
+              onChange={e => setHoursClose(e.target.value)}
+              className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
+            />
+          </div>
+          <div className="flex items-end">
+            <button
+              type="button"
+              onClick={handleSaveHours}
+              disabled={savingHours}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {savingHours ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              Guardar horario
+            </button>
           </div>
         </div>
       </div>
