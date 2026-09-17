@@ -14,6 +14,7 @@ import { useSEO } from '@/hooks/useSEO';
 import { useStockClaim } from '@/hooks/shop/useStockClaim';
 import { releaseOneStockUnit } from '@/lib/shop/stockReservations';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
+import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 
 const PLAN_ADJECTIVES: Record<number, string> = {
   15: 'quincenal',
@@ -238,6 +239,8 @@ const CartPage = () => {
                 <h2 className="text-xs font-bold tracking-widest uppercase text-muted-foreground">
                   Resumen del pedido
                 </h2>
+
+                <BusinessHoursNotice />
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">

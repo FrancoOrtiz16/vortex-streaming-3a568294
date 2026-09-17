@@ -196,17 +196,24 @@ export function PromoCodesSection() {
         if (error) throw error;
         toast.success('Código creado');
       } else {
-        // uses_count se puede corregir manualmente (ej. revertir un canje
-        // fraudulento o dar usos extra) — esto NO borra ni crea filas en
-        // promo_code_redemptions, solo ajusta el contador del código.
         const payload = {
           reward_percentage: editing.reward_percentage ?? 0,
           max_uses: editing.max_uses,
-          uses_count: editing.uses_count ?? 0,
           is_active: editing.is_active ?? true,
         };
         const { error } = await (supabase.from('promo_codes' as any) as any).update(payload).eq('id', editing.id);
         if (error) throw error;
+
+        // El contador de usos se fija por RPC de admin: además de escribir el
+        // número, sincroniza los canjes registrados (borra los más recientes
+        // al bajarlo) para que el valor sea realmente el que manda — si no,
+        // el cliente seguiría bloqueado por "ya usaste este código".
+        const { error: usesError } = await (supabase.rpc as any)('admin_set_promo_uses', {
+          p_promo_code_id: editing.id,
+          p_uses_count: editing.uses_count ?? 0,
+          p_sync_redemptions: true,
+        });
+        if (usesError) throw usesError;
         toast.success('Código actualizado');
       }
       await fetchData();
@@ -387,7 +394,8 @@ export function PromoCodesSection() {
                   className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
-                  Ajuste manual del contador — no borra ni crea canjes registrados.
+                  El número que pongas manda: al bajarlo se liberan los canjes más
+                  recientes, así esos clientes pueden volver a usar el código.
                 </p>
               </DrawerField>
             )}

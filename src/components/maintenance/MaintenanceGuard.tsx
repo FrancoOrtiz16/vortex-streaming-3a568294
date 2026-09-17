@@ -5,10 +5,10 @@ import MaintenanceScreen from './MaintenanceScreen';
 
 /**
  * Punto de control único: si el modo mantenimiento está activo,
- * solo admins y resellers ven el contenido normal.
+ * solo los administradores ven el contenido normal.
  */
 const MaintenanceGuard = ({ children }: { children: ReactNode }) => {
-  const { isAdmin, isReseller, loading } = useAuth();
+  const { isAdmin, loading } = useAuth();
   const { maintenance, checking } = useMaintenanceMode();
 
   if (checking) {
@@ -27,7 +27,7 @@ const MaintenanceGuard = ({ children }: { children: ReactNode }) => {
         </div>
       );
     }
-    if (!isAdmin && !isReseller) return <MaintenanceScreen />;
+    if (!isAdmin) return <MaintenanceScreen />;
   }
 
   return <>{children}</>;

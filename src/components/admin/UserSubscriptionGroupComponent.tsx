@@ -108,7 +108,14 @@ export function UserSubscriptionGroupComponent({
                 {group.subscriptions.map((sub) => {
                   const isWaitingReplacement = sub.status === 'esperando_reposicion';
                   const isFrozen = isFrozenSubscriptionStatus(sub.status);
-                  const days = !isFrozen && sub.next_renewal ? getDaysUntilExpiry(sub.next_renewal) : null;
+                  // Renovación pendiente: la fila ya existía y el cliente pagó
+                  // por adelantado. NO es una compra nueva — al aprobar se
+                  // suman los días del plan sobre el vencimiento vigente.
+                  const isPendingRenewal =
+                    sub.status === 'pending_approval' && Boolean(sub.renewal_requested_at || sub.last_renewal);
+                  const days = (!isFrozen || isPendingRenewal) && sub.next_renewal
+                    ? getDaysUntilExpiry(sub.next_renewal)
+                    : null;
                   const isTerminal = sub.status === 'cancelled' || sub.status === 'expired';
                   const isSoon = !isTerminal && days !== null && days <= 5;
                   const isPending = sub.status === 'pending_approval' || sub.status === 'procesando_credenciales';
@@ -131,6 +138,11 @@ export function UserSubscriptionGroupComponent({
                             {sub.status === 'expired' && (
                               <span className="rounded-full bg-gray-500/20 border border-gray-500/40 px-2 py-0.5 text-[9px] font-semibold uppercase text-gray-300">
                                 Expirada
+                              </span>
+                            )}
+                            {isPendingRenewal && (
+                              <span className="rounded-full bg-sky-500/20 border border-sky-400/40 px-2 py-0.5 text-[9px] font-semibold uppercase text-sky-200">
+                                Renovación
                               </span>
                             )}
                             {isWaitingReplacement && (
@@ -184,10 +196,17 @@ export function UserSubscriptionGroupComponent({
                               : (sub.status?.replace('_', ' ') || 'Desconocido')}
                         </span>
                       </td>
-                      <td className="hidden md:table-cell px-4 py-3 text-slate-300 text-sm">{isFrozen ? '—' : formatDate(sub.next_renewal)}</td>
+                      <td className="hidden md:table-cell px-4 py-3 text-slate-300 text-sm">
+                        {isFrozen && !isPendingRenewal ? '—' : formatDate(sub.next_renewal)}
+                        {isPendingRenewal && (
+                          <span className="block text-[10px] text-sky-300/80">
+                            Vencimiento actual — al aprobar se le suman los días del plan
+                          </span>
+                        )}
+                      </td>
                       <td className="px-2 sm:px-4 py-3">
                         <span className={`inline-flex rounded-full px-2 sm:px-3 py-1 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap ${trafficClass}`}>
-                          {isFrozen ? '—' : days === null ? 'Sin fecha' : `${days}d`}
+                          {isFrozen && !isPendingRenewal ? '—' : days === null ? 'Sin fecha' : `${days}d`}
                         </span>
                       </td>
                       <td className="hidden md:table-cell px-4 py-3 text-slate-300">{sub.credential_password ? '••••••••' : 'No disponible'}</td>
@@ -242,7 +261,7 @@ export function UserSubscriptionGroupComponent({
                                   ) : (
                                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                                   )}
-                                  {approving ? 'Aprobando...' : (sub.last_renewal ? 'Aprobar Renovación' : 'Aprobar Pago')}
+                                  {approving ? 'Aprobando...' : ((isPendingRenewal || sub.last_renewal) ? 'Aprobar Renovación' : 'Aprobar Pago')}
                                 </button>
                               );
                             })()
