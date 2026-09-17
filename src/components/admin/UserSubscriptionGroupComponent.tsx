@@ -140,6 +140,11 @@ export function UserSubscriptionGroupComponent({
                                 Expirada
                               </span>
                             )}
+                            {isPendingRenewal && (
+                              <span className="rounded-full bg-sky-500/20 border border-sky-400/40 px-2 py-0.5 text-[9px] font-semibold uppercase text-sky-200">
+                                Renovación
+                              </span>
+                            )}
                             {isWaitingReplacement && (
                               <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[9px] font-semibold uppercase text-amber-200">
                                 Esperando Reposición
