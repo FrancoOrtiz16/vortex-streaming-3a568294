@@ -263,13 +263,15 @@ export function UsersSection() {
       .channel('profiles-changes')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (payload) => {
         if (payload.eventType === 'UPDATE') {
+          // Antes se ocultaba de la lista cualquier perfil que quedara con
+          // is_active=false + is_verified=false + verificado=false — pero
+          // toggleActive (banear) solo toca is_active, así que un cliente
+          // real que nunca verificó su teléfono caía en esta combinación
+          // exacta y desaparecía de "Usuarios" al banearlo, sin forma de
+          // verlo para desbanearlo. fetchData (la carga inicial) nunca
+          // filtró por estos campos, así que ocultarlo solo acá era
+          // además inconsistente con un simple refresco de la página.
           const updatedProfile = payload.new as Profile;
-          const shouldHide = updatedProfile.is_active === false && updatedProfile.is_verified === false && updatedProfile.verificado === false;
-          if (shouldHide) {
-            setProfiles(prev => prev.filter(p => p.id !== updatedProfile.id));
-            return;
-          }
-
           setProfiles(prev => prev.map(p => p.id === updatedProfile.id ? updatedProfile : p));
         } else if (payload.eventType === 'INSERT') {
           setProfiles(prev => [(payload.new as Profile), ...prev]);
@@ -285,7 +287,11 @@ export function UsersSection() {
     };
   }, [profiles.length]);
 
-  useRealtimeRefresh('admin-users', ['user_roles', 'subscriptions', 'profiles'], () => {
+  // 'profiles' no está acá: el canal manual de arriba ('profiles-changes')
+  // ya lo cubre parcheando el state en memoria — tenerlo en las dos partes
+  // duplicaba el trabajo en cada cambio (patch inmediato + refetch completo
+  // de la tabla entera 400ms después) sin ningún beneficio real.
+  useRealtimeRefresh('admin-users', ['user_roles', 'subscriptions'], () => {
     void fetchData();
     void fetchAllAdminUserIds();
     void fetchAllResellerUserIds();
@@ -442,12 +448,42 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
         return;
       }
 
+      // promo_code_redemptions/promo_codes referencian auth.users(id) SIN
+      // on delete cascade (ver supabase/promo_codes_setup.sql) — si el
+      // usuario canjeó un código o es dueño de uno, el RPC de borrado de
+      // Auth del Paso 3 fallaba por la FK, pero profiles ya estaba borrado
+      // (Paso 2), dejando una cuenta de Auth huérfana y logueable sin
+      // ningún perfil. Se limpian acá, antes de tocar profiles/Auth.
+      const { data: ownedCodes } = await supabase
+        .from('promo_codes' as any)
+        .select('id')
+        .eq('owner_user_id', profile.user_id) as { data: Array<{ id: string }> | null };
+      const ownedCodeIds = (ownedCodes ?? []).map((c) => c.id);
+
       // Step 1: Delete related records first to avoid FK violations. Si
       // cualquiera de estos falla, cortar acá en vez de seguir borrando el
       // perfil/la cuenta de Auth — antes se ignoraban los errores y podían
       // quedar subscriptions/orders/payment_history huérfanas con un
       // user_id que ya no tiene perfil ni cuenta.
       const cascadeDeletes: Array<{ table: string; result: { error: { message: string } | null } }> = [
+        {
+          table: 'promo_code_redemptions (como cliente)',
+          result: await supabase.from('promo_code_redemptions' as any).delete().eq('customer_user_id', profile.user_id),
+        },
+        ...(ownedCodeIds.length > 0
+          ? [{
+              table: 'promo_code_redemptions (de sus códigos)',
+              result: await supabase.from('promo_code_redemptions' as any).delete().in('promo_code_id', ownedCodeIds),
+            }]
+          : []),
+        { table: 'promo_codes', result: await supabase.from('promo_codes' as any).delete().eq('owner_user_id', profile.user_id) },
+        { table: 'gaming_topup_orders', result: await supabase.from('gaming_topup_orders').delete().eq('user_id', profile.user_id) },
+        { table: 'service_reviews', result: await supabase.from('service_reviews').delete().eq('user_id', profile.user_id) },
+        { table: 'push_subscriptions', result: await supabase.from('push_subscriptions').delete().eq('user_id', profile.user_id) },
+        { table: 'reseller_prices', result: await supabase.from('reseller_prices').delete().eq('reseller_id', profile.user_id) },
+        { table: 'gaming_reseller_prices', result: await supabase.from('gaming_reseller_prices').delete().eq('reseller_id', profile.user_id) },
+        { table: 'cart_snapshots', result: await supabase.from('cart_snapshots').delete().eq('user_id', profile.user_id) },
+        { table: 'page_events', result: await supabase.from('page_events').delete().eq('user_id', profile.user_id) },
         { table: 'subscriptions', result: await supabase.from('subscriptions').delete().eq('user_id', profile.user_id) },
         { table: 'orders', result: await supabase.from('orders').delete().eq('user_id', profile.user_id) },
         { table: 'payment_history', result: await supabase.from('payment_history').delete().eq('user_id', profile.user_id) },

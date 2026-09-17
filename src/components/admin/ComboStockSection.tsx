@@ -110,8 +110,17 @@ export function ComboStockSection() {
           {combos.map((combo, i) => {
             const components = breakdown.filter((b) => b.combo_service_id === combo.id);
             const withData = components.filter((c) => c.profiles_available !== null);
+            // Si algún componente no tiene dato de stock (profiles_available
+            // null), el mínimo de los que SÍ tienen dato podía mostrar
+            // "Disponible (N)" ocultando que el componente sin datos es en
+            // realidad el que está agotado — con cualquier componente
+            // desconocido, el combo entero pasa a "Sin datos de stock" en
+            // vez de afirmar una disponibilidad que no se puede verificar.
+            const hasUnknownComponent = withData.length < components.length;
             const overallAvailable =
-              withData.length > 0 ? Math.min(...withData.map((c) => c.profiles_available as number)) : null;
+              !hasUnknownComponent && withData.length > 0
+                ? Math.min(...withData.map((c) => c.profiles_available as number))
+                : null;
             const badge = stockBadge(overallAvailable);
 
             return (

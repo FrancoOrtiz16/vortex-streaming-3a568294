@@ -84,7 +84,9 @@
     // la sesión actual todavía no lo verificó (aal1 en vez de aal2), se pide
     // el código antes de mostrar cualquier dato del panel.
     const [aalChecked, setAalChecked] = useState(false);
+    const [aalError, setAalError] = useState(false);
     const [needsMfaChallenge, setNeedsMfaChallenge] = useState(false);
+    const [aalRetryToken, setAalRetryToken] = useState(0);
 
     // If not logged in, redirect to auth
     useEffect(() => {
@@ -99,20 +101,30 @@
     useEffect(() => {
       if (!user || !isAdmin) {
         setAalChecked(true);
+        setAalError(false);
         return;
       }
       let cancelled = false;
+      setAalChecked(false);
       supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data, error }) => {
         if (cancelled) return;
-        if (!error && data) {
-          setNeedsMfaChallenge(data.nextLevel === 'aal2' && data.currentLevel !== 'aal2');
+        // Fallar cerrado: si esta consulta no responde bien (red, rate limit,
+        // token en refresh) no hay forma de saber si la sesión ya pasó aal2,
+        // así que no se asume que sí — se bloquea el panel con reintento en
+        // vez de dejar pasar una sesión que podría seguir en aal1.
+        if (error || !data) {
+          setAalError(true);
+          setAalChecked(true);
+          return;
         }
+        setNeedsMfaChallenge(data.nextLevel === 'aal2' && data.currentLevel !== 'aal2');
+        setAalError(false);
         setAalChecked(true);
       });
       return () => {
         cancelled = true;
       };
-    }, [user, isAdmin]);
+    }, [user, isAdmin, aalRetryToken]);
 
     if (loading || (user && isAdmin && !aalChecked)) {
       return (
@@ -129,6 +141,15 @@
     // Logged in but not admin → access denied
     if (user && !isAdmin) {
       return <AccessDenied />;
+    }
+
+    if (user && isAdmin && aalError) {
+      return (
+        <AalCheckError
+          onRetry={() => setAalRetryToken((n) => n + 1)}
+          onSignOut={signOut}
+        />
+      );
     }
 
     if (user && isAdmin && needsMfaChallenge) {
@@ -208,6 +229,44 @@
           </div>
         </div>
       </SidebarProvider>
+    );
+  }
+
+  function AalCheckError({ onRetry, onSignOut }: { onRetry: () => void; onSignOut: () => void }) {
+    return (
+      <div className="min-h-screen flex items-center justify-center relative">
+        <div className="absolute inset-0 backdrop-blur-md bg-background/80" />
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative z-10 glass rounded-2xl p-8 max-w-sm w-full mx-4 text-center"
+        >
+          <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
+            <AlertTriangle className="w-8 h-8 text-destructive" />
+          </div>
+          <h2 className="font-display font-bold text-xl mb-2">No se pudo verificar la sesión</h2>
+          <p className="text-muted-foreground text-sm mb-4">
+            No se pudo confirmar el estado de la verificación en dos pasos. Por seguridad, no se
+            muestra el panel hasta confirmarlo. Reintentá o cerrá sesión.
+          </p>
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-block px-4 py-2 rounded-xl gradient-neon text-primary-foreground text-sm font-semibold"
+            >
+              Reintentar
+            </button>
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-block px-4 py-2 rounded-xl border border-border text-sm font-semibold"
+            >
+              Cerrar sesión
+            </button>
+          </div>
+        </motion.div>
+      </div>
     );
   }
 

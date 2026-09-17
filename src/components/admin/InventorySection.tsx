@@ -96,7 +96,15 @@ export function InventorySection() {
         .from('services')
         .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
         .order('sort_order');
+      if (fallback.error) {
+        toast.error('Error cargando el inventario: ' + fallback.error.message);
+      }
       data = (fallback.data ?? []).map((row) => ({ ...row, is_renewable: true }));
+    } else if (error) {
+      // Cualquier otro error (RLS, red, timeout) antes quedaba en silencio:
+      // data se guardaba como null → [] y el panel mostraba "Inventario (0)"
+      // sin ningún aviso, como si se hubiera borrado todo el catálogo.
+      toast.error('Error cargando el inventario: ' + error.message);
     }
 
     setServices((data as unknown as Service[]) || []);

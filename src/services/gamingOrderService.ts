@@ -58,12 +58,23 @@ export async function approveGamingOrder(orderId: string): Promise<GamingOrderAc
       };
     }
 
-    const { error: updateError } = await supabase
+    // Guard atómico: el select de arriba pudo haber leído 'pending_approval'
+    // un instante antes de que otra pestaña/click aprobara el mismo pedido.
+    // Condicionar el UPDATE al estado que se leyó hace que solo UNA de las
+    // dos ejecuciones concurrentes matchee la fila y siga adelante — la
+    // otra recibe count 0 y no duplica payment_history/gaming_provider_costs.
+    const { data: updatedRows, error: updateError } = await supabase
       .from('gaming_topup_orders')
       .update({ status: 'processing' })
-      .eq('id', orderId);
+      .eq('id', orderId)
+      .eq('status', 'pending_approval')
+      .select('id');
 
     if (updateError) throw updateError;
+    if (!updatedRows || updatedRows.length === 0) {
+      console.warn('[gamingOrderService] Pedido ya procesado por otra ejecución concurrente, ignorando:', orderId);
+      return { ok: true };
+    }
 
     const amount = legitimateUnitPrice * order.quantity;
     const { error: paymentHistoryError } = await supabase
@@ -110,12 +121,21 @@ export async function rejectGamingOrder(orderId: string): Promise<GamingOrderAct
   if (!orderId) return { ok: false, error: 'orderId requerido' };
 
   try {
-    const { error } = await supabase
+    // El botón "Rechazar" solo se muestra para pedidos 'pending_approval'
+    // (GamingOrderCard.tsx), pero la pestaña puede estar mostrando un estado
+    // stale si otro admin ya aprobó/entregó el pedido — condicionar el
+    // UPDATE evita revertir silenciosamente un pedido que ya avanzó.
+    const { data: updatedRows, error } = await supabase
       .from('gaming_topup_orders')
       .update({ status: 'rejected' })
-      .eq('id', orderId);
+      .eq('id', orderId)
+      .eq('status', 'pending_approval')
+      .select('id');
 
     if (error) throw error;
+    if (!updatedRows || updatedRows.length === 0) {
+      return { ok: false, error: 'Este pedido ya fue procesado por otra sesión — actualiza la página antes de continuar.' };
+    }
     return { ok: true };
   } catch (err: any) {
     console.error('[gamingOrderService.rejectGamingOrder]', err);
@@ -169,7 +189,11 @@ export async function markGamingOrderDelivered(
   try {
     const { data: userData } = await supabase.auth.getUser();
 
-    const { error } = await supabase
+    // El botón "Entregar" solo se muestra para pedidos 'processing'
+    // (GamingOrderCard.tsx) — mismo guard que rejectGamingOrder, para no
+    // pisar delivered_at/delivered_by/gift_card_data de una entrega que
+    // otra sesión ya hizo mientras esta pestaña seguía con el estado viejo.
+    const { data: updatedRows, error } = await supabase
       .from('gaming_topup_orders')
       .update({
         status: 'delivered',
@@ -178,9 +202,14 @@ export async function markGamingOrderDelivered(
         admin_notes: adminNotes ?? null,
         ...(giftCardData !== undefined ? { gift_card_data: giftCardData || null } : {}),
       })
-      .eq('id', orderId);
+      .eq('id', orderId)
+      .eq('status', 'processing')
+      .select('id');
 
     if (error) throw error;
+    if (!updatedRows || updatedRows.length === 0) {
+      return { ok: false, error: 'Este pedido ya fue procesado por otra sesión — actualiza la página antes de continuar.' };
+    }
     return { ok: true };
   } catch (err: any) {
     console.error('[gamingOrderService.markGamingOrderDelivered]', err);

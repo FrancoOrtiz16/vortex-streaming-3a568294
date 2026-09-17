@@ -8,7 +8,8 @@ import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import type { ServiceRowData } from '@/types/serviceRowData';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { useServices } from '@/hooks/useServices';
-import { pickMessagingPhone } from '@/lib/messagingPhone';
+import { pickMessagingPhone, CLIENT_PHONE_OWNER_EMAIL } from '@/lib/messagingPhone';
+import { getWhatsAppUrl } from '@/lib/whatsapp';
 import { isUserReseller } from '@/lib/userRoles';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { isValidWhatsAppFormat, normalizeWhatsAppPhone } from '@/components/reseller/resellerUtils';
@@ -32,7 +33,7 @@ export function EditSubscriptionModal({
   // editando pertenece a esta cuenta (la "usuario especializado" para
   // cargar clientes sin registro) — no depende de quién esté logueado
   // como admin, sino de a qué cuenta pertenece la suscripción.
-  const canEditClientPhone = subscription?.profile_email === 'fg25012005@gmail.com';
+  const canEditClientPhone = (subscription?.profile_email ?? '').trim().toLowerCase() === CLIENT_PHONE_OWNER_EMAIL;
   const { services: catalogServices } = useServices({ includeUnavailable: true });
   const [form, setForm] = useState({
     credential_email: '',
@@ -449,21 +450,20 @@ export function EditSubscriptionModal({
         // propaga antes del loop por ítem para que, si el admin además
         // eligió un estado puntual distinto para alguno en el mismo
         // guardado, ese valor explícito sea el que quede al final.
-        if (form.status === 'cancelled' || form.status === 'expired') {
-          const { error: cascadeError } = await supabase
-            .from('combo_subscription_items')
-            .update({ status: form.status })
-            .eq('subscription_id', subscription.id);
-          if (cascadeError) throw cascadeError;
-        }
+        const cancellingCombo = form.status === 'cancelled' || form.status === 'expired';
 
         for (const item of comboItems) {
+          // Cancelar/expirar el combo entero manda sobre el status puntual
+          // que traía cada ítem al abrir el formulario — si no, este mismo
+          // UPDATE (que sigue corriendo para guardar profile_name/pin/
+          // credenciales) los volvía a dejar en su status viejo ('active')
+          // justo después de que el cascade de arriba los hubiera cerrado.
           const { error: profileError } = await supabase
             .from('combo_subscription_items')
             .update({
               profile_name: item.profile_name || null,
               profile_pin: item.profile_pin || null,
-              status: item.status || 'active',
+              status: cancellingCombo ? form.status : (item.status || 'active'),
             })
             .eq('id', item.id);
           if (profileError) throw profileError;
@@ -508,13 +508,21 @@ export function EditSubscriptionModal({
           if (error) throw error;
         }
 
-        // Si el admin cancela la suscripción, eliminar su orden del historial
+        // Si el admin cancela la suscripción, eliminar su orden del historial.
+        // Coincidencia EXACTA de product_name (antes era ilike '%name%', que
+        // también borraba el pedido de otra suscripción del mismo usuario
+        // cuyo nombre contuviera este como substring, ej. 'Netflix' dentro
+        // de 'Netflix Premium 4K'). Sigue quedando la limitación de que
+        // `orders` no guarda a qué subscription_id pertenece cada pedido —
+        // si el usuario tiene DOS suscripciones con el nombre EXACTO igual,
+        // esto puede seguir borrando el pedido equivocado; resolverlo del
+        // todo requiere agregar `orders.subscription_id` con una migración.
         if (form.status === 'cancelled' && subscription?.user_id && subscription?.service_name) {
           await supabase
             .from('orders')
             .delete()
             .eq('user_id', subscription.user_id)
-            .ilike('product_name', `%${subscription.service_name}%`)
+            .eq('product_name', subscription.service_name)
             .in('status', ['pending', 'completed', 'processing_credentials']);
         }
 
@@ -571,13 +579,15 @@ export function EditSubscriptionModal({
       });
       if (credError) throw credError;
 
-      // Si el admin cancela la suscripción, eliminar su orden del historial
+      // Si el admin cancela la suscripción, eliminar su orden del historial.
+      // Coincidencia EXACTA (ver comentario gemelo en la rama de combo más
+      // arriba sobre por qué se dejó de usar ilike '%name%').
       if (form.status === 'cancelled' && subscription?.user_id && subscription?.service_name) {
         await supabase
           .from('orders')
           .delete()
           .eq('user_id', subscription.user_id)
-          .ilike('product_name', `%${subscription.service_name}%`)
+          .eq('product_name', subscription.service_name)
           .in('status', ['pending', 'completed', 'processing_credentials']);
       }
 
@@ -638,8 +648,7 @@ export function EditSubscriptionModal({
         message += '🔢 PIN: ' + (item.profile_pin || 'Pendiente') + '\n\n';
       }
       message += '⚠️ No compartas tus credenciales. De no cumplir se suspenderá la cuenta sin reembolso.';
-      const encoded = encodeURIComponent(message);
-      window.location.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+      window.location.href = getWhatsAppUrl(message, cleanPhone);
       return;
     }
 
@@ -670,8 +679,7 @@ export function EditSubscriptionModal({
         '📜 *Términos y Condiciones:*\n' +
         'Entrar en su CORREO una vez aprobada la entrega y buscar el mensaje de invitación de Canva y darle en ‼ Únete a la clase ‼';
 
-      const encoded = encodeURIComponent(message);
-      const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+      const whatsappUrl = getWhatsAppUrl(message, cleanPhone);
 
       const anchor = document.createElement('a');
       anchor.href = whatsappUrl;
@@ -703,8 +711,7 @@ export function EditSubscriptionModal({
       '\u{1F4DC} Términos y Condiciones:\n' +
       '\u{1F4DC} ' + terminosYCondiciones;
 
-    const encoded = encodeURIComponent(message);
-    const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+    const whatsappUrl = getWhatsAppUrl(message, cleanPhone);
 
     const anchor = document.createElement('a');
     anchor.href = whatsappUrl;
@@ -734,9 +741,8 @@ export function EditSubscriptionModal({
         message += '🔢 PIN: ' + (item.profile_pin || 'Pendiente') + '\n\n';
       }
       message += '⚠️ No compartas tus credenciales. De no cumplir se suspenderá la cuenta sin reembolso.';
-      const encoded = encodeURIComponent(message);
       const anchor = document.createElement('a');
-      anchor.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+      anchor.href = getWhatsAppUrl(message, cleanPhone);
       anchor.target = '_blank';
       anchor.rel = 'noreferrer noopener';
       document.body.appendChild(anchor);
@@ -791,8 +797,7 @@ export function EditSubscriptionModal({
         '\u{1F504} Para seguir disfrutando de su servicio, renueve antes de la fecha de expiración contactando a su proveedor.\n' +
         '\u2705 ¡Gracias por su comprensión!';
 
-      const encoded = encodeURIComponent(message);
-      const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+      const whatsappUrl = getWhatsAppUrl(message, cleanPhone);
       const anchor = document.createElement('a');
       anchor.href = whatsappUrl;
       anchor.target = '_blank';
@@ -836,8 +841,7 @@ export function EditSubscriptionModal({
         'Para renovar, póngase en contacto con su proveedor.';
     }
 
-    const encoded = encodeURIComponent(message);
-    const nativeUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+    const nativeUrl = getWhatsAppUrl(message, cleanPhone);
 
     window.location.href = nativeUrl;
   };
@@ -864,9 +868,8 @@ export function EditSubscriptionModal({
         message += '🔑 Contraseña: ' + (item.credential_password || '') + '\n\n';
       }
       message += '✨ ¡Gracias por tu preferencia!';
-      const encoded = encodeURIComponent(message);
       const anchor = document.createElement('a');
-      anchor.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+      anchor.href = getWhatsAppUrl(message, cleanPhone);
       anchor.target = '_blank';
       anchor.rel = 'noreferrer noopener';
       document.body.appendChild(anchor);
@@ -897,8 +900,7 @@ export function EditSubscriptionModal({
 
   ✨ ¡Gracias por tu preferencia!`;
 
-    const encoded = encodeURIComponent(message);
-    const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+    const whatsappUrl = getWhatsAppUrl(message, cleanPhone);
     const anchor = document.createElement('a');
     anchor.href = whatsappUrl;
     anchor.target = '_blank';
@@ -908,7 +910,7 @@ export function EditSubscriptionModal({
     document.body.removeChild(anchor);
   };
 
-  const handleChangePlan = async (newServiceId: string, newServiceName: string) => {
+  const handleChangePlan = async (newServiceId: string, newServiceName: string, newPrice: number) => {
     if (!subscription?.id) return;
     setChangingPlanId(newServiceId);
     try {
@@ -917,7 +919,13 @@ export function EditSubscriptionModal({
         .update({
           service_id: newServiceId,
           service_name: newServiceName,
-        })
+          // Sin esto, custom_price se quedaba con el precio del plan viejo
+          // (a veces con descuento aplicado en la compra original), y
+          // calculateSubscriptionProfit seguía restando el costo del plan
+          // NUEVO a ese precio viejo — mostrando ganancia negativa/errónea
+          // indefinidamente hasta que alguien lo corrigiera a mano.
+          custom_price: newPrice,
+        } as any)
         .eq('id', subscription.id);
 
       if (error) throw error;
@@ -1330,7 +1338,7 @@ export function EditSubscriptionModal({
                   disabled={changingPlanId !== null}
                   onChange={(e) => {
                     const chosen = planSiblings.find(s => s.id === e.target.value);
-                    if (chosen) handleChangePlan(chosen.id, chosen.name);
+                    if (chosen) handleChangePlan(chosen.id, chosen.name, Number(chosen.price) || 0);
                   }}
                 >
                   <option value="" disabled>

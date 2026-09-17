@@ -130,7 +130,12 @@ export function GamingProviderCostsSection() {
       const order = cost.linked_order_id ? orderById.get(cost.linked_order_id) : undefined;
       if (!order) return sum;
       const salePrice = (order.custom_price ?? order.unit_price) * order.quantity;
-      return sum + (salePrice - Number(cost.cost_per_unit));
+      // cost_per_unit es el costo de UNA unidad (mismo campo que se usa para
+      // costos genéricos) — para un pedido con quantity>1 hay que
+      // multiplicarlo, si no la ganancia queda inflada por el costo de las
+      // unidades extra nunca restado. La vista de reseller (ResellerGamingOrders.tsx)
+      // ya lo hace así para el mismo concepto.
+      return sum + (salePrice - Number(cost.cost_per_unit) * order.quantity);
     }, 0);
   }, [costs, orderById]);
 
@@ -341,8 +346,8 @@ export function GamingProviderCostsSection() {
                 const product = productById.get(cost.gaming_product_id);
                 const order = cost.linked_order_id ? orderById.get(cost.linked_order_id) : undefined;
                 const salePrice = order ? (order.custom_price ?? order.unit_price) * order.quantity : null;
-                const profit = salePrice !== null
-                  ? salePrice - Number(cost.cost_per_unit)
+                const profit = salePrice !== null && order
+                  ? salePrice - Number(cost.cost_per_unit) * order.quantity
                   : product
                     ? Number(product.price) - Number(cost.cost_per_unit)
                     : null;

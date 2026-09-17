@@ -31,6 +31,12 @@ export function PromoCodesSection() {
   const [ownerNames, setOwnerNames] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<Partial<PromoCode> | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+  // Solo se reenvía admin_set_promo_uses (que borra canjes y ajusta el
+  // crédito del dueño) si el admin realmente tocó "Usos ya utilizados" —
+  // si no, guardar cualquier otro campo (ej. reward_percentage) reenviaba
+  // el valor viejo con el que se abrió el drawer y podía borrar un canje
+  // real hecho mientras el drawer seguía abierto.
+  const [usesCountTouched, setUsesCountTouched] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -150,6 +156,7 @@ export function PromoCodesSection() {
   const handleEditRow = (row: PromoCode) => {
     setEditing({ ...row });
     setIsCreatingNew(false);
+    setUsesCountTouched(false);
   };
 
   const handleCancel = () => {
@@ -158,6 +165,7 @@ export function PromoCodesSection() {
     setOwnerEmailInput('');
     setResolvedOwner(null);
     setOwnerEmailStatus('idle');
+    setUsesCountTouched(false);
   };
 
   const handleSave = async () => {
@@ -204,16 +212,19 @@ export function PromoCodesSection() {
         const { error } = await (supabase.from('promo_codes' as any) as any).update(payload).eq('id', editing.id);
         if (error) throw error;
 
-        // El contador de usos se fija por RPC de admin: además de escribir el
-        // número, sincroniza los canjes registrados (borra los más recientes
-        // al bajarlo) para que el valor sea realmente el que manda — si no,
-        // el cliente seguiría bloqueado por "ya usaste este código".
-        const { error: usesError } = await (supabase.rpc as any)('admin_set_promo_uses', {
-          p_promo_code_id: editing.id,
-          p_uses_count: editing.uses_count ?? 0,
-          p_sync_redemptions: true,
-        });
-        if (usesError) throw usesError;
+        // Solo se llama si el admin tocó el campo "Usos ya utilizados": el
+        // RPC borra canjes recientes y resta crédito del dueño para llevar
+        // el contador real al valor enviado, así que reenviar un snapshot
+        // viejo por guardar otro campo (ej. reward_percentage) podía
+        // revertir un canje legítimo hecho mientras el drawer seguía abierto.
+        if (usesCountTouched) {
+          const { error: usesError } = await (supabase.rpc as any)('admin_set_promo_uses', {
+            p_promo_code_id: editing.id,
+            p_uses_count: editing.uses_count ?? 0,
+            p_sync_redemptions: true,
+          });
+          if (usesError) throw usesError;
+        }
         toast.success('Código actualizado');
       }
       await fetchData();
@@ -243,13 +254,27 @@ export function PromoCodesSection() {
   };
 
   const handleSaveCap = async () => {
+    // validate_order_total/redeem_promo_code/admin_set_promo_uses castean
+    // este valor con `::numeric` — un valor vacío o no numérico ya guardado
+    // rompe esas tres funciones en cada pedido con descuento (::numeric no
+    // lo resuelve un coalesce, solo NULL), tirando abajo el checkout con
+    // código/crédito hasta corregirlo a mano por SQL Editor. Se valida acá
+    // para que nunca se llegue a guardar un valor así.
+    const parsed = Number(maxAccumCap);
+    if (maxAccumCap.trim() === '' || !Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+      toast.error('Ingresa un tope numérico entre 0 y 100');
+      return;
+    }
     setSavingCap(true);
     const { error } = await (supabase.from('app_settings' as any) as any).upsert(
-      { key: 'promo_max_accumulated_percentage', value: maxAccumCap, updated_at: new Date().toISOString() },
+      { key: 'promo_max_accumulated_percentage', value: String(parsed), updated_at: new Date().toISOString() },
       { onConflict: 'key' },
     );
     if (error) toast.error('Error al guardar el tope');
-    else toast.success('Tope de acumulación actualizado');
+    else {
+      setMaxAccumCap(String(parsed));
+      toast.success('Tope de acumulación actualizado');
+    }
     setSavingCap(false);
   };
 
@@ -390,7 +415,10 @@ export function PromoCodesSection() {
                   type="number"
                   min={0}
                   value={editing.uses_count ?? 0}
-                  onChange={(e) => setEditing((prev) => prev ? { ...prev, uses_count: Math.max(0, parseInt(e.target.value, 10) || 0) } : null)}
+                  onChange={(e) => {
+                    setUsesCountTouched(true);
+                    setEditing((prev) => prev ? { ...prev, uses_count: Math.max(0, parseInt(e.target.value, 10) || 0) } : null);
+                  }}
                   className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                 />
                 <p className="text-xs text-muted-foreground mt-1">

@@ -147,6 +147,22 @@ export function TransferSubscriptionModal({
         console.warn('[TransferSubscriptionModal] No se pudo reasignar payment_history:', paymentHistoryErr.message);
       }
 
+      // Mismo problema que payment_history: `orders` no tiene subscription_id
+      // (ver EditSubscriptionModal.tsx, que por eso matchea por nombre), así
+      // que se reasigna por coincidencia exacta de product_name — si no, el
+      // pedido original quedaba huérfano (atado al dueño viejo) apenas el
+      // nuevo dueño lo buscara para cancelarlo.
+      if (subscription.service_name) {
+        const { error: ordersErr } = await supabase
+          .from('orders')
+          .update({ user_id: foundProfile.user_id })
+          .eq('user_id', subscription.user_id)
+          .eq('product_name', subscription.service_name);
+        if (ordersErr) {
+          console.warn('[TransferSubscriptionModal] No se pudo reasignar orders:', ordersErr.message);
+        }
+      }
+
       toast.success('✅ Suscripción transferida');
       onSuccess(foundProfile.user_id);
     } catch (err: any) {

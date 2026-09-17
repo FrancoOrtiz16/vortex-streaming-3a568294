@@ -76,7 +76,9 @@ interface ProfileEconomics {
   active: number;
   free: number;
   realCostPerProfile: number | null;
-  profit: number;
+  /** null cuando no hay perfiles activos: no hay costo real por perfil
+   *  conocido, así que no se puede afirmar una ganancia/pérdida. */
+  profit: number | null;
   pricedCount: number;
   estimatedCount: number;
   /** Solo para tipo "profile": de dónde salió el precio usado para la ganancia. */
@@ -126,7 +128,7 @@ const moneyFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 2,
 });
 const formatMoney = (value: number) => moneyFormatter.format(value);
-const formatGain = (value: number) => `${value > 0 ? '+' : ''}${formatMoney(value)}`;
+const formatGain = (value: number | null) => value === null ? '—' : `${value > 0 ? '+' : ''}${formatMoney(value)}`;
 
 // Nombre del cliente dueño de una suscripción (no el correo de la cuenta del
 // servicio, que es de la credencial compartida, no del comprador).
@@ -139,7 +141,7 @@ async function resolveClientDisplayName(userId: string): Promise<string | null> 
   return data?.display_name || data?.email || null;
 }
 
-const gainPillStyle = (profit: number): CSSProperties => ({
+const gainPillStyle = (profit: number | null): CSSProperties => ({
   display: 'inline-flex',
   alignItems: 'center',
   padding: '4px 10px',
@@ -188,7 +190,11 @@ function computeProfileEconomics(
   const totalProfiles = cost.profiles_per_account || 0;
   const free = Math.max(0, totalProfiles - active);
   const realCostPerProfile = active > 0 ? cost.cost_per_account / active : null;
-  const perProfileCostForProfit = (cost.cost_per_account || 0) / Math.max(1, active);
+  // Con 0 perfiles activos no hay un costo real por perfil que restarle a la
+  // venta (dividir el costo de TODA la cuenta entre 1 inflaba una "pérdida"
+  // que no era real, solo por no tener ventas activas en este momento) — se
+  // deja sin dato, igual que realCostPerProfile.
+  const perProfileCostForProfit = active > 0 ? (cost.cost_per_account || 0) / active : null;
 
   // Perfiles vendidos directo o por reseller pagan precios distintos: se usa
   // el ingreso real (payment_history) donde existe y, para el resto (p.ej.
@@ -215,7 +221,7 @@ function computeProfileEconomics(
     active,
     free,
     realCostPerProfile,
-    profit: blendedRevenuePerProfile - perProfileCostForProfit,
+    profit: perProfileCostForProfit === null ? null : blendedRevenuePerProfile - perProfileCostForProfit,
     pricedCount,
     estimatedCount,
   };
@@ -1233,7 +1239,7 @@ export function ProviderCostsSection() {
                       costServiceId ? servicePricesById[costServiceId] ?? 0 : 0,
                       linkedPriceMap
                     );
-                    const lowMargin = cost.is_active && econ.profit <= 0;
+                    const lowMargin = cost.is_active && econ.profit !== null && econ.profit <= 0;
                     return (
                     <Fragment key={cost.id}>
                       <tr
@@ -1391,7 +1397,7 @@ export function ProviderCostsSection() {
               linkedPriceMap
             );
             const { active, free: freeProfiles, realCostPerProfile: realCost, profit, pricedCount, estimatedCount, priceSource } = econ;
-            const lowMargin = cost.is_active && profit <= 0;
+            const lowMargin = cost.is_active && profit !== null && profit <= 0;
 
             return (
               <Fragment key={cost.id}>

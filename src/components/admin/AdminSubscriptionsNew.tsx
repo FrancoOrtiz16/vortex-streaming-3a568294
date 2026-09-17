@@ -270,6 +270,16 @@ export default function AdminSubscriptionsNew() {
     deletingSubIdsRef.current.add(subId);
 
     try {
+      // combo_subscription_items no tiene ON DELETE CASCADE hacia
+      // subscriptions (ver supabase/migrations) — sin este paso, borrar un
+      // combo dejaba sus ítems huérfanos, marcando el cupo del proveedor
+      // como ocupado para siempre sin ninguna pantalla que los mostrara.
+      const { error: comboItemsError } = await supabase
+        .from('combo_subscription_items')
+        .delete()
+        .eq('subscription_id', subId);
+      if (comboItemsError) throw comboItemsError;
+
       const { error } = await supabase.from('subscriptions').delete().eq('id', subId);
       if (error) throw error;
 

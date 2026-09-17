@@ -69,10 +69,20 @@ export function CategoriesSection() {
     const counts = new Map<string, number>();
     services.forEach((service) => {
       if (!service.category) return;
-      counts.set(service.category, (counts.get(service.category) ?? 0) + 1);
+      // services.category no siempre guarda el UUID de la categoría —
+      // algunos servicios (legado, o el default 'streaming' de un servicio
+      // nuevo antes de elegir categoría) lo guardan como nombre/slug (ej.
+      // 'Combos', ver InventorySection.tsx). Contar solo por category.id
+      // hacía que esos servicios no aparecieran en el uso de ninguna
+      // categoría real, dejando borrar una categoría que sí estaba en uso.
+      const match = categories.find(
+        (c) => c.id === service.category || c.name.toLowerCase() === service.category.toLowerCase(),
+      );
+      const key = match ? match.id : service.category;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     });
     return counts;
-  }, [services]);
+  }, [services, categories]);
 
   const startCreate = () => {
     setEditing({ ...emptyCategory } as Category);

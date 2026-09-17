@@ -99,6 +99,12 @@ export function StockSection() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AccountForm | null>(null);
   const [saving, setSaving] = useState(false);
+  // Solo se guardan los cupos extra de perfil si el admin realmente los
+  // tocó en este formulario — si no, guardar cualquier otro campo (ej. la
+  // fecha de vencimiento) reenviaba el snapshot con el que se abrió el
+  // formulario y podía pisar una asignación hecha por un cliente que
+  // compró "Perfil Extra" mientras el formulario seguía abierto.
+  const [extraProfileTouched, setExtraProfileTouched] = useState(false);
   const [showPasswordId, setShowPasswordId] = useState<string | null>(null);
 
   const fetchAccounts = async () => {
@@ -187,11 +193,13 @@ export function StockSection() {
       notes: '', total_profiles: 1, force_available: false,
       extra_profile_target_service: '', extra_profile_email_1: '', extra_profile_email_2: '',
     });
+    setExtraProfileTouched(false);
     setFormOpen(true);
   };
 
   const closeForm = () => {
     setEditing(null);
+    setExtraProfileTouched(false);
     setFormOpen(false);
   };
 
@@ -210,6 +218,7 @@ export function StockSection() {
       extra_profile_email_1: acc.extra_profile_email_1 ?? '',
       extra_profile_email_2: acc.extra_profile_email_2 ?? '',
     });
+    setExtraProfileTouched(false);
     setFormOpen(true);
   };
 
@@ -328,9 +337,10 @@ export function StockSection() {
       if (error) throw error;
 
       // Los cupos extra de perfil no son parte del RPC de arriba — se
-      // guardan aparte con un update directo a la tabla.
+      // guardan aparte con un update directo a la tabla, y solo si el admin
+      // los tocó en este formulario (ver extraProfileTouched más arriba).
       const accountId = editing.id || (upsertedId as string | null);
-      if (accountId) {
+      if (accountId && extraProfileTouched) {
         const targetService = editing.extra_profile_target_service.trim() || null;
         const { error: extraError } = await supabase
           .from('provider_accounts')
@@ -491,7 +501,7 @@ export function StockSection() {
             <DrawerField label="¿A qué servicio del catálogo aplican estos 2 cupos?" full>
               <select
                 value={editing.extra_profile_target_service}
-                onChange={(e) => setEditing((p) => p && ({ ...p, extra_profile_target_service: e.target.value }))}
+                onChange={(e) => { setExtraProfileTouched(true); setEditing((p) => p && ({ ...p, extra_profile_target_service: e.target.value })); }}
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
               >
                 <option value="">No presta cupo extra a otro servicio</option>
@@ -516,7 +526,7 @@ export function StockSection() {
                     type="email"
                     placeholder="cliente1@correo.com"
                     value={editing.extra_profile_email_1}
-                    onChange={(e) => setEditing((p) => p && ({ ...p, extra_profile_email_1: e.target.value }))}
+                    onChange={(e) => { setExtraProfileTouched(true); setEditing((p) => p && ({ ...p, extra_profile_email_1: e.target.value })); }}
                     className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                 </DrawerField>
@@ -525,7 +535,7 @@ export function StockSection() {
                     type="email"
                     placeholder="cliente2@correo.com"
                     value={editing.extra_profile_email_2}
-                    onChange={(e) => setEditing((p) => p && ({ ...p, extra_profile_email_2: e.target.value }))}
+                    onChange={(e) => { setExtraProfileTouched(true); setEditing((p) => p && ({ ...p, extra_profile_email_2: e.target.value })); }}
                     className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                 </DrawerField>

@@ -331,8 +331,9 @@ export function GamingInventorySection() {
                 <input
                   type="number"
                   step="0.01"
+                  min="0"
                   value={editing.price}
-                  onChange={(e) => setEditing((prev) => prev ? { ...prev, price: parseFloat(e.target.value) || 0 } : null)}
+                  onChange={(e) => setEditing((prev) => prev ? { ...prev, price: Math.max(0, parseFloat(e.target.value) || 0) } : null)}
                   className={inputClass}
                 />
               </DrawerField>

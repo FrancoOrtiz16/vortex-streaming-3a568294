@@ -18,6 +18,8 @@ export function TwoFactorSection() {
   const [pendingFactorId, setPendingFactorId] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [saving, setSaving] = useState(false);
+  const [confirmingDisable, setConfirmingDisable] = useState(false);
+  const [disableCode, setDisableCode] = useState('');
 
   const fetchFactors = async () => {
     setLoadingFactors(true);
@@ -99,20 +101,50 @@ export function TwoFactorSection() {
     setCode('');
   };
 
+  const startDisable = () => {
+    setConfirmingDisable(true);
+    setDisableCode('');
+  };
+
+  const cancelDisable = () => {
+    setConfirmingDisable(false);
+    setDisableCode('');
+  };
+
+  // Pide el código TOTP vigente antes de desactivar, en vez de un simple
+  // window.confirm: si la sesión del panel queda abierta sin vigilancia
+  // (dispositivo compartido, sesión robada), quien la tenga no puede apagar
+  // la protección con un solo click — necesita probar que todavía tiene la
+  // app de autenticación a mano.
   const disable2FA = async () => {
     if (!verifiedFactor) return;
-    const confirmed = window.confirm(
-      'Vas a desactivar la verificación en dos pasos. Tu cuenta quedará protegida solo con la contraseña. ¿Continuar?',
-    );
-    if (!confirmed) return;
+    if (disableCode.trim().length !== 6) {
+      toast.error('Ingresa el código de 6 dígitos de tu app de autenticación');
+      return;
+    }
     setSaving(true);
     try {
+      const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({
+        factorId: verifiedFactor.id,
+      });
+      if (challengeError) throw challengeError;
+
+      const { error: verifyError } = await supabase.auth.mfa.verify({
+        factorId: verifiedFactor.id,
+        challengeId: challenge.id,
+        code: disableCode.trim(),
+      });
+      if (verifyError) throw verifyError;
+
       const { error } = await supabase.auth.mfa.unenroll({ factorId: verifiedFactor.id });
       if (error) throw error;
       toast.success('Verificación en dos pasos desactivada');
+      setConfirmingDisable(false);
+      setDisableCode('');
       fetchFactors();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'No se pudo desactivar');
+      toast.error(err instanceof Error ? err.message : 'Código inválido, intenta de nuevo');
+      setDisableCode('');
     } finally {
       setSaving(false);
     }
@@ -156,10 +188,44 @@ export function TwoFactorSection() {
 
       {loadingFactors ? (
         <Loader2 className="w-4 h-4 animate-spin text-white/40" />
+      ) : verifiedFactor && !enrolling && confirmingDisable ? (
+        <div className="space-y-3">
+          <p className="text-xs text-white/60">
+            Para desactivar, confirmá con el código de 6 dígitos de tu app de autenticación.
+          </p>
+          <InputOTP maxLength={6} value={disableCode} onChange={setDisableCode}>
+            <InputOTPGroup>
+              <InputOTPSlot index={0} />
+              <InputOTPSlot index={1} />
+              <InputOTPSlot index={2} />
+              <InputOTPSlot index={3} />
+              <InputOTPSlot index={4} />
+              <InputOTPSlot index={5} />
+            </InputOTPGroup>
+          </InputOTP>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={disable2FA}
+              disabled={saving || disableCode.trim().length !== 6}
+              className="text-xs font-semibold text-white bg-red-500 hover:bg-red-500/90 rounded-lg px-4 py-2 disabled:opacity-50"
+            >
+              {saving ? 'Verificando...' : 'Confirmar y desactivar'}
+            </button>
+            <button
+              type="button"
+              onClick={cancelDisable}
+              disabled={saving}
+              className="text-xs font-medium text-white/60 hover:text-white disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
       ) : verifiedFactor && !enrolling ? (
         <button
           type="button"
-          onClick={disable2FA}
+          onClick={startDisable}
           disabled={saving}
           className="text-xs font-medium text-red-400 hover:text-red-300 disabled:opacity-50"
         >
