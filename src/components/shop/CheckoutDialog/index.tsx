@@ -77,11 +77,14 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     // cliente llega al checkout sin haber decidido (p. ej. hizo clic en
     // "Proceder al pago" antes de que terminara de cargar el saldo), se
     // aplica solo — mismo comportamiento que tenía antes de este modal, para
-    // no perderle silenciosamente un descuento ya ganado.
-    if (open && ownerCreditPercentage > 0 && ownerCreditDecision === 'pending') {
+    // no perderle silenciosamente un descuento ya ganado. NUNCA si ya aplicó
+    // un código a mano (appliedPromo): sin este chequeo, un fetch lento que
+    // resuelve después de que el cliente ya cargó su propio código le pisaba
+    // el código elegido con el crédito, sin que nada se lo avisara.
+    if (open && ownerCreditPercentage > 0 && ownerCreditDecision === 'pending' && !appliedPromo) {
       applyOwnerCredit();
     }
-  }, [open, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit]);
+  }, [open, ownerCreditPercentage, ownerCreditDecision, appliedPromo, applyOwnerCredit]);
 
   const isBinancePay = isBinancePayMethod(selectedMethod);
   // PayPal cobra comisión por pagos internacionales de bienes y servicios:
@@ -480,32 +483,6 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
                   <p className="text-xs text-muted-foreground">
                     Tu carrito tiene una promoción de complemento activa, así que no se pueden usar códigos promocionales en esta compra.
                   </p>
-                ) : ownerCreditPercentage > 0 && ownerCreditDecision !== 'deferred' ? (
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-emerald-300">
-                      🎁 Tienes un {cartEffectiveDiscountPercentage}% de descuento acumulado — se aplicará automáticamente en esta compra.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={deferOwnerCredit}
-                      className="shrink-0 text-xs text-muted-foreground underline hover:text-foreground"
-                    >
-                      Dejar para después
-                    </button>
-                  </div>
-                ) : ownerCreditPercentage > 0 && ownerCreditDecision === 'deferred' ? (
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-muted-foreground">
-                      Tienes un {Math.round(ownerCreditPercentage)}% de descuento acumulado sin usar en esta compra.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={applyOwnerCredit}
-                      className="shrink-0 text-xs text-primary underline hover:text-foreground"
-                    >
-                      Aplicar ahora
-                    </button>
-                  </div>
                 ) : appliedPromo ? (
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs text-emerald-300">
@@ -519,22 +496,57 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
                       Quitar
                     </button>
                   </div>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <input
-                      value={promoCodeInput}
-                      onChange={(e) => setPromoCodeInput(e.target.value)}
-                      placeholder="¿Tienes un código promocional?"
-                      className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-secondary text-xs border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                ) : ownerCreditPercentage > 0 && ownerCreditDecision !== 'deferred' ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-emerald-300">
+                      🎁 Tienes un {cartEffectiveDiscountPercentage}% de descuento acumulado — se aplicará automáticamente en esta compra.
+                    </p>
                     <button
                       type="button"
-                      onClick={handleApplyPromo}
-                      disabled={!promoCodeInput.trim() || promoChecking}
-                      className="shrink-0 px-3 py-2 rounded-lg bg-secondary/70 hover:bg-secondary text-xs font-semibold border border-border disabled:opacity-50 transition-colors"
+                      onClick={deferOwnerCredit}
+                      className="shrink-0 text-xs text-muted-foreground underline hover:text-foreground"
                     >
-                      {promoChecking ? 'Verificando...' : 'Aplicar'}
+                      Dejar para después
                     </button>
+                  </div>
+                ) : (
+                  // Sin código aplicado y sin crédito "aplicado" activo: siempre se
+                  // puede escribir un código a mano, aunque haya crédito DEJADO
+                  // PARA DESPUÉS — antes esas dos ramas de arriba cubrían cualquier
+                  // ownerCreditPercentage > 0 sin importar la decisión, así que un
+                  // cliente que decía "Dejar para después" se quedaba sin forma de
+                  // llegar nunca a este input.
+                  <div className="space-y-2">
+                    {ownerCreditPercentage > 0 && ownerCreditDecision === 'deferred' && (
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs text-muted-foreground">
+                          Tienes un {Math.round(ownerCreditPercentage)}% de descuento acumulado sin usar en esta compra.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={applyOwnerCredit}
+                          className="shrink-0 text-xs text-primary underline hover:text-foreground"
+                        >
+                          Aplicar ahora
+                        </button>
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={promoCodeInput}
+                        onChange={(e) => setPromoCodeInput(e.target.value)}
+                        placeholder="¿Tienes un código promocional?"
+                        className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-secondary text-xs border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleApplyPromo}
+                        disabled={!promoCodeInput.trim() || promoChecking}
+                        className="shrink-0 px-3 py-2 rounded-lg bg-secondary/70 hover:bg-secondary text-xs font-semibold border border-border disabled:opacity-50 transition-colors"
+                      >
+                        {promoChecking ? 'Verificando...' : 'Aplicar'}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

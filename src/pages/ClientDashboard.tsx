@@ -16,7 +16,6 @@ import { ExpiryBadge } from '@/components/ExpiryBadge';
 import { useCart } from '@/hooks/useCart';
 import { CartProduct } from '@/store/cartStore';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
-import { getOwnerPendingDiscount } from '@/lib/promoCodes';
 
 interface Subscription {
   id: string;
@@ -188,12 +187,15 @@ const ClientDashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
-  const [pendingDiscount, setPendingDiscount] = useState(0);
   const [subs, setSubs] = useState<Subscription[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const isMountedRef = useRef(true);
-  const { addItem } = useCart();
+  // Mismo dato que ve el carrito (cartStore.ts vía useCart) — antes esta
+  // pantalla hacía su propio fetch de getOwnerPendingDiscount() y quedó
+  // desincronizada del carrito cuando se centralizó ahí (ver
+  // ownerCreditDecision/OwnerCreditOfferModal en CartPage.tsx).
+  const { addItem, ownerCreditPercentage } = useCart();
 
   const [renewing, setRenewing] = useState<string | null>(null);
   const [comboItemsMap, setComboItemsMap] = useState<Record<string, ComboItem[]>>({});
@@ -389,22 +391,6 @@ const ClientDashboard = () => {
       }
     };
     loadPhone();
-  }, [user?.id]);
-
-  useEffect(() => {
-    // % de descuento acumulado como dueño de un código promocional (se
-    // acredita solo cuando alguien más usa su código) — se aplica automático
-    // en la próxima compra, este apartado es solo para poder verlo antes.
-    const loadPendingDiscount = async () => {
-      if (!user?.id) return;
-      try {
-        const pct = await getOwnerPendingDiscount(user.id);
-        setPendingDiscount(pct);
-      } catch (err) {
-        console.warn('[ClientDashboard] Error fetching pending discount', err);
-      }
-    };
-    loadPendingDiscount();
   }, [user?.id]);
 
   const normalizeServicePrefix = (name: string) => {
@@ -721,17 +707,17 @@ const ClientDashboard = () => {
             </div>
           </div>
 
-          {pendingDiscount > 0 && (
+          {ownerCreditPercentage > 0 && (
             <div className="mb-8 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] px-4 py-3 flex items-center gap-3">
               <div className="w-9 h-9 rounded-lg bg-emerald-500/15 flex items-center justify-center shrink-0">
                 <Gift className="w-4 h-4 text-emerald-400" />
               </div>
               <div>
                 <p className="text-sm font-semibold text-emerald-300">
-                  {pendingDiscount}% de descuento acumulado
+                  {Math.round(ownerCreditPercentage)}% de descuento acumulado
                 </p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Por referidos que usaron tu código. Se aplica automático en tu próxima compra.
+                  Por referidos que usaron tu código. Podés aplicarlo o dejarlo para después al entrar a tu carrito.
                 </p>
               </div>
             </div>
