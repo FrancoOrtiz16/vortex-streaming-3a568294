@@ -43,6 +43,10 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // El checkout puede cerrarse (desmontando este componente) antes de que
+    // la consulta responda — sin este guard, la respuesta tardía terminaba
+    // llamando a setState sobre un componente ya desmontado.
+    let active = true;
     (async () => {
       try {
         const { data, error } = await supabase
@@ -51,6 +55,7 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
           .eq('is_active', true)
           .order('sort_order');
 
+        if (!active) return;
         if (error) {
           console.error('[PaymentMethods] Error loading payment methods:', error.message);
           setError(error.message || 'Error al cargar los métodos de pago.');
@@ -74,13 +79,15 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
           setMethods(orderedMethods);
         }
       } catch (err: any) {
+        if (!active) return;
         console.error('[PaymentMethods] Error fetching payment methods:', err);
         setError(err?.message || 'Error al cargar los métodos de pago.');
         setMethods([]);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     })();
+    return () => { active = false; };
   }, []);
 
   if (loading) {

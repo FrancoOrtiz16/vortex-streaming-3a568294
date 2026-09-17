@@ -15,7 +15,6 @@ export interface NewInstanceInput {
   serviceName: string;
   serviceId?: string | null;
   status?: string;
-  durationDays?: number;
   receiptUrl?: string | null;
   requestedEmail?: string | null;
   /** Precio realmente cobrado en esta compra (ya con descuento aplicado), para auditoría. */
@@ -90,7 +89,6 @@ export async function createNewSubscriptionInstance({
   serviceName,
   serviceId = null,
   status = 'pending_approval',
-  durationDays = 30,
   receiptUrl = null,
   requestedEmail = null,
   customPrice = null,
@@ -140,6 +138,13 @@ export async function createNewSubscriptionInstance({
     return { data: null, error: { message: 'Error validando sesión/perfil' } };
   }
 
+  // La duración SIEMPRE se resuelve fresca contra services.plan_type acá —
+  // nunca contra un valor que el llamador pase (por eso NewInstanceInput ya
+  // no tiene un campo `durationDays`: existía pero esta función nunca lo
+  // leía, un parámetro fantasma que sugería un control que no tenía). Mismo
+  // criterio que el resto del checkout con precios: si el catálogo cambió
+  // entre que el cliente agregó el ítem al carrito y pagó, la fuente de
+  // verdad es el catálogo actual, no lo que quedó cacheado en el carrito.
   let resolvedPlan: { planType: string; durationDays: number };
   try {
     resolvedPlan = await resolvePlanTypeForSubscription(serviceId ?? null, serviceName);

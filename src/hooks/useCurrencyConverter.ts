@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useCurrency } from '@/context/CurrencyContext';
 import type { PaymentMethod } from '@/components/shop/PaymentMethods';
+import { stripDiacriticsLower } from '@/lib/textNormalize';
 
 export type PaymentMethodInput = PaymentMethod | string | null | undefined;
 
@@ -13,11 +14,7 @@ const normalizePaymentMethod = (paymentMethod?: PaymentMethodInput) => {
     ? paymentMethod.method_type || paymentMethod.method_name || ''
     : String(paymentMethod);
 
-  return rawValue
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .trim()
-    .toLowerCase();
+  return stripDiacriticsLower(rawValue).trim();
 };
 
 export const shouldUseVES = (paymentMethod?: PaymentMethodInput) => {
@@ -49,19 +46,6 @@ const formatMoney = (value: number, useVES: boolean) => {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
-};
-
-export const formatConvertedAmount = (
-  amountUsd: number,
-  paymentMethod?: PaymentMethodInput,
-  exchangeRate?: number,
-) => {
-  const baseAmount = Number(amountUsd) || 0;
-  const useVES = shouldUseVES(paymentMethod);
-  const safeRate = getSafeExchangeRate(exchangeRate, DEFAULT_EXCHANGE_RATE);
-  const convertedAmount = useVES ? baseAmount * safeRate : baseAmount;
-
-  return formatMoney(convertedAmount, useVES);
 };
 
 export function useCurrencyConverter(

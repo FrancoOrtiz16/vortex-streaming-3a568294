@@ -185,7 +185,6 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
           serviceName: item.product.name,
           serviceId: item.product.id,
           status: 'pending_approval',
-          durationDays: item.product.duration_days ?? 30,
           receiptUrl: receiptUrl,
           requestedEmail: item.product.email,
           customPrice: sentCustomPrice,

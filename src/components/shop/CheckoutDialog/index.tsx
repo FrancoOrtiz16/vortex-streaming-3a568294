@@ -34,6 +34,7 @@ import { usePromoCode } from './usePromoCode';
 import { useReceiptUpload } from './useReceiptUpload';
 import { submitCheckoutOrder, CheckoutSubmissionError } from './submitOrder';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
+import { releaseOneStockUnit } from '@/lib/shop/stockReservations';
 
 interface CheckoutDialogProps {
   open: boolean;
@@ -338,9 +339,24 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
           const cartItem = items.find(i => (i.product.cart_key ?? i.product.id) === key);
           const originalQuantity = cartItem?.quantity ?? succeededUnits;
           if (succeededUnits >= originalQuantity) {
+            // removeItem ya libera TODA la reserva de este servicio (ver
+            // removeFromCart en cartStore.ts).
             removeItem(key);
           } else {
             setQuantity(key, originalQuantity - succeededUnits);
+            // Las unidades que sí se compraron dejaron de ser una reserva
+            // temporal (ya son pedidos reales) — sin esto, claim_stock_unit
+            // seguía bloqueando esos cupos por hasta 30 min más, aunque ya
+            // estuvieran vendidos, negándoselos a otros clientes. Mismo
+            // criterio que el botón "-" manual del carrito (CartPage.tsx):
+            // combos/gaming no pasan por este sistema de reserva.
+            const isCombo = cartItem?.product.category === 'Combos';
+            const isGaming = cartItem?.product.product_type === 'gaming_topup';
+            if (cartItem && !isCombo && !isGaming) {
+              for (let i = 0; i < succeededUnits; i++) {
+                void releaseOneStockUnit(cartItem.product.name);
+              }
+            }
           }
         });
         toast.error(

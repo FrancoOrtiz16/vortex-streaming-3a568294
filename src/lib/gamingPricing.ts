@@ -81,7 +81,13 @@ export async function resolveLegitimateGamingUnitPrice(
   // todos, y como esta es la función que fija el precio REAL cobrado (acá
   // y en la aprobación), el sobrecobro era silencioso y real.
   const [defaultsRes, overrideRes] = await Promise.all([
-    supabase.from('gaming_reseller_price_defaults').select('gaming_product_id, custom_price, discount_percent'),
+    // Filtrado al producto puntual, igual que la consulta hermana de abajo:
+    // esta función resuelve el precio de UN solo producto (acá y en la
+    // aprobación), así que traer el catálogo entero de defaults en cada
+    // compra/aprobación era un fetch innecesario en un camino que corre
+    // seguido — mergeGamingResellerPriceRows ya solo mira la fila de este
+    // producto de todos modos.
+    supabase.from('gaming_reseller_price_defaults').select('gaming_product_id, custom_price, discount_percent').eq('gaming_product_id', gamingProductId),
     supabase
       .from('gaming_reseller_prices')
       .select('gaming_product_id, custom_price, discount_percent')
