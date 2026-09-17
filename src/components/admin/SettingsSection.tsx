@@ -60,6 +60,10 @@ export function SettingsSection() {
         setTerms(termsRow?.value ?? '');
         const maintenanceRow = rows.find((row: any) => row.key === 'maintenance_mode');
         setMaintenanceMode(String(maintenanceRow?.value ?? 'false').toLowerCase() === 'true');
+        const hoursEnabledRow = rows.find((row: any) => row.key === 'business_hours_enabled');
+        setHoursEnabled(String(hoursEnabledRow?.value ?? 'false').toLowerCase() === 'true');
+        setHoursOpen(rows.find((row: any) => row.key === 'business_hours_open')?.value || '08:00');
+        setHoursClose(rows.find((row: any) => row.key === 'business_hours_close')?.value || '20:00');
       }
 
       setLoading(false);
