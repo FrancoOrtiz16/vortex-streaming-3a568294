@@ -115,7 +115,15 @@ export function getPromoOverride() {
  * CheckoutDialog, gateado por su prop `open`, así que /cart nunca lo veía).
  */
 let ownerCreditPercentage = 0;
-let ownerCreditLoadedForUserId: string | null = null;
+/** Deduplica llamadas CONCURRENTES a syncOwnerCredit (varios consumidores de
+ * useCart() —Header, CartPage, etc.— montan al mismo tiempo y cada uno
+ * dispara su propio initCartForUser) sin volverse un caché permanente: a
+ * diferencia de un simple "ya cargué para este userId", esto sigue
+ * refrescando en cada visita nueva a una pantalla, igual que hacía el fetch
+ * separado que tenía ClientDashboard.tsx antes de centralizarse acá — un
+ * caché de "una sola vez por sesión" habría dejado ver un saldo viejo (más
+ * bajo) toda la sesión si alguien canjeaba el código mientras tanto. */
+let ownerCreditFetchInFlight: Promise<void> | null = null;
 /** 'pending' hasta que el cliente elige en el modal del carrito (o, como
  * red de seguridad, hasta que llega al checkout sin haber elegido — ver
  * CheckoutDialog/index.tsx). 'deferred' NO borra el saldo en la base, solo
@@ -125,18 +133,29 @@ let ownerCreditDecision: OwnerCreditDecision = 'pending';
 
 export function getOwnerCreditPercentage() { return ownerCreditPercentage; }
 export function getOwnerCreditDecision() { return ownerCreditDecision; }
+/** Para pantallas que solo quieren OFRECER aplicar/diferir el crédito (el
+ * modal del carrito, el banner del checkout): un reseller puede ver su saldo
+ * en /dashboard igual que cualquier usuario (es informativo, ver
+ * getOwnerCreditPercentage), pero ofrecerle "aplicar ahora" no tiene sentido
+ * — resolveActiveDiscount() ya lo ignora para resellers (compran a su
+ * propio precio), así que el botón nunca cambiaría nada en su total. */
+export function isCartUserReseller() { return currentUserIsReseller; }
 
 async function syncOwnerCredit(userId: string) {
-  if (ownerCreditLoadedForUserId === userId) return;
-  ownerCreditLoadedForUserId = userId;
-  try {
-    const pct = await getOwnerPendingDiscount(userId);
-    if (currentUserId !== userId) return; // el usuario cambió mientras esperaba la respuesta
-    ownerCreditPercentage = pct;
-    notify();
-  } catch (error) {
-    console.warn('[cartStore] Error cargando crédito acumulado del código:', error);
-  }
+  if (ownerCreditFetchInFlight) return ownerCreditFetchInFlight;
+  ownerCreditFetchInFlight = (async () => {
+    try {
+      const pct = await getOwnerPendingDiscount(userId);
+      if (currentUserId !== userId) return; // el usuario cambió mientras esperaba la respuesta
+      ownerCreditPercentage = pct;
+      notify();
+    } catch (error) {
+      console.warn('[cartStore] Error cargando crédito acumulado del código:', error);
+    } finally {
+      ownerCreditFetchInFlight = null;
+    }
+  })();
+  return ownerCreditFetchInFlight;
 }
 
 /** El cliente eligió aplicar su crédito acumulado a esta compra (desde el
@@ -233,7 +252,6 @@ export function initCartForUser(userId: string | null, isAdmin = false, isResell
     promoOverride = null;
     ownerCreditPercentage = 0;
     ownerCreditDecision = 'pending';
-    ownerCreditLoadedForUserId = null;
   }
 
   currentUserId = userId;
@@ -241,10 +259,14 @@ export function initCartForUser(userId: string | null, isAdmin = false, isResell
   currentUserIsReseller = isReseller;
 
   // Se carga apenas se conoce al usuario (no solo cuando abre el checkout):
-  // es un dato de su perfil, así que el carrito debe poder mostrarlo/ofrecerlo
-  // desde que lo ve, sin depender de a qué pantalla haya llegado. Solo
-  // aplica a clientes normales — un reseller ya compra a su propio precio.
-  if (userId && !isReseller) {
+  // es un dato de su perfil, el carrito debe poder mostrarlo/ofrecerlo desde
+  // que lo ve, sin depender de a qué pantalla haya llegado. Se carga para
+  // CUALQUIER usuario, incluidos resellers — un reseller puede ser dueño de
+  // un código y quiere ver su saldo en /dashboard igual que cualquiera; lo
+  // que sí queda excluido para resellers es aplicarlo a una compra propia
+  // (resolveActiveDiscount más abajo, y isCartUserReseller() para las
+  // pantallas que ofrecen aplicar/diferir).
+  if (userId) {
     void syncOwnerCredit(userId);
   }
 
@@ -400,7 +422,6 @@ export function clearCart() {
     const userId = currentUserId;
     ownerCreditPercentage = 0;
     ownerCreditDecision = 'pending';
-    ownerCreditLoadedForUserId = null;
     void syncOwnerCredit(userId);
   }
   // Cubre tanto un vaciado manual como el clear() que corre CheckoutDialog/

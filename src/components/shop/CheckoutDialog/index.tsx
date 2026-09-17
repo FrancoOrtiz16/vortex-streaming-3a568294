@@ -152,7 +152,6 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     });
   }, [open, resellerPriceLoading, resellerGamingPriceLoading, refreshPrices, isReseller, getResellerPrice, getResellerGamingPrice]);
 
-  const hasMountedRef = React.useRef(false);
   const isSubmittingRef = React.useRef(false);
 
   useEffect(() => {
@@ -165,33 +164,31 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   }, [open, selectedMethod, receiptUrl, currency]);
 
   useEffect(() => {
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
-      return;
-    }
-
-    if (!open) {
-      clearPersistedCheckoutState();
-      isSubmittingRef.current = false;
-      // El código/crédito aplicado es de un solo intento de checkout — no se
-      // persiste entre aperturas (los códigos son de un solo uso por cliente).
-      resetPromoState();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  useEffect(() => {
-    // Si el cliente navega fuera del carrito (o de cualquier pantalla que
-    // monte este diálogo) sin cerrarlo explícitamente, React desmonta el
-    // componente sin pasar por el efecto de arriba (que solo limpia en la
-    // transición open: true → false). Sin este cleanup, el método de pago
-    // quedaba en sessionStorage y reaparecía solo al volver al carrito en la
-    // misma pestaña. Un F5 real no dispara este cleanup — el navegador
-    // destruye el runtime de JS antes de que React llegue a ejecutarlo — así
-    // que refrescar a mitad de un checkout en curso sigue funcionando igual.
+    // CartPage.tsx envuelve este diálogo en un componente con
+    // key={checkoutOpen ? 'checkout-open' : 'checkout-closed'}: cada vez que
+    // se abre o se cierra, React desmonta esta instancia por completo y
+    // monta una nueva — nunca hay una transición open:true→false dentro de
+    // la MISMA instancia. Antes había un efecto separado que intentaba
+    // detectarla con un ref "¿ya montó?" y nunca llegaba a dispararse, así
+    // que resetPromoState() jamás corría al cerrar sin pagar: un código
+    // promocional aplicado a mano quedaba pegado en cartStore.promoOverride
+    // (un singleton fuera de React, no se resetea solo con el remount) sin
+    // ningún botón "Quitar" visible para sacarlo — y si el cliente volvía a
+    // abrir el checkout y pagaba, el total salía con el descuento aplicado
+    // pero sin auditoría (appliedPromo ya en null en la instancia nueva), lo
+    // que validate_order_total podía rechazar por no coincidir con el
+    // catálogo. Este cleanup sí corre en cada desmonte real (abrir o
+    // cerrar), así que resetPromoState() ahora se ejecuta siempre que
+    // corresponde. Sin este cleanup el método de pago también quedaba en
+    // sessionStorage y reaparecía solo al volver al carrito en la misma
+    // pestaña. Un F5 real no dispara este cleanup — el navegador destruye el
+    // runtime de JS antes de que React llegue a ejecutarlo — así que
+    // refrescar a mitad de un checkout en curso sigue funcionando igual.
     return () => {
       clearPersistedCheckoutState();
+      resetPromoState();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

@@ -35,7 +35,7 @@ const getPlanBadge = (category: string, durationDays: number) => {
 };
 
 const CartPage = () => {
-  const { items, count, subtotal, discountBreakdown, gamingCommission, total, removeItem, setQuantity, clear, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit, deferOwnerCredit } = useCart();
+  const { items, count, subtotal, discountBreakdown, gamingCommission, total, removeItem, setQuantity, clear, ownerCreditPercentage, ownerCreditDecision, isCartReseller, applyOwnerCredit, deferOwnerCredit } = useCart();
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const { blocked: blockedStock, claimAndAdd, closeModal: closeStockLimitModal } = useStockClaim();
@@ -43,8 +43,12 @@ const CartPage = () => {
 
   // Apenas se sabe que hay crédito acumulado sin decisión tomada, se ofrece
   // en un modal — antes se aplicaba solo y en silencio dentro del checkout,
-  // sin que el cliente lo viera ni pudiera elegir (ver cartStore.ts).
-  const showCreditModal = items.length > 0 && ownerCreditPercentage > 0 && ownerCreditDecision === 'pending';
+  // sin que el cliente lo viera ni pudiera elegir (ver cartStore.ts). No se
+  // le ofrece a un reseller: ya compra a su propio precio y
+  // resolveActiveDiscount() ignora el crédito para ellos, así que "aplicar"
+  // no cambiaría nada en su total — el saldo igual se le sigue mostrando,
+  // informativo, en /dashboard (ownerCreditPercentage no depende de esto).
+  const showCreditModal = items.length > 0 && !isCartReseller && ownerCreditPercentage > 0 && ownerCreditDecision === 'pending';
 
   useSEO({
     title: 'Tu carrito de compras | Vortex Streaming',
