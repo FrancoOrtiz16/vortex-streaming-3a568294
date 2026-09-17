@@ -114,6 +114,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       status: subscription.status,
       next_renewal: subscription.next_renewal,
       last_renewal: subscription.last_renewal,
+      renewal_requested_at: subscription.renewal_requested_at ?? null,
       credential_email: subscription.credential_email,
       credential_password: subscription.credential_password,
       requested_email: subscription.requested_email ?? null,
@@ -146,7 +147,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       const [subsRes, profilesRes, costsRes, accountsRes, resellerPricesRes, comboItemsRes] = await Promise.all([
         supabase
           .from('subscriptions')
-          .select('id, user_id, service_name, status, next_renewal, last_renewal, credential_email, credential_password, requested_email, profile_name, profile_pin, client_phone, receipt_url, service_id, custom_price, discount_percentage, promo_code_id')
+          .select('id, user_id, service_name, status, next_renewal, last_renewal, renewal_requested_at, credential_email, credential_password, requested_email, profile_name, profile_pin, client_phone, receipt_url, service_id, custom_price, discount_percentage, promo_code_id')
           .order('created_at', { ascending: false }),
         supabase.from('profiles').select('user_id, display_name, email, phone, profile_phone'),
         supabase.from('provider_costs').select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, tipo, is_active, service_id, account_email, linked_subscription_id'),

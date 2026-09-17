@@ -404,6 +404,33 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
 
       const { error: phErr } = await supabase.from('payment_history').insert(paymentHistoryEntries as any);
       if (phErr) console.warn('[Checkout] payment_history insert warning:', phErr.message);
+
+      // Renovaciones: también dejan su propia fila ligada a la suscripción
+      // que se está renovando y marcada is_renewal, para que en el panel el
+      // pago se vea como renovación (con su comprobante) y no como una
+      // compra nueva sin historial. Se inserta aparte y de forma tolerante:
+      // si el trigger de validación de monto rechazara alguna, no debe
+      // tumbar las filas de las compras nuevas de arriba.
+      if (renewalItems.length > 0) {
+        const renewalEntries = renewalItems.map(item => {
+          const unitPrice = effectiveDiscountPercentage !== null
+            ? item.product.price * (1 - effectiveDiscountPercentage / 100)
+            : item.product.price;
+          return {
+            subscription_id: item.product.subscription_id!,
+            user_id: user.id,
+            amount: toRowAmount(unitPrice * item.quantity),
+            receipt_url: receiptUrl,
+            method: selectedMethod?.method_name || null,
+            notes: paymentHistoryNotes,
+            status: 'pending_approval',
+            is_renewal: true,
+            ...promoAuditFields,
+          };
+        });
+        const { error: renewalPhErr } = await supabase.from('payment_history').insert(renewalEntries as any);
+        if (renewalPhErr) console.warn('[Checkout] payment_history (renovaciones) insert warning:', renewalPhErr.message);
+      }
     } catch (phErr) {
       console.warn('[Checkout] payment_history insert failed:', phErr);
     }

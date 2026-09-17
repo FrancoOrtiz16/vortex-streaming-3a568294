@@ -946,7 +946,10 @@ export function EditSubscriptionModal({
       return;
     }
     const durationDays = planTypeToDays((service as any).plan_type);
-    const isFirstApproval = !subscription.last_renewal;
+    // Una renovación pendiente (renewal_requested_at) también extiende desde
+    // el vencimiento vigente, aunque todavía no tenga last_renewal (primera
+    // renovación de una suscripción comprada en la tienda).
+    const isFirstApproval = !subscription.last_renewal && !subscription.renewal_requested_at;
     const currentExpiry = subscription.next_renewal ? new Date(subscription.next_renewal) : null;
     const nextRenewal = calculateNextRenewal({ isFirstApproval, currentExpiry, durationDays });
     setForm((f) => ({ ...f, next_renewal: formatUTCDate(nextRenewal) }));
@@ -1128,9 +1131,17 @@ export function EditSubscriptionModal({
       <div>
         <label className={labelClass}>Proxima renovacion</label>
         {(form.status === 'pending_approval' || form.status === 'procesando_credenciales') ? (
-          <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-            Se calculará automáticamente al aprobar el pago
-          </div>
+          subscription.renewal_requested_at || subscription.last_renewal ? (
+            <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+              🔄 Renovación pendiente · vence el {formatUTCDate(subscription.next_renewal || '')}.
+              Aprobala con el botón <strong>Aprobar Renovación</strong> para sumarle los días del plan
+              a los que aún le quedan. Si cambiás el estado a mano desde acá, la fecha no se extiende.
+            </div>
+          ) : (
+            <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+              Se calculará automáticamente al aprobar el pago
+            </div>
+          )
         ) : form.status === 'esperando_reposicion' ? (
           <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200">
             ⏸ Esperando Reposición · fecha de vencimiento en pausa
