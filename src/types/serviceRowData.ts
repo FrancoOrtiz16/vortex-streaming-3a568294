@@ -15,6 +15,11 @@ export interface ServiceRowData {
   status: string | null;
   next_renewal: string | null;
   last_renewal: string | null;
+  /** Marca que deja renewExistingSubscription: esta fila pendiente es una
+   * RENOVACIÓN de una suscripción ya existente, no una compra nueva. Al
+   * aprobarla se suman los días del plan sobre la fecha de vencimiento
+   * vigente (los días que al cliente aún le quedaban). */
+  renewal_requested_at?: string | null;
   credential_email: string | null;
   credential_password: string | null;
   requested_email?: string | null;
