@@ -946,7 +946,10 @@ export function EditSubscriptionModal({
       return;
     }
     const durationDays = planTypeToDays((service as any).plan_type);
-    const isFirstApproval = !subscription.last_renewal;
+    // Una renovación pendiente (renewal_requested_at) también extiende desde
+    // el vencimiento vigente, aunque todavía no tenga last_renewal (primera
+    // renovación de una suscripción comprada en la tienda).
+    const isFirstApproval = !subscription.last_renewal && !subscription.renewal_requested_at;
     const currentExpiry = subscription.next_renewal ? new Date(subscription.next_renewal) : null;
     const nextRenewal = calculateNextRenewal({ isFirstApproval, currentExpiry, durationDays });
     setForm((f) => ({ ...f, next_renewal: formatUTCDate(nextRenewal) }));
