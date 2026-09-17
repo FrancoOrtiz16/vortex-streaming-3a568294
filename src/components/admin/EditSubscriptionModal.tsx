@@ -9,7 +9,6 @@ import type { ServiceRowData } from '@/types/serviceRowData';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { useServices } from '@/hooks/useServices';
 import { pickMessagingPhone, CLIENT_PHONE_OWNER_EMAIL } from '@/lib/messagingPhone';
-import { getWhatsAppUrl } from '@/lib/whatsapp';
 import { isUserReseller } from '@/lib/userRoles';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { isValidWhatsAppFormat, normalizeWhatsAppPhone } from '@/components/reseller/resellerUtils';
@@ -648,7 +647,8 @@ export function EditSubscriptionModal({
         message += '🔢 PIN: ' + (item.profile_pin || 'Pendiente') + '\n\n';
       }
       message += '⚠️ No compartas tus credenciales. De no cumplir se suspenderá la cuenta sin reembolso.';
-      window.location.href = getWhatsAppUrl(message, cleanPhone);
+      const encoded = encodeURIComponent(message);
+      window.location.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
       return;
     }
 
@@ -679,7 +679,8 @@ export function EditSubscriptionModal({
         '📜 *Términos y Condiciones:*\n' +
         'Entrar en su CORREO una vez aprobada la entrega y buscar el mensaje de invitación de Canva y darle en ‼ Únete a la clase ‼';
 
-      const whatsappUrl = getWhatsAppUrl(message, cleanPhone);
+      const encoded = encodeURIComponent(message);
+      const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
 
       const anchor = document.createElement('a');
       anchor.href = whatsappUrl;
@@ -711,7 +712,8 @@ export function EditSubscriptionModal({
       '\u{1F4DC} Términos y Condiciones:\n' +
       '\u{1F4DC} ' + terminosYCondiciones;
 
-    const whatsappUrl = getWhatsAppUrl(message, cleanPhone);
+    const encoded = encodeURIComponent(message);
+    const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
 
     const anchor = document.createElement('a');
     anchor.href = whatsappUrl;
@@ -742,7 +744,8 @@ export function EditSubscriptionModal({
       }
       message += '⚠️ No compartas tus credenciales. De no cumplir se suspenderá la cuenta sin reembolso.';
       const anchor = document.createElement('a');
-      anchor.href = getWhatsAppUrl(message, cleanPhone);
+      const encoded = encodeURIComponent(message);
+      anchor.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
       anchor.target = '_blank';
       anchor.rel = 'noreferrer noopener';
       document.body.appendChild(anchor);
@@ -797,7 +800,8 @@ export function EditSubscriptionModal({
         '\u{1F504} Para seguir disfrutando de su servicio, renueve antes de la fecha de expiración contactando a su proveedor.\n' +
         '\u2705 ¡Gracias por su comprensión!';
 
-      const whatsappUrl = getWhatsAppUrl(message, cleanPhone);
+      const encoded = encodeURIComponent(message);
+      const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
       const anchor = document.createElement('a');
       anchor.href = whatsappUrl;
       anchor.target = '_blank';
@@ -841,7 +845,8 @@ export function EditSubscriptionModal({
         'Para renovar, póngase en contacto con su proveedor.';
     }
 
-    const nativeUrl = getWhatsAppUrl(message, cleanPhone);
+    const encoded = encodeURIComponent(message);
+    const nativeUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
 
     window.location.href = nativeUrl;
   };
@@ -869,7 +874,8 @@ export function EditSubscriptionModal({
       }
       message += '✨ ¡Gracias por tu preferencia!';
       const anchor = document.createElement('a');
-      anchor.href = getWhatsAppUrl(message, cleanPhone);
+      const encoded = encodeURIComponent(message);
+      anchor.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
       anchor.target = '_blank';
       anchor.rel = 'noreferrer noopener';
       document.body.appendChild(anchor);
@@ -900,7 +906,8 @@ export function EditSubscriptionModal({
 
   ✨ ¡Gracias por tu preferencia!`;
 
-    const whatsappUrl = getWhatsAppUrl(message, cleanPhone);
+    const encoded = encodeURIComponent(message);
+    const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
     const anchor = document.createElement('a');
     anchor.href = whatsappUrl;
     anchor.target = '_blank';
