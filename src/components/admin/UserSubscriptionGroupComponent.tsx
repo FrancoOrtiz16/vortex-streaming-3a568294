@@ -191,10 +191,17 @@ export function UserSubscriptionGroupComponent({
                               : (sub.status?.replace('_', ' ') || 'Desconocido')}
                         </span>
                       </td>
-                      <td className="hidden md:table-cell px-4 py-3 text-slate-300 text-sm">{isFrozen ? '—' : formatDate(sub.next_renewal)}</td>
+                      <td className="hidden md:table-cell px-4 py-3 text-slate-300 text-sm">
+                        {isFrozen && !isPendingRenewal ? '—' : formatDate(sub.next_renewal)}
+                        {isPendingRenewal && (
+                          <span className="block text-[10px] text-sky-300/80">
+                            Vencimiento actual — al aprobar se le suman los días del plan
+                          </span>
+                        )}
+                      </td>
                       <td className="px-2 sm:px-4 py-3">
                         <span className={`inline-flex rounded-full px-2 sm:px-3 py-1 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap ${trafficClass}`}>
-                          {isFrozen ? '—' : days === null ? 'Sin fecha' : `${days}d`}
+                          {isFrozen && !isPendingRenewal ? '—' : days === null ? 'Sin fecha' : `${days}d`}
                         </span>
                       </td>
                       <td className="hidden md:table-cell px-4 py-3 text-slate-300">{sub.credential_password ? '••••••••' : 'No disponible'}</td>
