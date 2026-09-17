@@ -69,7 +69,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     handleApplyPromo,
     handleRemovePromo,
     resetPromoState,
-  } = usePromoCode({ open, user, isReseller, promoEligibleCount, streamingCount, hasBundlePromo, setPromoOverride });
+  } = usePromoCode({ user, isReseller, promoEligibleCount, streamingCount, hasBundlePromo, setPromoOverride });
   const isBinancePay = isBinancePayMethod(selectedMethod);
   // PayPal cobra comisión por pagos internacionales de bienes y servicios:
   // se suma acá (recién con el método ya elegido) para que a la tienda le
