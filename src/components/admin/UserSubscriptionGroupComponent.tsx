@@ -108,7 +108,14 @@ export function UserSubscriptionGroupComponent({
                 {group.subscriptions.map((sub) => {
                   const isWaitingReplacement = sub.status === 'esperando_reposicion';
                   const isFrozen = isFrozenSubscriptionStatus(sub.status);
-                  const days = !isFrozen && sub.next_renewal ? getDaysUntilExpiry(sub.next_renewal) : null;
+                  // Renovación pendiente: la fila ya existía y el cliente pagó
+                  // por adelantado. NO es una compra nueva — al aprobar se
+                  // suman los días del plan sobre el vencimiento vigente.
+                  const isPendingRenewal =
+                    sub.status === 'pending_approval' && Boolean(sub.renewal_requested_at || sub.last_renewal);
+                  const days = (!isFrozen || isPendingRenewal) && sub.next_renewal
+                    ? getDaysUntilExpiry(sub.next_renewal)
+                    : null;
                   const isTerminal = sub.status === 'cancelled' || sub.status === 'expired';
                   const isSoon = !isTerminal && days !== null && days <= 5;
                   const isPending = sub.status === 'pending_approval' || sub.status === 'procesando_credenciales';
