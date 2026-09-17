@@ -33,6 +33,7 @@ import {
 import { usePromoCode } from './usePromoCode';
 import { useReceiptUpload } from './useReceiptUpload';
 import { submitCheckoutOrder, CheckoutSubmissionError } from './submitOrder';
+import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 
 interface CheckoutDialogProps {
   open: boolean;
