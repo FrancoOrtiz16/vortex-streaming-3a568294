@@ -18,6 +18,10 @@ import {
   getCartDiscountSettings,
   getPromoOverride,
   setPromoOverride,
+  getOwnerCreditPercentage,
+  getOwnerCreditDecision,
+  applyOwnerCredit,
+  deferOwnerCredit,
   addToCart,
   removeFromCart,
   setCartItemQuantity,
@@ -48,6 +52,8 @@ export function useCart() {
   const effectiveDiscountPercentage = useSyncExternalStore(subscribeCart, getEffectiveDiscountPercentage);
   const discountSettings = useSyncExternalStore(subscribeCart, getCartDiscountSettings);
   const promoOverride = useSyncExternalStore(subscribeCart, getPromoOverride);
+  const ownerCreditPercentage = useSyncExternalStore(subscribeCart, getOwnerCreditPercentage);
+  const ownerCreditDecision = useSyncExternalStore(subscribeCart, getOwnerCreditDecision);
 
   return {
     items,
@@ -65,6 +71,10 @@ export function useCart() {
     discountSettings,
     promoOverride,
     setPromoOverride,
+    ownerCreditPercentage,
+    ownerCreditDecision,
+    applyOwnerCredit,
+    deferOwnerCredit,
     addItem: (product: CartProduct) => addToCart(product),
     removeItem: (key: string) => removeFromCart(key),
     setQuantity: (key: string, quantity: number) => setCartItemQuantity(key, quantity),

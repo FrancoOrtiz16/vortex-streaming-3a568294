@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import type { User } from '@supabase/supabase-js';
-import { getEffectiveDiscountPercentage, getPromoOverride, type PromoOverride } from '@/store/cartStore';
-import { previewPromoCode, getOwnerPendingDiscount, PROMO_REASON_MESSAGES } from '@/lib/promoCodes';
+import {
+  getEffectiveDiscountPercentage,
+  getPromoOverride,
+  getOwnerCreditDecision,
+  applyOwnerCredit,
+  type PromoOverride,
+} from '@/store/cartStore';
+import { previewPromoCode, PROMO_REASON_MESSAGES } from '@/lib/promoCodes';
 
 export interface AppliedPromo {
   code: string;
@@ -12,7 +18,6 @@ export interface AppliedPromo {
 
 interface UsePromoCodeParams {
   user: User | null;
-  isReseller: boolean;
   /** Cuenta todo lo elegible para código/crédito (streaming nuevo + gaming/gift
    * card, ver getCartPromoEligibleCount() en cartStore.ts) — un carrito de
    * solo renovaciones da 0 acá y bloquea aplicar el código. */
@@ -27,44 +32,26 @@ interface UsePromoCodeParams {
 }
 
 /**
- * Encapsula el código promocional y el crédito acumulado del dueño de un
- * código: ambos son mutuamente excluyentes con el descuento por cantidad
- * (ver getCartDiscount() en cartStore.ts) y exclusivos de clientes normales.
+ * Encapsula SOLO el código promocional aplicado a mano. El crédito
+ * acumulado del dueño de un código (automático, no requiere que el cliente
+ * escriba nada) vive en cartStore.ts — se carga apenas se conoce al usuario
+ * y el cliente decide aplicarlo o dejarlo para después desde el modal del
+ * carrito (ver OwnerCreditOfferModal en CartPage.tsx), no acá. Antes ese
+ * crédito se cargaba y aplicaba DENTRO de este hook, gateado por si el
+ * diálogo de checkout estaba abierto — por eso nunca se veía en /cart.
  */
-export function usePromoCode({ user, isReseller, promoEligibleCount, streamingCount, hasBundlePromo, setPromoOverride }: UsePromoCodeParams) {
-  const [ownerPendingDiscount, setOwnerPendingDiscount] = useState(0);
+export function usePromoCode({ user, promoEligibleCount, streamingCount, hasBundlePromo, setPromoOverride }: UsePromoCodeParams) {
   const [promoCodeInput, setPromoCodeInput] = useState('');
   const [promoChecking, setPromoChecking] = useState(false);
   const [appliedPromo, setAppliedPromo] = useState<AppliedPromo | null>(null);
 
   useEffect(() => {
-    // Crédito acumulado del dueño de un código promocional: es un dato de su
-    // PERFIL, no de esta sesión de checkout — se carga y aplica apenas se
-    // conoce al usuario, sin esperar a que abra el diálogo de pago (antes
-    // estaba gateado por `open` y el carrito, en /cart, nunca lo veía: caía
-    // en el descuento genérico por cantidad, que por coincidir en el % a
-    // veces tapaba el bug). Solo aplica a clientes normales — un reseller ya
-    // compra a su propio precio.
-    if (!user || isReseller || hasBundlePromo) {
-      setOwnerPendingDiscount(0);
-      return;
-    }
-    let active = true;
-    getOwnerPendingDiscount(user.id).then((pct) => {
-      if (!active) return;
-      setOwnerPendingDiscount(pct);
-      // No pisa un código ya aplicado a mano (carrera entre este fetch y que
-      // el cliente ya haya cargado uno mientras tanto).
-      if (pct > 0 && getPromoOverride() === null) setPromoOverride({ type: 'owner_credit', percentage: pct });
-    });
-    return () => { active = false; };
-  }, [user, isReseller, hasBundlePromo, setPromoOverride]);
-
-  useEffect(() => {
     // Si el cliente aceptó una promoción de complemento después de aplicar un
-    // código, el código se quita: no son combinables.
+    // código a mano, el código se quita: no son combinables (el crédito
+    // acumulado del dueño no necesita tocarse acá — getCartDiscount() ya lo
+    // ignora mientras haya una promoción de complemento activa).
     if (!hasBundlePromo) return;
-    setPromoOverride(null);
+    if (getPromoOverride()?.type === 'code') setPromoOverride(null);
     setAppliedPromo(null);
     setPromoCodeInput('');
   }, [hasBundlePromo, setPromoOverride]);
@@ -116,19 +103,27 @@ export function usePromoCode({ user, isReseller, promoEligibleCount, streamingCo
     setAppliedPromo(null);
     setPromoCodeInput('');
     // Un código a mano reemplazó el crédito acumulado al aplicarse (ver
-    // handleApplyPromo); al quitarlo, el crédito (si lo hay) vuelve solo en
-    // vez de dejar el carrito sin ningún descuento.
-    setPromoOverride(ownerPendingDiscount > 0 ? { type: 'owner_credit', percentage: ownerPendingDiscount } : null);
+    // handleApplyPromo); al quitarlo, si el cliente ya había elegido
+    // aplicar su crédito (desde el modal del carrito) vuelve solo, en vez
+    // de dejar el carrito sin ningún descuento.
+    if (getOwnerCreditDecision() === 'applied') {
+      applyOwnerCredit();
+    } else {
+      setPromoOverride(null);
+    }
   };
 
   /** Se llama al cerrar el diálogo: un código aplicado A MANO es de un solo
    * intento de checkout, no se arrastra a la próxima apertura. El crédito
-   * acumulado del dueño NO se borra acá — es un dato de su perfil, no de
-   * esta sesión, y debe seguir viéndose en el carrito aunque cierre sin
-   * comprar (ver el efecto de arriba). */
+   * acumulado del dueño y su decisión (aplicar/dejar para después) NO se
+   * tocan acá — viven en cartStore.ts, no en esta sesión de checkout. */
   const resetPromoState = () => {
     if (getPromoOverride()?.type === 'code') {
-      setPromoOverride(ownerPendingDiscount > 0 ? { type: 'owner_credit', percentage: ownerPendingDiscount } : null);
+      if (getOwnerCreditDecision() === 'applied') {
+        applyOwnerCredit();
+      } else {
+        setPromoOverride(null);
+      }
     }
     setPromoCodeInput('');
     setAppliedPromo(null);
@@ -136,7 +131,6 @@ export function usePromoCode({ user, isReseller, promoEligibleCount, streamingCo
   };
 
   return {
-    ownerPendingDiscount,
     promoCodeInput,
     setPromoCodeInput,
     promoChecking,

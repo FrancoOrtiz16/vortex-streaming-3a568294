@@ -44,6 +44,7 @@ import {
   isCommissionExemptGamingProduct,
 } from '@/lib/gamingPricing';
 import { releaseStockReservation } from '@/lib/shop/stockReservations';
+import { getOwnerPendingDiscount } from '@/lib/promoCodes';
 
 export interface CartItem {
   product: CartProduct;
@@ -102,6 +103,58 @@ export function setPromoOverride(override: PromoOverride | null) {
 
 export function getPromoOverride() {
   return promoOverride;
+}
+
+/**
+ * Crédito acumulado del dueño de un código promocional (% que otros
+ * canjearon a su favor, ver promo_codes_setup.sql: redeem_promo_code).
+ * Vive acá (no en un hook local de CheckoutDialog) para que CUALQUIER
+ * pantalla que use useCart() —el carrito, el checkout— vea exactamente el
+ * mismo dato y la misma decisión, sin depender de si el diálogo de pago
+ * llegó a abrirse (ese fue el bug real: antes solo se cargaba dentro de
+ * CheckoutDialog, gateado por su prop `open`, así que /cart nunca lo veía).
+ */
+let ownerCreditPercentage = 0;
+let ownerCreditLoadedForUserId: string | null = null;
+/** 'pending' hasta que el cliente elige en el modal del carrito (o, como
+ * red de seguridad, hasta que llega al checkout sin haber elegido — ver
+ * CheckoutDialog/index.tsx). 'deferred' NO borra el saldo en la base, solo
+ * evita que se use en esta compra. */
+export type OwnerCreditDecision = 'pending' | 'applied' | 'deferred';
+let ownerCreditDecision: OwnerCreditDecision = 'pending';
+
+export function getOwnerCreditPercentage() { return ownerCreditPercentage; }
+export function getOwnerCreditDecision() { return ownerCreditDecision; }
+
+async function syncOwnerCredit(userId: string) {
+  if (ownerCreditLoadedForUserId === userId) return;
+  ownerCreditLoadedForUserId = userId;
+  try {
+    const pct = await getOwnerPendingDiscount(userId);
+    if (currentUserId !== userId) return; // el usuario cambió mientras esperaba la respuesta
+    ownerCreditPercentage = pct;
+    notify();
+  } catch (error) {
+    console.warn('[cartStore] Error cargando crédito acumulado del código:', error);
+  }
+}
+
+/** El cliente eligió aplicar su crédito acumulado a esta compra (desde el
+ * modal del carrito, o el checkout como red de seguridad). Reemplaza
+ * cualquier código aplicado a mano. */
+export function applyOwnerCredit() {
+  if (ownerCreditPercentage <= 0) return;
+  ownerCreditDecision = 'applied';
+  promoOverride = { type: 'owner_credit', percentage: ownerCreditPercentage };
+  notify();
+}
+
+/** El cliente eligió dejar su crédito acumulado para otra compra: no se usa
+ * ni se consume en esta, pero el saldo sigue intacto en su perfil. */
+export function deferOwnerCredit() {
+  ownerCreditDecision = 'deferred';
+  if (promoOverride?.type === 'owner_credit') promoOverride = null;
+  notify();
 }
 
 async function loadDiscountSettings() {
@@ -178,11 +231,22 @@ export function initCartForUser(userId: string | null, isAdmin = false, isResell
   // si cambia el usuario logueado en la misma pestaña, no debe arrastrarse.
   if (userId !== currentUserId) {
     promoOverride = null;
+    ownerCreditPercentage = 0;
+    ownerCreditDecision = 'pending';
+    ownerCreditLoadedForUserId = null;
   }
 
   currentUserId = userId;
   currentUserIsAdmin = isAdmin;
   currentUserIsReseller = isReseller;
+
+  // Se carga apenas se conoce al usuario (no solo cuando abre el checkout):
+  // es un dato de su perfil, así que el carrito debe poder mostrarlo/ofrecerlo
+  // desde que lo ve, sin depender de a qué pantalla haya llegado. Solo
+  // aplica a clientes normales — un reseller ya compra a su propio precio.
+  if (userId && !isReseller) {
+    void syncOwnerCredit(userId);
+  }
 
   // Limpiar suscripción anterior si existe
   if (unsubscribeStorage) {
@@ -326,6 +390,19 @@ export function clearCart() {
   const cleared = cartItems;
   cartItems = [];
   promoOverride = null;
+  // Si el crédito se aplicó y esto es el clear() que corre CheckoutDialog al
+  // confirmar una compra exitosa, el servidor ya lo consumió (reset a 0 vía
+  // consume_pending_discount) — se refresca de una para que el próximo
+  // carrito arranque con el saldo real, no con el que había antes de pagar
+  // (nada más vuelve a llamar a initCartForUser solo porque el carrito se
+  // vació, así que hay que disparar el refetch acá mismo).
+  if (currentUserId && ownerCreditDecision === 'applied') {
+    const userId = currentUserId;
+    ownerCreditPercentage = 0;
+    ownerCreditDecision = 'pending';
+    ownerCreditLoadedForUserId = null;
+    void syncOwnerCredit(userId);
+  }
   // Cubre tanto un vaciado manual como el clear() que corre CheckoutDialog/
   // index.tsx al confirmar una compra exitosa — la reserva temporal ya no hace falta,
   // la venta real es la que ahora cuenta en el stock.
@@ -472,18 +549,20 @@ export function getCartHasBundlePromo() {
   return cartItems.some(i => Boolean(i.product.bundle_promo_id));
 }
 
-export function getCartDiscount() {
+/** Qué descuento está activo y cuánto suma — una sola función para que el
+ * monto (getCartDiscount) y la etiqueta que lo explica
+ * (computeDiscountBreakdown) nunca puedan quedar desincronizados entre sí
+ * (antes cada una miraba `promoOverride` por su cuenta y podían mostrar un
+ * monto de un tipo con la etiqueta de otro). */
+function resolveActiveDiscount(): { mode: 'override' | 'quantity' | 'none'; amount: number } {
   // Un código promocional o el crédito acumulado del dueño reemplazan el
   // descuento por cantidad de abajo — nunca se suman los dos. Ambos son
   // exclusivos de clientes normales (los resellers ya compran a su propio
   // precio configurado, ver Parte 4 del plan de códigos promocionales) y no
   // se apagan con `discount_active` (son una acción explícita del cliente,
-  // no el descuento automático que ese interruptor controla).
-  //
-  // Los ítems con promoción de complemento quedan SIEMPRE fuera de estos
-  // descuentos (ver getCartSubtotalsByCategory): la promoción no se combina
-  // con cupones ni con el descuento por cantidad.
-  if (promoOverride && !currentUserIsReseller) {
+  // no el descuento automático que ese interruptor controla). Tampoco se
+  // combinan con una promoción de complemento activa (getCartHasBundlePromo).
+  if (promoOverride && !currentUserIsReseller && !getCartHasBundlePromo()) {
     // Un código promocional o el crédito acumulado del dueño son solo para
     // compras nuevas: una renovación ya es un cliente existente pagando por
     // continuar el mismo servicio, no la adquisición que el código busca
@@ -500,23 +579,27 @@ export function getCartDiscount() {
     // topa igual que hace `resolveLegitimateGamingUnitPrice` al recalcular
     // el precio real del pedido.
     const gamingPct = Math.min(pct, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE);
-    return streaming * (pct / 100) + gaming * (gamingPct / 100);
+    return { mode: 'override', amount: streaming * (pct / 100) + gaming * (gamingPct / 100) };
   }
 
-  if (!discountSettings.active) return 0;
+  if (!discountSettings.active) return { mode: 'none', amount: 0 };
 
   // El descuento por cantidad siempre aplica a clientes normales; a un
   // reseller solo si el admin lo habilitó explícitamente (ya compra a su
   // propio precio configurado, así que por defecto no debería sumarse).
-  if (currentUserIsReseller && !discountSettings.appliesToResellers) return 0;
+  if (currentUserIsReseller && !discountSettings.appliesToResellers) return { mode: 'none', amount: 0 };
   const totalItems = getCartCount();
-  if (totalItems < discountSettings.minItems) return 0;
+  if (totalItems < discountSettings.minItems) return { mode: 'none', amount: 0 };
 
   // El descuento automático por cantidad NUNCA toca recargas gaming (topup
   // o gift card), pero sí sigue incluyendo renovaciones (a diferencia del
   // código/crédito de arriba, esto no cambió: no fue parte de este pedido).
   const { streaming, renewal } = getCartSubtotalsByCategory();
-  return (streaming + renewal) * (discountSettings.percentage / 100);
+  return { mode: 'quantity', amount: (streaming + renewal) * (discountSettings.percentage / 100) };
+}
+
+export function getCartDiscount() {
+  return resolveActiveDiscount().amount;
 }
 
 /** Una línea del resumen de descuentos, con el motivo exacto por el que se
@@ -546,12 +629,12 @@ function computeDiscountBreakdown(): CartDiscountLine[] {
     });
   });
 
-  const main = getCartDiscount();
+  const { mode, amount: main } = resolveActiveDiscount();
   if (main > 0) {
-    if (promoOverride?.type === 'code') {
+    if (mode === 'override' && promoOverride?.type === 'code') {
       const pct = getCartStreamingCount() <= 1 ? 20 : 30;
       lines.push({ key: 'promo-code', label: `Código promocional (${pct}% por tu compra)`, amount: main, alreadyInPrice: false });
-    } else if (promoOverride?.type === 'owner_credit') {
+    } else if (mode === 'override' && promoOverride?.type === 'owner_credit') {
       lines.push({
         key: 'owner-credit',
         label: `Crédito acumulado de tu código (${Math.round(promoOverride.percentage)}%)`,

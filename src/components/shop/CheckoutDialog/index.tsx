@@ -42,7 +42,7 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user, isAdmin } = useAuth();
-  const { items, count, streamingCount, promoEligibleCount, total, discount, discountBreakdown, hasBundlePromo, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, removeItem, refreshPrices, setPromoOverride } = useCart();
+  const { items, count, streamingCount, promoEligibleCount, total, discount, discountBreakdown, hasBundlePromo, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, removeItem, refreshPrices, setPromoOverride, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit, deferOwnerCredit } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { loading: resellerGamingPriceLoading, getPrice: getResellerGamingPrice } = useResellerGamingPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
@@ -62,7 +62,6 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const [phoneLoading, setPhoneLoading] = useState(false);
   const [showWhatsAppGate, setShowWhatsAppGate] = useState(false);
   const {
-    ownerPendingDiscount,
     promoCodeInput,
     setPromoCodeInput,
     promoChecking,
@@ -70,7 +69,20 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     handleApplyPromo,
     handleRemovePromo,
     resetPromoState,
-  } = usePromoCode({ user, isReseller, promoEligibleCount, streamingCount, hasBundlePromo, setPromoOverride });
+  } = usePromoCode({ user, promoEligibleCount, streamingCount, hasBundlePromo, setPromoOverride });
+
+  useEffect(() => {
+    // Red de seguridad: el crédito se decide en el modal del carrito
+    // (OwnerCreditOfferModal en CartPage.tsx), pero si por algún motivo el
+    // cliente llega al checkout sin haber decidido (p. ej. hizo clic en
+    // "Proceder al pago" antes de que terminara de cargar el saldo), se
+    // aplica solo — mismo comportamiento que tenía antes de este modal, para
+    // no perderle silenciosamente un descuento ya ganado.
+    if (open && ownerCreditPercentage > 0 && ownerCreditDecision === 'pending') {
+      applyOwnerCredit();
+    }
+  }, [open, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit]);
+
   const isBinancePay = isBinancePayMethod(selectedMethod);
   // PayPal cobra comisión por pagos internacionales de bienes y servicios:
   // se suma acá (recién con el método ya elegido) para que a la tienda le
@@ -285,7 +297,12 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         profilePhone,
         appliedPromo,
         discountBreakdown,
-        ownerPendingDiscount,
+        // Solo se manda (y solo entonces se consume/audita en submitOrder.ts)
+        // cuando el crédito fue REALMENTE el descuento aplicado a esta
+        // compra — no alcanza con tener saldo > 0, porque el cliente pudo
+        // haberlo dejado para después (ownerCreditDecision === 'deferred') o
+        // haberlo tapado con un código aplicado a mano.
+        ownerPendingDiscount: discountBreakdown.some((line) => line.key === 'owner-credit') ? ownerCreditPercentage : 0,
         streamingCount,
         isVES,
         totalConvertedAmount,
@@ -463,10 +480,32 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
                   <p className="text-xs text-muted-foreground">
                     Tu carrito tiene una promoción de complemento activa, así que no se pueden usar códigos promocionales en esta compra.
                   </p>
-                ) : ownerPendingDiscount > 0 ? (
-                  <p className="text-xs text-emerald-300">
-                    🎁 Tienes un {cartEffectiveDiscountPercentage}% de descuento acumulado — se aplicará automáticamente en esta compra.
-                  </p>
+                ) : ownerCreditPercentage > 0 && ownerCreditDecision !== 'deferred' ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-emerald-300">
+                      🎁 Tienes un {cartEffectiveDiscountPercentage}% de descuento acumulado — se aplicará automáticamente en esta compra.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={deferOwnerCredit}
+                      className="shrink-0 text-xs text-muted-foreground underline hover:text-foreground"
+                    >
+                      Dejar para después
+                    </button>
+                  </div>
+                ) : ownerCreditPercentage > 0 && ownerCreditDecision === 'deferred' ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-muted-foreground">
+                      Tienes un {Math.round(ownerCreditPercentage)}% de descuento acumulado sin usar en esta compra.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={applyOwnerCredit}
+                      className="shrink-0 text-xs text-primary underline hover:text-foreground"
+                    >
+                      Aplicar ahora
+                    </button>
+                  </div>
                 ) : appliedPromo ? (
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs text-emerald-300">

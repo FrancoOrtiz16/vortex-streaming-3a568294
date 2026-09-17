@@ -15,6 +15,7 @@ import { useStockClaim } from '@/hooks/shop/useStockClaim';
 import { releaseOneStockUnit } from '@/lib/shop/stockReservations';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
+import { OwnerCreditOfferModal } from '@/components/shop/OwnerCreditOfferModal';
 
 const PLAN_ADJECTIVES: Record<number, string> = {
   15: 'quincenal',
@@ -34,11 +35,16 @@ const getPlanBadge = (category: string, durationDays: number) => {
 };
 
 const CartPage = () => {
-  const { items, count, subtotal, discountBreakdown, gamingCommission, total, removeItem, setQuantity, clear } = useCart();
+  const { items, count, subtotal, discountBreakdown, gamingCommission, total, removeItem, setQuantity, clear, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit, deferOwnerCredit } = useCart();
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const { blocked: blockedStock, claimAndAdd, closeModal: closeStockLimitModal } = useStockClaim();
   const renewalItems = items.filter(item => item.product.renewal);
+
+  // Apenas se sabe que hay crédito acumulado sin decisión tomada, se ofrece
+  // en un modal — antes se aplicaba solo y en silencio dentro del checkout,
+  // sin que el cliente lo viera ni pudiera elegir (ver cartStore.ts).
+  const showCreditModal = items.length > 0 && ownerCreditPercentage > 0 && ownerCreditDecision === 'pending';
 
   useSEO({
     title: 'Tu carrito de compras | Vortex Streaming',
@@ -328,6 +334,12 @@ const CartPage = () => {
         serviceName={blockedStock?.serviceName ?? null}
         alreadyInCart={blockedStock?.alreadyInCart ?? false}
         onClose={closeStockLimitModal}
+      />
+      <OwnerCreditOfferModal
+        open={showCreditModal}
+        percentage={ownerCreditPercentage}
+        onApply={applyOwnerCredit}
+        onDefer={deferOwnerCredit}
       />
     </div>
   );

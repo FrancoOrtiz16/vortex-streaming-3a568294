@@ -36,6 +36,13 @@ export interface SubmitCheckoutOrderParams {
   appliedPromo: AppliedPromo | null;
   /** Motivos del descuento, para explicarlos en el mensaje de WhatsApp. */
   discountBreakdown?: CartDiscountLine[];
+  /** El % de crédito acumulado del dueño de un código, pero SOLO si fue
+   * realmente el descuento aplicado a esta compra (0 si el cliente lo dejó
+   * para después o lo tapó con un código a mano) — este valor decide tanto
+   * si se consume (consumeOwnerPendingDiscount más abajo) como el
+   * `promo_discount_percentage` que se audita en la orden, así que nunca
+   * debe ser el saldo crudo sin chequear que se haya usado (ver el cálculo
+   * en CheckoutDialog/index.tsx, handleConfirm). */
   ownerPendingDiscount: number;
   /** Solo productos streaming nuevos — misma franja que usó la vista previa
    * del código, para que el % canjeado acá coincida con el que se le mostró
