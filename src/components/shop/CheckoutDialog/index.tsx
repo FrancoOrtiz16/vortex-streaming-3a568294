@@ -42,7 +42,7 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user, isAdmin } = useAuth();
-  const { items, count, streamingCount, promoEligibleCount, total, discount, discountBreakdown, hasBundlePromo, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, removeItem, refreshPrices, setPromoOverride, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit, deferOwnerCredit } = useCart();
+  const { items, count, streamingCount, promoEligibleCount, total, discount, discountBreakdown, hasBundlePromo, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, removeItem, setQuantity, refreshPrices, setPromoOverride, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit, deferOwnerCredit } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { loading: resellerGamingPriceLoading, getPrice: getResellerGamingPrice } = useResellerGamingPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
@@ -328,11 +328,23 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       if (err instanceof CheckoutSubmissionError) {
         // Sacar del carrito lo que ya se compró con éxito antes del error,
         // para que un reintento no vuelva a crear una segunda instancia del
-        // mismo producto — solo queda en el carrito lo que falló o nunca se
-        // llegó a intentar.
-        err.succeededItemKeys.forEach((key) => removeItem(key));
+        // mismo producto. A diferencia de antes, esto es por UNIDAD: si un
+        // ítem con cantidad 3 falló recién en la 3ra unidad (las primeras 2
+        // ya se crearon), sacarlo entero del carrito perdía el rastro de
+        // esas 2 (un reintento las duplicaría) — ahora se baja la cantidad
+        // a lo que realmente falta, y solo se saca del todo si se
+        // compraron TODAS las unidades que tenía.
+        err.succeededUnitsByKey.forEach((succeededUnits, key) => {
+          const cartItem = items.find(i => (i.product.cart_key ?? i.product.id) === key);
+          const originalQuantity = cartItem?.quantity ?? succeededUnits;
+          if (succeededUnits >= originalQuantity) {
+            removeItem(key);
+          } else {
+            setQuantity(key, originalQuantity - succeededUnits);
+          }
+        });
         toast.error(
-          err.succeededItemKeys.size > 0
+          err.succeededUnitsByKey.size > 0
             ? `❌ ${err.message} — la parte de tu pedido que sí se procesó ya se sacó del carrito; el resto sigue ahí para reintentar.`
             : `❌ ${err.message}`,
           { duration: 7000 },

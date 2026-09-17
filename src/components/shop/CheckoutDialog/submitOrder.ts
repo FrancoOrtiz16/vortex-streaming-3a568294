@@ -11,16 +11,19 @@ import type { PaymentMethod as PMType } from '../PaymentMethods';
 import type { AppliedPromo } from './usePromoCode';
 import { buildCheckoutConfirmationMessage } from './checkoutWhatsappMessage';
 
-/** Se lanza cuando falla algo a mitad de la creación del pedido. Carga las
- * cart_key de los ítems que sí se llegaron a comprar antes del error, para
- * que quien la capture pueda sacarlos del carrito (un reintento no debe
- * volver a crear una segunda instancia del mismo producto). */
+/** Se lanza cuando falla algo a mitad de la creación del pedido. Carga, por
+ * cart_key, cuántas UNIDADES ya se llegaron a comprar antes del error (no
+ * solo si el ítem "ya se compró" como un todo) — un ítem con quantity 3
+ * puede fallar en la 3ra unidad después de crear la 1ra y la 2da con
+ * éxito, y quien capture esto necesita bajar la cantidad en el carrito a
+ * solo la que faltó, no sacar el ítem entero (perdería las 2 que ya se
+ * compraron) ni dejarlo entero (un reintento duplicaría esas 2). */
 export class CheckoutSubmissionError extends Error {
-  succeededItemKeys: Set<string>;
-  constructor(message: string, succeededItemKeys: Set<string>) {
+  succeededUnitsByKey: Map<string, number>;
+  constructor(message: string, succeededUnitsByKey: Map<string, number>) {
     super(message);
     this.name = 'CheckoutSubmissionError';
-    this.succeededItemKeys = succeededItemKeys;
+    this.succeededUnitsByKey = succeededUnitsByKey;
   }
 }
 
@@ -79,7 +82,10 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
   } = params;
 
   let createdOrderIdForCleanup: string | null = null;
-  const succeededItemKeys = new Set<string>();
+  const succeededUnitsByKey = new Map<string, number>();
+  const addSucceededUnits = (key: string, units: number) => {
+    succeededUnitsByKey.set(key, (succeededUnitsByKey.get(key) ?? 0) + units);
+  };
 
   try {
     console.debug('[Checkout] Starting order creation');
@@ -193,6 +199,12 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
         if (subData?.id) {
           createdSubscriptionIds.push(subData.id);
           subscriptionAmountById[subData.id] = Number((subData as { custom_price?: number | null }).custom_price ?? sentCustomPrice ?? item.product.price);
+          // Se registra ACÁ, unidad por unidad — no al final del loop de
+          // cantidad: si la unidad 3 de 3 falla después de que la 1 y la 2
+          // ya se crearon, antes esas 2 quedaban sin marcar como compradas
+          // (el "succeededItemKeys.add" de más abajo nunca se alcanzaba) y
+          // un reintento las volvía a crear, duplicando lo que ya existía.
+          addSucceededUnits(cartItemKey(item), 1);
 
           // If this item is a combo service, create combo_subscription_items rows
           // so the admin modal and client dashboard can show per-service credentials.
@@ -251,10 +263,6 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
           }
         }
       }
-      // Todas las unidades de este ítem se crearon sin errores: si algo
-      // falla más adelante (otro ítem, el canje del código, etc.), este ya
-      // no debe volver a comprarse en un reintento.
-      succeededItemKeys.add(cartItemKey(item));
     }
 
     // Recargas gaming: cada unidad es un pedido independiente (sin credenciales
@@ -303,9 +311,12 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
             ?? sentGamingCustomPrice
             ?? item.product.price;
           gamingOrderAmountById[gamingOrderData.id] = Number(confirmedAmount);
+          // Igual que en el loop de streaming: se registra unidad por
+          // unidad, no recién si TODA la cantidad del ítem terminó sin
+          // errores.
+          addSucceededUnits(cartItemKey(item), 1);
         }
       }
-      succeededItemKeys.add(cartItemKey(item));
     }
 
     // Canje del código promocional o consumo del crédito acumulado: se hace
@@ -346,33 +357,56 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
       }
     }
 
+    // Datos compartidos por TODAS las filas de payment_history de esta
+    // compra (nuevas y renovaciones) — se calculan una sola vez acá afuera
+    // para que el loop de renovaciones de más abajo también pueda usarlos.
+    const paymentHistoryNotes = JSON.stringify({
+      payment_currency: isVES ? 'VES' : 'USD',
+      total_usd: total,
+      total_ves: isVES ? parseFloat(totalConvertedAmount.toFixed(2)) : null,
+      exchange_rate: isVES ? safeExchangeRate : null,
+      transaction_type: 'multi_purchase',
+      total_subscriptions: createdSubscriptionIds.length,
+      total_gaming_orders: createdGamingOrderIds.length,
+    });
+    // Monto por fila: el precio real de ESE ítem (ya convertido a VES si
+    // corresponde), no el total del carrito completo repetido en cada
+    // una — antes un pedido de 3 ítems dejaba 3 filas de payment_history
+    // afirmando cada una haber cobrado el total entero.
+    const toRowAmount = (usdAmount: number) => isVES ? parseFloat((usdAmount * safeExchangeRate).toFixed(2)) : parseFloat(usdAmount.toFixed(2));
+    const promoAuditFields = {
+      promo_code_id: promoAuditCodeId,
+      promo_discount_percentage: promoAuditDiscountPercentage,
+      owner_credit_consumed_percentage: ownerCreditConsumedPercentage,
+    };
+    // El gaming siempre topa el % del código/crédito a GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE
+    // (ver el loop de gamingItems más arriba) — auditar ahí el % nominal
+    // sin topar (promoAuditDiscountPercentage) decía, por ejemplo, "30%"
+    // en una fila de gaming que en realidad solo se descontó un 5%.
+    const gamingPromoAuditFields = {
+      ...promoAuditFields,
+      promo_discount_percentage: promoAuditDiscountPercentage !== null
+        ? Math.min(promoAuditDiscountPercentage, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE)
+        : null,
+    };
+    // Las renovaciones NUNCA reciben código/crédito promocional — cartStore.ts
+    // (getCartSubtotalsByCategory/resolveActiveDiscount) las excluye a
+    // propósito del total con descuento, ya que un código busca incentivar
+    // una compra nueva, no que un cliente existente siga pagando por lo
+    // mismo. Auditar acá el % del pedido (promoAuditDiscountPercentage)
+    // decía "20% off" en una fila cuyo monto es el precio de catálogo
+    // completo — el mismo patrón de auditoría incorrecta que el gaming.
+    const renewalPromoAuditFields = {
+      ...promoAuditFields,
+      promo_discount_percentage: null,
+    };
+
     // Create payment_history entry for EACH suscripción/pedido en esta transacción
     // This ensures audit trail is complete and each item can be linked to receipt
     try {
-      const paymentHistoryNotes = JSON.stringify({
-        payment_currency: isVES ? 'VES' : 'USD',
-        total_usd: total,
-        total_ves: isVES ? parseFloat(totalConvertedAmount.toFixed(2)) : null,
-        exchange_rate: isVES ? safeExchangeRate : null,
-        transaction_type: 'multi_purchase',
-        total_subscriptions: createdSubscriptionIds.length,
-        total_gaming_orders: createdGamingOrderIds.length,
-      });
-
       const amount = isVES ? parseFloat(totalConvertedAmount.toFixed(2)) : total;
-      // Monto por fila: el precio real de ESE ítem (ya convertido a VES si
-      // corresponde), no el total del carrito completo repetido en cada
-      // una — antes un pedido de 3 ítems dejaba 3 filas de payment_history
-      // afirmando cada una haber cobrado el total entero.
-      const toRowAmount = (usdAmount: number) => isVES ? parseFloat((usdAmount * safeExchangeRate).toFixed(2)) : parseFloat(usdAmount.toFixed(2));
-
       // Create a payment history entry for each subscription/gaming order.
       // If none were created (e.g., renewals only), create a single entry.
-      const promoAuditFields = {
-        promo_code_id: promoAuditCodeId,
-        promo_discount_percentage: promoAuditDiscountPercentage,
-        owner_credit_consumed_percentage: ownerCreditConsumedPercentage,
-      };
       const paymentHistoryEntries = [
         ...createdSubscriptionIds.map(subId => ({
           subscription_id: subId,
@@ -392,11 +426,15 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
           method: selectedMethod?.method_name || null,
           notes: paymentHistoryNotes,
           status: 'pending_approval',
-          ...promoAuditFields,
+          ...gamingPromoAuditFields,
         })),
       ];
 
-      if (paymentHistoryEntries.length === 0) {
+      // Si el carrito es SOLO renovaciones, esas dejan su propia fila en el
+      // loop de más abajo (marcada is_renewal, ligada a su suscripción) —
+      // sin este chequeo de renewalItems, este fallback genérico se sumaba
+      // ADEMÁS de esas filas, duplicando el pago en el historial.
+      if (paymentHistoryEntries.length === 0 && renewalItems.length === 0) {
         paymentHistoryEntries.push({
           subscription_id: null,
           user_id: user.id,
@@ -411,43 +449,43 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
 
       const { error: phErr } = await supabase.from('payment_history').insert(paymentHistoryEntries as any);
       if (phErr) console.warn('[Checkout] payment_history insert warning:', phErr.message);
-
-      // Renovaciones: también dejan su propia fila ligada a la suscripción
-      // que se está renovando y marcada is_renewal, para que en el panel el
-      // pago se vea como renovación (con su comprobante) y no como una
-      // compra nueva sin historial. Se inserta aparte y de forma tolerante:
-      // si el trigger de validación de monto rechazara alguna, no debe
-      // tumbar las filas de las compras nuevas de arriba.
-      if (renewalItems.length > 0) {
-        const renewalEntries = renewalItems.map(item => {
-          const unitPrice = effectiveDiscountPercentage !== null
-            ? item.product.price * (1 - effectiveDiscountPercentage / 100)
-            : item.product.price;
-          return {
-            subscription_id: item.product.subscription_id!,
-            user_id: user.id,
-            amount: toRowAmount(unitPrice * item.quantity),
-            receipt_url: receiptUrl,
-            method: selectedMethod?.method_name || null,
-            notes: paymentHistoryNotes,
-            status: 'pending_approval',
-            is_renewal: true,
-            ...promoAuditFields,
-          };
-        });
-        const { error: renewalPhErr } = await supabase.from('payment_history').insert(renewalEntries as any);
-        if (renewalPhErr) console.warn('[Checkout] payment_history (renovaciones) insert warning:', renewalPhErr.message);
-      }
     } catch (phErr) {
       console.warn('[Checkout] payment_history insert failed:', phErr);
     }
 
+    // Renovaciones: se procesan una por una, y la fila de payment_history de
+    // CADA UNA (marcada is_renewal, ligada a su suscripción) se inserta
+    // recién DESPUÉS de confirmar que esa renovación en particular se
+    // aplicó — antes se insertaban las N filas de renovación de una, ANTES
+    // de este loop, así que una falla a mitad de camino (item 2 de 2) dejaba
+    // un registro de "pago" para una renovación que en realidad nunca se
+    // llegó a aplicar. Cada renovación exitosa también se agrega a
+    // succeededUnitsByKey (antes ninguna se agregaba nunca): sin esto, un
+    // reintento tras la falla de un ítem volvía a renovar (extender de
+    // nuevo la vigencia) los que ya se habían renovado con éxito.
     for (const item of renewalItems) {
       const subscriptionId = item.product.subscription_id!;
       const { error: updateError } = await renewExistingSubscription(subscriptionId);
       if (updateError) {
         throw new Error(`Renewal update error: ${updateError.message}`);
       }
+      try {
+        const { error: renewalPhErr } = await supabase.from('payment_history').insert({
+          subscription_id: subscriptionId,
+          user_id: user.id,
+          amount: toRowAmount(item.product.price * item.quantity),
+          receipt_url: receiptUrl,
+          method: selectedMethod?.method_name || null,
+          notes: paymentHistoryNotes,
+          status: 'pending_approval',
+          is_renewal: true,
+          ...renewalPromoAuditFields,
+        } as any);
+        if (renewalPhErr) console.warn('[Checkout] payment_history (renovación) insert warning:', renewalPhErr.message);
+      } catch (renewalPhErr) {
+        console.warn('[Checkout] payment_history (renovación) insert failed:', renewalPhErr);
+      }
+      addSucceededUnits(cartItemKey(item), item.quantity);
     }
 
     // Refresh Supabase session to recognize new permissions
@@ -459,6 +497,7 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
       isVES,
       total,
       totalConvertedAmount,
+      safeExchangeRate,
       renewalItems,
       newStreamingItems,
       gamingItems,
@@ -482,6 +521,6 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
       }
     }
 
-    throw new CheckoutSubmissionError(errorMessage, succeededItemKeys);
+    throw new CheckoutSubmissionError(errorMessage, succeededUnitsByKey);
   }
 }

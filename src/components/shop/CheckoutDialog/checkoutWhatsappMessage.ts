@@ -8,6 +8,11 @@ interface BuildConfirmationMessageParams {
   isVES: boolean;
   total: number;
   totalConvertedAmount: number;
+  /** Para convertir los montos de descuento/comisión (siempre en USD, ver
+   * cartStore.ts y paymentFees.ts) a la misma moneda que "Monto" cuando se
+   * paga en VES — sin esto el mensaje mezclaba "Monto: Bs 3650" con
+   * "-$10.00" en la misma línea, imposible de reconciliar a simple vista. */
+  safeExchangeRate: number;
   renewalItems: CartItem[];
   newStreamingItems: CartItem[];
   gamingItems: CartItem[];
@@ -27,6 +32,7 @@ export async function buildCheckoutConfirmationMessage({
   isVES,
   total,
   totalConvertedAmount,
+  safeExchangeRate,
   renewalItems,
   newStreamingItems,
   gamingItems,
@@ -109,16 +115,22 @@ ${renewalDetails}`;
 
   const comprobante = '\n📌 Comprobante: Cargado ✅';
 
+  // Los montos de descuento/comisión siempre se calculan en USD (cartStore.ts,
+  // paymentFees.ts); se convierten acá a la misma moneda que "Monto" para que
+  // el mensaje no mezcle "Bs" y "$" en la misma confirmación.
+  const formatSameCurrency = (usdAmount: number) =>
+    isVES ? `Bs ${(usdAmount * safeExchangeRate).toFixed(2)}` : `$${usdAmount.toFixed(2)}`;
+
   const discountBlock = discountBreakdown.length > 0
     ? `\n🏷️ *Descuentos aplicados:*\n${discountBreakdown
-        .map(line => `• ${line.label}: -$${line.amount.toFixed(2)}`)
+        .map(line => `• ${line.label}: -${formatSameCurrency(line.amount)}`)
         .join('\n')}`
     : '';
 
   const gamingBlock = gamingItems.length > 0 ? `\n🎮 *Recargas gaming:*\n${gamingList}` : '';
 
   const paypalFeeBlock = paypalFeeAmount > 0
-    ? `\n💳 *Incluye comisión PayPal:* +$${paypalFeeAmount.toFixed(2)}`
+    ? `\n💳 *Incluye comisión PayPal:* +${formatSameCurrency(paypalFeeAmount)}`
     : '';
 
   return `🛒 *NUEVA COMPRA RECIBIDA*
