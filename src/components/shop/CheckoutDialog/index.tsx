@@ -406,6 +406,9 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
               </div>
             </DialogHeader>
 
+            <BusinessHoursNotice />
+
+
             <div className="flex items-center">
               {STEPS.map((step, idx) => {
                 const status = idx < activeStepIndex ? 'done' : idx === activeStepIndex ? 'active' : 'upcoming';
