@@ -114,6 +114,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       status: subscription.status,
       next_renewal: subscription.next_renewal,
       last_renewal: subscription.last_renewal,
+      renewal_requested_at: subscription.renewal_requested_at ?? null,
       credential_email: subscription.credential_email,
       credential_password: subscription.credential_password,
       requested_email: subscription.requested_email ?? null,
