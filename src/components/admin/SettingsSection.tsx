@@ -29,13 +29,18 @@ export function SettingsSection() {
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [savingMaintenance, setSavingMaintenance] = useState(false);
+  const [hoursEnabled, setHoursEnabled] = useState(false);
+  const [savingHoursToggle, setSavingHoursToggle] = useState(false);
+  const [hoursOpen, setHoursOpen] = useState('08:00');
+  const [hoursClose, setHoursClose] = useState('20:00');
+  const [savingHours, setSavingHours] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
       const { data, error } = await supabase
         .from('app_settings' as any)
         .select('key,value')
-        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_active', 'discount_min_items', 'discount_percentage', 'discount_enabled', 'terms_and_conditions', 'maintenance_mode']);
+        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_active', 'discount_min_items', 'discount_percentage', 'discount_enabled', 'terms_and_conditions', 'maintenance_mode', 'business_hours_enabled', 'business_hours_open', 'business_hours_close']);
 
       const rows = (data as any[] | null) || [];
       if (!error && rows.length) {
