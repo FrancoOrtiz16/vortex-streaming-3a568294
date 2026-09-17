@@ -243,7 +243,7 @@ export function SettingsSection() {
                 )}
               </h3>
               <p className="text-xs text-white/50 leading-relaxed mt-1 max-w-md">
-                Bloquea la tienda y el área de clientes. Administradores y revendedores siguen con acceso normal.
+                Bloquea la tienda y el área de clientes. Solo los administradores siguen con acceso normal.
               </p>
             </div>
           </div>
