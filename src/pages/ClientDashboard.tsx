@@ -341,7 +341,7 @@ const ClientDashboard = () => {
     return () => {
       isMountedRef.current = false;
     };
-  }, [user, authLoading, navigate, loadDashboardData]);
+  }, [user?.id, authLoading, navigate, loadDashboardData]);
 
   useEffect(() => {
     if (!user?.id) return;

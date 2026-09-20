@@ -124,7 +124,7 @@
       return () => {
         cancelled = true;
       };
-    }, [user, isAdmin, aalRetryToken]);
+    }, [user?.id, isAdmin, aalRetryToken]);
 
     if (loading || (user && isAdmin && !aalChecked)) {
       return (

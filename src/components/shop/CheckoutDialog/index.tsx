@@ -208,7 +208,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
       }
     };
     loadPhone();
-  }, [open, user]);
+  }, [open, user?.id]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => handleReceiptFileChange(e, user?.id);
 

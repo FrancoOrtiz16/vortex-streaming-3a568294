@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, createElement, type ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo, createElement, type ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import type { User, Session } from '@supabase/supabase-js';
 
@@ -86,10 +86,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     console.debug('[Auth] Initializing auth state (shared context)...');
     let isActive = true;
+    let currentUserId: string | null = null;
 
     const applySession = (nextSession: Session | null, isInitial = false) => {
       if (!isActive) return;
 
+      currentUserId = nextSession?.user?.id ?? null;
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
 
@@ -119,9 +121,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, AUTH_READY_TIMEOUT_MS);
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        console.debug('[Auth] Auth state changed:', { event: _event, hasSession: !!session });
-        applySession(session, false);
+      (_event, nextSession) => {
+        console.debug('[Auth] Auth state changed:', { event: _event, hasSession: !!nextSession });
+
+        const nextUserId = nextSession?.user?.id ?? null;
+        // Supabase dispara este callback (SIGNED_IN/TOKEN_REFRESHED) cada vez
+        // que la pestaña vuelve a estar visible, incluso sin cambio real de
+        // usuario. Si es el mismo usuario, solo refrescamos el token de
+        // sesión sin recrear `user` ni volver a pedir el perfil — evita que
+        // toda la app (dashboards, panel admin) se re-renderice y muestre
+        // spinners de carga al volver de otra pestaña.
+        if (isActive && _event !== 'SIGNED_OUT' && nextUserId && nextUserId === currentUserId) {
+          setSession(nextSession);
+          return;
+        }
+
+        applySession(nextSession, false);
       }
     );
 
@@ -156,7 +171,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const value: AuthContextValue = { user, session, loading, isAdmin, isReseller, isBanned, signOut, refreshProfile };
+  const value = useMemo<AuthContextValue>(
+    () => ({ user, session, loading, isAdmin, isReseller, isBanned, signOut, refreshProfile }),
+    [user, session, loading, isAdmin, isReseller, isBanned],
+  );
 
   return createElement(AuthContext.Provider, { value }, children);
 }
