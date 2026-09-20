@@ -505,24 +505,20 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
         throw new Error('Error eliminando perfil: ' + profileError.message);
       }
 
-      // Step 3: Delete from Supabase Auth using admin client
-      // This requires the service role key via an edge function or RPC
-      const { error: authError } = await supabase.rpc('delete_user_by_id', {
-        target_user_id: profile.user_id,
+      // Step 3: Delete from Supabase Auth via edge function (verifica rol admin
+      // en el servidor y usa service role; los RPC directos quedaron revocados
+      // para que ningún usuario logueado pueda borrar cuentas ajenas).
+      const { data: authResult, error: authError } = await supabase.functions.invoke('admin-delete-user', {
+        body: { user_id: profile.user_id },
       });
 
-      if (authError) {
-        // If RPC doesn't exist yet, show specific message
-        if (authError.message.includes('function') || authError.code === '42883') {
-          toast.warning(
-            'Perfil eliminado. Para eliminar el acceso de Auth crea la función delete_user_by_id en Supabase.'
-          );
-        } else {
-          throw new Error('Error eliminando de Auth: ' + authError.message);
-        }
+      if (authError || (authResult && (authResult as any).error)) {
+        const message = (authResult as any)?.error || authError?.message || 'Error desconocido';
+        toast.warning('Perfil eliminado, pero no se pudo eliminar el acceso de Auth: ' + message);
       } else {
         toast.success('Usuario eliminado definitivamente. Puede re-registrarse.');
       }
+
 
       // Remove from local state
       setProfiles(prev => prev.filter(p => p.id !== profile.id));
@@ -572,14 +568,14 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
 
     try {
       setSavingPassword(true);
-      console.log('Sending user_id:', pwdModalUser.user_id);
 
-      const { error } = await supabase.rpc('reset_user_password', {
-        target_user_id: pwdModalUser.user_id,
-        new_password: newPassword,
+      const { data, error } = await supabase.functions.invoke('admin-reset-password', {
+        body: { user_id: pwdModalUser.user_id, new_password: newPassword },
       });
 
-      if (error) throw new Error(error.message);
+      const remoteError = (data as any)?.error;
+      if (error || remoteError) throw new Error(remoteError || error!.message);
+
 
       toast.success('✅ Contraseña actualizada correctamente');
       setPwdModalOpen(false);

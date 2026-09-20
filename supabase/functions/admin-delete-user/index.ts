@@ -1,0 +1,74 @@
+import { createClient } from 'npm:@supabase/supabase-js@2'
+import { corsHeaders } from '../_shared/cors.ts'
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders })
+  }
+
+  const json = (body: unknown, status: number) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+
+  try {
+    const authHeader = req.headers.get('Authorization')
+    if (!authHeader?.startsWith('Bearer ')) {
+      return json({ error: 'Unauthorized' }, 401)
+    }
+    const token = authHeader.replace('Bearer ', '')
+
+    const supabaseAuth = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    )
+
+    const { data: userData, error: userError } = await supabaseAuth.auth.getUser(token)
+    if (userError || !userData?.user) {
+      return json({ error: 'Unauthorized' }, 401)
+    }
+
+    const { data: isAdmin, error: roleError } = await supabaseAuth.rpc('has_role', {
+      _user_id: userData.user.id,
+      _role: 'admin',
+    })
+    if (roleError || isAdmin !== true) {
+      return json({ error: 'Forbidden' }, 403)
+    }
+
+    let body: any
+    try {
+      body = await req.json()
+    } catch {
+      return json({ error: 'Invalid JSON body' }, 400)
+    }
+
+    const user_id = typeof body?.user_id === 'string' ? body.user_id.trim() : ''
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    if (!uuidRe.test(user_id)) {
+      return json({ error: 'user_id must be a valid UUID' }, 400)
+    }
+    if (user_id === userData.user.id) {
+      return json({ error: 'No puedes eliminar tu propia cuenta' }, 400)
+    }
+
+    const supabaseAdmin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+      { auth: { autoRefreshToken: false, persistSession: false } }
+    )
+
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(user_id)
+    if (error) {
+      console.error('admin-delete-user failed:', error.message)
+      return json({ error: 'Could not delete user' }, 400)
+    }
+
+    return json({ success: true }, 200)
+  } catch (error) {
+    console.error('admin-delete-user unexpected error:', error)
+    return json({ error: 'Internal server error' }, 500)
+  }
+})
