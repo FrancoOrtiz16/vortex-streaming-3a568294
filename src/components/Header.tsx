@@ -56,7 +56,7 @@ const Header = () => {
         </nav>
         <div className="hdr-r">
           <div
-            className="rate"
+            className="rate rate-desktop"
             title="Tasa del día"
             style={{
               alignItems: 'center',
@@ -104,6 +104,12 @@ const Header = () => {
 
           <UserMenu />
         </div>
+      </div>
+
+      <div className="hdr-rate-mobile" title="Tasa del día">
+        <span className="hdr-rate-mobile-dot" />
+        <small>TASA HOY</small>
+        <b>{(!user || loadingRate) ? '--' : formatMoney(rate, 'VES')}</b>
       </div>
     </header>
   );
