@@ -614,14 +614,19 @@ export function ManualSubscriptionModal({
           </div>
         </DrawerField>
         <DrawerField label="Prueba gratuita" full>
-          <label className="flex items-center gap-2 text-sm text-slate-200">
+          <label className="flex items-start gap-2 text-sm text-slate-200">
             <input
               type="checkbox"
               checked={form.isTrial}
               onChange={(e) => handleTrialToggle(e.target.checked)}
-              className="h-4 w-4 rounded border-white/20 bg-white/5 accent-cyan-500"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-white/5 accent-cyan-500"
             />
-            Marcar como prueba gratuita (precio $0, no cuenta como venta hasta que se renueve pagada)
+            <span>
+              Es una prueba gratuita
+              <span className="block text-[11px] leading-snug text-slate-400">
+                Precio $0 · no cuenta como venta hasta que se renueve pagada
+              </span>
+            </span>
           </label>
         </DrawerField>
         <DrawerField label="Duración">
