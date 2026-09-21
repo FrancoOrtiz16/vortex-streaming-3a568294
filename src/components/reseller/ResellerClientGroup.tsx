@@ -203,6 +203,11 @@ export function ResellerClientGroup({
                               Credenciales nuevas
                             </span>
                           )}
+                          {sub.is_trial && (
+                            <span className="inline-flex rounded-full border border-cyan-400/30 bg-cyan-500/12 px-2 py-0.5 text-[10px] font-semibold uppercase text-cyan-300">
+                              Prueba gratuita
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>

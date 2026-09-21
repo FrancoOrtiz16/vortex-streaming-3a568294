@@ -18,6 +18,9 @@ export type ResellerSubscription = {
   custom_price: number | null;
   /** Precio al que el reseller le vendió a su cliente. */
   reseller_sale_price: number | null;
+  /** Prueba gratuita creada manualmente desde el admin: no cuenta como
+   * venta en los KPI del reseller mientras sea true (ver ResellerDashboard.tsx). */
+  is_trial?: boolean | null;
 };
 
 /** Credencial de un servicio dentro de un combo (ver combo_subscription_items / get_combo_items_credentials). */

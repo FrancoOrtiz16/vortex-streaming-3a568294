@@ -103,7 +103,7 @@ type PendingCredentialChange = {
 } & Record<string, unknown>;
 
 const SUBSCRIPTION_COLUMNS =
-  'id, service_id, service_name, status, next_renewal, last_renewal, created_at, duration_days, profile_name, profile_pin, client_phone, custom_price, reseller_sale_price';
+  'id, service_id, service_name, status, next_renewal, last_renewal, created_at, duration_days, profile_name, profile_pin, client_phone, custom_price, reseller_sale_price, is_trial';
 
 const emptyDraft: RowDraft = { salePrice: '', name: '', phone: '', pin: '' };
 
@@ -470,6 +470,9 @@ const ResellerDashboard = () => {
 
     subscriptions.forEach((sub) => {
       if (sub.status === 'cancelled') return;
+      // Prueba gratuita: no es una venta real todavía, no debe sumar a
+      // "Total vendido" / "Tu ganancia" (ver is_trial en subscriptions).
+      if (sub.is_trial) return;
 
       const salePrice = effectiveSalePriceOf(sub);
       if (salePrice !== null) {
@@ -562,7 +565,8 @@ const ResellerDashboard = () => {
         subscriptions: sorted,
         activeCount: sorted.filter((sub) => isActiveStatus(sub.status)).length,
         anyDueSoon: sorted.some(isDueSoon),
-        totalProfit: sorted.reduce((sum, sub) => sum + (profitOf(sub) ?? 0), 0),
+        // Prueba gratuita: no cuenta como ganancia real todavía (ver kpis más arriba).
+        totalProfit: sorted.reduce((sum, sub) => sum + (sub.is_trial ? 0 : (profitOf(sub) ?? 0)), 0),
       };
     });
 

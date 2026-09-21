@@ -111,10 +111,14 @@ export function useResellerRanking() {
       // cancela/rechaza, su status deja de ser 'active'/'confirmed' y esta
       // consulta la excluye sola, sin necesidad de recalcular nada al
       // cerrar el mes.
+      // Una prueba gratuita (is_trial) no es una venta real todavía y no
+      // debe sumar volumen ni recompensa al ranking (ver is_trial en
+      // subscriptions y el mismo criterio aplicado en useSalesData.ts).
       const { data: subsData, error: subsError } = await supabase
         .from('subscriptions')
         .select('user_id, status, created_at, reseller_sale_price, custom_price')
         .in('user_id', resellerIds)
+        .eq('is_trial', false)
         .gte('created_at', startDate.toISOString())
         .lt('created_at', endDate.toISOString());
       if (subsError) throw subsError;

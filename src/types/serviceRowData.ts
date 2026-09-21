@@ -39,6 +39,11 @@ export interface ServiceRowData {
   service_id?: string | null;
   profit?: number | null;
   custom_price?: number | null;
+  /** Prueba gratuita creada manualmente desde el admin: no cuenta como
+   * venta en los dashboards de ventas/ranking mientras sea true. Se limpia
+   * al aprobar el pago de una renovación (ver approvePayment en
+   * orderService.ts). */
+  is_trial?: boolean | null;
   discount_percentage?: number | null;
   promo_code_id?: string | null;
   client_label: string;

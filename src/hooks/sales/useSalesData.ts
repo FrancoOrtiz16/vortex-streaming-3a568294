@@ -22,6 +22,12 @@ export interface SalesSubscription {
    * calculateSubscriptionProfit() en subscriptionCostUtils.ts, que sí lo
    * prioriza (misma fuente que usa AdminSubscriptionsNew). */
   custom_price?: number | null;
+  /** Prueba gratuita creada manualmente desde el admin: la consulta de
+   * abajo ya la excluye (`.eq('is_trial', false)`), así que en la práctica
+   * ninguna fila con is_trial=true llega hasta acá — el campo se mantiene
+   * solo para que el handler de Realtime pueda filtrarla también cuando
+   * llega por un evento en vivo en vez de por el fetch inicial. */
+  is_trial?: boolean | null;
 }
 
 export interface ServicePrice {
@@ -101,7 +107,11 @@ export function useSalesData() {
         { data: resellerPricesData, error: resellerPricesError },
         { data: comboItemsData, error: comboItemsError },
       ] = await Promise.all([
-        supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at, service_id, discount_percentage, promo_code_id, custom_price').in('status', ['active', 'confirmed']).order('created_at', { ascending: false }),
+        // Las pruebas gratuitas (is_trial=true) no son ventas reales todavía
+        // — no deben sumar a "Ventas recientes"/ingresos hasta que se
+        // renueven pagas (ver approvePayment en orderService.ts, que limpia
+        // is_trial al aprobar esa renovación).
+        supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at, service_id, discount_percentage, promo_code_id, custom_price, is_trial').in('status', ['active', 'confirmed']).eq('is_trial', false).order('created_at', { ascending: false }),
         supabase.from('services').select('id, name, price'),
         supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id, account_email'),
         supabase.from('profiles').select('user_id, display_name, email'),
@@ -132,6 +142,7 @@ export function useSalesData() {
           discount_percentage?: number | null;
           promo_code_id?: string | null;
           custom_price?: number | null;
+          is_trial?: boolean | null;
         };
 
         const mapped = (subsData as unknown as SubscriptionRow[] | null)?.map((s) => ({
@@ -139,6 +150,7 @@ export function useSalesData() {
           user_id: s.user_id,
           service_name: s.service_name,
           status: s.status,
+          is_trial: s.is_trial ?? false,
           created_at: s.created_at,
           proxima_fecha: s.next_renewal,
           service_id: s.service_id,

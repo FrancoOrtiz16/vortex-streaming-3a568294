@@ -135,14 +135,15 @@ export function SalesSection() {
         // Solo entran/permanecen en "Ventas" las suscripciones ya aprobadas
         // (ver isApprovedSalesStatus) — una pending_approval recién creada no
         // debe aparecer aquí, y una aprobada que luego se cancela/expira debe
-        // salir de la lista.
+        // salir de la lista. Una prueba gratuita (is_trial) tampoco cuenta
+        // como venta, aunque esté aprobada (ver query inicial en useSalesData.ts).
         if (eventType === 'INSERT' && newRecord) {
-          if (!isApprovedSalesStatus(newRecord.status)) return prev;
+          if (!isApprovedSalesStatus(newRecord.status) || newRecord.is_trial) return prev;
           return [newRecord, ...prev];
         }
         if (eventType === 'UPDATE' && newRecord) {
           const exists = prev.some((sub) => sub.id === newRecord.id);
-          if (isApprovedSalesStatus(newRecord.status)) {
+          if (isApprovedSalesStatus(newRecord.status) && !newRecord.is_trial) {
             return exists
               ? prev.map((sub) => (sub.id === newRecord.id ? newRecord : sub))
               : [newRecord, ...prev];

@@ -167,6 +167,14 @@ export function UserSubscriptionGroupComponent({
                                 {typeof sub.discount_percentage === 'number' ? ` (${sub.discount_percentage}%)` : ''}
                               </span>
                             )}
+                            {sub.is_trial && (
+                              <span
+                                title="No cuenta como venta hasta que se renueve pagada"
+                                className="rounded-full bg-cyan-500/15 border border-cyan-400/30 px-2 py-0.5 text-[9px] font-semibold uppercase text-cyan-200"
+                              >
+                                🎓 Prueba gratuita
+                              </span>
+                            )}
                           </div>
                           {typeof sub.profit === 'number' ? (
                             <span className={`text-xs font-semibold ${sub.profit > 0 ? 'text-emerald-400' : 'text-destructive'}`}>

@@ -215,6 +215,13 @@ export function calculateSubscriptionProfit(
     costPerProfile = classified.costPerProfile;
   }
 
+  // Prueba gratuita: la ganancia es directamente el costo en negativo, sin
+  // importar custom_price/tarifa de reseller/catálogo — no es una venta
+  // real todavía (ver is_trial en subscriptions).
+  if (subscription.is_trial) {
+    return 0 - costPerProfile;
+  }
+
   // Precio realmente cobrado por esta venta puntual: el congelado al momento
   // de la venta (custom_price) es más preciso que la tarifa de reseller
   // vigente hoy, que puede haber cambiado desde entonces.

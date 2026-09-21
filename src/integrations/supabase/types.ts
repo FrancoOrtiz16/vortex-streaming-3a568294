@@ -1834,6 +1834,7 @@ export type Database = {
           discount_percentage: number | null
           duration_days: number
           id: string
+          is_trial: boolean
           last_renewal: string | null
           next_renewal: string
           owner_id: string
@@ -1862,6 +1863,7 @@ export type Database = {
           discount_percentage?: number | null
           duration_days?: number
           id?: string
+          is_trial?: boolean
           last_renewal?: string | null
           next_renewal?: string
           owner_id?: string
@@ -1890,6 +1892,7 @@ export type Database = {
           discount_percentage?: number | null
           duration_days?: number
           id?: string
+          is_trial?: boolean
           last_renewal?: string | null
           next_renewal?: string
           owner_id?: string

@@ -46,6 +46,7 @@ export function ManualSubscriptionModal({
         serviceId: '',
         serviceName: '',
         servicePrice: 0,
+        isTrial: false,
         durationLabel: '1 Mes',
         durationDays: 30,
         credentialEmail: '',
@@ -61,7 +62,8 @@ export function ManualSubscriptionModal({
     try {
       const raw = window.sessionStorage.getItem(FORM_STORE_KEY);
       if (!raw) throw new Error('No stored form');
-      return JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+      return { isTrial: false, ...parsed };
     } catch {
       return {
         clientName: '',
@@ -69,6 +71,7 @@ export function ManualSubscriptionModal({
         serviceId: '',
         serviceName: '',
         servicePrice: 0,
+        isTrial: false,
         durationLabel: '1 Mes',
         durationDays: 30,
         credentialEmail: '',
@@ -308,6 +311,10 @@ export function ManualSubscriptionModal({
     });
   };
 
+  const handleTrialToggle = (checked: boolean) => {
+    setForm((prev) => ({ ...prev, isTrial: checked }));
+  };
+
   useEffect(() => {
     if (!form.serviceId) return;
 
@@ -405,7 +412,12 @@ export function ManualSubscriptionModal({
         // calculada contra el precio de catálogo/reseller vigente en vez
         // del precio real que se tipeó acá — el trigger de precio no lo
         // pisa porque quien inserta es un admin (auth.uid() con rol admin).
-        custom_price: form.servicePrice || null,
+        // `?? null` en vez de `|| null`: un precio de $0 (prueba gratuita,
+        // o un servicio con precio de catálogo en 0) es un valor válido,
+        // no "sin precio" — con `||` quedaba NULL y el panel recalculaba
+        // la ganancia contra el precio de catálogo vigente en vez de $0.
+        custom_price: form.isTrial ? 0 : (form.servicePrice ?? null),
+        is_trial: form.isTrial,
       };
 
       const { data: newSub, error } = await supabase
@@ -421,7 +433,7 @@ export function ManualSubscriptionModal({
         .insert({
           user_id: linkedProfile.user_id,
           subscription_id: newSub.id,
-          amount: form.servicePrice || 0,
+          amount: form.isTrial ? 0 : (form.servicePrice ?? 0),
           status: 'approved',
           is_renewal: false,
           notes: JSON.stringify({
@@ -473,6 +485,7 @@ export function ManualSubscriptionModal({
         serviceId: '',
         serviceName: '',
         servicePrice: 0,
+        isTrial: false,
         durationLabel: '1 Mes',
         durationDays: 30,
         credentialEmail: '',
@@ -588,17 +601,28 @@ export function ManualSubscriptionModal({
           <div className="relative">
             <input
               type="text"
-              value={form.servicePrice ? `$${form.servicePrice.toFixed(2)}` : ''}
+              value={form.isTrial ? 'Gratis (prueba)' : (form.servicePrice ? `$${form.servicePrice.toFixed(2)}` : '')}
               readOnly
               placeholder="Precio auto"
-              className={`${inputClass} text-emerald-300`}
+              className={`${inputClass} ${form.isTrial ? 'text-cyan-300' : 'text-emerald-300'}`}
             />
-            {isReseller && form.serviceId && (
+            {isReseller && form.serviceId && !form.isTrial && (
               <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-violet-600 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] text-white">
                 Reseller
               </span>
             )}
           </div>
+        </DrawerField>
+        <DrawerField label="Prueba gratuita" full>
+          <label className="flex items-center gap-2 text-sm text-slate-200">
+            <input
+              type="checkbox"
+              checked={form.isTrial}
+              onChange={(e) => handleTrialToggle(e.target.checked)}
+              className="h-4 w-4 rounded border-white/20 bg-white/5 accent-cyan-500"
+            />
+            Marcar como prueba gratuita (precio $0, no cuenta como venta hasta que se renueve pagada)
+          </label>
         </DrawerField>
         <DrawerField label="Duración">
           <input

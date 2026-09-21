@@ -30,7 +30,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     // STEP 1 — Fetch subscription
     const { data: currentSub, error: fetchError } = await supabase
       .from('subscriptions')
-      .select('id, service_id, last_renewal, next_renewal, custom_price, user_id, status, created_at, renewal_requested_at')
+      .select('id, service_id, last_renewal, next_renewal, custom_price, user_id, status, created_at, renewal_requested_at, is_trial')
       .eq('id', subscriptionId)
       .maybeSingle();
 
@@ -149,6 +149,18 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     // aquí causaba una doble suma de días. No tocar fechas en compras nuevas.
     const updatePayload: Record<string, any> = { status: 'active' };
 
+    // Prueba gratuita que se renueva y se paga: pasa a ser una suscripción
+    // paga normal. Se congela el precio de catálogo vigente en custom_price
+    // (mismo fallback que usa el resto de este flujo) y se limpia is_trial
+    // para que los dashboards de ventas/ranking empiecen a contarla — sin
+    // esto, custom_price se quedaba en 0 para siempre y la suscripción
+    // seguía reportándose como gratis después de pagarse.
+    const wasTrial = Boolean(currentSub.is_trial);
+    if (wasTrial) {
+      updatePayload.custom_price = serviceInfo?.price ?? null;
+      updatePayload.is_trial = false;
+    }
+
     if (!isFirstApproval) {
       const nextRenewDate = calculateNextRenewal({
         isFirstApproval: false,
@@ -216,8 +228,11 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     }
     console.debug('[approvePayment] STEP 7 OK — suscripción activada');
 
-    // STEP 7.5 — Register payment in payment_history for revenue tracking
-    const amount = currentSub.custom_price ?? serviceInfo?.price ?? 0;
+    // STEP 7.5 — Register payment in payment_history for revenue tracking.
+    // Si venía de una prueba gratuita, custom_price seguía en 0 — usar el
+    // precio de catálogo (ya el mismo que se acaba de congelar arriba) en
+    // vez de registrar este pago real también como $0.
+    const amount = wasTrial ? (serviceInfo?.price ?? 0) : (currentSub.custom_price ?? serviceInfo?.price ?? 0);
     const { error: paymentHistoryError } = await supabase
       .from('payment_history')
       .insert({

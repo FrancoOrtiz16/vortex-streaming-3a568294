@@ -133,6 +133,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       profile_email: prof?.email ?? null,
       service_id: subscription.service_id ?? null,
       custom_price: subscription.custom_price ?? null,
+      is_trial: subscription.is_trial ?? false,
       discount_percentage: subscription.discount_percentage ?? null,
       promo_code_id: subscription.promo_code_id ?? null,
       client_label: getProfileLabel(prof, subscription),
