@@ -147,7 +147,7 @@ Deno.serve(async (req) => {
 
     if (insertError) {
       console.error('[binance-pay-create] No se pudo guardar el pago:', insertError.message);
-      return json({ error: 'No se pudo registrar el pago', details: insertError.message }, 500);
+      return json({ error: 'No se pudo registrar el pago' }, 500);
     }
 
     return json({
