@@ -35,7 +35,7 @@ const getPlanBadge = (category: string, durationDays: number) => {
 };
 
 const CartPage = () => {
-  const { items, count, subtotal, discountBreakdown, gamingCommission, total, removeItem, setQuantity, clear, ownerCreditPercentage, ownerCreditDecision, isCartReseller, applyOwnerCredit, deferOwnerCredit } = useCart();
+  const { items, count, subtotal, discountBreakdown, gamingCommission, total, removeItem, setQuantity, clear, ownerCreditPercentage, ownerCreditEffectivePercentage, ownerCreditHasBenefit, ownerCreditDecision, isCartReseller, hasBundlePromo, applyOwnerCredit, deferOwnerCredit } = useCart();
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const { blocked: blockedStock, claimAndAdd, closeModal: closeStockLimitModal } = useStockClaim();
@@ -48,7 +48,7 @@ const CartPage = () => {
   // resolveActiveDiscount() ignora el crédito para ellos, así que "aplicar"
   // no cambiaría nada en su total — el saldo igual se le sigue mostrando,
   // informativo, en /dashboard (ownerCreditPercentage no depende de esto).
-  const showCreditModal = items.length > 0 && !isCartReseller && ownerCreditPercentage > 0 && ownerCreditDecision === 'pending';
+  const showCreditModal = items.length > 0 && !isCartReseller && !hasBundlePromo && ownerCreditPercentage > 0 && ownerCreditDecision === 'pending';
 
   useSEO({
     title: 'Tu carrito de compras | Vortex Streaming',
@@ -342,6 +342,8 @@ const CartPage = () => {
       <OwnerCreditOfferModal
         open={showCreditModal}
         percentage={ownerCreditPercentage}
+        effectivePercentage={ownerCreditEffectivePercentage}
+        hasBenefit={ownerCreditHasBenefit}
         onApply={applyOwnerCredit}
         onDefer={deferOwnerCredit}
       />

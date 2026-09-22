@@ -3,6 +3,8 @@ import { Gift } from 'lucide-react';
 interface OwnerCreditOfferModalProps {
   open: boolean;
   percentage: number;
+  effectivePercentage: number;
+  hasBenefit: boolean;
   onApply: () => void;
   onDefer: () => void;
 }
@@ -15,7 +17,7 @@ interface OwnerCreditOfferModalProps {
  * ni se veía en el carrito, solo dentro del checkout) — ver
  * cartStore.ts (ownerCreditPercentage/ownerCreditDecision).
  */
-export function OwnerCreditOfferModal({ open, percentage, onApply, onDefer }: OwnerCreditOfferModalProps) {
+export function OwnerCreditOfferModal({ open, percentage, effectivePercentage, hasBenefit, onApply, onDefer }: OwnerCreditOfferModalProps) {
   if (!open) return null;
 
   const pct = Math.round(percentage);
@@ -30,20 +32,24 @@ export function OwnerCreditOfferModal({ open, percentage, onApply, onDefer }: Ow
           Tienes un <span className="neon-text">{pct}% de descuento</span> acumulado
         </h3>
         <p className="text-sm text-muted-foreground mb-5">
-          Ganaste este crédito porque otras personas usaron tu código promocional. ¿Quieres aplicarlo en esta compra o prefieres guardarlo para otra?
+          {hasBenefit
+            ? `Ganaste este crédito porque otras personas usaron tu código promocional. Aplicado a este carrito equivale a ${effectivePercentage}% de descuento. ¿Quieres usarlo en esta compra o prefieres guardarlo para otra?`
+            : 'Ganaste este crédito porque otras personas usaron tu código promocional, pero no aplica a renovaciones ni recargas gaming — en este carrito no cambiaría tu total. Podés dejarlo guardado para tu próxima compra.'}
         </p>
         <div className="flex gap-3 justify-center">
-          <button
-            onClick={onApply}
-            className="px-5 py-2.5 rounded-xl bg-neon text-white font-semibold shadow-[var(--glow-neon-border)] hover:brightness-110 transition"
-          >
-            Aplicarlo ahora
-          </button>
+          {hasBenefit && (
+            <button
+              onClick={onApply}
+              className="px-5 py-2.5 rounded-xl bg-neon text-white font-semibold shadow-[var(--glow-neon-border)] hover:brightness-110 transition"
+            >
+              Aplicarlo ahora
+            </button>
+          )}
           <button
             onClick={onDefer}
             className="px-5 py-2.5 rounded-xl bg-secondary text-secondary-foreground hover:bg-secondary/70 transition"
           >
-            Dejarlo para después
+            {hasBenefit ? 'Dejarlo para después' : 'Entendido'}
           </button>
         </div>
       </div>

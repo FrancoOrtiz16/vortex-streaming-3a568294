@@ -20,6 +20,8 @@ import {
   setPromoOverride,
   getOwnerCreditPercentage,
   getOwnerCreditDecision,
+  previewOwnerCreditEffectivePercentage,
+  previewOwnerCreditHasBenefit,
   isCartUserReseller,
   applyOwnerCredit,
   deferOwnerCredit,
@@ -55,6 +57,8 @@ export function useCart() {
   const promoOverride = useSyncExternalStore(subscribeCart, getPromoOverride);
   const ownerCreditPercentage = useSyncExternalStore(subscribeCart, getOwnerCreditPercentage);
   const ownerCreditDecision = useSyncExternalStore(subscribeCart, getOwnerCreditDecision);
+  const ownerCreditEffectivePercentage = useSyncExternalStore(subscribeCart, previewOwnerCreditEffectivePercentage);
+  const ownerCreditHasBenefit = useSyncExternalStore(subscribeCart, previewOwnerCreditHasBenefit);
   // Nombre distinto del `isReseller` que ya devuelven useAuth()/useResellerPrice()
   // para que un consumidor (CheckoutDialog) pueda usar ambos sin pisarse.
   const isCartReseller = useSyncExternalStore(subscribeCart, isCartUserReseller);
@@ -76,6 +80,8 @@ export function useCart() {
     promoOverride,
     setPromoOverride,
     ownerCreditPercentage,
+    ownerCreditEffectivePercentage,
+    ownerCreditHasBenefit,
     ownerCreditDecision,
     isCartReseller,
     applyOwnerCredit,

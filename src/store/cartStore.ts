@@ -570,12 +570,35 @@ export function getCartHasBundlePromo() {
   return cartItems.some(i => Boolean(i.product.bundle_promo_id));
 }
 
+/** Monto del descuento automático por cantidad (10% desde `minItems`, por
+ * defecto), sin considerar código/crédito — extraído para poder compararlo
+ * contra el descuento de código/crédito en resolveActiveDiscount() y en la
+ * vista previa del modal de crédito acumulado (previewOwnerCreditEffectivePercentage). */
+function resolveQuantityDiscount(): number {
+  if (!discountSettings.active) return 0;
+
+  // El descuento por cantidad siempre aplica a clientes normales; a un
+  // reseller solo si el admin lo habilitó explícitamente (ya compra a su
+  // propio precio configurado, así que por defecto no debería sumarse).
+  if (currentUserIsReseller && !discountSettings.appliesToResellers) return 0;
+  const totalItems = getCartCount();
+  if (totalItems < discountSettings.minItems) return 0;
+
+  // El descuento automático por cantidad NUNCA toca recargas gaming (topup
+  // o gift card), pero sí sigue incluyendo renovaciones (a diferencia del
+  // código/crédito de abajo, que las excluye).
+  const { streaming, renewal } = getCartSubtotalsByCategory();
+  return (streaming + renewal) * (discountSettings.percentage / 100);
+}
+
 /** Qué descuento está activo y cuánto suma — una sola función para que el
  * monto (getCartDiscount) y la etiqueta que lo explica
  * (computeDiscountBreakdown) nunca puedan quedar desincronizados entre sí
  * (antes cada una miraba `promoOverride` por su cuenta y podían mostrar un
  * monto de un tipo con la etiqueta de otro). */
 function resolveActiveDiscount(): { mode: 'override' | 'quantity' | 'none'; amount: number } {
+  const quantityAmount = resolveQuantityDiscount();
+
   // Un código promocional o el crédito acumulado del dueño reemplazan el
   // descuento por cantidad de abajo — nunca se suman los dos. Ambos son
   // exclusivos de clientes normales (los resellers ya compran a su propio
@@ -600,23 +623,62 @@ function resolveActiveDiscount(): { mode: 'override' | 'quantity' | 'none'; amou
     // topa igual que hace `resolveLegitimateGamingUnitPrice` al recalcular
     // el precio real del pedido.
     const gamingPct = Math.min(pct, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE);
-    return { mode: 'override', amount: streaming * (pct / 100) + gaming * (gamingPct / 100) };
+    const overrideAmount = streaming * (pct / 100) + gaming * (gamingPct / 100);
+
+    // Un código/crédito nunca puede dejar al cliente con MENOS descuento que
+    // el automático por cantidad que ya tenía antes de decidir — en un
+    // carrito de puras renovaciones (excluidas del override de arriba, pero
+    // no del automático) el override daba 0 y "pisaba" el 10% ya aplicado.
+    // Si el automático da más, se mantiene ese en su lugar. Esto también
+    // determina si el crédito realmente se "gasta": ver el filtro por
+    // `key === 'owner-credit'` en computeDiscountBreakdown() y su uso en
+    // CheckoutDialog para decidir si se consume el saldo del dueño.
+    if (overrideAmount >= quantityAmount) {
+      return { mode: 'override', amount: overrideAmount };
+    }
   }
 
-  if (!discountSettings.active) return { mode: 'none', amount: 0 };
+  return quantityAmount > 0 ? { mode: 'quantity', amount: quantityAmount } : { mode: 'none', amount: 0 };
+}
 
-  // El descuento por cantidad siempre aplica a clientes normales; a un
-  // reseller solo si el admin lo habilitó explícitamente (ya compra a su
-  // propio precio configurado, así que por defecto no debería sumarse).
-  if (currentUserIsReseller && !discountSettings.appliesToResellers) return { mode: 'none', amount: 0 };
-  const totalItems = getCartCount();
-  if (totalItems < discountSettings.minItems) return { mode: 'none', amount: 0 };
+/** Cuánto daría el crédito acumulado del dueño si se aplicara a ESTE
+ * carrito ahora mismo, sin tocar ningún estado — comparado contra lo que ya
+ * da el descuento por cantidad, para el modal de oferta (antes de que el
+ * cliente decida) y para saber si "Aplicarlo ahora" realmente suma algo. */
+function previewOwnerCreditAmounts() {
+  const quantityAmount = resolveQuantityDiscount();
+  let overrideAmount = 0;
 
-  // El descuento automático por cantidad NUNCA toca recargas gaming (topup
-  // o gift card), pero sí sigue incluyendo renovaciones (a diferencia del
-  // código/crédito de arriba, esto no cambió: no fue parte de este pedido).
-  const { streaming, renewal } = getCartSubtotalsByCategory();
-  return { mode: 'quantity', amount: (streaming + renewal) * (discountSettings.percentage / 100) };
+  if (ownerCreditPercentage > 0 && !currentUserIsReseller && !getCartHasBundlePromo()) {
+    const { gaming, streaming } = getCartSubtotalsByCategory();
+    const gamingPct = Math.min(ownerCreditPercentage, GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE);
+    overrideAmount = streaming * (ownerCreditPercentage / 100) + gaming * (gamingPct / 100);
+  }
+
+  return { quantityAmount, overrideAmount };
+}
+
+/** Vista previa de qué % de descuento efectivo vería el cliente si aplica su
+ * crédito acumulado a ESTE carrito, antes de que decida (para el mensaje del
+ * modal de OwnerCreditOfferModal) — usa la misma comparación contra el
+ * descuento por cantidad que resolveActiveDiscount() aplicaría después de
+ * apretar "Aplicarlo ahora", para no prometer un % que el carrito actual no
+ * sostiene (ver bug de carritos de solo renovaciones). */
+export function previewOwnerCreditEffectivePercentage() {
+  const subtotal = getCartSubtotal();
+  if (subtotal <= 0 || ownerCreditPercentage <= 0) return 0;
+  const { quantityAmount, overrideAmount } = previewOwnerCreditAmounts();
+  return Math.round((Math.max(quantityAmount, overrideAmount) / subtotal) * 1000) / 10;
+}
+
+/** true solo si aplicar el crédito ahora mejoraría el descuento que el
+ * carrito ya tiene por cantidad — si da igual o menos (ej. carrito de solo
+ * renovaciones, o de recargas gaming por encima de su tope), "Aplicarlo
+ * ahora" no cambiaría nada y el modal no debe insinuar que sí. */
+export function previewOwnerCreditHasBenefit() {
+  if (ownerCreditPercentage <= 0) return false;
+  const { quantityAmount, overrideAmount } = previewOwnerCreditAmounts();
+  return overrideAmount > quantityAmount;
 }
 
 export function getCartDiscount() {
