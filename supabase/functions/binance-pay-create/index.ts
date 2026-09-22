@@ -3,7 +3,6 @@ import { corsHeaders } from '../_shared/cors.ts';
 import { binancePayRequest } from '../_shared/binancePay.ts';
 
 interface CreateBody {
-  amount: number;
   description?: string;
   subscriptionIds?: string[];
   returnUrl?: string;
