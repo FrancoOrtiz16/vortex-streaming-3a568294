@@ -1284,6 +1284,38 @@ SQL completo en
 `supabase/migrations/20260922120000_fix_validate_order_total_bundle_promo_stacking.sql`
 — no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
 
+### 2026-09-22 — El toggle "Descuento activo" del admin no tenía efecto para el cliente (RLS de `app_settings`)
+
+El usuario reportó que apagó "Descuento activo" en Ajustes y el carrito
+seguía mostrando el 10% de "Descuento por llevar 2+ servicios". Se confirmó
+corriendo `select policyname, cmd, roles, qual from pg_policies where
+tablename = 'app_settings';` en el SQL Editor: las políticas de `SELECT`
+para `anon` y `authenticated` tienen una whitelist de claves públicas que
+nunca incluyó `discount_active` — solo `discount_enabled`,
+`discount_min_items` y `discount_percentage`. Un cliente normal nunca pudo
+leer esa fila; `loadDiscountSettings()` en `cartStore.ts` caía siempre a su
+default hardcodeado `active: true`, sin importar lo que el admin
+configurara.
+
+Como `validate_order_total` sí lee esta misma clave sin estar sujeto a RLS
+(corre `SECURITY DEFINER`), veía el valor real (`false`) mientras el
+carrito seguía cobrando con el descuento fantasma — en cuanto un cliente
+intentara pagar con el descuento desactivado por el admin, el trigger
+habría rechazado el pedido con "El total del pedido no coincide con los
+precios del catálogo" (mismo síntoma del incidente de códigos
+promocionales del 2026-09-08, en sentido inverso: acá el frontend
+prometía un descuento que el backend no reconocía).
+
+Fix: agregar `discount_active` a la whitelist de ambas políticas de
+lectura pública, igual que ya estaban las otras 3 claves de descuento. De
+paso, `loadDiscountSettings()` ahora loguea el `error` de la consulta en
+vez de descartarlo en silencio (no soluciona un filtrado por RLS, pero deja
+rastro si vuelve a fallar por otro motivo).
+
+SQL completo en
+`supabase/migrations/20260922180000_app_settings_expose_discount_active.sql`
+— no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

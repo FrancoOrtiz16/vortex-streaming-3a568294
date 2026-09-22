@@ -177,10 +177,20 @@ export function deferOwnerCredit() {
 }
 
 async function loadDiscountSettings() {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('app_settings' as any)
     .select('key, value')
     .in('key', ['discount_active', 'discount_enabled', 'discount_min_items', 'discount_percentage']);
+
+  // Si esto falla (red, RLS, etc.) se cae a los defaults de más abajo sin
+  // ningún aviso — ya pasó que una política RLS filtraba 'discount_active'
+  // en silencio para clientes normales y el carrito quedaba mostrando
+  // siempre el descuento activo, sin importar lo que configurara el admin.
+  // Este log no arregla ese caso (el fetch "funciona", solo devuelve menos
+  // filas), pero si vuelve a fallar por otro motivo, al menos queda rastro.
+  if (error) {
+    console.warn('[cartStore] Error cargando configuración de descuento:', error);
+  }
 
   const byKey: Record<string, string> = {};
   ((data as any[] | null) ?? []).forEach(row => { byKey[row.key] = row.value; });
