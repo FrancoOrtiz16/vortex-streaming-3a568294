@@ -47,7 +47,10 @@ Deno.serve(async (req) => {
       .eq('id', paymentId)
       .maybeSingle();
 
-    if (paymentError) return json({ error: paymentError.message }, 500);
+    if (paymentError) {
+      console.error('[binance-pay-verify] lookup error:', paymentError.message);
+      return json({ error: 'No se pudo consultar el pago' }, 500);
+    }
     if (!payment) return json({ error: 'Pago no encontrado' }, 404);
     if (payment.user_id !== userData.user.id) return json({ error: 'No autorizado' }, 403);
 
@@ -71,7 +74,7 @@ Deno.serve(async (req) => {
       .eq('id', payment.id);
     if (updateError) {
       console.error('[binance-pay-verify] update error:', updateError.message);
-      return json({ error: updateError.message }, 500);
+      return json({ error: 'No se pudo actualizar el pago' }, 500);
     }
 
     // El pago está verificado, pero la entrega sigue siendo MANUAL:
@@ -98,6 +101,6 @@ Deno.serve(async (req) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Error desconocido';
     console.error('[binance-pay-verify]', message);
-    return json({ error: message }, 500);
+    return json({ error: 'No se pudo verificar el pago. Intenta de nuevo.' }, 500);
   }
 });
