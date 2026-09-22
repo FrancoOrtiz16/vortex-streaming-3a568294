@@ -1254,6 +1254,36 @@ abaratarla) — es un cambio de mayor alcance que toca la gestión de
 cuentas de proveedor del admin, y se dejó fuera de este cambio por
 riesgo/beneficio en un sistema que acababa de recuperarse de una caída.
 
+### 2026-09-22 — `validate_order_total()` sumaba el descuento de bundle-promotion al de código/cantidad
+
+Auditoría general de descuentos (pedida por el usuario) encontró que
+`validate_order_total()` y su hermano `enforce_subscription_price_on_insert()`
+(este último corregido el 2026-09-13 al agregar bundle promotions) trataban
+el descuento de bundle-promotion de forma distinta: `enforce_subscription_price_on_insert`
+toma el mayor entre el descuento de código/cantidad y el de bundle
+(`GREATEST` de porcentajes, excluyentes entre sí), pero `validate_order_total`
+aplicaba primero el descuento de código/cantidad sobre el total y **después
+restaba aparte** el descuento de bundle sobre ese total ya descontado — los
+sumaba en vez de tomar el mayor. Mismo patrón de "hermanos desincronizados"
+ya documentado en este historial (ver el incidente del código promocional
+del 2026-09-08 en `CLAUDE.md`), esta vez entre bundle promotions y
+código/cantidad en vez de entre código promocional y precio base.
+
+Impacto real: no permitía cobrar de menos en el checkout normal (el monto
+que efectivamente se cobra sale de `subscriptions.custom_price` /
+`gaming_topup_orders.custom_price`, ya acotados por sus propios triggers) —
+era un piso de validación de `orders.total` más permisivo de lo debido,
+explotable solo insertando en `orders` a mano por fuera del carrito.
+
+Fix: `validate_order_total()` ahora calcula dos totales candidatos por
+separado (solo código/cantidad, solo bundle) y usa el menor de los dos
+(`LEAST`) como piso aceptado, en vez de aplicar ambos descuentos en
+cadena.
+
+SQL completo en
+`supabase/migrations/20260922120000_fix_validate_order_total_bundle_promo_stacking.sql`
+— no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como
