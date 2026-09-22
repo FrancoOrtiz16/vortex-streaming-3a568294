@@ -45,6 +45,7 @@ export async function claimStockUnit(serviceName: string): Promise<boolean> {
 export async function releaseOneStockUnit(serviceName: string): Promise<void> {
   const key = serviceName.trim().toLowerCase();
   if (!key) return;
+  if (!(await hasSession())) return;
   const { error } = await supabase.rpc('release_one_stock_unit', { p_service_name_key: key });
   if (error) console.warn('[stockReservations] Error liberando 1 unidad de', key, error);
 }
@@ -53,6 +54,7 @@ export async function releaseOneStockUnit(serviceName: string): Promise<void> {
 export async function releaseStockReservation(serviceName: string): Promise<void> {
   const key = serviceName.trim().toLowerCase();
   if (!key) return;
+  if (!(await hasSession())) return;
   const { error } = await supabase.rpc('release_stock_reservation', { p_service_name_key: key });
   if (error) console.warn('[stockReservations] Error liberando la reserva de', key, error);
 }
