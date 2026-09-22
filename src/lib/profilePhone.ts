@@ -74,6 +74,23 @@ export function parsePhoneParts(fullPhone: string | null | undefined): { country
   if (match) {
     return { countryCode: match.code, digits: sanitizePhoneDigitsInput(value.slice(match.code.length), match.code) };
   }
+
+  // Números viejos guardados SIN el "+" adelante (ej. "584121234567"): el
+  // validador anterior los aceptaba. Sin este caso el prefijo quedaba dentro
+  // de los dígitos y al guardar de nuevo se duplicaba ("+58584121234567").
+  const onlyDigits = value.replace(/\D/g, '');
+  const digitMatch = sortedCodes.find((c) => {
+    const bare = c.code.slice(1);
+    return onlyDigits.length > bare.length && onlyDigits.startsWith(bare);
+  });
+  if (digitMatch) {
+    const bare = digitMatch.code.slice(1);
+    return {
+      countryCode: digitMatch.code,
+      digits: sanitizePhoneDigitsInput(onlyDigits.slice(bare.length), digitMatch.code),
+    };
+  }
+
   return { countryCode: '+58', digits: sanitizePhoneDigitsInput(value, '+58') };
 }
 

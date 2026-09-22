@@ -13,9 +13,20 @@ const RESERVATION_TTL_MINUTES = 30;
  * Devuelve false si ya no queda cupo — el llamador decide qué mostrar
  * (ver useStockClaim.ts).
  */
+/** El RPC exige sesión (usa auth.uid() y guarda la reserva a nombre del
+ * usuario). Llamarlo sin sesión devolvía "permission denied for function
+ * claim_stock_unit" en los logs de Postgres en cada visitante anónimo que
+ * agregaba al carrito; se evita la llamada en ese caso. La reserva real
+ * ocurre cuando el visitante inicia sesión (obligatorio para comprar). */
+async function hasSession(): Promise<boolean> {
+  const { data } = await supabase.auth.getSession();
+  return Boolean(data.session?.user?.id);
+}
+
 export async function claimStockUnit(serviceName: string): Promise<boolean> {
   const key = serviceName.trim().toLowerCase();
   if (!key) return true;
+  if (!(await hasSession())) return true;
   const { data, error } = await supabase.rpc('claim_stock_unit', {
     p_service_name_key: key,
     p_ttl_minutes: RESERVATION_TTL_MINUTES,
