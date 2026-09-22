@@ -161,6 +161,6 @@ Deno.serve(async (req) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Error desconocido';
     console.error('[binance-pay-create]', message);
-    return json({ error: message }, 500);
+    return json({ error: 'No se pudo iniciar el pago. Intenta de nuevo.' }, 500);
   }
 });
