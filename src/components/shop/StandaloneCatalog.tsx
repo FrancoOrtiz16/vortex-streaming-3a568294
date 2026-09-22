@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
-import { fetchProfileRecord, saveProfileWhatsAppPhone, COUNTRY_CODES } from '@/lib/profilePhone';
+import { fetchProfileRecord, saveProfileWhatsAppPhone, validateWhatsAppDigits, sanitizePhoneDigitsInput, COUNTRY_CODES } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
@@ -338,7 +338,7 @@ const StandaloneCatalog: React.FC = () => {
 
   const handleSaveOnboarding = async () => {
     const trimmedName = displayName.trim();
-    const cleanedDigits = phoneDigits.replace(/\D/g, '');
+    const cleanedDigits = sanitizePhoneDigitsInput(phoneDigits, phoneCountryCode);
 
     setNameError('');
     setPhoneError('');
@@ -348,13 +348,9 @@ const StandaloneCatalog: React.FC = () => {
       return;
     }
 
-    if (!cleanedDigits) {
-      setPhoneError('Ingresa tu número de WhatsApp.');
-      return;
-    }
-
-    if (cleanedDigits.length < 7) {
-      setPhoneError('Ingresa un número válido.');
+    const phoneValidationError = validateWhatsAppDigits(cleanedDigits);
+    if (phoneValidationError) {
+      setPhoneError(phoneValidationError);
       return;
     }
 
@@ -561,7 +557,11 @@ const StandaloneCatalog: React.FC = () => {
                 <div className="flex gap-2">
                   <select
                     value={phoneCountryCode}
-                    onChange={(e) => setPhoneCountryCode(e.target.value)}
+                    onChange={(e) => {
+                      const newCode = e.target.value;
+                      setPhoneCountryCode(newCode);
+                      setPhoneDigits((prev) => sanitizePhoneDigitsInput(prev, newCode));
+                    }}
                     aria-label="Prefijo del país"
                     className="w-[104px] shrink-0 px-2 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-neon focus:outline-none focus:ring-1 focus:ring-neon transition-colors"
                   >
@@ -578,7 +578,7 @@ const StandaloneCatalog: React.FC = () => {
                     inputMode="numeric"
                     autoComplete="tel-national"
                     value={phoneDigits}
-                    onChange={(e) => setPhoneDigits(e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) => setPhoneDigits(sanitizePhoneDigitsInput(e.target.value, phoneCountryCode))}
                     placeholder="4121234567"
                     className="w-full px-4 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-neon focus:outline-none focus:ring-1 focus:ring-neon transition-colors"
                   />

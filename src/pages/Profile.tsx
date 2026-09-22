@@ -3,7 +3,7 @@ import { useSEO } from '@/hooks/useSEO';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
-import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone } from '@/lib/profilePhone';
+import { fetchProfileWhatsAppPhone, saveProfileWhatsAppPhone, validateWhatsAppDigits, sanitizePhoneDigitsInput, parsePhoneParts, COUNTRY_CODES } from '@/lib/profilePhone';
 import { supabase } from '@/integrations/supabase/client';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
@@ -16,7 +16,9 @@ const ProfilePage = () => {
   });
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [phone, setPhone] = useState('');
+  const [phoneCountryCode, setPhoneCountryCode] = useState('+58');
+  const [phoneDigits, setPhoneDigits] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -29,7 +31,9 @@ const ProfilePage = () => {
       }
       try {
         const phoneValue = await fetchProfileWhatsAppPhone(user.id);
-        setPhone(phoneValue || '');
+        const parts = parsePhoneParts(phoneValue);
+        setPhoneCountryCode(parts.countryCode);
+        setPhoneDigits(parts.digits);
       } catch (err) {
         console.error('[Profile] Exception', err);
       } finally {
@@ -56,7 +60,11 @@ const ProfilePage = () => {
           const updatedProfile: any = payload.new;
           const oldProfile: any = payload.old;
           const newPhone = updatedProfile.phone ?? updatedProfile.profile_phone ?? null;
-          if (newPhone) setPhone(newPhone);
+          if (newPhone) {
+            const parts = parsePhoneParts(newPhone);
+            setPhoneCountryCode(parts.countryCode);
+            setPhoneDigits(parts.digits);
+          }
 
           // Redirigir solo en transición de no verificado -> verificado
           if (!oldProfile?.is_verified && updatedProfile.is_verified) {
@@ -70,22 +78,22 @@ const ProfilePage = () => {
       supabase.removeChannel(channel);
     };
   }, [user?.id]);
-  const validatePhone = (value: string): boolean => {
-    const cleaned = value.replace(/[\s\-().]/g, '');
-    return cleaned.startsWith('+') || cleaned.startsWith('58');
-  };
-
   const handleSave = async () => {
     if (!user?.id) return;
 
-    if (phone && !validatePhone(phone)) {
-      toast.error('Ingresa el número en formato internacional. Ejemplo: +584121234567 o 584121234567');
+    setPhoneError('');
+    const cleanedDigits = sanitizePhoneDigitsInput(phoneDigits, phoneCountryCode);
+    const validationError = validateWhatsAppDigits(cleanedDigits);
+    if (validationError) {
+      setPhoneError(validationError);
       return;
     }
 
+    const fullPhone = `${phoneCountryCode}${cleanedDigits}`;
+
     setSaving(true);
     try {
-      const { error } = await saveProfileWhatsAppPhone(user.id, phone);
+      const { error } = await saveProfileWhatsAppPhone(user.id, fullPhone);
       if (error) throw error;
       toast.success('Número guardado');
       navigate('/');
@@ -104,24 +112,46 @@ const ProfilePage = () => {
         <div className="glass rounded-2xl p-6">
           <div className="flex flex-col gap-2 mb-4">
             <p className="text-sm text-muted-foreground">Aquí puedes añadir o editar tu número de WhatsApp. Este número se usa para contacto, soporte y entrega de tus compras.</p>
-            {phone ? (
-              <p className="text-xs text-emerald-300">Número actual: <span className="font-medium text-white">{phone}</span></p>
+            {phoneDigits ? (
+              <p className="text-xs text-emerald-300">Número actual: <span className="font-medium text-white">{phoneCountryCode}{phoneDigits}</span></p>
             ) : (
-              <p className="text-xs text-amber-300">Aún no tienes un número de WhatsApp registrado.</p>
+              <p className="text-xs text-amber-300">Aún no tienes un número de WhatsApp registrado. Es obligatorio para poder comprar.</p>
             )}
           </div>
 
           <label className="text-xs text-muted-foreground mb-2 block">Número de WhatsApp</label>
-          <input
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="Ej: +584121234567"
-            className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none"
-          />
+          <div className="flex gap-2">
+            <select
+              value={phoneCountryCode}
+              onChange={(e) => {
+                const newCode = e.target.value;
+                setPhoneCountryCode(newCode);
+                setPhoneDigits((prev) => sanitizePhoneDigitsInput(prev, newCode));
+              }}
+              aria-label="Prefijo del país"
+              className="w-[104px] shrink-0 px-2 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none"
+            >
+              {COUNTRY_CODES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.flag} {c.code}
+                </option>
+              ))}
+            </select>
+            <input
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              value={phoneDigits}
+              onChange={(e) => setPhoneDigits(sanitizePhoneDigitsInput(e.target.value, phoneCountryCode))}
+              placeholder="4121234567"
+              required
+              className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none"
+            />
+          </div>
+          {phoneError && <p className="mt-1 text-xs text-red-400">{phoneError}</p>}
           <p style={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)', marginTop: '6px' }}>
-            Debe incluir código de país. Venezuela: +58 seguido del número sin el 0 inicial.
-            Ejemplo: +584121234567
+            Número obligatorio. Elegí tu país y escribí el número sin el 0 inicial.
+            Ejemplo (Venezuela): 4121234567
           </p>
           <div className="flex gap-3 mt-4 flex-wrap">
             <button
@@ -129,7 +159,7 @@ const ProfilePage = () => {
               disabled={saving}
               className="px-4 py-2 rounded-xl bg-primary text-primary-foreground font-semibold disabled:opacity-50"
             >
-              {saving ? 'Guardando...' : phone ? 'Actualizar WhatsApp' : 'Añadir WhatsApp'}
+              {saving ? 'Guardando...' : phoneDigits ? 'Actualizar WhatsApp' : 'Añadir WhatsApp'}
             </button>
             <button
               onClick={() => navigate(-1)}

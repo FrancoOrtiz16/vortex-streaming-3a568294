@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MessageCircle } from 'lucide-react';
-import { saveProfileWhatsAppPhone, COUNTRY_CODES } from '@/lib/profilePhone';
+import { saveProfileWhatsAppPhone, validateWhatsAppDigits, sanitizePhoneDigitsInput, COUNTRY_CODES } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
 
 interface WhatsAppRequiredModalProps {
@@ -22,15 +22,12 @@ export function WhatsAppRequiredModal({ open, onOpenChange, onSaved }: WhatsAppR
   if (!open) return null;
 
   const handleSave = async () => {
-    const cleanedDigits = phoneDigits.replace(/\D/g, '');
+    const cleanedDigits = sanitizePhoneDigitsInput(phoneDigits, phoneCountryCode);
     setPhoneError('');
 
-    if (!cleanedDigits) {
-      setPhoneError('Ingresa tu número de WhatsApp.');
-      return;
-    }
-    if (cleanedDigits.length < 7) {
-      setPhoneError('Ingresa un número válido.');
+    const validationError = validateWhatsAppDigits(cleanedDigits);
+    if (validationError) {
+      setPhoneError(validationError);
       return;
     }
     if (!user?.id) {
@@ -73,7 +70,11 @@ export function WhatsAppRequiredModal({ open, onOpenChange, onSaved }: WhatsAppR
           <div className="flex gap-2">
             <select
               value={phoneCountryCode}
-              onChange={(e) => setPhoneCountryCode(e.target.value)}
+              onChange={(e) => {
+                const newCode = e.target.value;
+                setPhoneCountryCode(newCode);
+                setPhoneDigits((prev) => sanitizePhoneDigitsInput(prev, newCode));
+              }}
               aria-label="Prefijo del país"
               className="w-[104px] shrink-0 px-2 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-neon focus:outline-none focus:ring-1 focus:ring-neon transition-colors"
             >
@@ -88,7 +89,7 @@ export function WhatsAppRequiredModal({ open, onOpenChange, onSaved }: WhatsAppR
               inputMode="numeric"
               autoComplete="tel-national"
               value={phoneDigits}
-              onChange={(e) => setPhoneDigits(e.target.value.replace(/\D/g, ''))}
+              onChange={(e) => setPhoneDigits(sanitizePhoneDigitsInput(e.target.value, phoneCountryCode))}
               placeholder="4121234567"
               className="w-full px-4 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-neon focus:outline-none focus:ring-1 focus:ring-neon transition-colors"
             />
@@ -102,12 +103,6 @@ export function WhatsAppRequiredModal({ open, onOpenChange, onSaved }: WhatsAppR
             className="px-5 py-2.5 rounded-xl bg-neon text-white font-semibold shadow-[var(--glow-neon-border)] hover:brightness-110 transition disabled:opacity-50 disabled:hover:brightness-100"
           >
             {saving ? 'Guardando...' : 'Guardar y continuar'}
-          </button>
-          <button
-            onClick={() => onOpenChange(false)}
-            className="px-5 py-2.5 rounded-xl bg-secondary text-secondary-foreground hover:bg-secondary/70 transition"
-          >
-            Ahora no
           </button>
         </div>
       </div>

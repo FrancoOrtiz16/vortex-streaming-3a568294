@@ -47,6 +47,48 @@ export async function fetchProfileRecord(userId: string) {
   return { data: data as Record<string, any> | null, error };
 }
 
+/** Limpia lo que se escribe en el input de dígitos: saca cualquier letra u
+ * otro carácter no numérico y, si el país elegido es Venezuela, saca el 0
+ * inicial del prefijo de operadora (ej. "0424..." -> "424...") porque ese 0
+ * no va cuando el número lleva el código de país +58 adelante. Reusar esto
+ * en cada `onChange` de dígitos y también al cambiar de país, para que no
+ * quede un input con la validación vieja y otro con la nueva. */
+export function sanitizePhoneDigitsInput(rawValue: string, countryCode: string): string {
+  let digits = rawValue.replace(/\D/g, '');
+  if (countryCode === '+58') {
+    digits = digits.replace(/^0+/, '');
+  }
+  return digits;
+}
+
+/** Divide un teléfono completo (ej. "+584121234567") en prefijo de país +
+ * dígitos nacionales, para precargar el selector de país + input de dígitos.
+ * Si no matchea ningún prefijo conocido, cae a Venezuela con todos los
+ * dígitos como número nacional. */
+export function parsePhoneParts(fullPhone: string | null | undefined): { countryCode: string; digits: string } {
+  const value = (fullPhone || '').trim();
+  if (!value) return { countryCode: '+58', digits: '' };
+
+  const sortedCodes = [...COUNTRY_CODES].sort((a, b) => b.code.length - a.code.length);
+  const match = sortedCodes.find((c) => value.startsWith(c.code));
+  if (match) {
+    return { countryCode: match.code, digits: sanitizePhoneDigitsInput(value.slice(match.code.length), match.code) };
+  }
+  return { countryCode: '+58', digits: sanitizePhoneDigitsInput(value, '+58') };
+}
+
+/** Única fuente de verdad para "¿es un número de WhatsApp válido?" — el
+ * número es obligatorio en todos los flujos (checkout y perfil), así que
+ * un string vacío nunca es válido. Reusar esto en vez de reglas propias por
+ * pantalla, que quedaban desincronizadas (una exigía el número, la otra lo
+ * dejaba en blanco). */
+export function validateWhatsAppDigits(digits: string): string | null {
+  const cleaned = digits.replace(/\D/g, '');
+  if (!cleaned) return 'Ingresa tu número de WhatsApp.';
+  if (cleaned.length < 7) return 'Ingresa un número válido.';
+  return null;
+}
+
 export async function fetchProfileWhatsAppPhone(userId: string) {
   if (!userId) return null;
 
