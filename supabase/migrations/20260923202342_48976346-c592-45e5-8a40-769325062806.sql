@@ -1,0 +1,1 @@
+GRANT EXECUTE ON FUNCTION public.is_email_domain_blocked(text) TO anon, authenticated;

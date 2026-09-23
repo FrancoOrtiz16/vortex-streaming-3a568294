@@ -84,7 +84,7 @@ async function fetchAndCache(variant: ServicesVariant): Promise<void> {
   try {
     const withPassword = await buildServicesQuery(SELECT_COLUMNS, variant);
 
-    let data: Array<Record<string, unknown>> | null = withPassword.data;
+    let data: Array<Record<string, unknown>> | null = withPassword.data as unknown as Array<Record<string, unknown>> | null;
     let error = withPassword.error;
 
     // `requires_password` puede no existir todavía si la migración no se
