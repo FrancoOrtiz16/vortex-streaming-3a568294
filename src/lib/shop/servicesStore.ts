@@ -21,8 +21,15 @@ import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
  */
 
 const SELECT_COLUMNS =
-  'id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, is_renewable, color, secondary_color';
-const SELECT_COLUMNS_NO_RENEWABLE = SELECT_COLUMNS.replace('is_renewable, ', '');
+  'id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, requires_password, is_renewable, color, secondary_color';
+// `requires_password` e `is_renewable` son las dos columnas que puede
+// faltar todavía en producción hasta que se corra a mano la migración que
+// las agrega (ver MIGRATIONS_HISTORY.md) — se van sacando una por una del
+// select en cascada, cada una con su propio default, para no perder
+// `is_renewable` real solo porque `requires_password` (la más nueva de las
+// dos) todavía no existe.
+const SELECT_COLUMNS_NO_PASSWORD = SELECT_COLUMNS.replace('requires_password, ', '');
+const SELECT_COLUMNS_NO_PASSWORD_NO_RENEWABLE = SELECT_COLUMNS_NO_PASSWORD.replace('is_renewable, ', '');
 
 export interface ServiceRow {
   id: string;
@@ -46,6 +53,7 @@ export interface ServiceRow {
   is_featured: boolean;
   is_upcoming: boolean;
   requires_email: boolean;
+  requires_password: boolean;
   is_renewable: boolean;
   color: string | null;
   secondary_color: string | null;
@@ -64,28 +72,35 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 const notify = () => listeners.forEach((listener) => listener());
 
+function buildServicesQuery(columns: string, variant: ServicesVariant) {
+  let query = supabase.from('services').select(columns).order('sort_order', { ascending: true });
+  if (variant === 'public') {
+    query = query.eq('is_available', true).eq('is_upcoming', false);
+  }
+  return query;
+}
+
 async function fetchAndCache(variant: ServicesVariant): Promise<void> {
   try {
-    let query = supabase.from('services').select(SELECT_COLUMNS).order('sort_order', { ascending: true });
-    if (variant === 'public') {
-      query = query.eq('is_available', true).eq('is_upcoming', false);
-    }
-    const withRenewable = await query;
+    const withPassword = await buildServicesQuery(SELECT_COLUMNS, variant);
 
-    let data: Array<Record<string, unknown>> | null = withRenewable.data;
-    let error = withRenewable.error;
+    let data: Array<Record<string, unknown>> | null = withPassword.data;
+    let error = withPassword.error;
 
-    // `is_renewable` puede no existir todavía si la migración no se corrió
-    // a mano en el editor SQL — se reintenta sin ella (mismo fallback que
-    // ya usaban useProducts/useServices/StandaloneCatalog por separado).
+    // `requires_password` puede no existir todavía si la migración no se
+    // corrió a mano en el editor SQL — se reintenta sin ella.
     if (error && isSchemaCacheMissingColumnError(error)) {
-      let fallbackQuery = supabase.from('services').select(SELECT_COLUMNS_NO_RENEWABLE).order('sort_order', { ascending: true });
-      if (variant === 'public') {
-        fallbackQuery = fallbackQuery.eq('is_available', true).eq('is_upcoming', false);
+      const withoutPassword = await buildServicesQuery(SELECT_COLUMNS_NO_PASSWORD, variant);
+      data = ((withoutPassword.data ?? []) as unknown as Array<Record<string, unknown>>).map((row) => ({ ...row, requires_password: false }));
+      error = withoutPassword.error;
+
+      // `is_renewable` es la otra columna que puede faltar (bug histórico ya
+      // documentado) — si TAMBIÉN falta, se reintenta sin ninguna de las dos.
+      if (error && isSchemaCacheMissingColumnError(error)) {
+        const withoutEither = await buildServicesQuery(SELECT_COLUMNS_NO_PASSWORD_NO_RENEWABLE, variant);
+        data = ((withoutEither.data ?? []) as unknown as Array<Record<string, unknown>>).map((row) => ({ ...row, requires_password: false, is_renewable: true }));
+        error = withoutEither.error;
       }
-      const fallback = await fallbackQuery;
-      data = ((fallback.data ?? []) as unknown as Array<Record<string, unknown>>).map((row) => ({ ...row, is_renewable: true }));
-      error = fallback.error;
     }
 
     if (error) throw error;

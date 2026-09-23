@@ -1723,6 +1723,7 @@ export type Database = {
           price: number
           quality_label: string | null
           requires_email: boolean
+          requires_password: boolean
           screen_count: number | null
           secondary_color: string | null
           sort_order: number
@@ -1752,6 +1753,7 @@ export type Database = {
           price?: number
           quality_label?: string | null
           requires_email?: boolean
+          requires_password?: boolean
           screen_count?: number | null
           secondary_color?: string | null
           sort_order?: number
@@ -1781,6 +1783,7 @@ export type Database = {
           price?: number
           quality_label?: string | null
           requires_email?: boolean
+          requires_password?: boolean
           screen_count?: number | null
           secondary_color?: string | null
           sort_order?: number
@@ -1846,6 +1849,7 @@ export type Database = {
           renewal_requested_at: string | null
           reposicion_started_at: string | null
           requested_email: string | null
+          requested_password: string | null
           reseller_sale_price: number | null
           service_id: string | null
           service_name: string
@@ -1875,6 +1879,7 @@ export type Database = {
           renewal_requested_at?: string | null
           reposicion_started_at?: string | null
           requested_email?: string | null
+          requested_password?: string | null
           reseller_sale_price?: number | null
           service_id?: string | null
           service_name: string
@@ -1904,6 +1909,7 @@ export type Database = {
           renewal_requested_at?: string | null
           reposicion_started_at?: string | null
           requested_email?: string | null
+          requested_password?: string | null
           reseller_sale_price?: number | null
           service_id?: string | null
           service_name?: string

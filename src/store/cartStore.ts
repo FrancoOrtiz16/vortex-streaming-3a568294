@@ -21,6 +21,11 @@ export interface CartProduct {
   player_id?: string;
   server_id?: string;
   email?: string;
+  /** Contraseña que el cliente eligió escribir para este producto, cuando
+   * el servicio tiene `requires_password` activo (ver ProductCard.tsx:
+   * ensureAccountEmail). Igual que `email`, viaja en el ítem del carrito
+   * hasta el checkout y se guarda cifrada en `subscriptions.requested_password`. */
+  password?: string;
   /** Promoción de complemento aplicada a este ítem ("si lleva X, añade Y con
    * % off", ver src/lib/bundlePromotions.ts). `price` ya viene rebajado y
    * `base_price` guarda el precio sin promoción, para poder revalidarlo y

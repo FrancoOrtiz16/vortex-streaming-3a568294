@@ -26,6 +26,7 @@ export interface Product {
   is_featured: boolean;
   is_upcoming: boolean;
   requires_email: boolean;
+  requires_password: boolean;
   is_renewable: boolean;
   color: string | null;
   secondary_color: string | null;
@@ -53,6 +54,7 @@ const toProduct = (item: ServiceRow): Product => ({
   is_featured: Boolean(item.is_featured ?? false),
   is_upcoming: Boolean(item.is_upcoming ?? false),
   requires_email: Boolean(item.requires_email ?? false),
+  requires_password: Boolean(item.requires_password ?? false),
   is_renewable: item.is_renewable ?? true,
   color: item.color ?? null,
   secondary_color: item.secondary_color ?? null,
@@ -80,6 +82,7 @@ const FALLBACK_PRODUCTS: Product[] = fallbackProducts.map((item) => ({
   is_featured: false,
   is_upcoming: false,
   requires_email: false,
+  requires_password: false,
   is_renewable: true,
   color: null,
   secondary_color: null,

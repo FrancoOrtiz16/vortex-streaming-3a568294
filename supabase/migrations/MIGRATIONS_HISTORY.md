@@ -1316,6 +1316,57 @@ SQL completo en
 `supabase/migrations/20260922180000_app_settings_expose_discount_active.sql`
 — no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
 
+### 2026-09-23 — Opción "Solicitar contraseña al cliente" por producto + confirmación de datos
+
+Pedido del usuario: para ciertos productos de streaming, además del correo
+(`requires_email`, ya existente) hace falta pedirle al cliente su propia
+contraseña, y mostrarle una pantalla de confirmación con los datos
+escritos antes de agregarlo al carrito.
+
+- `services.requires_password` (boolean, default false): mismo patrón que
+  `requires_email`, toggle nuevo en Inventario junto al de correo.
+- `subscriptions.requested_password` (text): la contraseña que escribe el
+  cliente. A diferencia de `requested_email` (texto plano, mismo criterio
+  que ya tenía el proyecto), esta se cifra — se decidió así porque es un
+  dato más sensible. Un trigger `encrypt_requested_password()` (BEFORE
+  INSERT) la cifra automáticamente con el mismo esquema que ya usa
+  `provider_accounts`/`subscriptions` para `credential_email`/
+  `credential_password` (`private.enc_key()` + `pgp_sym_encrypt`), así que
+  el checkout sigue haciendo un INSERT normal con el valor en texto plano,
+  igual que ya hacía con `requested_email`. Solo corre en INSERT, no en
+  UPDATE — igual que `requested_email`, este dato no se edita después de
+  creado desde ninguna UI.
+- `get_subscription_requested_password(_subscription_id)`: RPC admin-only
+  (mismo criterio que `get_subscription_credentials`) para que
+  `EditSubscriptionModal` pueda mostrar la contraseña descifrada al admin
+  que va a configurar el pedido.
+- En el frontend, `ProductCard.tsx` (`ensureAccountEmail`, ahora también
+  gatea por `requires_password`) agrega un SEGUNDO paso al modal de
+  correo/contraseña: antes tenía un solo botón "Confirmar" que resolvía el
+  flujo al toque; ahora "Continuar" pasa a una pantalla de revisión en
+  solo lectura (con la contraseña oculta por defecto, botón para
+  mostrarla) y recién ahí "Confirmar y agregar" agrega el producto al
+  carrito — así un typo en el correo o la contraseña se puede corregir
+  antes de que quede fijado en la cuenta.
+- `requires_password`/`requires_email` de combos se resuelven con la misma
+  consulta compartida (`useComboEmailRequirementMap`/
+  `useComboPasswordRequirementMap` en `useComboEmailRequirement.ts`), sin
+  duplicar el fetch de `combo_items`/`services`.
+- Alcance: solo streaming (`services`/`subscriptions`). Gaming
+  (`gaming_products`/`gaming_topup_orders`) tiene su propio flujo de
+  `requires_email` completamente separado (otro componente, otra tabla) y
+  quedó sin tocar en este cambio — decisión explícita del usuario, no un
+  olvido.
+- Todas las consultas/escrituras a `services.requires_password` y el
+  INSERT a `subscriptions.requested_password` tienen el mismo fallback que
+  ya usa `is_renewable`: si la migración todavía no corrió, se reintenta
+  sin la columna nueva en vez de romper el catálogo o el checkout de
+  cualquier producto.
+
+SQL completo en
+`supabase/migrations/20260923000000_requires_password_and_requested_password.sql`
+— no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

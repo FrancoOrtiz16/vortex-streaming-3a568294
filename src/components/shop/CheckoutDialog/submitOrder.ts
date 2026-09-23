@@ -187,6 +187,7 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
           status: 'pending_approval',
           receiptUrl: receiptUrl,
           requestedEmail: item.product.email,
+          requestedPassword: item.product.password,
           customPrice: sentCustomPrice,
           discountPercentage: effectiveDiscountPercentage,
           promoCodeId: appliedPromo?.codeId ?? null,

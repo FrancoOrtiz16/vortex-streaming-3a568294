@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Lock, CalendarClock, Send, AlertTriangle, Loader2 } from 'lucide-react';
+import { Lock, CalendarClock, Send, AlertTriangle, Loader2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { formatUTCDate, formatUTCDateLong } from '@/lib/trafficLightUtils';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
@@ -83,6 +83,11 @@ export function EditSubscriptionModal({
   const [clientDisplayName, setClientDisplayName] = useState<string | null>(null);
   const [reposicionStartedAt, setReposicionStartedAt] = useState<string | null>(null);
   const [credIssue, setCredIssue] = useState<null | 'rpc_error' | 'decrypt_failed'>(null);
+  // Contraseña que el cliente pidió usar (requires_password), descifrada
+  // server-side vía get_subscription_requested_password — nunca se guarda
+  // en texto plano ni se selecciona directo de `subscriptions`.
+  const [requestedPasswordDecrypted, setRequestedPasswordDecrypted] = useState<string | null>(null);
+  const [showRequestedPassword, setShowRequestedPassword] = useState(false);
   const [providerAccountsPool, setProviderAccountsPool] = useState<Array<{
     id: string;
     service_name: string;
@@ -116,6 +121,18 @@ export function EditSubscriptionModal({
         next_renewal: subscription.next_renewal ? formatUTCDate(subscription.next_renewal) : '',
         status: subscription.status || 'active',
       });
+
+      setRequestedPasswordDecrypted(null);
+      setShowRequestedPassword(false);
+      supabase
+        .rpc('get_subscription_requested_password', { _subscription_id: subscription.id })
+        .then(({ data, error }) => {
+          if (error) {
+            console.error('[EditSubscriptionModal] Error al descifrar la contraseña pedida por el cliente:', error);
+            return;
+          }
+          setRequestedPasswordDecrypted((data as string | null) ?? null);
+        });
 
       supabase
         .rpc('get_subscription_credentials', { _subscription_id: subscription.id })
@@ -1231,6 +1248,7 @@ export function EditSubscriptionModal({
           {comboItems.map((item, idx) => {
             const catalogService = catalogServices.find((s) => s.name === item.service_name);
             const itemRequiresClientEmail = Boolean(catalogService?.requires_email);
+            const itemRequiresClientPassword = Boolean(catalogService?.requires_password);
             return (
             <DrawerSection key={item.id} icon={Lock} title={`Credenciales — ${item.service_name}`}>
               {itemRequiresClientEmail && subscription?.requested_email && (
@@ -1241,6 +1259,26 @@ export function EditSubscriptionModal({
               {itemRequiresClientEmail && !subscription?.requested_email && (
                 <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
                   <strong>{item.service_name}</strong> requiere el correo del cliente y todavía no se registró ninguno.
+                </div>
+              )}
+              {itemRequiresClientPassword && requestedPasswordDecrypted && (
+                <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 flex items-center justify-between gap-2">
+                  <span>
+                    El cliente pidió usar esta contraseña para <strong>{item.service_name}</strong>:{' '}
+                    <strong>{showRequestedPassword ? requestedPasswordDecrypted : '••••••••'}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowRequestedPassword((v) => !v)}
+                    className="text-amber-300/70 hover:text-amber-200 transition-colors shrink-0"
+                  >
+                    {showRequestedPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              )}
+              {itemRequiresClientPassword && !requestedPasswordDecrypted && (
+                <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                  <strong>{item.service_name}</strong> requiere la contraseña del cliente y todavía no se registró ninguna.
                 </div>
               )}
               {renderCheapestProviderHint(item.service_name)}
@@ -1302,6 +1340,21 @@ export function EditSubscriptionModal({
             {subscription?.requested_email && (
               <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
                 El cliente pidió usar este correo para la cuenta: <strong>{subscription.requested_email}</strong>
+              </div>
+            )}
+            {requestedPasswordDecrypted && (
+              <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 flex items-center justify-between gap-2">
+                <span>
+                  El cliente pidió usar esta contraseña para la cuenta:{' '}
+                  <strong>{showRequestedPassword ? requestedPasswordDecrypted : '••••••••'}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowRequestedPassword((v) => !v)}
+                  className="text-amber-300/70 hover:text-amber-200 transition-colors shrink-0"
+                >
+                  {showRequestedPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
               </div>
             )}
             {renderCheapestProviderHint(subscription.service_name, subscription.service_id)}

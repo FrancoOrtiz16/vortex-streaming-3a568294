@@ -6,7 +6,7 @@
  * - renewExistingSubscription: actualiza una suscripción existente por su id.
  */
 import { supabase } from '@/integrations/supabase/client';
-import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
+import { fetchProfileWhatsAppPhone, isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { calculateNextRenewal, PLAN_TYPE_TO_DAYS, planTypeToDays } from '@/lib/durationManager';
 import { isUserAdmin } from '@/lib/userRoles';
 
@@ -17,6 +17,10 @@ export interface NewInstanceInput {
   status?: string;
   receiptUrl?: string | null;
   requestedEmail?: string | null;
+  /** Contraseña que el cliente eligió para este producto, cuando el
+   * servicio tiene `requires_password` activo — se guarda cifrada (ver
+   * trigger encrypt_requested_password en supabase/migrations). */
+  requestedPassword?: string | null;
   /** Precio realmente cobrado en esta compra (ya con descuento aplicado), para auditoría. */
   customPrice?: number | null;
   /** % de descuento por código promocional o crédito acumulado del dueño de un código. */
@@ -91,6 +95,7 @@ export async function createNewSubscriptionInstance({
   status = 'pending_approval',
   receiptUrl = null,
   requestedEmail = null,
+  requestedPassword = null,
   customPrice = null,
   discountPercentage = null,
   promoCodeId = null,
@@ -159,30 +164,50 @@ export async function createNewSubscriptionInstance({
     durationDays: resolvedPlan.durationDays,
   });
 
-  const { data, error } = await supabase
+  const basePayload = {
+    user_id: currentUserId as string,
+    service_name: serviceName,
+    service_id: serviceId ?? null,
+    status,
+    next_renewal: nextRenewalDate.toISOString(),
+    duration_days: resolvedPlan.durationDays,
+    receipt_url: receiptUrl,
+    credential_email: null,
+    credential_password: null,
+    profile_name: null,
+    profile_pin: null,
+    requested_email: requestedEmail?.trim() || null,
+    // Precio cobrado y auditoría de descuento por código promocional —
+    // columnas nuevas (supabase/promo_codes_setup.sql), aún no reflejadas
+    // en los tipos generados de Supabase.
+    custom_price: customPrice,
+    discount_percentage: discountPercentage,
+    promo_code_id: promoCodeId,
+  };
+  const payloadWithPassword = { ...basePayload, requested_password: requestedPassword?.trim() || null };
+
+  let { data, error } = await supabase
     .from('subscriptions')
-    .insert([{
-      user_id: currentUserId as string,
-      service_name: serviceName,
-      service_id: serviceId ?? null,
-      status,
-      next_renewal: nextRenewalDate.toISOString(),
-      duration_days: resolvedPlan.durationDays,
-      receipt_url: receiptUrl,
-      credential_email: null,
-      credential_password: null,
-      profile_name: null,
-      profile_pin: null,
-      requested_email: requestedEmail?.trim() || null,
-      // Precio cobrado y auditoría de descuento por código promocional —
-      // columnas nuevas (supabase/promo_codes_setup.sql), aún no reflejadas
-      // en los tipos generados de Supabase.
-      custom_price: customPrice,
-      discount_percentage: discountPercentage,
-      promo_code_id: promoCodeId,
-    } as any])
+    .insert([payloadWithPassword as any])
     .select('id, user_id, service_name, status, next_renewal, duration_days, custom_price')
     .maybeSingle();
+
+  // `requested_password` puede no existir todavía si la migración no se
+  // corrió a mano en el editor SQL. Como el payload SIEMPRE incluye esta
+  // columna (aunque sea null), un insert de CUALQUIER producto —no solo los
+  // que piden contraseña— fallaría hasta que se corra la migración, si no
+  // se reintenta sin ella acá. El dato se pierde en ese reintento; queda
+  // logueado para poder detectar si esto sigue pasando.
+  if (error && isSchemaCacheMissingColumnError(error)) {
+    if (requestedPassword) {
+      console.warn('[subscriptionManager] requested_password no existe todavía en la base — se perdió la contraseña de este pedido. Correr la migración pendiente en el SQL Editor de Supabase.');
+    }
+    ({ data, error } = await supabase
+      .from('subscriptions')
+      .insert([basePayload as any])
+      .select('id, user_id, service_name, status, next_renewal, duration_days, custom_price')
+      .maybeSingle());
+  }
 
   if (error) {
     console.error('[subscriptionManager] createNewSubscriptionInstance error:', error);

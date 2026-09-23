@@ -16,6 +16,9 @@ import {
   Wifi,
   Clock,
   ArrowRight,
+  Eye,
+  EyeOff,
+  Pencil,
 } from 'lucide-react';
 import { Product } from '@/hooks/useProducts';
 import useResellerPrice from '@/hooks/useResellerPrice';
@@ -28,7 +31,7 @@ import { getDurationDaysFromLabel } from '@/lib/durationVariants';
 import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import { supabase } from '@/integrations/supabase/client';
-import { useComboEmailRequirementMap } from '@/hooks/useComboEmailRequirement';
+import { useComboEmailRequirementMap, useComboPasswordRequirementMap } from '@/hooks/useComboEmailRequirement';
 import { useProviderStockMap } from '@/hooks/useProviderStockMap';
 import { useComboStockMap } from '@/hooks/useComboStockMap';
 import { useStockClaim } from '@/hooks/shop/useStockClaim';
@@ -75,6 +78,7 @@ interface BundleOfferService {
   plan_type: string | null;
   duration_days: number | null;
   requires_email: boolean | null;
+  requires_password: boolean | null;
   is_available: boolean | null;
 }
 
@@ -161,6 +165,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     .filter((v) => (v.category as string) === 'Combos')
     .map((v) => v.id);
   const comboEmailRequirementsByVariantId = useComboEmailRequirementMap(comboVariantIds);
+  const comboPasswordRequirementsByVariantId = useComboPasswordRequirementMap(comboVariantIds);
 
   const [ownershipModalOpen, setOwnershipModalOpen] = useState(false);
   const [pendingVariant, setPendingVariant] = useState<{ variant: Product; source: 'single' | 'modal' } | null>(null);
@@ -186,7 +191,19 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const [pendingRequestedEmail, setPendingRequestedEmail] = useState<string | null>(null);
   const [emailPromptVariant, setEmailPromptVariant] = useState<Product | null>(null);
   const [emailPromptInput, setEmailPromptInput] = useState('');
-  const [emailPromptResume, setEmailPromptResume] = useState<((email?: string) => void) | null>(null);
+  const [emailPromptResume, setEmailPromptResume] = useState<((email?: string, password?: string) => void) | null>(null);
+  // Igual que pendingRequestedEmail pero para requires_password (contraseña
+  // que el cliente escribe para configurar el producto con sus propias
+  // credenciales). Ambos viajan juntos por el mismo prompt/paso de confirmación.
+  const [pendingRequestedPassword, setPendingRequestedPassword] = useState<string | null>(null);
+  const [passwordPromptInput, setPasswordPromptInput] = useState('');
+  const [passwordPromptVisible, setPasswordPromptVisible] = useState(false);
+  // 'input': el cliente todavía está escribiendo correo/contraseña.
+  // 'confirm': ya los escribió, se le muestran de vuelta en solo lectura
+  // para que confirme antes de que se agregue el producto al carrito — sin
+  // este paso, un typo en la contraseña quedaba fijado en la cuenta sin
+  // que el cliente lo revisara antes de pagar.
+  const [emailPromptStep, setEmailPromptStep] = useState<'input' | 'confirm'>('input');
 
   // Un producto "no renovable" (services.is_renewable = false) exige que el
   // cliente consienta explícitamente antes de comprarlo, ya que no habrá
@@ -281,16 +298,17 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   // hubiera salido bien.
   const addVariantToCart = (
     variant: Product,
-    { silent = false, email }: { silent?: boolean; email?: string } = {},
+    { silent = false, email, password }: { silent?: boolean; email?: string; password?: string } = {},
   ): Promise<boolean> => {
     const durationDays = getDurationDaysFromLabel(variant.plan_type);
-    // `email` viaja explícito desde el resume del prompt (ver ensureAccountEmail
-    // más abajo): leer pendingRequestedEmail aquí en vez de recibirlo por
-    // parámetro devolvía null, porque resume() se llama en el mismo tick que
-    // el setState que actualiza pendingRequestedEmail, y este closure quedó
-    // fijado en el render anterior (antes de que el cliente escribiera su
-    // correo) — perdíamos el correo en cualquier plan de 1 mes o más.
+    // `email`/`password` viajan explícitos desde el resume del prompt (ver
+    // ensureAccountEmail más abajo): leer pendingRequestedEmail/Password acá
+    // en vez de recibirlos por parámetro devolvía null, porque resume() se
+    // llama en el mismo tick que el setState que los actualiza, y este
+    // closure quedó fijado en el render anterior (antes de que el cliente
+    // escribiera sus datos) — perdíamos el dato en cualquier plan de 1 mes o más.
     const requestedEmail = email ?? pendingRequestedEmail;
+    const requestedPassword = password ?? pendingRequestedPassword;
     const cartKey = `${variant.id}-${durationDays}`;
 
     const commitAdd = () => {
@@ -305,8 +323,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         duration_days: durationDays,
         cart_key: cartKey,
         email: requestedEmail || undefined,
+        password: requestedPassword || undefined,
       });
       if (requestedEmail) setPendingRequestedEmail(null);
+      if (requestedPassword) setPendingRequestedPassword(null);
       setRenewalConsentGivenForId(null);
       if (!silent) {
         toast.success(`${variant.name} añadido al carrito`);
@@ -342,14 +362,14 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
     const { data } = await supabase
       .from('services')
-      .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, requires_email, is_available')
+      .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, requires_email, requires_password, is_available')
       .eq('id', promo.reward_service_id)
       .maybeSingle();
 
     const service = data as BundleOfferService | null;
-    // Un producto que pide el correo del cliente necesita su propio flujo de
-    // datos, así que no se ofrece como complemento rápido.
-    if (!service || service.is_available === false || service.requires_email) return;
+    // Un producto que pide el correo/contraseña del cliente necesita su
+    // propio flujo de datos, así que no se ofrece como complemento rápido.
+    if (!service || service.is_available === false || service.requires_email || service.requires_password) return;
     if (isNameOutOfStock(service.name)) return;
 
     setBundleOffer({ promo, service });
@@ -393,40 +413,79 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     });
   };
 
-  // "Cuenta Completa" (cualquier account_type que no sea perfil/pantalla)
-  // se registra con el correo del cliente. Si todavía no lo tenemos, abre
-  // el modal y pausa el flujo — `resume` se vuelve a llamar apenas el
-  // cliente confirma el correo, retomando exactamente donde se cortó.
-  const ensureAccountEmail = (variant: Product, resume: (email?: string) => void): boolean => {
+  const variantNeedsEmail = (variant: Product) => {
     const comboNeedsEmail = (variant.category as string) === 'Combos'
       && (comboEmailRequirementsByVariantId[variant.id]?.length ?? 0) > 0;
-    const needsEmail = Boolean(variant.requires_email) || comboNeedsEmail;
-    if (!needsEmail || pendingRequestedEmail) return true;
+    return Boolean(variant.requires_email) || comboNeedsEmail;
+  };
+
+  const variantNeedsPassword = (variant: Product) => {
+    const comboNeedsPassword = (variant.category as string) === 'Combos'
+      && (comboPasswordRequirementsByVariantId[variant.id]?.length ?? 0) > 0;
+    return Boolean(variant.requires_password) || comboNeedsPassword;
+  };
+
+  // "Cuenta Completa" (cualquier account_type que no sea perfil/pantalla)
+  // se registra con el correo del cliente, y algunos productos además
+  // necesitan que escriba su propia contraseña (requires_password). Si
+  // todavía no tenemos lo que hace falta, abre el modal y pausa el flujo —
+  // `resume` se vuelve a llamar apenas el cliente confirma sus datos,
+  // retomando exactamente donde se cortó.
+  const ensureAccountEmail = (variant: Product, resume: (email?: string, password?: string) => void): boolean => {
+    const needsEmail = variantNeedsEmail(variant);
+    const needsPassword = variantNeedsPassword(variant);
+    if (!needsEmail && !needsPassword) return true;
+    if ((!needsEmail || pendingRequestedEmail) && (!needsPassword || pendingRequestedPassword)) return true;
     setEmailPromptVariant(variant);
-    setEmailPromptInput('');
+    setEmailPromptInput(pendingRequestedEmail ?? '');
+    setPasswordPromptInput(pendingRequestedPassword ?? '');
+    setPasswordPromptVisible(false);
+    setEmailPromptStep('input');
     setEmailPromptResume(() => resume);
     return false;
   };
 
-  const handleConfirmEmailPrompt = () => {
+  // Primer paso del prompt: valida y pasa al paso de confirmación (no
+  // resuelve el flujo todavía) — el cliente revisa lo que escribió antes de
+  // que quede fijado en la compra.
+  const handleContinueEmailPrompt = () => {
     const email = emailPromptInput.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       toast.error('Ingresa un correo válido');
       return;
     }
+    if (emailPromptVariant && variantNeedsPassword(emailPromptVariant) && !passwordPromptInput.trim()) {
+      toast.error('Ingresa la contraseña');
+      return;
+    }
+    setEmailPromptStep('confirm');
+  };
+
+  const handleEditEmailPrompt = () => {
+    setEmailPromptStep('input');
+  };
+
+  // Segundo paso: el cliente ya vio sus datos en solo lectura y confirmó.
+  const handleConfirmEmailPrompt = () => {
+    const email = emailPromptInput.trim();
+    const password = passwordPromptInput.trim();
     setPendingRequestedEmail(email);
+    setPendingRequestedPassword(password || null);
     setEmailPromptVariant(null);
+    setEmailPromptStep('input');
     const resume = emailPromptResume;
     setEmailPromptResume(null);
-    // Se pasa `email` directo en vez de dejar que resume() lea
-    // pendingRequestedEmail del state: React no garantiza que el setState de
-    // arriba ya se haya aplicado cuando resume() corre en el mismo tick.
-    resume?.(email);
+    // Se pasan `email`/`password` directo en vez de dejar que resume() lea
+    // pendingRequestedEmail/Password del state: React no garantiza que el
+    // setState de arriba ya se haya aplicado cuando resume() corre en el
+    // mismo tick.
+    resume?.(email, password || undefined);
   };
 
   const handleCancelEmailPrompt = () => {
     setEmailPromptVariant(null);
     setEmailPromptResume(null);
+    setEmailPromptStep('input');
   };
 
   // Gate análogo a ensureAccountEmail: si el producto no es renovable, pausa
@@ -455,13 +514,13 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
   // Encadena el gate de correo (ya existente) después del de consentimiento,
   // sin duplicar su lógica en cada punto de compra.
-  const runEmailGateThenFinish = (variant: Product, finish: (email?: string) => void) => {
+  const runEmailGateThenFinish = (variant: Product, finish: (email?: string, password?: string) => void) => {
     if (!ensureAccountEmail(variant, finish)) return;
-    finish(pendingRequestedEmail ?? undefined);
+    finish(pendingRequestedEmail ?? undefined, pendingRequestedPassword ?? undefined);
   };
 
   const proceedNewPurchaseModal = (variant: Product) => {
-    const finish = (email?: string) => {
+    const finish = (email?: string, password?: string) => {
       setSelected(variant);
       const durationDays = getDurationDaysFromLabel(variant.plan_type);
 
@@ -474,7 +533,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         return;
       }
 
-      void addVariantToCart(variant, { silent: true, email }).then((added) => {
+      void addVariantToCart(variant, { silent: true, email, password }).then((added) => {
         // El reclamo de stock puede tardar un round-trip y fallar (ver
         // useStockClaim.ts) — si no se agregó, el modal de "sin stock" ya
         // se mostró; no tiene sentido pasar al paso "added" como si hubiera
@@ -532,7 +591,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const proceedNewPurchaseSingle = (variant: Product) => {
-    const finish = (email?: string) => {
+    const finish = (email?: string, password?: string) => {
       const durationDays = getDurationDaysFromLabel(variant.plan_type);
 
       if (durationDays < 30) {
@@ -541,7 +600,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         return;
       }
 
-      void addVariantToCart(variant, { email });
+      void addVariantToCart(variant, { email, password });
     };
 
     const proceed = () => runEmailGateThenFinish(variant, finish);
@@ -562,8 +621,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const handleConfirmContinue = () => {
-    const finish = (email?: string) => {
-      void addVariantToCart(selected, { email });
+    const finish = (email?: string, password?: string) => {
+      void addVariantToCart(selected, { email, password });
       setConfirmOpen(false);
     };
 
@@ -1249,72 +1308,182 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
               style={{ background: `linear-gradient(90deg, transparent, ${emailPromptAccent}, transparent)` }}
             />
 
-            <div className="px-5 pt-5 pb-3 shrink-0">
-              <DialogTitle className="font-display font-bold text-white text-base leading-tight">
-                ¿Qué correo vas a usar?
-              </DialogTitle>
-              <DialogDescription className="text-xs text-white/50 mt-1">
-                {(() => {
-                  const comboRequiredServices = emailPromptVariant
-                    ? comboEmailRequirementsByVariantId[emailPromptVariant.id] ?? []
-                    : [];
-                  return (emailPromptVariant?.category as string) === 'Combos' && comboRequiredServices.length > 0
-                    ? `${comboRequiredServices.join(' y ')} necesita tu correo para configurarlo dentro de este combo`
-                    : `${emailPromptVariant?.name ?? 'Este producto'} necesita tu correo para configurarlo`;
-                })()}{' '}
-                — ya sea porque se registra a tu nombre o porque se envía una invitación a esa dirección.
-              </DialogDescription>
-            </div>
+            {(() => {
+              const needsPassword = emailPromptVariant ? variantNeedsPassword(emailPromptVariant) : false;
+              const comboRequiredServices = emailPromptVariant
+                ? comboEmailRequirementsByVariantId[emailPromptVariant.id] ?? []
+                : [];
+              const dataLabel = needsPassword ? 'correo y contraseña' : 'correo';
 
-            <div className="px-5 pb-5 overflow-y-auto flex-1 min-h-0 flex flex-col gap-3">
-              <div>
-                <Label htmlFor="account-email-prompt" className="text-xs text-muted-foreground mb-1.5 block">
-                  Correo electrónico
-                </Label>
-                <Input
-                  id="account-email-prompt"
-                  type="email"
-                  autoFocus
-                  value={emailPromptInput}
-                  onChange={(e) => setEmailPromptInput(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmEmailPrompt(); }}
-                  placeholder="tucorreo@ejemplo.com"
-                />
-              </div>
+              if (emailPromptStep === 'confirm') {
+                return (
+                  <>
+                    <div className="px-5 pt-5 pb-3 shrink-0">
+                      <DialogTitle className="font-display font-bold text-white text-base leading-tight">
+                        Confirmá tus datos
+                      </DialogTitle>
+                      <DialogDescription className="text-xs text-white/50 mt-1">
+                        Revisá que estén bien escritos antes de continuar — no se puede corregir después de agregarlo.
+                      </DialogDescription>
+                    </div>
 
-              <p className="text-[11px] text-amber-300/80">
-                Verifica bien tu correo: la cuenta se configura directo con esa dirección y no se puede revertir.
-              </p>
+                    <div className="px-5 pb-5 overflow-y-auto flex-1 min-h-0 flex flex-col gap-3">
+                      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex flex-col gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-white/50">Correo</span>
+                          <span className="text-sm text-white font-medium break-all text-right">{emailPromptInput.trim()}</span>
+                        </div>
+                        {needsPassword && (
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                            <span className="text-[11px] text-white/50">Contraseña</span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-sm text-white font-medium break-all text-right">
+                                {passwordPromptVisible ? passwordPromptInput.trim() : '•'.repeat(Math.max(passwordPromptInput.trim().length, 6))}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setPasswordPromptVisible((v) => !v)}
+                                className="text-white/40 hover:text-white transition-colors shrink-0"
+                                aria-label={passwordPromptVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                              >
+                                {passwordPromptVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
 
-              {emailPromptVariant && (
-                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between">
-                  <span className="text-xs text-white/60">{emailPromptVariant.name}</span>
-                  <span className="font-display font-bold text-sm text-white">
-                    {formatPrice(getPrice(emailPromptVariant.id, emailPromptVariant.price))}
-                  </span>
-                </div>
-              )}
+                      <p className="text-[11px] text-amber-300/80">
+                        Verificá bien tu {dataLabel}: la cuenta se configura directo con estos datos y no se puede revertir.
+                      </p>
 
-              <button
-                type="button"
-                onClick={handleConfirmEmailPrompt}
-                className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity hover:opacity-90"
-                style={{ background: emailPromptAccent }}
-              >
-                Confirmar
-              </button>
-              <button
-                type="button"
-                onClick={handleCancelEmailPrompt}
-                className="w-full py-1.5 rounded-lg text-xs font-medium text-white/50 hover:text-white transition-colors"
-              >
-                Cancelar
-              </button>
+                      {emailPromptVariant && (
+                        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between">
+                          <span className="text-xs text-white/60">{emailPromptVariant.name}</span>
+                          <span className="font-display font-bold text-sm text-white">
+                            {formatPrice(getPrice(emailPromptVariant.id, emailPromptVariant.price))}
+                          </span>
+                        </div>
+                      )}
 
-              <div className="mt-1 pt-3 border-t border-white/10 flex items-center justify-center gap-1.5 text-[11px] text-white/40">
-                Entrega manual verificada · 20-30 min
-              </div>
-            </div>
+                      <button
+                        type="button"
+                        onClick={handleConfirmEmailPrompt}
+                        className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity hover:opacity-90"
+                        style={{ background: emailPromptAccent }}
+                      >
+                        Confirmar y agregar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleEditEmailPrompt}
+                        className="w-full py-1.5 rounded-lg text-xs font-medium text-white/50 hover:text-white transition-colors inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Pencil className="w-3 h-3" /> Editar
+                      </button>
+
+                      <div className="mt-1 pt-3 border-t border-white/10 flex items-center justify-center gap-1.5 text-[11px] text-white/40">
+                        Entrega manual verificada · 20-30 min
+                      </div>
+                    </div>
+                  </>
+                );
+              }
+
+              return (
+                <>
+                  <div className="px-5 pt-5 pb-3 shrink-0">
+                    <DialogTitle className="font-display font-bold text-white text-base leading-tight">
+                      {needsPassword ? '¿Qué correo y contraseña vas a usar?' : '¿Qué correo vas a usar?'}
+                    </DialogTitle>
+                    <DialogDescription className="text-xs text-white/50 mt-1">
+                      {((emailPromptVariant?.category as string) === 'Combos' && comboRequiredServices.length > 0
+                        ? `${comboRequiredServices.join(' y ')} necesita tu ${dataLabel} para configurarlo dentro de este combo`
+                        : `${emailPromptVariant?.name ?? 'Este producto'} necesita tu ${dataLabel} para configurarlo`)}{' '}
+                      — ya sea porque se registra a tu nombre o porque se envía una invitación a esa dirección.
+                    </DialogDescription>
+                  </div>
+
+                  <div className="px-5 pb-5 overflow-y-auto flex-1 min-h-0 flex flex-col gap-3">
+                    <div>
+                      <Label htmlFor="account-email-prompt" className="text-xs text-muted-foreground mb-1.5 block">
+                        Correo electrónico
+                      </Label>
+                      <Input
+                        id="account-email-prompt"
+                        type="email"
+                        autoFocus
+                        value={emailPromptInput}
+                        onChange={(e) => setEmailPromptInput(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') handleContinueEmailPrompt(); }}
+                        placeholder="tucorreo@ejemplo.com"
+                      />
+                    </div>
+
+                    {needsPassword && (
+                      <div>
+                        <Label htmlFor="account-password-prompt" className="text-xs text-muted-foreground mb-1.5 block">
+                          Contraseña
+                        </Label>
+                        <div className="relative">
+                          <Input
+                            id="account-password-prompt"
+                            type={passwordPromptVisible ? 'text' : 'password'}
+                            value={passwordPromptInput}
+                            onChange={(e) => setPasswordPromptInput(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === 'Enter') handleContinueEmailPrompt(); }}
+                            placeholder="Tu contraseña"
+                            className="pr-9"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setPasswordPromptVisible((v) => !v)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/40 hover:text-white transition-colors"
+                            aria-label={passwordPromptVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                          >
+                            {passwordPromptVisible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-white/40 mt-1">Se guarda cifrada, nunca en texto plano.</p>
+                      </div>
+                    )}
+
+                    <p className="text-[11px] text-amber-300/80">
+                      Verificá bien tu {dataLabel}: la cuenta se configura directo con estos datos y no se puede revertir.
+                    </p>
+
+                    {emailPromptVariant && (
+                      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between">
+                        <span className="text-xs text-white/60">{emailPromptVariant.name}</span>
+                        <span className="font-display font-bold text-sm text-white">
+                          {formatPrice(getPrice(emailPromptVariant.id, emailPromptVariant.price))}
+                        </span>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleContinueEmailPrompt}
+                      className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity hover:opacity-90"
+                      style={{ background: emailPromptAccent }}
+                    >
+                      Continuar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCancelEmailPrompt}
+                      className="w-full py-1.5 rounded-lg text-xs font-medium text-white/50 hover:text-white transition-colors"
+                    >
+                      Cancelar
+                    </button>
+
+                    <div className="mt-1 pt-3 border-t border-white/10 flex items-center justify-center gap-1.5 text-[11px] text-white/40">
+                      Entrega manual verificada · 20-30 min
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
 
             <DialogClose />
           </DialogContent>

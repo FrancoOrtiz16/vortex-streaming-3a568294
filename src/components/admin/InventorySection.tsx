@@ -41,6 +41,7 @@ const emptyService: EditableService = {
   is_featured: false,
   is_upcoming: false,
   requires_email: false,
+  requires_password: false,
   is_renewable: true,
   color: null,
   secondary_color: null,
@@ -82,29 +83,42 @@ export function InventorySection() {
   };
 
   const fetchServices = async () => {
-    const { data: withRenewable, error } = await supabase
+    const { data: withPassword, error } = await supabase
       .from('services')
-      .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, is_renewable, color, secondary_color')
+      .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, requires_password, is_renewable, color, secondary_color')
       .order('sort_order');
 
-    let data: Array<Record<string, unknown>> | null = withRenewable;
+    let data: Array<Record<string, unknown>> | null = withPassword;
+    let currentError = error;
 
-    // `is_renewable` puede no existir todavía si la migración no se corrió
-    // a mano en el editor SQL — se reintenta sin ella para no romper el inventario.
-    if (error && isSchemaCacheMissingColumnError(error)) {
-      const fallback = await supabase
+    // `requires_password` puede no existir todavía si la migración no se
+    // corrió a mano en el editor SQL — se reintenta sin ella.
+    if (currentError && isSchemaCacheMissingColumnError(currentError)) {
+      const withoutPassword = await supabase
         .from('services')
-        .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
+        .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, is_renewable, color, secondary_color')
         .order('sort_order');
-      if (fallback.error) {
-        toast.error('Error cargando el inventario: ' + fallback.error.message);
+      data = (withoutPassword.data ?? []).map((row) => ({ ...row, requires_password: false }));
+      currentError = withoutPassword.error;
+
+      // `is_renewable` es la otra columna que puede faltar (bug histórico ya
+      // documentado) — si TAMBIÉN falta, se reintenta sin ninguna de las dos.
+      if (currentError && isSchemaCacheMissingColumnError(currentError)) {
+        const withoutEither = await supabase
+          .from('services')
+          .select('id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, is_available, sort_order, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, color, secondary_color')
+          .order('sort_order');
+        if (withoutEither.error) {
+          toast.error('Error cargando el inventario: ' + withoutEither.error.message);
+        }
+        data = (withoutEither.data ?? []).map((row) => ({ ...row, requires_password: false, is_renewable: true }));
+        currentError = withoutEither.error;
       }
-      data = (fallback.data ?? []).map((row) => ({ ...row, is_renewable: true }));
-    } else if (error) {
+    } else if (currentError) {
       // Cualquier otro error (RLS, red, timeout) antes quedaba en silencio:
       // data se guardaba como null → [] y el panel mostraba "Inventario (0)"
       // sin ningún aviso, como si se hubiera borrado todo el catálogo.
-      toast.error('Error cargando el inventario: ' + error.message);
+      toast.error('Error cargando el inventario: ' + currentError.message);
     }
 
     setServices((data as unknown as Service[]) || []);
@@ -154,17 +168,25 @@ export function InventorySection() {
         ...colorPayload,
       };
       const payloadWithRenewable = { ...basePayload, is_renewable: editing.is_renewable ?? true };
+      const fullPayload = { ...payloadWithRenewable, requires_password: editing.requires_password ?? false };
 
       if (editing.id) {
-        let { error } = await supabase.from('services').update(payloadWithRenewable).eq('id', editing.id);
-        // `is_renewable` puede no existir todavía si la migración no se
-        // corrió a mano en el editor SQL — se reintenta sin ella.
+        let { error } = await supabase.from('services').update(fullPayload).eq('id', editing.id);
+        // `requires_password`/`is_renewable` pueden no existir todavía si la
+        // migración no se corrió a mano en el editor SQL — se reintenta
+        // sacándolas una por una, la más nueva primero.
+        if (error && isSchemaCacheMissingColumnError(error)) {
+          ({ error } = await supabase.from('services').update(payloadWithRenewable).eq('id', editing.id));
+        }
         if (error && isSchemaCacheMissingColumnError(error)) {
           ({ error } = await supabase.from('services').update(basePayload).eq('id', editing.id));
         }
         if (error) throw error;
       } else {
-        let { error } = await supabase.from('services').insert(payloadWithRenewable);
+        let { error } = await supabase.from('services').insert(fullPayload);
+        if (error && isSchemaCacheMissingColumnError(error)) {
+          ({ error } = await supabase.from('services').insert(payloadWithRenewable));
+        }
         if (error && isSchemaCacheMissingColumnError(error)) {
           ({ error } = await supabase.from('services').insert(basePayload));
         }
@@ -523,6 +545,24 @@ export function InventorySection() {
             Activalo si este producto se entrega por invitación a un correo específico (ej. Cuenta Completa, Perfil
             Extra, Canva) en vez de compartir un usuario/contraseña ya existente. El checkout le va a pedir el correo
             al cliente antes de agregarlo al carrito.
+          </p>
+        </DrawerField>
+        <DrawerField label="" full>
+          <button
+            type="button"
+            onClick={() => setEditing(prev => prev ? { ...prev, requires_password: !prev.requires_password } : null)}
+            className={`inline-flex items-center justify-center rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
+              editing?.requires_password
+                ? 'border-blue-400/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20'
+                : 'border-border text-muted-foreground hover:bg-secondary'
+            }`}
+          >
+            {editing?.requires_password ? 'Quitar solicitud de contraseña al cliente' : 'Solicitar contraseña al cliente'}
+          </button>
+          <p className="text-[10px] text-muted-foreground mt-1">
+            Activalo si además del correo necesitás que el cliente escriba su propia contraseña (ej. para configurar
+            el acceso con credenciales que él mismo define). El checkout va a pedirle confirmar ambos datos antes de
+            agregarlo al carrito. La contraseña se guarda cifrada, nunca en texto plano.
           </p>
         </DrawerField>
         <DrawerField label="" full>

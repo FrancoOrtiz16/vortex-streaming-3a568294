@@ -23,6 +23,7 @@ export interface Service {
   is_featured: boolean;
   is_upcoming: boolean;
   requires_email: boolean;
+  requires_password: boolean;
   is_renewable: boolean;
   color: string | null;
   secondary_color: string | null;

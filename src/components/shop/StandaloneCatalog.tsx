@@ -49,6 +49,7 @@ interface Product {
   tier_name: string | null;
   is_upcoming: boolean;
   requires_email: boolean;
+  requires_password: boolean;
   is_renewable: boolean;
   color: string | null;
   secondary_color: string | null;
@@ -81,6 +82,7 @@ const mapServiceToProduct = (item: any): Product => ({
   tier_name: item.tier_name ?? null,
   is_upcoming: Boolean(item.is_upcoming ?? false),
   requires_email: Boolean(item.requires_email ?? false),
+  requires_password: Boolean(item.requires_password ?? false),
   is_renewable: item.is_renewable ?? true,
   color: item.color ?? null,
   secondary_color: item.secondary_color ?? null,

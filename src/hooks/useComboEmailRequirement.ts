@@ -23,6 +23,7 @@ import { supabase } from '@/integrations/supabase/client';
  * en cuanto el combo tuviera más de una variante.
  */
 let comboEmailMap: Record<string, string[]> = {};
+let comboPasswordMap: Record<string, string[]> = {};
 let fetchedAt = 0;
 let inFlight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -52,6 +53,7 @@ function fetchComboEmailRequirements(): Promise<void> {
 
       if (includedIds.length === 0) {
         comboEmailMap = {};
+        comboPasswordMap = {};
         fetchedAt = Date.now();
         notify();
         return;
@@ -59,7 +61,7 @@ function fetchComboEmailRequirements(): Promise<void> {
 
       const { data: includedServices, error: servicesError } = await supabase
         .from('services')
-        .select('id, name, requires_email')
+        .select('id, name, requires_email, requires_password')
         .in('id', includedIds);
 
       if (servicesError) {
@@ -68,19 +70,25 @@ function fetchComboEmailRequirements(): Promise<void> {
       }
 
       const serviceById = new Map(
-        (includedServices || []).map((s: { id: string; name: string; requires_email: boolean }) => [s.id, s]),
+        (includedServices || []).map((s: { id: string; name: string; requires_email: boolean; requires_password?: boolean }) => [s.id, s]),
       );
 
-      const result: Record<string, string[]> = {};
+      const emailResult: Record<string, string[]> = {};
+      const passwordResult: Record<string, string[]> = {};
       (comboItems || []).forEach((row: { combo_service_id: string; included_service_id: string }) => {
         const service = serviceById.get(row.included_service_id);
         if (service?.requires_email) {
-          if (!result[row.combo_service_id]) result[row.combo_service_id] = [];
-          result[row.combo_service_id].push(service.name);
+          if (!emailResult[row.combo_service_id]) emailResult[row.combo_service_id] = [];
+          emailResult[row.combo_service_id].push(service.name);
+        }
+        if (service?.requires_password) {
+          if (!passwordResult[row.combo_service_id]) passwordResult[row.combo_service_id] = [];
+          passwordResult[row.combo_service_id].push(service.name);
         }
       });
 
-      comboEmailMap = result;
+      comboEmailMap = emailResult;
+      comboPasswordMap = passwordResult;
       fetchedAt = Date.now();
       notify();
     } catch (err) {
@@ -98,11 +106,15 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-function getSnapshot() {
+function getEmailSnapshot() {
   return comboEmailMap;
 }
 
-export function useComboEmailRequirementMap(comboServiceIds: string[]): Record<string, string[]> {
+function getPasswordSnapshot() {
+  return comboPasswordMap;
+}
+
+function useComboRequirementFetch(comboServiceIds: string[]) {
   const enabled = comboServiceIds.length > 0;
 
   useEffect(() => {
@@ -111,6 +123,18 @@ export function useComboEmailRequirementMap(comboServiceIds: string[]): Record<s
       void fetchComboEmailRequirements();
     }
   }, [enabled]);
+}
 
-  return useSyncExternalStore(subscribe, getSnapshot);
+export function useComboEmailRequirementMap(comboServiceIds: string[]): Record<string, string[]> {
+  useComboRequirementFetch(comboServiceIds);
+  return useSyncExternalStore(subscribe, getEmailSnapshot);
+}
+
+/** Mismo dato que useComboEmailRequirementMap pero para requires_password:
+ * qué servicios incluidos en cada combo (por nombre) exigen que el cliente
+ * escriba su propia contraseña. Comparte la misma consulta/caché — no
+ * dispara un fetch aparte. */
+export function useComboPasswordRequirementMap(comboServiceIds: string[]): Record<string, string[]> {
+  useComboRequirementFetch(comboServiceIds);
+  return useSyncExternalStore(subscribe, getPasswordSnapshot);
 }
