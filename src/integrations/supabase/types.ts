@@ -2224,6 +2224,10 @@ export type Database = {
           subscription_id: string
         }[]
       }
+      get_subscription_requested_password: {
+        Args: { _subscription_id: string }
+        Returns: string
+      }
       get_subscriptions_credentials_batch: {
         Args: { _subscription_ids: string[] }
         Returns: {
