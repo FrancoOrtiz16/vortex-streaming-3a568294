@@ -138,12 +138,12 @@ const AuthPage = () => {
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    const { error } = await lovable.auth.signInWithOAuth('google', {
+  const handleOAuthSignIn = async (provider: 'google' | 'apple') => {
+    const { error } = await lovable.auth.signInWithOAuth(provider, {
       redirect_uri: window.location.origin,
     });
     if (error) {
-      toast.error('Error al iniciar sesión con Google');
+      toast.error(`Error al iniciar sesión con ${provider === 'google' ? 'Google' : 'Apple'}`);
     }
   };
 
