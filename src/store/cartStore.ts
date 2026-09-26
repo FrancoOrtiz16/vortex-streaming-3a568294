@@ -293,7 +293,7 @@ export function initCartForUser(userId: string | null, isAdmin = false, isResell
     unsubscribeStorage();
   }
   
-  // Cargar carrito del nuevo usuario
+  // Cargar carrito del nuevo usuario (ya viene sin items expirados)
   cartItems = loadCartItemsFromStorage(userId);
   
   // Suscribirse a cambios de storage para el nuevo usuario
@@ -310,6 +310,27 @@ export function getCartItems() { return cartItems; }
 function persistCart() {
   saveCartItemsToStorage(cartItems, currentUserId);
   syncCartSnapshotToServer();
+}
+
+/** Quita del carrito los productos que llevan más de 30 minutos agregados.
+ * Devuelve true si cambió algo (ya persistió y notificó). */
+export function purgeExpiredCartItems(): boolean {
+  const before = cartItems.length;
+  if (before === 0) return false;
+  const kept = cartItems.filter(item => !isCartItemExpired(item));
+  if (kept.length === before) return false;
+  cartItems = kept;
+  persistCart();
+  notify();
+  return true;
+}
+
+// Purga periódica mientras la pestaña está abierta: sin esto, un producto
+// que venció solo desaparecería al recargar la página.
+if (typeof window !== 'undefined') {
+  window.setInterval(() => {
+    purgeExpiredCartItems();
+  }, 60 * 1000);
 }
 
 export function addToCart(product: CartProduct) {
