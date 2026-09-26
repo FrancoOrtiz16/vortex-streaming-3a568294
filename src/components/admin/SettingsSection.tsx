@@ -8,6 +8,9 @@ import { TwoFactorSection } from '@/components/admin/TwoFactorSection';
 
 export function SettingsSection() {
   const [rate, setRate] = useState('');
+  // Última tasa guardada en la base, para saber si cambió y avisarle al
+  // reseller cuánto era antes.
+  const [savedRate, setSavedRate] = useState('');
   const [whatsapp, setWhatsApp] = useState('');
   const [loading, setLoading] = useState(true);
   const [savingRate, setSavingRate] = useState(false);
@@ -47,6 +50,7 @@ export function SettingsSection() {
         const rateRow = rows.find((row: any) => row.key === 'usd_ves_rate');
         const whatsappRow = rows.find((row: any) => row.key === 'admin_whatsapp');
         setRate(rateRow?.value ?? '0');
+        setSavedRate(rateRow?.value ?? '');
         setWhatsApp(whatsappRow?.value ?? '');
         const discountMinRow = rows.find((row: any) => row.key === 'discount_min_items');
         const discountPctRow  = rows.find((row: any) => row.key === 'discount_percentage');
@@ -104,10 +108,29 @@ export function SettingsSection() {
     const error = await updateSetting('usd_ves_rate', rate);
     if (error) {
       toast.error('Error al guardar la tasa');
-    } else {
-      toast.success('Tasa actualizada');
+      setSavingRate(false);
+      return;
     }
+    toast.success('Tasa actualizada');
     setSavingRate(false);
+
+    const previousRate = parseFloat(savedRate);
+    const nextRate = parseFloat(rate);
+    setSavedRate(rate);
+    if (!Number.isFinite(nextRate) || (Number.isFinite(previousRate) && Math.abs(previousRate - nextRate) < 0.005)) return;
+
+    // La Edge Function lee la tasa nueva de la base; solo se le pasa la
+    // anterior para que el aviso diga "antes → ahora".
+    const { data, error: pushError } = await supabase.functions.invoke('send-reseller-price-push', {
+      body: { kind: 'rate', previousRate: Number.isFinite(previousRate) ? previousRate : null },
+    });
+    if (pushError) {
+      console.error('[SettingsSection] Error enviando aviso de tasa a resellers', pushError);
+      toast.error('Tasa guardada, pero no se pudo avisar a los resellers');
+      return;
+    }
+    const sent = Number((data as { sent?: number } | null)?.sent ?? 0);
+    if (sent > 0) toast.success(`Aviso de tasa enviado a ${sent} dispositivo${sent === 1 ? '' : 's'} de resellers`);
   };
 
   const handleSaveWhatsapp = async () => {

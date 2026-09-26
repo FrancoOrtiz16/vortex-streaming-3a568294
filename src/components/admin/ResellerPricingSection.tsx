@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 import { buildDefaultPriceCatalogMessage } from '@/lib/resellerDefaultPriceCatalog';
 import { formatCurrency } from '@/lib/priceFormat';
+import { computeResellerPriceChanges, sendResellerPriceChangePush, type ResellerPriceChange } from '@/lib/resellerPriceChangeNotice';
 
 interface DefaultRow {
   id: string | null;
@@ -26,8 +27,6 @@ const parseNumber = (value: string) => {
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : null;
 };
-
-const sameValue = (a: number | null, b: number | null) => (a === null || b === null ? a === b : Math.abs(a - b) < 1e-9);
 
 export function ResellerPricingSection() {
   const { services, loading: servicesLoading } = useServices();
@@ -190,6 +189,18 @@ export function ResellerPricingSection() {
         };
       });
 
+      // Defaults tal cual estaban antes de guardar, para poder decirle a cada
+      // reseller cuánto costaba el producto antes del cambio.
+      const { data: previousDefaultsData, error: previousDefaultsError } = await supabase
+        .from('reseller_price_defaults')
+        .select('service_id, custom_price, discount_percent');
+      if (previousDefaultsError) {
+        throw new Error(previousDefaultsError.message);
+      }
+      const previousDefaults = ((previousDefaultsData ?? []) as Array<{ service_id: string; custom_price: number | null; discount_percent: number | null }>).map(
+        (row) => ({ product_id: row.service_id, custom_price: row.custom_price, discount_percent: row.discount_percent }),
+      );
+
       const { error: defaultsError } = await supabase
         .from('reseller_price_defaults' as any)
         .upsert(defaultsPayload, { onConflict: 'service_id' });
@@ -209,7 +220,7 @@ export function ResellerPricingSection() {
 
       const resellerIds = ((rolesData ?? []) as Array<{ user_id: string }>).map((r) => r.user_id);
 
-      const changedResellerIds = new Set<string>();
+      let priceChanges: ResellerPriceChange[] = [];
 
       if (resellerIds.length > 0) {
         const { data: existingRows, error: existingError } = await supabase
@@ -241,15 +252,8 @@ export function ResellerPricingSection() {
             const existing = existingByKey.get(`${resellerId}::${payload.service_id}`);
             if (existing) {
               resellersToUpdate.push(resellerId);
-              if (
-                !sameValue(existing.custom_price, payload.custom_price) ||
-                !sameValue(existing.discount_percent, payload.discount_percent)
-              ) {
-                changedResellerIds.add(resellerId);
-              }
             } else {
               inserts.push({ reseller_id: resellerId, ...payload });
-              changedResellerIds.add(resellerId);
             }
           }
           if (resellersToUpdate.length > 0) {
@@ -275,6 +279,13 @@ export function ResellerPricingSection() {
           const { error } = await supabase.from('reseller_prices').insert(inserts);
           if (error) throw new Error(error.message);
         }
+
+        priceChanges = computeResellerPriceChanges({
+          products: services.map((service) => ({ id: service.id, price: service.price })),
+          resellerIds,
+          previousDefaults,
+          nextDefaults: defaultsPayload.map((payload) => ({ product_id: payload.service_id, ...payload })),
+        });
       }
 
       setRows((prev) => {
@@ -296,26 +307,7 @@ export function ResellerPricingSection() {
           : 'Precios guardados. Se aplicarán a los resellers que agregues.',
       );
 
-      if (changedResellerIds.size > 0) {
-        void (async () => {
-          // `invoke` no lanza: devuelve { error }. Se revisa explícitamente
-          // para poder avisar al admin si el push no salió.
-          const { data, error } = await supabase.functions.invoke('send-reseller-price-push', {
-            body: { resellerIds: Array.from(changedResellerIds) },
-          });
-          if (error) {
-            console.error('[ResellerPricingSection] Error enviando aviso de precios', error);
-            toast.error('Precios guardados, pero no se pudo enviar el aviso push a los resellers');
-            return;
-          }
-          const sent = Number((data as { sent?: number } | null)?.sent ?? 0);
-          if (sent > 0) {
-            toast.success(`Aviso push enviado a ${sent} dispositivo${sent === 1 ? '' : 's'}`);
-          } else {
-            toast.info('Precios guardados. Ningún reseller tiene notificaciones activadas.');
-          }
-        })();
-      }
+      void sendResellerPriceChangePush('streaming', priceChanges);
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Error desconocido guardando precios');
     } finally {
