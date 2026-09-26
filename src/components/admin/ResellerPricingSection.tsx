@@ -307,7 +307,7 @@ export function ResellerPricingSection() {
           : 'Precios guardados. Se aplicarán a los resellers que agregues.',
       );
 
-      void sendResellerPriceChangePush('streaming', priceChanges);
+      await sendResellerPriceChangePush('streaming', priceChanges);
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Error desconocido guardando precios');
     } finally {

@@ -10,6 +10,7 @@ import ComboServiceManager from '@/components/admin/ComboServiceManager';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
+import { computeBasePriceChanges, sendResellerPriceChangePush } from '@/lib/resellerPriceChangeNotice';
 
 type Category = {
   id: string;
@@ -169,6 +170,8 @@ export function InventorySection() {
       };
       const payloadWithRenewable = { ...basePayload, is_renewable: editing.is_renewable ?? true };
       const fullPayload = { ...payloadWithRenewable, requires_password: editing.requires_password ?? false };
+      const previousService = editing.id ? services.find((service) => service.id === editing.id) : undefined;
+      const basePriceChanged = Boolean(previousService && Number(previousService.price) !== Number(editing.price));
 
       if (editing.id) {
         let { error } = await supabase.from('services').update(fullPayload).eq('id', editing.id);
@@ -191,6 +194,27 @@ export function InventorySection() {
           ({ error } = await supabase.from('services').insert(basePayload));
         }
         if (error) throw error;
+      }
+      if (editing.id && previousService && basePriceChanged) {
+        const [rolesResult, defaultsResult, overridesResult] = await Promise.all([
+          supabase.from('user_roles').select('user_id').eq('role', 'reseller' as any),
+          supabase.from('reseller_price_defaults').select('service_id, custom_price, discount_percent').eq('service_id', editing.id).maybeSingle(),
+          supabase.from('reseller_prices').select('reseller_id, service_id, custom_price, discount_percent').eq('service_id', editing.id),
+        ]);
+        if (rolesResult.error || defaultsResult.error || overridesResult.error) {
+          console.error('[InventorySection] No se pudo calcular el aviso reseller', rolesResult.error || defaultsResult.error || overridesResult.error);
+          toast.error('Servicio guardado, pero no se pudo preparar el aviso a los resellers');
+        } else {
+          const changes = computeBasePriceChanges({
+            productId: editing.id,
+            previousBasePrice: Number(previousService.price),
+            nextBasePrice: Number(editing.price),
+            resellerIds: (rolesResult.data ?? []).map((row) => row.user_id),
+            defaultPrice: defaultsResult.data ? { product_id: defaultsResult.data.service_id, custom_price: defaultsResult.data.custom_price, discount_percent: defaultsResult.data.discount_percent } : undefined,
+            resellerPrices: (overridesResult.data ?? []).flatMap((row) => row.reseller_id ? [{ reseller_id: row.reseller_id, product_id: row.service_id ?? editing.id, custom_price: row.custom_price, discount_percent: row.discount_percent }] : []),
+          });
+          await sendResellerPriceChangePush('streaming', changes);
+        }
       }
       toast.success('Servicio guardado');
       setEditing(null);

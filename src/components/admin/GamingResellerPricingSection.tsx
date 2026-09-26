@@ -229,7 +229,7 @@ export function GamingResellerPricingSection() {
         return next;
       });
 
-      void sendResellerPriceChangePush('gaming', priceChanges);
+      await sendResellerPriceChangePush('gaming', priceChanges);
 
       toast.success(
         resellerIds.length > 0
