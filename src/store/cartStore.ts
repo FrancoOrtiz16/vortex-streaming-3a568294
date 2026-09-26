@@ -336,6 +336,9 @@ if (typeof window !== 'undefined') {
 export function addToCart(product: CartProduct) {
   if (!product?.id) return;
 
+  // Antes de agregar, limpiar lo que ya venció (30 min por producto).
+  purgeExpiredCartItems();
+
   if (!currentUserIsAdmin) {
     trackEvent('add_to_cart', typeof window !== 'undefined' ? window.location.pathname : '/', currentUserId, {
       product_id: product.id,
@@ -355,14 +358,14 @@ export function addToCart(product: CartProduct) {
     if (existingIndex !== -1) {
       // Ya estaba en el carrito: refrescar con los datos actuales del producto (precio, fecha de expiración, nota de renovación) en vez de dejar los datos viejos con los que se agregó la primera vez.
       cartItems = cartItems.map((item, index) =>
-        index === existingIndex ? { product, quantity: 1 } : item
+        index === existingIndex ? { product, quantity: 1, addedAt: Date.now() } : item
       );
       persistCart();
       notify();
       return;
     }
 
-    cartItems = [...cartItems, { product, quantity: 1 }];
+    cartItems = [...cartItems, { product, quantity: 1, addedAt: Date.now() }];
     persistCart();
     notify();
     return;
