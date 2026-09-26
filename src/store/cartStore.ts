@@ -40,7 +40,7 @@ export interface CartProduct {
 
 }
 
-import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage } from '@/lib/cartPersistence';
+import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage, isCartItemExpired } from '@/lib/cartPersistence';
 import { supabase } from '@/integrations/supabase/client';
 import { trackEvent } from '@/lib/analytics';
 import {
@@ -54,6 +54,9 @@ import { getOwnerPendingDiscount } from '@/lib/promoCodes';
 export interface CartItem {
   product: CartProduct;
   quantity: number;
+  /** Timestamp (ms) de cuándo se agregó; a los 30 minutos el item se quita
+   * solo del carrito (ver isCartItemExpired en cartPersistence). */
+  addedAt?: number;
 }
 
 let listeners: (() => void)[] = [];
