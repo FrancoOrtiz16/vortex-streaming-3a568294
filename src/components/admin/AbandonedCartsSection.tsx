@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ShoppingCart, RefreshCw, MessageCircle, Mail, X } from 'lucide-react';
+import { ShoppingCart, RefreshCw, MessageCircle, Mail, X, Trash2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
@@ -110,6 +110,26 @@ export function AbandonedCartsSection() {
     } catch (err) {
       console.error('[AbandonedCartsSection] Error eliminando producto del carrito:', err);
       toast.error('Error al eliminar el producto del carrito');
+    }
+  };
+
+  // Borra el carrito completo del cliente (toda la fila de cart_snapshots),
+  // no solo un producto suelto como handleRemoveItem.
+  const handleDeleteCart = async (row: AbandonedCartRow) => {
+    if (!row.id) return;
+    const confirmed = window.confirm(
+      `¿Borrar por completo el carrito de ${row.display_name || row.email || 'este cliente'}? Esta acción no se puede deshacer.`,
+    );
+    if (!confirmed) return;
+
+    try {
+      const { error } = await supabase.from('cart_snapshots').delete().eq('id', row.id);
+      if (error) throw error;
+      setRows(prev => prev.filter(r => r.id !== row.id));
+      toast.success('Carrito eliminado por completo');
+    } catch (err) {
+      console.error('[AbandonedCartsSection] Error eliminando carrito:', err);
+      toast.error('Error al eliminar el carrito');
     }
   };
 
@@ -262,6 +282,15 @@ export function AbandonedCartsSection() {
                               <Mail className="w-4 h-4" />
                             </a>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCart(row)}
+                            className="icon-btn danger"
+                            aria-label="Borrar carrito completo"
+                            title="Borrar carrito completo"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -321,6 +350,15 @@ export function AbandonedCartsSection() {
                           <Mail className="w-4 h-4" />
                         </a>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCart(row)}
+                        className="icon-btn danger"
+                        aria-label="Borrar carrito completo"
+                        title="Borrar carrito completo"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
                 </div>
