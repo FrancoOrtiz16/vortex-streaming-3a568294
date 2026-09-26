@@ -104,7 +104,7 @@ async function productNames(kind: 'streaming' | 'gaming', ids: string[]): Promis
 function describeChange(change: NamedChange) {
   const diff = round2(change.new_price - change.old_price);
   const trend = diff > 0 ? `sube ${usd(diff)}` : `baja ${usd(-diff)}`;
-  return `${usd(change.old_price)} → ${usd(change.new_price)} (${trend})`;
+  return `${change.name}: ${usd(change.old_price)} → ${usd(change.new_price)} (${trend})`;
 }
 
 function buildPriceMessage(kind: 'streaming' | 'gaming', changes: NamedChange[]): PushMessage {
@@ -116,8 +116,8 @@ function buildPriceMessage(kind: 'streaming' | 'gaming', changes: NamedChange[])
   if (sorted.length === 1) {
     const [change] = sorted;
     return {
-      title: `💲 Cambió tu precio de ${change.name}`,
-      body: `Antes: ${usd(change.old_price)} → Ahora: ${usd(change.new_price)} (${change.new_price > change.old_price ? 'sube' : 'baja'} ${usd(Math.abs(round2(change.new_price - change.old_price)))}).\nRevisa tu comparativa y actualiza tu precio de venta.`,
+      title: `💲 Precio reseller ajustado: ${change.name}`,
+      body: `Producto: ${change.name}\nPrecio anterior: ${usd(change.old_price)}\nPrecio nuevo para ti: ${usd(change.new_price)} (${change.new_price > change.old_price ? 'sube' : 'baja'} ${usd(Math.abs(round2(change.new_price - change.old_price)))}).`,
       url: '/reseller/precios',
       tag,
     };
@@ -128,7 +128,7 @@ function buildPriceMessage(kind: 'streaming' | 'gaming', changes: NamedChange[])
   if (rest > 0) lines.push(`…y ${rest} más. Revisa tu comparativa.`);
 
   return {
-    title: `💲 Cambiaron ${sorted.length} de tus precios${kind === 'gaming' ? ' de recargas' : ''}`,
+    title: `💲 ${sorted.length} precios reseller ajustados${kind === 'gaming' ? ' en recargas' : ''}`,
     body: lines.join('\n'),
     url: '/reseller/precios',
     tag,
@@ -137,10 +137,10 @@ function buildPriceMessage(kind: 'streaming' | 'gaming', changes: NamedChange[])
 
 function buildRateMessage(previousRate: number | null, currentRate: number): PushMessage {
   const body = previousRate !== null
-    ? `Antes: ${ves(previousRate)} → Ahora: ${ves(currentRate)} por cada $1 (${currentRate > previousRate ? 'sube' : 'baja'} ${ves(Math.abs(round2(currentRate - previousRate)))}).\nRevisa tus precios en bolívares.`
-    : `La tasa ahora es ${ves(currentRate)} por cada $1.\nRevisa tus precios en bolívares.`;
+    ? `Tasa anterior: ${ves(previousRate)} por $1\nTasa nueva: ${ves(currentRate)} por $1 (${currentRate > previousRate ? 'sube' : 'baja'} ${ves(Math.abs(round2(currentRate - previousRate)))}).`
+    : `Tasa nueva: ${ves(currentRate)} por cada $1.`;
   return {
-    title: '💱 Cambió la tasa del día',
+    title: '💱 Tasa del día actualizada',
     body,
     url: '/reseller/precios',
     // Mismo tag siempre: si la tasa cambia dos veces, queda solo el aviso más nuevo.
