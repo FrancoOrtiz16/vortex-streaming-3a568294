@@ -9,6 +9,7 @@ import { Slider } from '@/components/ui/slider';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { FilterChip } from './FilterChip';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
+import { computeBasePriceChanges, sendResellerPriceChangePush } from '@/lib/resellerPriceChangeNotice';
 
 type GamingProduct = Tables<'gaming_products'>;
 
@@ -170,6 +171,8 @@ export function GamingInventorySection() {
         is_featured: editing.is_featured ?? false,
       };
       const payloadWithCategory = { ...payload, category: editing.category === 'gift_card' ? 'gift_card' : 'topup' };
+      const previousProduct = editing.id ? products.find((product) => product.id === editing.id) : undefined;
+      const basePriceChanged = Boolean(previousProduct && Number(previousProduct.price) !== Number(editing.price));
 
       let savedId: string | null = editing.id ?? null;
       if (editing.id) {
@@ -211,6 +214,28 @@ export function GamingInventorySection() {
       }
       if (syncError) {
         console.warn('[GamingInventorySection] No se pudo sincronizar con las demás denominaciones del juego:', syncError);
+      }
+
+      if (savedId && previousProduct && basePriceChanged) {
+        const [rolesResult, defaultsResult, overridesResult] = await Promise.all([
+          supabase.from('user_roles').select('user_id').eq('role', 'reseller' as any),
+          supabase.from('gaming_reseller_price_defaults').select('gaming_product_id, custom_price, discount_percent').eq('gaming_product_id', savedId).maybeSingle(),
+          supabase.from('gaming_reseller_prices').select('reseller_id, gaming_product_id, custom_price, discount_percent').eq('gaming_product_id', savedId),
+        ]);
+        if (rolesResult.error || defaultsResult.error || overridesResult.error) {
+          console.error('[GamingInventorySection] No se pudo calcular el aviso reseller', rolesResult.error || defaultsResult.error || overridesResult.error);
+          toast.error('Producto guardado, pero no se pudo preparar el aviso a los resellers');
+        } else {
+          const changes = computeBasePriceChanges({
+            productId: savedId,
+            previousBasePrice: Number(previousProduct.price),
+            nextBasePrice: Number(editing.price),
+            resellerIds: (rolesResult.data ?? []).map((row) => row.user_id),
+            defaultPrice: defaultsResult.data ? { product_id: defaultsResult.data.gaming_product_id, custom_price: defaultsResult.data.custom_price, discount_percent: defaultsResult.data.discount_percent } : undefined,
+            resellerPrices: (overridesResult.data ?? []).map((row) => ({ reseller_id: row.reseller_id, product_id: row.gaming_product_id, custom_price: row.custom_price, discount_percent: row.discount_percent })),
+          });
+          await sendResellerPriceChangePush('gaming', changes);
+        }
       }
 
       const siblingCount = products.filter((p) => p.game_name === payload.game_name && p.id !== savedId).length;

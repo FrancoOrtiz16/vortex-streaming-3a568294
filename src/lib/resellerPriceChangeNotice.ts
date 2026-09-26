@@ -20,6 +20,10 @@ export interface ResellerPriceChange {
   reseller_ids: string[];
 }
 
+interface ResellerSpecificPriceOverride extends PriceOverride {
+  reseller_id: string;
+}
+
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 const toMergeRows = (rows: PriceOverride[]) =>
@@ -56,6 +60,44 @@ export function computeResellerPriceChanges({
       ? []
       : [{ product_id: product.id, old_price: oldPrice, new_price: newPrice, reseller_ids: resellerIds }];
   });
+}
+
+/** Detecta cambios efectivos causados por editar el precio base. */
+export function computeBasePriceChanges({
+  productId,
+  previousBasePrice,
+  nextBasePrice,
+  resellerIds,
+  defaultPrice,
+  resellerPrices,
+}: {
+  productId: string;
+  previousBasePrice: number;
+  nextBasePrice: number;
+  resellerIds: string[];
+  defaultPrice?: PriceOverride;
+  resellerPrices: ResellerSpecificPriceOverride[];
+}): ResellerPriceChange[] {
+  const overrideByReseller = new Map(resellerPrices.map((row) => [row.reseller_id, row]));
+  const grouped = new Map<string, ResellerPriceChange>();
+
+  for (const resellerId of resellerIds) {
+    const resellerOverride = overrideByReseller.get(resellerId);
+    const effective = mergeResellerPriceRows(
+      defaultPrice ? toMergeRows([defaultPrice]) : [],
+      resellerOverride ? toMergeRows([resellerOverride]) : [],
+    )[productId];
+    const oldPrice = round2(applyResellerPriceEntry(effective, previousBasePrice));
+    const newPrice = round2(applyResellerPriceEntry(effective, nextBasePrice));
+    if (oldPrice === newPrice) continue;
+
+    const key = `${oldPrice}:${newPrice}`;
+    const existing = grouped.get(key);
+    if (existing) existing.reseller_ids.push(resellerId);
+    else grouped.set(key, { product_id: productId, old_price: oldPrice, new_price: newPrice, reseller_ids: [resellerId] });
+  }
+
+  return Array.from(grouped.values());
 }
 
 /**

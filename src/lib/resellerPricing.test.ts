@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyResellerPriceEntry, mergeResellerPriceRows } from './resellerPricing';
+import { computeBasePriceChanges } from './resellerPriceChangeNotice';
 
 describe('mergeResellerPriceRows', () => {
   it('applies the global default when there is no reseller override', () => {
@@ -63,5 +64,21 @@ describe('applyResellerPriceEntry', () => {
 
   it('falls back to the regular price when the entry has neither value', () => {
     expect(applyResellerPriceEntry({ service_id: 'srv-1', custom_price: null, discount_percent: null }, 15)).toBe(15);
+  });
+});
+
+describe('computeBasePriceChanges', () => {
+  it('notifies percentage-based resellers when the catalog base price changes', () => {
+    expect(computeBasePriceChanges({
+      productId: 'srv-1', previousBasePrice: 10, nextBasePrice: 12, resellerIds: ['reseller-1'],
+      defaultPrice: { product_id: 'srv-1', custom_price: null, discount_percent: 20 }, resellerPrices: [],
+    })).toEqual([{ product_id: 'srv-1', old_price: 8, new_price: 9.6, reseller_ids: ['reseller-1'] }]);
+  });
+
+  it('does not notify a reseller whose fixed price stays unchanged', () => {
+    expect(computeBasePriceChanges({
+      productId: 'srv-1', previousBasePrice: 10, nextBasePrice: 12, resellerIds: ['reseller-1'],
+      resellerPrices: [{ reseller_id: 'reseller-1', product_id: 'srv-1', custom_price: 7, discount_percent: null }],
+    })).toEqual([]);
   });
 });
