@@ -7,7 +7,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { lovable } from '@/integrations/lovable/index';
 import { useAuth } from '@/hooks/useAuth';
 import { TermsDialog } from '@/components/TermsDialog';
-import { getResellerUpgradeMessage, getWhatsAppUrl } from '@/lib/whatsapp';
+import { getResellerUpgradeMessage, getWhatsAppUrl, useBusinessWhatsAppNumber } from '@/lib/whatsapp';
 import logo from '@/assets/vortex-logo.png';
 import { useSEO } from '@/hooks/useSEO';
 
@@ -35,6 +35,7 @@ const AuthPage = () => {
   const wantsResellerUpgrade = searchParams.get('intent') === 'reseller';
   const [mode, setMode] = useState<AuthMode>(wantsResellerUpgrade ? 'register' : 'login');
   const [email, setEmail] = useState('');
+  const whatsappNumber = useBusinessWhatsAppNumber();
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
@@ -202,7 +203,7 @@ const AuthPage = () => {
               especiales, escríbenos por WhatsApp.
             </div>
             <a
-              href={getWhatsAppUrl(getResellerUpgradeMessage(email))}
+              href={getWhatsAppUrl(getResellerUpgradeMessage(email), whatsappNumber)}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full py-2.5 rounded-xl gradient-neon text-primary-foreground font-semibold text-sm hover:opacity-90 transition-opacity inline-flex items-center justify-center gap-2"

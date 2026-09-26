@@ -134,12 +134,21 @@ export function SettingsSection() {
   };
 
   const handleSaveWhatsapp = async () => {
+    // Se guarda solo con dígitos: es el número al que apuntan todos los
+    // enlaces de WhatsApp del negocio (soporte, comprobantes, reseller...,
+    // ver adminWhatsAppStore.ts), y un "+" o espacios de más no deben romperlos.
+    const digits = whatsapp.replace(/[^0-9]/g, '');
+    if (digits.length < 10 || digits.length > 15) {
+      toast.error('Ingresa el número completo con código de país, ej. 584241234567');
+      return;
+    }
     setSavingWhatsapp(true);
-    const error = await updateSetting('admin_whatsapp', whatsapp);
+    const error = await updateSetting('admin_whatsapp', digits);
     if (error) {
       toast.error('Error al guardar WhatsApp');
     } else {
-      toast.success('WhatsApp admin guardado');
+      setWhatsApp(digits);
+      toast.success('WhatsApp admin guardado. Ya se usa en todos los enlaces de soporte y comprobantes.');
     }
     setSavingWhatsapp(false);
   };
@@ -428,7 +437,7 @@ export function SettingsSection() {
             <div>
               <h3 className="font-display font-semibold text-sm text-white">WhatsApp Admin</h3>
               <p className="text-xs text-white/50 leading-relaxed mt-1">
-                Para comprobantes y soporte administrativo.
+                Se usa en todos los botones de WhatsApp: soporte, comprobantes y activación de reseller.
               </p>
             </div>
           </div>

@@ -4,7 +4,7 @@ import { createNewSubscriptionInstance, renewExistingSubscription } from '@/lib/
 import { createGamingTopupOrder } from '@/lib/gamingTopupManager';
 import { GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE } from '@/lib/gamingPricing';
 import { formatDurationLabel } from '@/lib/durationVariants';
-import { getWhatsAppUrl } from '@/lib/whatsapp';
+import { getWhatsAppUrl, loadBusinessWhatsAppNumber } from '@/lib/whatsapp';
 import { redeemPromoCode, consumeOwnerPendingDiscount } from '@/lib/promoCodes';
 import type { CartDiscountLine, CartItem } from '@/store/cartStore';
 import type { PaymentMethod as PMType } from '../PaymentMethods';
@@ -505,7 +505,7 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
       paypalFeeAmount,
     });
 
-    return { whatsappUrl: getWhatsAppUrl(message) };
+    return { whatsappUrl: getWhatsAppUrl(message, await loadBusinessWhatsAppNumber()) };
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : 'Error desconocido';
     console.error('[Checkout] Error:', err);

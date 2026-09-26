@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
-import { getWhatsAppUrl, getWhatsAppSupportMessage } from '@/lib/whatsapp';
+import { getWhatsAppUrl, getWhatsAppSupportMessage, useBusinessWhatsAppNumber } from '@/lib/whatsapp';
 
 const WhatsAppFloat = () => {
   const [mounted, setMounted] = useState(false);
+  const whatsappNumber = useBusinessWhatsAppNumber();
 
   useEffect(() => {
     setMounted(true);
@@ -15,7 +16,7 @@ const WhatsAppFloat = () => {
   return createPortal(
     <a
       id="tour-whatsapp"
-      href={getWhatsAppUrl(getWhatsAppSupportMessage())}
+      href={getWhatsAppUrl(getWhatsAppSupportMessage(), whatsappNumber)}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Soporte técnico por WhatsApp"

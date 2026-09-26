@@ -7,7 +7,7 @@ import {
   DialogFooter,
   DialogClose,
 } from '@/components/ui/dialog';
-import { getWhatsAppUrl } from '@/lib/whatsapp';
+import { getWhatsAppUrl, useBusinessWhatsAppNumber } from '@/lib/whatsapp';
 
 interface ImmediateStockLimitModalProps {
   serviceName: string | null;
@@ -20,6 +20,7 @@ interface ImmediateStockLimitModalProps {
 }
 
 export function ImmediateStockLimitModal({ serviceName, alreadyInCart, onClose }: ImmediateStockLimitModalProps) {
+  const whatsappNumber = useBusinessWhatsAppNumber();
   if (!serviceName) return null;
 
   const message = alreadyInCart
@@ -54,7 +55,7 @@ export function ImmediateStockLimitModal({ serviceName, alreadyInCart, onClose }
         <DialogFooter>
           <div className="flex gap-2 w-full">
             <a
-              href={getWhatsAppUrl(message)}
+              href={getWhatsAppUrl(message, whatsappNumber)}
               target="_blank"
               rel="noreferrer"
               className="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded-md py-2 font-semibold text-center"
