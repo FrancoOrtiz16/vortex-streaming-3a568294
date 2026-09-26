@@ -1,5 +1,20 @@
 const BROADCAST_CHANNEL_NAME = 'vortex_cart_channel';
 const CART_EXPIRATION_MS = 24 * 60 * 60 * 1000; // 24 horas
+// Cada producto agregado al carrito vive 30 minutos; pasado ese tiempo se
+// quita solo (el carrito abandonado del admin deja de mostrarlo también,
+// porque el snapshot del servidor se sincroniza con el carrito ya purgado).
+export const CART_ITEM_EXPIRATION_MS = 30 * 60 * 1000;
+
+/** Un item expira por su propio `addedAt`; los items viejos sin `addedAt`
+ * usan el `savedAt` del payload como referencia. */
+export function isCartItemExpired(item: unknown, fallbackSavedAt?: number): boolean {
+  const addedAt =
+    item && typeof item === 'object' && typeof (item as { addedAt?: unknown }).addedAt === 'number'
+      ? (item as { addedAt: number }).addedAt
+      : fallbackSavedAt;
+  if (typeof addedAt !== 'number') return false;
+  return Date.now() - addedAt > CART_ITEM_EXPIRATION_MS;
+}
 
 function getCartStorageKey(userId: string | null): string {
   return userId ? `vortex_cart_items_v1_${userId}` : 'vortex_cart_items_v1_guest';
@@ -15,7 +30,7 @@ export function loadCartItemsFromStorage(userId: string | null) {
     const parsed = JSON.parse(raw);
 
     if (Array.isArray(parsed)) {
-      return parsed;
+      return parsed.filter(item => !isCartItemExpired(item));
     }
 
     if (!parsed || !Array.isArray(parsed.items) || typeof parsed.savedAt !== 'number') {
@@ -28,7 +43,7 @@ export function loadCartItemsFromStorage(userId: string | null) {
       return [];
     }
 
-    return parsed.items;
+    return parsed.items.filter(item => !isCartItemExpired(item, parsed.savedAt));
   } catch (error) {
     console.warn('[cartPersistence] Error parsing cart from storage', error);
     return [];

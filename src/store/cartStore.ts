@@ -40,7 +40,7 @@ export interface CartProduct {
 
 }
 
-import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage } from '@/lib/cartPersistence';
+import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage, isCartItemExpired } from '@/lib/cartPersistence';
 import { supabase } from '@/integrations/supabase/client';
 import { trackEvent } from '@/lib/analytics';
 import {
@@ -54,6 +54,9 @@ import { getOwnerPendingDiscount } from '@/lib/promoCodes';
 export interface CartItem {
   product: CartProduct;
   quantity: number;
+  /** Timestamp (ms) de cuándo se agregó; a los 30 minutos el item se quita
+   * solo del carrito (ver isCartItemExpired en cartPersistence). */
+  addedAt?: number;
 }
 
 let listeners: (() => void)[] = [];
@@ -290,7 +293,7 @@ export function initCartForUser(userId: string | null, isAdmin = false, isResell
     unsubscribeStorage();
   }
   
-  // Cargar carrito del nuevo usuario
+  // Cargar carrito del nuevo usuario (ya viene sin items expirados)
   cartItems = loadCartItemsFromStorage(userId);
   
   // Suscribirse a cambios de storage para el nuevo usuario
@@ -309,8 +312,32 @@ function persistCart() {
   syncCartSnapshotToServer();
 }
 
+/** Quita del carrito los productos que llevan más de 30 minutos agregados.
+ * Devuelve true si cambió algo (ya persistió y notificó). */
+export function purgeExpiredCartItems(): boolean {
+  const before = cartItems.length;
+  if (before === 0) return false;
+  const kept = cartItems.filter(item => !isCartItemExpired(item));
+  if (kept.length === before) return false;
+  cartItems = kept;
+  persistCart();
+  notify();
+  return true;
+}
+
+// Purga periódica mientras la pestaña está abierta: sin esto, un producto
+// que venció solo desaparecería al recargar la página.
+if (typeof window !== 'undefined') {
+  window.setInterval(() => {
+    purgeExpiredCartItems();
+  }, 60 * 1000);
+}
+
 export function addToCart(product: CartProduct) {
   if (!product?.id) return;
+
+  // Antes de agregar, limpiar lo que ya venció (30 min por producto).
+  purgeExpiredCartItems();
 
   if (!currentUserIsAdmin) {
     trackEvent('add_to_cart', typeof window !== 'undefined' ? window.location.pathname : '/', currentUserId, {
@@ -331,14 +358,14 @@ export function addToCart(product: CartProduct) {
     if (existingIndex !== -1) {
       // Ya estaba en el carrito: refrescar con los datos actuales del producto (precio, fecha de expiración, nota de renovación) en vez de dejar los datos viejos con los que se agregó la primera vez.
       cartItems = cartItems.map((item, index) =>
-        index === existingIndex ? { product, quantity: 1 } : item
+        index === existingIndex ? { product, quantity: 1, addedAt: Date.now() } : item
       );
       persistCart();
       notify();
       return;
     }
 
-    cartItems = [...cartItems, { product, quantity: 1 }];
+    cartItems = [...cartItems, { product, quantity: 1, addedAt: Date.now() }];
     persistCart();
     notify();
     return;
@@ -357,11 +384,12 @@ export function addToCart(product: CartProduct) {
       i.product.duration_days === product.duration_days &&
       (product.cart_key ? i.product.cart_key === product.cart_key : true) &&
       !i.product.renewal
-        ? { ...i, quantity: i.quantity + 1 }
+        // Re-agregar el mismo producto reinicia sus 30 minutos.
+        ? { ...i, quantity: i.quantity + 1, addedAt: Date.now() }
         : i
     );
   } else {
-    cartItems = [...cartItems, { product, quantity: 1 }];
+    cartItems = [...cartItems, { product, quantity: 1, addedAt: Date.now() }];
   }
 
   persistCart();
