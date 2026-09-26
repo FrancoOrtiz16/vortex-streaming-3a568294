@@ -384,11 +384,12 @@ export function addToCart(product: CartProduct) {
       i.product.duration_days === product.duration_days &&
       (product.cart_key ? i.product.cart_key === product.cart_key : true) &&
       !i.product.renewal
-        ? { ...i, quantity: i.quantity + 1 }
+        // Re-agregar el mismo producto reinicia sus 30 minutos.
+        ? { ...i, quantity: i.quantity + 1, addedAt: Date.now() }
         : i
     );
   } else {
-    cartItems = [...cartItems, { product, quantity: 1 }];
+    cartItems = [...cartItems, { product, quantity: 1, addedAt: Date.now() }];
   }
 
   persistCart();
