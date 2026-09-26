@@ -2187,6 +2187,13 @@ export type Database = {
           service_name: string
         }[]
       }
+      get_public_top_sellers: {
+        Args: { days_window?: number; limit_count?: number }
+        Returns: {
+          rank: number
+          service_id: string
+        }[]
+      }
       get_reseller_demo_prices: {
         Args: never
         Returns: {
@@ -2234,13 +2241,6 @@ export type Database = {
           credential_email: string
           credential_password: string
           id: string
-        }[]
-      }
-      get_public_top_sellers: {
-        Args: { days_window?: number; limit_count?: number }
-        Returns: {
-          rank: number
-          service_id: string
         }[]
       }
       get_top_selling_services: {
