@@ -7,7 +7,7 @@
 --   NEW.profile_pin         := OLD.profile_pin;
 --   NEW.reseller_sale_price := OLD.reseller_sale_price;
 -- Resultado: el reseller edita "Nombre del cliente" / PIN / "Tu precio" en
--- su panel, Supabase responde { error: null } (la fila sí se toca, solo que
+-- su panel, Suapabase responde { error: null } (la fila sí se toca, solo que
 -- el trigger pisa esos campos antes del commit), el UI muestra "Cambios
 -- guardados" y al recargar vuelve el valor anterior — el mismo fallo
 -- silencioso que ya se había corregido el 2026-08-19.
