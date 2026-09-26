@@ -3,6 +3,7 @@ import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useProducts, Product } from '@/hooks/useProducts';
 import useResellerPrice from '@/hooks/useResellerPrice';
+import { useTopSellingServiceIds } from '@/hooks/useTopSellingServiceIds';
 import { useCurrency } from '@/context/CurrencyContext';
 import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
 
@@ -75,6 +76,7 @@ const HeroSection = () => {
   };
 
   const { products, loading } = useProducts();
+  const topSellingIds = useTopSellingServiceIds(3);
   const { getPrice } = useResellerPrice();
   const { convertToVES, formatMoney } = useCurrency();
 
@@ -93,16 +95,23 @@ const HeroSection = () => {
 
   const topProducts: Product[] = useMemo(() => {
     if (!products || products.length === 0) return [];
-    // ordenar por orden_prioridad si existe, si no por precio ascendente
-    const copy = [...products];
-    copy.sort((a, b) => {
+    // Primero los más vendidos de verdad (ranking de ventas recientes); si
+    // hay menos de 3 con ventas, o el ranking no está disponible, se
+    // completa con el orden de siempre: orden_prioridad y luego precio.
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const bestSellers = (topSellingIds ?? [])
+      .map((id) => byId.get(id))
+      .filter((p): p is Product => Boolean(p));
+    const picked = new Set(bestSellers.map((p) => p.id));
+    const rest = products.filter((p) => !picked.has(p.id));
+    rest.sort((a, b) => {
       const pa = a.orden_prioridad ?? 9999;
       const pb = b.orden_prioridad ?? 9999;
       if (pa !== pb) return (pa as number) - (pb as number);
       return a.price - b.price;
     });
-    return copy.slice(0, 3);
-  }, [products]);
+    return [...bestSellers, ...rest].slice(0, 3);
+  }, [products, topSellingIds]);
 
   return (
     <section id="tour-hero" className="relative pt-14 pb-8 sm:pt-24 sm:pb-12 overflow-hidden">

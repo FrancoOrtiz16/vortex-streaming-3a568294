@@ -2236,6 +2236,13 @@ export type Database = {
           id: string
         }[]
       }
+      get_public_top_sellers: {
+        Args: { days_window?: number; limit_count?: number }
+        Returns: {
+          rank: number
+          service_id: string
+        }[]
+      }
       get_top_selling_services: {
         Args: { days_window?: number; limit_count?: number }
         Returns: {

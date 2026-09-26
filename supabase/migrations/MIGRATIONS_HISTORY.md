@@ -1378,6 +1378,16 @@ sigue sin poder tocarlas. SQL en
 `supabase/migrations/20260926000000_reseller_can_edit_profile_name_pin_sale_price.sql`
 — no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
 
+### 2026-09-26 — Ranking público de más vendidos
+`get_public_top_sellers(days_window, limit_count)`: ids de los servicios
+más vendidos en los últimos N días (misma regla de "venta" que el panel de
+Ventas: `active`/`confirmed`, sin pruebas), para el cuadro "Destacados de
+hoy" de la home. Ejecutable por `anon`; a diferencia de
+`get_top_selling_services()` (no versionada, devuelve `total_usd`), no
+expone cantidades ni montos. SQL en
+`supabase/migrations/20260926010000_get_public_top_sellers.sql` — no se
+aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como
