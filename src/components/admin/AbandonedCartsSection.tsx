@@ -282,6 +282,15 @@ export function AbandonedCartsSection() {
                               <Mail className="w-4 h-4" />
                             </a>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCart(row)}
+                            className="icon-btn danger"
+                            aria-label="Borrar carrito completo"
+                            title="Borrar carrito completo"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -341,6 +350,15 @@ export function AbandonedCartsSection() {
                           <Mail className="w-4 h-4" />
                         </a>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCart(row)}
+                        className="icon-btn danger"
+                        aria-label="Borrar carrito completo"
+                        title="Borrar carrito completo"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
                 </div>
