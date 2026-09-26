@@ -694,7 +694,7 @@ const ResellerDashboard = () => {
           reseller_sale_price: salePrice,
         })
         .eq('id', sub.id)
-        .select('reseller_sale_price')
+        .select('reseller_sale_price, profile_name, profile_pin')
         .maybeSingle();
 
       setSavingIds((prev) => prev.filter((id) => id !== sub.id));
@@ -705,12 +705,22 @@ const ResellerDashboard = () => {
         return;
       }
 
-      // Un trigger de la base puede aceptar el UPDATE pero revertir este campo
-      // en el mismo commit (pasó con reseller_sale_price antes de la migración
-      // 20260819130000). Comparar contra lo devuelto evita mostrar "guardado"
-      // cuando en realidad no se persistió.
-      if (data && data.reseller_sale_price !== salePrice) {
-        toast.error('El precio no se guardó correctamente. Intenta de nuevo o contacta soporte.');
+      // Un trigger de la base puede aceptar el UPDATE pero revertir estos
+      // campos en el mismo commit (prevent_subscription_sensitive_self_update
+      // lo hizo con reseller_sale_price antes de 20260819130000, y de nuevo
+      // con profile_name/profile_pin/reseller_sale_price después de
+      // 20260901013616). Si no vuelve ninguna fila, RLS descartó el UPDATE.
+      // Comparar contra lo devuelto evita mostrar "guardado" cuando en
+      // realidad no se persistió.
+      const expectedName = draft.name.trim() || null;
+      const expectedPin = draft.pin.trim() || null;
+      if (
+        !data ||
+        data.reseller_sale_price !== salePrice ||
+        (data.profile_name ?? null) !== expectedName ||
+        (data.profile_pin ?? null) !== expectedPin
+      ) {
+        toast.error('Los cambios no se guardaron correctamente. Intenta de nuevo o contacta soporte.');
         await loadDashboardData();
         return;
       }
@@ -727,10 +737,14 @@ const ResellerDashboard = () => {
       // de las suscripciones que hoy comparten el mismo grupo. El PIN y el
       // precio de venta sí son por suscripción (cada servicio puede tener su
       // propio PIN de perfil y su propio precio) y no se tocan.
-      const previousGroupKey = (sub.profile_name || 'Sin nombre').trim() || 'Sin nombre';
-      const nameChanged = (draft.name.trim() || '') !== (sub.profile_name ?? '').trim();
+      // Las suscripciones sin nombre caen todas en el mismo grupo "Sin
+      // nombre", pero no son del mismo cliente: propagar ahí le pondría el
+      // nombre nuevo a todas las suscripciones sin nombre del reseller.
+      const previousName = (sub.profile_name ?? '').trim();
+      const previousGroupKey = previousName || 'Sin nombre';
+      const nameChanged = (draft.name.trim() || '') !== previousName;
       const phoneChanged = trimmedPhone !== (sub.client_phone ?? '').trim();
-      if (nameChanged || phoneChanged) {
+      if (previousName && (nameChanged || phoneChanged)) {
         const siblingIds = subscriptions
           .filter((s) => s.id !== sub.id && ((s.profile_name || 'Sin nombre').trim() || 'Sin nombre') === previousGroupKey)
           .map((s) => s.id);
@@ -740,12 +754,17 @@ const ResellerDashboard = () => {
           if (nameChanged) siblingPatch.profile_name = draft.name.trim() || null;
           if (phoneChanged) siblingPatch.client_phone = trimmedPhone || null;
 
-          const { error: siblingError } = await supabase
+          const { data: siblingRows, error: siblingError } = await supabase
             .from('subscriptions')
             .update(siblingPatch)
-            .in('id', siblingIds);
+            .in('id', siblingIds)
+            .select('id, profile_name');
 
-          if (siblingError) {
+          const siblingReverted =
+            nameChanged &&
+            (siblingRows ?? []).some((row) => (row.profile_name ?? null) !== (siblingPatch.profile_name ?? null));
+
+          if (siblingError || (siblingRows ?? []).length !== siblingIds.length || siblingReverted) {
             console.error('[ResellerDashboard] Error propagando nombre/teléfono al resto de las suscripciones del cliente:', siblingError);
             toast.error('Se guardó esta suscripción, pero no se pudo actualizar el nombre/teléfono en el resto de las suscripciones de este cliente.');
           }

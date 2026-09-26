@@ -1367,6 +1367,17 @@ SQL completo en
 `supabase/migrations/20260923000000_requires_password_and_requested_password.sql`
 — no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
 
+### 2026-09-26 — El reseller no podía renombrar a su cliente
+`prevent_subscription_sensitive_self_update()` fue re-creada el 2026-09-01
+(`20260901013616`) a partir de la versión vieja y volvió a revertir, para
+todo no-admin, `profile_name`, `profile_pin` y `reseller_sale_price` —
+deshaciendo el fix del 2026-08-19. El panel de reseller mostraba "Cambios
+guardados" pero el nombre del cliente/PIN/precio volvía al valor anterior.
+Se liberan esas tres columnas solo para el rol `reseller`; un cliente final
+sigue sin poder tocarlas. SQL en
+`supabase/migrations/20260926000000_reseller_can_edit_profile_name_pin_sale_price.sql`
+— no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como
