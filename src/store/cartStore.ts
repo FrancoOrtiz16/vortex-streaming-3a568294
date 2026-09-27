@@ -40,7 +40,15 @@ export interface CartProduct {
 
 }
 
-import { loadCartItemsFromStorage, saveCartItemsToStorage, subscribeCartStorage, isCartItemExpired } from '@/lib/cartPersistence';
+import {
+  loadCartItemsFromStorage,
+  saveCartItemsToStorage,
+  subscribeCartStorage,
+  isCartItemExpired,
+  getOrCreateGuestCartId,
+  getExistingGuestCartId,
+  clearGuestCartStorage,
+} from '@/lib/cartPersistence';
 import { supabase } from '@/integrations/supabase/client';
 import { trackEvent } from '@/lib/analytics';
 import {
@@ -225,9 +233,11 @@ if (typeof window !== 'undefined') {
     .subscribe();
 }
 
-// Refleja el carrito en Supabase para poder verlo desde el admin ("carritos sin
-// completar"). Solo tiene sentido para usuarios logueados (cart_snapshots.user_id
-// es NOT NULL y el admin necesita saber a quién contactar).
+// Refleja el carrito en Supabase para poder verlo desde el admin ("carritos
+// sin completar"), tanto de clientes logueados como de visitantes sin cuenta
+// (identificados por un guest_id anónimo de este navegador). Se guarda por
+// la función save_cart_snapshot() — cart_snapshots no acepta escrituras
+// directas de clientes (ver 20260928010000_cart_snapshots_guests_and_write_access.sql).
 let cartSyncTimer: ReturnType<typeof setTimeout> | null = null;
 const CART_SYNC_DEBOUNCE_MS = 1500;
 
@@ -235,9 +245,15 @@ function syncCartSnapshotToServer() {
   if (cartSyncTimer) clearTimeout(cartSyncTimer);
 
   const userId = currentUserId;
-  if (!userId) return;
   // El carrito de prueba de un admin no debe aparecer como "carrito abandonado" de un cliente.
   if (currentUserIsAdmin) return;
+  // Visitante: solo se crea su id anónimo cuando de verdad tiene algo en el
+  // carrito (no por cada visita). Logueado: se manda el id existente para
+  // que la base borre su fila de visitante, que ya pasó a la cuenta.
+  const guestId = userId
+    ? getExistingGuestCartId()
+    : (cartItems.length > 0 ? getOrCreateGuestCartId() : getExistingGuestCartId());
+  if (!userId && !guestId) return;
 
   cartSyncTimer = setTimeout(() => {
     const snapshotItems = cartItems.map(i => ({
@@ -247,18 +263,24 @@ function syncCartSnapshotToServer() {
       quantity: i.quantity,
       category: i.product.category,
       product_type: i.product.product_type,
+      // Para que el admin distinga una renovación de una compra nueva y
+      // sepa qué suscripción se estaba renovando.
+      ...(i.product.renewal
+        ? {
+            renewal: true,
+            subscription_id: i.product.subscription_id ?? null,
+            renewal_note: i.product.renewal_note ?? null,
+            expires_at: i.product.expires_at ?? null,
+          }
+        : {}),
     }));
 
     void supabase
-      .from('cart_snapshots')
-      .upsert(
-        {
-          user_id: userId,
-          items: snapshotItems,
-          subtotal: getCartSubtotal(),
-        },
-        { onConflict: 'user_id' },
-      )
+      .rpc('save_cart_snapshot' as never, {
+        p_items: snapshotItems,
+        p_subtotal: getCartSubtotal(),
+        p_guest_id: guestId,
+      } as never)
       .then(({ error }) => {
         if (error) console.warn('[cartStore] Error sincronizando carrito con el servidor:', error);
       });
@@ -297,6 +319,26 @@ export function initCartForUser(userId: string | null, isAdmin = false, isResell
   
   // Cargar carrito del nuevo usuario (ya viene sin items expirados)
   cartItems = loadCartItemsFromStorage(userId);
+
+  // Si armó el carrito como visitante y después inició sesión (o se
+  // registró), esos productos pasan a su cuenta en vez de perderse. Al
+  // sincronizar, la base borra el carrito de visitante (save_cart_snapshot).
+  if (userId) {
+    const guestItems = loadCartItemsFromStorage(null);
+    if (guestItems.length > 0) {
+      const sameLine = (a: CartItem, b: CartItem) =>
+        a.product.renewal && b.product.renewal
+          ? a.product.subscription_id === b.product.subscription_id
+          : !a.product.renewal && !b.product.renewal &&
+            a.product.id === b.product.id &&
+            a.product.duration_days === b.product.duration_days &&
+            (a.product.cart_key ?? null) === (b.product.cart_key ?? null);
+      const toAdd = (guestItems as CartItem[]).filter((guest) => !cartItems.some((mine) => sameLine(mine, guest)));
+      cartItems = [...cartItems, ...toAdd];
+      clearGuestCartStorage();
+      persistCart();
+    }
+  }
   
   // Suscribirse a cambios de storage para el nuevo usuario
   unsubscribeStorage = subscribeCartStorage((items: CartItem[]) => {
@@ -309,9 +351,15 @@ export function initCartForUser(userId: string | null, isAdmin = false, isResell
 
 export function getCartItems() { return cartItems; }
 
-function persistCart() {
+/** `syncServer: false` guarda el carrito solo en este navegador, sin tocar
+ * el snapshot del admin ("Carritos sin completar"). Lo usa la purga de los
+ * 30 minutos: antes el snapshot se sincronizaba con el carrito ya purgado y
+ * el carrito desaparecía del admin justo cuando se volvía "abandonado".
+ * Cualquier acción real del cliente (agregar, quitar, vaciar, comprar)
+ * vuelve a sincronizar el carrito tal cual está. */
+function persistCart(options: { syncServer?: boolean } = {}) {
   saveCartItemsToStorage(cartItems, currentUserId);
-  syncCartSnapshotToServer();
+  if (options.syncServer !== false) syncCartSnapshotToServer();
 }
 
 /** Quita del carrito los productos que llevan más de 30 minutos agregados.
@@ -322,7 +370,8 @@ export function purgeExpiredCartItems(): boolean {
   const kept = cartItems.filter(item => !isCartItemExpired(item));
   if (kept.length === before) return false;
   cartItems = kept;
-  persistCart();
+  // Sin sincronizar: el admin tiene que seguir viendo lo que el cliente dejó.
+  persistCart({ syncServer: false });
   notify();
   return true;
 }

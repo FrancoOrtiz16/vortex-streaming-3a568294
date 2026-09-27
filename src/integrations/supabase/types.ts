@@ -244,24 +244,27 @@ export type Database = {
       cart_snapshots: {
         Row: {
           created_at: string
+          guest_id: string | null
           id: string
           items: Json
           owner_id: string | null
           subtotal: number
           updated_at: string
-          user_id: string
+          user_id: string | null
         }
         Insert: {
           created_at?: string
+          guest_id?: string | null
           id?: string
           items?: Json
           owner_id?: string | null
           subtotal?: number
           updated_at?: string
-          user_id: string
+          user_id?: string | null
         }
         Update: {
           created_at?: string
+          guest_id?: string | null
           id?: string
           items?: Json
           owner_id?: string | null
@@ -2008,7 +2011,9 @@ export type Database = {
           created_at: string | null
           display_name: string | null
           email: string | null
+          guest_id: string | null
           id: string | null
+          is_guest: boolean | null
           items: Json | null
           items_count: number | null
           phone: string | null

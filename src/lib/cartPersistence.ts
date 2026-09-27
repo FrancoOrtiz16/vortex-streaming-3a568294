@@ -1,8 +1,8 @@
 const BROADCAST_CHANNEL_NAME = 'vortex_cart_channel';
 const CART_EXPIRATION_MS = 24 * 60 * 60 * 1000; // 24 horas
 // Cada producto agregado al carrito vive 30 minutos; pasado ese tiempo se
-// quita solo (el carrito abandonado del admin deja de mostrarlo también,
-// porque el snapshot del servidor se sincroniza con el carrito ya purgado).
+// quita solo del carrito del cliente. El snapshot del admin ("Carritos sin
+// completar") NO se vacía por esto — ver persistCart en cartStore.ts.
 export const CART_ITEM_EXPIRATION_MS = 30 * 60 * 1000;
 
 /** Un item expira por su propio `addedAt`; los items viejos sin `addedAt`
@@ -18,6 +18,50 @@ export function isCartItemExpired(item: unknown, fallbackSavedAt?: number): bool
 
 function getCartStorageKey(userId: string | null): string {
   return userId ? `vortex_cart_items_v1_${userId}` : 'vortex_cart_items_v1_guest';
+}
+
+const GUEST_CART_ID_KEY = 'vortex_guest_cart_id';
+
+/** Identificador anónimo de este navegador para el carrito de un visitante
+ * sin cuenta (cart_snapshots.guest_id). Se crea la primera vez que hace
+ * falta; null si no hay localStorage (modo privado estricto). */
+export function getOrCreateGuestCartId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    let id = window.localStorage.getItem(GUEST_CART_ID_KEY);
+    if (!id) {
+      id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+          const r = (Math.random() * 16) | 0;
+          return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+        });
+      window.localStorage.setItem(GUEST_CART_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+/** Id de visitante ya existente (sin crear uno nuevo). */
+export function getExistingGuestCartId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(GUEST_CART_ID_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Vacía el carrito de visitante guardado en este navegador. */
+export function clearGuestCartStorage() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(getCartStorageKey(null));
+  } catch {
+    // sin localStorage no hay nada que limpiar
+  }
 }
 
 export function loadCartItemsFromStorage(userId: string | null) {

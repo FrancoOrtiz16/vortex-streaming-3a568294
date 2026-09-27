@@ -1417,6 +1417,22 @@ automático por nombre. No toca precios ni triggers/RLS. SQL en
 `supabase/migrations/20260928000000_gaming_products_card_colors.sql` — no se
 aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
 
+### 2026-09-28 — Carritos sin completar: guardado, visitantes y vista cerrada
+Estado real consultado en producción: `cart_snapshots` solo tenía políticas
+de SELECT/DELETE para admins, sin INSERT/UPDATE — el carrito de los
+clientes nunca se guardaba (el panel mostraba siempre 0) y "Quitar
+producto" del admin no persistía. Además `abandoned_carts_view` corría sin
+`security_invoker`, salteando la RLS (exponía nombre/email/teléfono).
+Se agrega `save_cart_snapshot()` como única vía de guardado (valida tamaño,
+límite por IP para visitantes), soporte de visitantes sin cuenta
+(`guest_id`, `user_id` opcional), política de UPDATE para admins, vista con
+visitantes y `security_invoker = true`, y limpieza de carritos de
+visitantes con más de 30 días. En el frontend, la purga de 30 minutos del
+carrito ya no vacía el snapshot del admin y las renovaciones quedan
+marcadas. SQL en
+`supabase/migrations/20260928010000_cart_snapshots_guests_and_write_access.sql`
+— no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

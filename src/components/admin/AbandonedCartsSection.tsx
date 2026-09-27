@@ -16,7 +16,40 @@ interface SnapshotItem {
   name?: string;
   price?: number;
   quantity?: number;
+  /** Renovación de una suscripción existente (cartStore la marca al sincronizar). */
+  renewal?: boolean;
+  subscription_id?: string | null;
+  renewal_note?: string | null;
 }
+
+type KindFilter = 'all' | 'renewal' | 'new' | 'guest';
+
+const rowItems = (row: AbandonedCartRow) => (row.items as SnapshotItem[] | null) || [];
+const hasRenewal = (row: AbandonedCartRow) => rowItems(row).some((item) => item.renewal);
+
+/** Mensaje de WhatsApp: si el carrito tiene una renovación, se le recuerda
+ * eso puntualmente (es lo que más urge: el servicio está por vencer). */
+function buildWhatsAppText(row: AbandonedCartRow) {
+  const greeting = `Hola${row.display_name ? ' ' + row.display_name : ''}`;
+  const renewals = rowItems(row).filter((item) => item.renewal);
+  if (renewals.length > 0) {
+    const names = renewals.map((item) => item.name || 'tu servicio').join(', ');
+    return `${greeting}, vimos que dejaste pendiente la renovación de ${names}. ¿Te ayudamos a completarla para que no se corte el servicio?`;
+  }
+  return `${greeting}, notamos que dejaste productos en tu carrito. ¿Te ayudamos a completar tu compra?`;
+}
+
+/** Nombre a mostrar: los visitantes sin cuenta no tienen perfil. */
+const clientLabel = (row: AbandonedCartRow) =>
+  row.is_guest
+    ? `Visitante sin registrar · ${String(row.guest_id ?? '').slice(0, 6)}`
+    : (row.display_name || 'Sin nombre');
+
+const RenewalTag = () => (
+  <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+    Renovación
+  </span>
+);
 
 type AgeFilter = 'all' | 'recent' | 'old' | 'stale';
 
@@ -38,6 +71,7 @@ export function AbandonedCartsSection() {
   const [refreshing, setRefreshing] = useState(false);
   const [ageFilter, setAgeFilter] = useState<AgeFilter>('all');
   const [showConverted, setShowConverted] = useState(false);
+  const [kindFilter, setKindFilter] = useState<KindFilter>('all');
 
   const fetchCarts = async () => {
     const { data, error } = await supabase
@@ -83,7 +117,7 @@ export function AbandonedCartsSection() {
     if (!item) return;
 
     const confirmed = window.confirm(
-      `¿Quitar "${item.name || 'este producto'}" del carrito de ${row.display_name || row.email || 'este cliente'}?`,
+      `¿Quitar "${item.name || 'este producto'}" del carrito de ${row.is_guest ? 'este visitante' : (row.display_name || row.email || 'este cliente')}?`,
     );
     if (!confirmed) return;
 
@@ -118,7 +152,7 @@ export function AbandonedCartsSection() {
   const handleDeleteCart = async (row: AbandonedCartRow) => {
     if (!row.id) return;
     const confirmed = window.confirm(
-      `¿Borrar por completo el carrito de ${row.display_name || row.email || 'este cliente'}? Esta acción no se puede deshacer.`,
+      `¿Borrar por completo el carrito de ${row.is_guest ? 'este visitante' : (row.display_name || row.email || 'este cliente')}? Esta acción no se puede deshacer.`,
     );
     if (!confirmed) return;
 
@@ -144,6 +178,9 @@ export function AbandonedCartsSection() {
 
   const filtered = useMemo(() => {
     return activeRows.filter(r => {
+      if (kindFilter === 'renewal' && !hasRenewal(r)) return false;
+      if (kindFilter === 'new' && hasRenewal(r)) return false;
+      if (kindFilter === 'guest' && !r.is_guest) return false;
       if (!r.updated_at) return true;
 
       const ageMs = now.getTime() - new Date(r.updated_at).getTime();
@@ -154,7 +191,10 @@ export function AbandonedCartsSection() {
       if (ageFilter === 'stale') return hours > 24 * 7;
       return true;
     });
-  }, [activeRows, ageFilter, now]);
+  }, [activeRows, ageFilter, kindFilter, now]);
+
+  const renewalCartsCount = useMemo(() => activeRows.filter(hasRenewal).length, [activeRows]);
+  const guestCartsCount = useMemo(() => activeRows.filter((r) => r.is_guest).length, [activeRows]);
 
   const totalPotentialValue = useMemo(
     () => activeRows.reduce((sum, r) => sum + (r.subtotal || 0), 0),
@@ -178,6 +218,8 @@ export function AbandonedCartsSection() {
 
       <div className="kpis">
         <MetricTile label="Carritos sin completar" value={activeRows.length} color="var(--admin-amber)" critical={activeRows.length > 0} />
+        <MetricTile label="Renovaciones pendientes" value={renewalCartsCount} color="var(--admin-amber)" />
+        <MetricTile label="Visitantes sin registrar" value={guestCartsCount} color="var(--admin-blue)" />
         <MetricTile label="Valor potencial" value={`$${totalPotentialValue.toFixed(2)}`} color="var(--admin-green)" />
       </div>
 
@@ -186,7 +228,7 @@ export function AbandonedCartsSection() {
           <div className="card-header">
             <div>
               <p className="font-medium text-white">Clientes con productos en el carrito</p>
-              <p className="text-xs text-muted-foreground">Agregaron productos pero no completaron la compra.</p>
+              <p className="text-xs text-muted-foreground">Agregaron productos o una renovación pero no completaron la compra.</p>
             </div>
             <div className="flex gap-2 flex-wrap items-center">
               {AGE_FILTERS.map(f => (
@@ -194,6 +236,15 @@ export function AbandonedCartsSection() {
                   {f.label}
                 </FilterChip>
               ))}
+              <FilterChip active={kindFilter === 'renewal'} onClick={() => setKindFilter(k => (k === 'renewal' ? 'all' : 'renewal'))}>
+                Solo renovaciones
+              </FilterChip>
+              <FilterChip active={kindFilter === 'new'} onClick={() => setKindFilter(k => (k === 'new' ? 'all' : 'new'))}>
+                Solo compras nuevas
+              </FilterChip>
+              <FilterChip active={kindFilter === 'guest'} onClick={() => setKindFilter(k => (k === 'guest' ? 'all' : 'guest'))}>
+                Solo visitantes
+              </FilterChip>
               <FilterChip active={showConverted} onClick={() => setShowConverted(v => !v)}>
                 Incluir compró después
               </FilterChip>
@@ -215,17 +266,17 @@ export function AbandonedCartsSection() {
                 {filtered.map(row => {
                   const items = (row.items as SnapshotItem[] | null) || [];
                   const whatsappHref = row.phone
-                    ? `https://wa.me/${normalizeWhatsAppNumber(row.phone)}?text=${encodeURIComponent(
-                        `Hola${row.display_name ? ' ' + row.display_name : ''}, notamos que dejaste productos en tu carrito. ¿Te ayudamos a completar tu compra?`,
-                      )}`
+                    ? `https://wa.me/${normalizeWhatsAppNumber(row.phone)}?text=${encodeURIComponent(buildWhatsAppText(row))}`
                     : null;
 
                   return (
                     <tr key={row.id}>
                       <td data-l="Cliente" className="tname">
                         <div className="min-w-0">
-                          <div className="truncate">{row.display_name || 'Sin nombre'}</div>
-                          <div className="text-[10.5px] text-muted-foreground truncate max-w-[180px]">{row.email || '—'}</div>
+                          <div className="truncate">{clientLabel(row)}</div>
+                          <div className="text-[10.5px] text-muted-foreground truncate max-w-[180px]">
+                            {row.is_guest ? 'Sin cuenta: no dejó datos de contacto' : (row.email || '—')}
+                          </div>
                         </div>
                         {row.converted && (
                           <span className="status-chip info mt-1 inline-block">Compró después</span>
@@ -235,7 +286,8 @@ export function AbandonedCartsSection() {
                         <ul className="space-y-0.5">
                           {items.map((item, idx) => (
                             <li key={idx} className="flex items-center gap-1.5 text-white/80">
-                              <span className="truncate">
+                              {item.renewal && <RenewalTag />}
+                              <span className="truncate" title={item.renewal_note || undefined}>
                                 {item.name || 'Producto'} <span className="text-muted-foreground">x{item.quantity || 1}</span>
                               </span>
                               <button
@@ -309,20 +361,21 @@ export function AbandonedCartsSection() {
             {filtered.map(row => {
               const items = (row.items as SnapshotItem[] | null) || [];
               const whatsappHref = row.phone
-                ? `https://wa.me/${normalizeWhatsAppNumber(row.phone)}?text=${encodeURIComponent(
-                    `Hola${row.display_name ? ' ' + row.display_name : ''}, notamos que dejaste productos en tu carrito. ¿Te ayudamos a completar tu compra?`,
-                  )}`
+                ? `https://wa.me/${normalizeWhatsAppNumber(row.phone)}?text=${encodeURIComponent(buildWhatsAppText(row))}`
                 : null;
               return (
                 <div key={row.id} className="px-3 py-3">
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-sm font-medium truncate">{row.display_name || 'Sin nombre'}</span>
+                    <span className="text-sm font-medium truncate">{clientLabel(row)}</span>
                     <span className="tnum text-sm">${(row.subtotal || 0).toFixed(2)}</span>
                   </div>
-                  <div className="text-xs text-muted-foreground mb-1.5">{row.email || '—'}</div>
+                  <div className="text-xs text-muted-foreground mb-1.5">
+                    {row.is_guest ? 'Sin cuenta: no dejó datos de contacto' : (row.email || '—')}
+                  </div>
                   <ul className="text-xs text-white/80 space-y-0.5 mb-2">
                     {items.map((item, idx) => (
                       <li key={idx} className="flex items-center gap-1.5">
+                        {item.renewal && <RenewalTag />}
                         <span className="truncate">{item.name || 'Producto'} x{item.quantity || 1}</span>
                         <button
                           type="button"
