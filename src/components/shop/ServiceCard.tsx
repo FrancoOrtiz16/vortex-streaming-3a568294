@@ -6,6 +6,7 @@ import useResellerPrice from '@/hooks/useResellerPrice';
 import { useResponsive } from '@/hooks/useResponsive';
 import { toast } from 'sonner';
 import { formatPromoEnd, promoDiscountPercent } from '@/lib/servicePricePromotions';
+import PromoCountdownBadge from '@/components/shop/PromoCountdownBadge';
 
 interface ServiceCardProps {
   service: Service;
@@ -50,6 +51,14 @@ const ServiceCard = ({ service, index }: ServiceCardProps) => {
         border: '1px solid hsla(210, 100%, 55%, 0.1)',
       }}
     >
+      {showPromoPrice && (
+        <PromoCountdownBadge
+          endsAt={service.promo_ends_at}
+          discountPercent={promoDiscountPercent(service.promo_regular_price!, effectivePrice)}
+          className="absolute left-3 top-3 z-10"
+        />
+      )}
+
       {service.badge && (
         <span className="absolute top-3 right-3 z-10 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider gradient-neon text-primary-foreground">
           {service.badge}

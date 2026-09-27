@@ -50,6 +50,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatPromoEnd, promoDiscountPercent } from '@/lib/servicePricePromotions';
+import PromoCountdownBadge from '@/components/shop/PromoCountdownBadge';
 
 export interface ActiveSubscriptionMatch {
   id: string;
@@ -286,6 +287,21 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const showPromoPrice = selected.promo_regular_price != null
     && Math.abs(displayPrice - selected.price) < 0.005
     && displayPrice < selected.promo_regular_price;
+  // Distintivo con reloj: en tarjetas de un plan, el plan seleccionado; en
+  // tarjetas "Desde" (varios planes), cualquier plan en rebaja — se muestra
+  // el mayor % y el fin más cercano.
+  const promoBadge = (() => {
+    const candidates = allHaveAccountType ? variants! : [selected];
+    const onPromo = candidates.filter((v) => {
+      if (v.promo_regular_price == null) return false;
+      const price = getPrice(v.id, v.price);
+      return Math.abs(price - v.price) < 0.005 && price < v.promo_regular_price;
+    });
+    if (onPromo.length === 0) return null;
+    const pct = Math.max(...onPromo.map((v) => promoDiscountPercent(v.promo_regular_price!, v.price)));
+    const ends = onPromo.map((v) => v.promo_ends_at).filter((e): e is string => Boolean(e)).sort();
+    return { pct, endsAt: ends[0] ?? null };
+  })();
   const scale = (selected.image_scale ?? 100) / 100;
   const serviceName = selected.group_name || selected.name;
   const serviceStyles = getServiceStyles(serviceName, selected.color, selected.secondary_color);
@@ -740,6 +756,14 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         <span className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[0.625rem] sm:text-[10px] font-bold uppercase tracking-wider gradient-neon text-primary-foreground">
           {selected.badge}
         </span>
+      )}
+
+      {promoBadge && !cardFullyOutOfStock && (
+        <PromoCountdownBadge
+          endsAt={promoBadge.endsAt}
+          discountPercent={promoBadge.pct}
+          className="absolute left-2 top-2 z-10 sm:left-3 sm:top-3"
+        />
       )}
 
       {cardFullyOutOfStock && (
