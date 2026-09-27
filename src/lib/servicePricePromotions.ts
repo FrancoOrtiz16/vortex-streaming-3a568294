@@ -100,3 +100,15 @@ export function formatPromoEnd(isoDate: string): string {
   const date = new Date(isoDate);
   return Number.isNaN(date.getTime()) ? '' : PROMO_END_FORMAT.format(date);
 }
+
+const PROMO_END_SHORT_FORMAT = new Intl.DateTimeFormat('es-VE', {
+  timeZone: 'America/Caracas',
+  day: 'numeric',
+  month: 'short',
+});
+
+/** "29 sept" en hora de Venezuela, para el pie compacto de las tarjetas. */
+export function formatPromoEndShort(isoDate: string): string {
+  const date = new Date(isoDate);
+  return Number.isNaN(date.getTime()) ? '' : PROMO_END_SHORT_FORMAT.format(date).replace('.', '');
+}

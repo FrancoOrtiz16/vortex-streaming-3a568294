@@ -24,6 +24,8 @@ const RightProduct = ({
   priceSmall,
   priceColor = '#9b5cff',
   letter = 'P',
+  promo,
+  priceBefore,
 }: {
   accentColor?: string;
   title: string;
@@ -32,6 +34,11 @@ const RightProduct = ({
   priceSmall?: string;
   priceColor?: string;
   letter?: string;
+  /** Distintivo de rebaja: va en su propia línea, fuera del subtítulo
+   * truncado (ahí quedaba cortado). */
+  promo?: ReactNode;
+  /** Precio regular tachado durante una rebaja. */
+  priceBefore?: string;
 }) => (
   <div className="frow transform transition-all duration-300 hover:-translate-y-1 hover:shadow-panel" style={{ borderColor: 'rgba(255,255,255,0.04)' }}>
     <div
@@ -48,9 +55,11 @@ const RightProduct = ({
     <div className="text-sm">
       <div className="font-semibold">{title}</div>
       <small className="mut truncate block max-w-[220px]">{subtitle}</small>
+      {promo && <div className="mt-1">{promo}</div>}
     </div>
 
     <div className="text-right">
+      {priceBefore && <small className="mut block line-through">{priceBefore}</small>}
       <div className="font-display font-bold text-lg" style={priceGlowStyle(priceColor)}>
         {price}
       </div>
@@ -234,15 +243,16 @@ const HeroSection = () => {
                               {p.badge}
                             </span>
                           )}
-                          {onPromo && (
-                            <PromoCountdownBadge
-                              endsAt={p.promo_ends_at}
-                              discountPercent={promoDiscountPercent(p.promo_regular_price!, displayPrice)}
-                              className="ml-1.5 align-middle"
-                            />
-                          )}
                         </>
                       }
+                      promo={onPromo ? (
+                        <PromoCountdownBadge
+                          endsAt={p.promo_ends_at}
+                          discountPercent={promoDiscountPercent(p.promo_regular_price!, displayPrice)}
+                          showLabel={false}
+                        />
+                      ) : undefined}
+                      priceBefore={onPromo ? `$${p.promo_regular_price!.toFixed(2)}` : undefined}
                       price={`$${displayPrice.toFixed(2)}`}
                       priceSmall={formatMoney(ves, 'VES')}
                     />

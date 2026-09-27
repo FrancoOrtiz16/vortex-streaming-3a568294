@@ -5,7 +5,7 @@ import { useCart } from '@/hooks/useCart';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { useResponsive } from '@/hooks/useResponsive';
 import { toast } from 'sonner';
-import { formatPromoEnd, promoDiscountPercent } from '@/lib/servicePricePromotions';
+import { formatPromoEndShort, promoDiscountPercent } from '@/lib/servicePricePromotions';
 import PromoCountdownBadge from '@/components/shop/PromoCountdownBadge';
 
 interface ServiceCardProps {
@@ -51,14 +51,6 @@ const ServiceCard = ({ service, index }: ServiceCardProps) => {
         border: '1px solid hsla(210, 100%, 55%, 0.1)',
       }}
     >
-      {showPromoPrice && (
-        <PromoCountdownBadge
-          endsAt={service.promo_ends_at}
-          discountPercent={promoDiscountPercent(service.promo_regular_price!, effectivePrice)}
-          className="absolute left-3 top-3 z-10"
-        />
-      )}
-
       {service.badge && (
         <span className="absolute top-3 right-3 z-10 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider gradient-neon text-primary-foreground">
           {service.badge}
@@ -89,19 +81,24 @@ const ServiceCard = ({ service, index }: ServiceCardProps) => {
         </p>
 
         {showPromoPrice && (
-          <div className="text-xs font-semibold text-muted-foreground">
-            <span className="line-through">${service.promo_regular_price!.toFixed(2)}</span>
-            <span className="ml-1.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-300">
-              -{promoDiscountPercent(service.promo_regular_price!, effectivePrice)}%
-            </span>
+          <div className="flex justify-center mb-1">
+            <PromoCountdownBadge
+              endsAt={service.promo_ends_at}
+              discountPercent={promoDiscountPercent(service.promo_regular_price!, effectivePrice)}
+            />
+          </div>
+        )}
+        {showPromoPrice && (
+          <div className="text-xs font-semibold text-muted-foreground line-through">
+            ${service.promo_regular_price!.toFixed(2)}
           </div>
         )}
         <div className="font-display font-bold text-3xl mb-2 neon-text">
           ${effectivePrice.toFixed(2)}
         </div>
         {showPromoPrice && service.promo_ends_at && (
-          <div className="text-[11px] font-medium text-emerald-300/90 -mt-1 mb-3">
-            Oferta hasta el {formatPromoEnd(service.promo_ends_at)}
+          <div className="hidden sm:block text-[11px] font-medium text-emerald-300/90 -mt-1 mb-3">
+            Hasta el {formatPromoEndShort(service.promo_ends_at)}
           </div>
         )}
 

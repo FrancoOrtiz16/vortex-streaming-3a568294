@@ -49,7 +49,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatPromoEnd, promoDiscountPercent } from '@/lib/servicePricePromotions';
+import { formatPromoEndShort, promoDiscountPercent } from '@/lib/servicePricePromotions';
 import PromoCountdownBadge from '@/components/shop/PromoCountdownBadge';
 
 export interface ActiveSubscriptionMatch {
@@ -758,14 +758,6 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         </span>
       )}
 
-      {promoBadge && !cardFullyOutOfStock && (
-        <PromoCountdownBadge
-          endsAt={promoBadge.endsAt}
-          discountPercent={promoBadge.pct}
-          className="absolute left-2 top-2 z-10 sm:left-3 sm:top-3"
-        />
-      )}
-
       {cardFullyOutOfStock && (
         <span className="absolute left-2 top-2 z-10 rounded-full bg-slate-500/80 px-2 py-1 text-[0.625rem] font-semibold uppercase tracking-[0.18em] text-slate-100 sm:left-3 sm:top-3">
           Agotado
@@ -858,6 +850,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
         {allHaveAccountType ? (
           <div className="mb-2 sm:mb-4 flex-1 flex flex-col items-center justify-end gap-0.5">
+            {promoBadge && !cardFullyOutOfStock && (
+              <PromoCountdownBadge endsAt={promoBadge.endsAt} discountPercent={promoBadge.pct} className="mb-1" />
+            )}
             <span className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.5)]">
               Desde
             </span>
@@ -867,18 +862,22 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
           </div>
         ) : (
           <div className="font-display font-bold text-2xl sm:text-2.5xl md:text-3xl mb-2 sm:mb-4">
+            {/* Junto al precio y no en una esquina: en móvil (tarjetas de
+                ~170 px) chocaba con el distintivo del producto. */}
+            {promoBadge && !cardFullyOutOfStock && (
+              <span className="flex justify-center mb-1">
+                <PromoCountdownBadge endsAt={promoBadge.endsAt} discountPercent={promoBadge.pct} />
+              </span>
+            )}
             {showPromoPrice && (
-              <span className="block text-xs sm:text-sm font-semibold text-[hsl(var(--foreground)/0.45)]">
-                <span className="line-through">{formatPrice(selected.promo_regular_price!)}</span>
-                <span className="ml-1.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-300 no-underline">
-                  -{promoDiscountPercent(selected.promo_regular_price!, displayPrice)}%
-                </span>
+              <span className="block text-xs sm:text-sm font-semibold text-[hsl(var(--foreground)/0.45)] line-through">
+                {formatPrice(selected.promo_regular_price!)}
               </span>
             )}
             <span style={priceGlowStyle(serviceStyles.accent)}>{priceText}</span>
             {showPromoPrice && selected.promo_ends_at && (
-              <span className="block text-[0.625rem] sm:text-xs font-medium text-emerald-300/90 mt-0.5">
-                Oferta hasta el {formatPromoEnd(selected.promo_ends_at)}
+              <span className="hidden sm:block text-xs font-medium text-emerald-300/90 mt-0.5">
+                Hasta el {formatPromoEndShort(selected.promo_ends_at)}
               </span>
             )}
           </div>

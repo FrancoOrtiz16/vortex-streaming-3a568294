@@ -7,6 +7,8 @@ interface PromoCountdownBadgeProps {
   /** Porcentaje de rebaja a mostrar; 0 = solo "REBAJA". */
   discountPercent: number;
   className?: string;
+  /** false = nunca muestra la palabra "Rebaja" (espacios angostos). */
+  showLabel?: boolean;
 }
 
 /** "2d 5h", "5h 12m", "12m", "<1m". */
@@ -26,7 +28,7 @@ const formatRemaining = (ms: number) => {
  * reloj + "REBAJA -X%" + cuenta regresiva. Se oculta solo al llegar a cero
  * (el precio lo restaura la base; el catálogo se refresca por Realtime).
  */
-export function PromoCountdownBadge({ endsAt, discountPercent, className = '' }: PromoCountdownBadgeProps) {
+export function PromoCountdownBadge({ endsAt, discountPercent, className = '', showLabel = true }: PromoCountdownBadgeProps) {
   const endTime = endsAt ? new Date(endsAt).getTime() : NaN;
   const [now, setNow] = useState(() => Date.now());
 
@@ -42,13 +44,15 @@ export function PromoCountdownBadge({ endsAt, discountPercent, className = '' }:
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[0.625rem] sm:text-[10px] font-bold uppercase tracking-wider text-white shadow-lg shadow-emerald-500/30 ${className}`}
-      title={endsAt ? 'Rebaja por tiempo limitado' : undefined}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-1.5 py-0.5 sm:px-2.5 sm:py-1 text-[0.625rem] sm:text-[0.6875rem] font-bold leading-none text-white shadow-md shadow-emerald-900/40 ring-1 ring-white/20 ${className}`}
+      title="Rebaja por tiempo limitado"
     >
-      <Clock className="h-3 w-3 animate-pulse" aria-hidden="true" />
-      <span>Rebaja{discountPercent > 0 ? ` -${discountPercent}%` : ''}</span>
+      <Clock className="h-3 w-3 shrink-0 animate-pulse" aria-hidden="true" />
+      {/* En móvil solo "-25% · 2d 4h": la palabra ocupaba casi toda la tarjeta. */}
+      {showLabel && <span className="hidden uppercase tracking-wide sm:inline">Rebaja</span>}
+      {discountPercent > 0 && <span>-{discountPercent}%</span>}
       {!Number.isNaN(endTime) && (
-        <span className="font-semibold normal-case tracking-normal opacity-90">· {formatRemaining(remaining)}</span>
+        <span className="font-semibold opacity-90">· {formatRemaining(remaining)}</span>
       )}
     </span>
   );
