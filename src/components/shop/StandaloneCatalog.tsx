@@ -53,6 +53,10 @@ interface Product {
   is_renewable: boolean;
   color: string | null;
   secondary_color: string | null;
+  /** Rebaja por tiempo limitado activa (ver servicePricePromotions.ts):
+   * precio regular y fin. null = sin rebaja. */
+  promo_regular_price: number | null;
+  promo_ends_at: string | null;
 }
 
 interface GroupedItem {
@@ -86,6 +90,8 @@ const mapServiceToProduct = (item: any): Product => ({
   is_renewable: item.is_renewable ?? true,
   color: item.color ?? null,
   secondary_color: item.secondary_color ?? null,
+  promo_regular_price: item.promo_regular_price ?? null,
+  promo_ends_at: item.promo_ends_at ?? null,
 });
 
 const normalizeServiceName = (value: string) =>
@@ -756,10 +762,12 @@ const StandaloneCatalog: React.FC = () => {
               ) : (
                 // When showing a specific category, no dividers
                 grouped.map((item, i) => {
-                  const toHookProduct = (p: Product) => ({ 
-                    ...p, 
+                  // Igual que en la vista "todas": ProductCard aplica el
+                  // precio de reseller; pre-aplicarlo acá lo aplicaba dos
+                  // veces (y ocultaba el distintivo de rebaja).
+                  const toHookProduct = (p: Product) => ({
+                    ...p,
                     image: p.image_url,
-                    price: getPrice(p.id, p.price)
                   });
                   return (
                     <ProductCard

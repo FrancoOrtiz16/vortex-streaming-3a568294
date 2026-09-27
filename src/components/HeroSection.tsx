@@ -6,6 +6,8 @@ import useResellerPrice from '@/hooks/useResellerPrice';
 import { useTopSellingServiceIds } from '@/hooks/useTopSellingServiceIds';
 import { useCurrency } from '@/context/CurrencyContext';
 import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import PromoCountdownBadge from '@/components/shop/PromoCountdownBadge';
+import { promoDiscountPercent } from '@/lib/servicePricePromotions';
 
 const Stat = ({ value, label }: { value: string; label: string }) => (
   <div>
@@ -204,6 +206,11 @@ const HeroSection = () => {
                   const styles = getServiceStyles(serviceName);
                   const displayPrice = getPrice(p.id, p.price);
                   const ves = convertToVES(displayPrice);
+                  // Rebaja por tiempo limitado: distintivo con reloj solo si
+                  // quien mira paga el precio promo (misma regla que ProductCard).
+                  const onPromo = p.promo_regular_price != null
+                    && Math.abs(displayPrice - p.price) < 0.005
+                    && displayPrice < p.promo_regular_price;
                   // color del precio usa el acento del servicio
                   const priceColor = styles.accent;
                   // la letra inicial
@@ -226,6 +233,13 @@ const HeroSection = () => {
                             <span style={{ color: '#f5a623', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
                               {p.badge}
                             </span>
+                          )}
+                          {onPromo && (
+                            <PromoCountdownBadge
+                              endsAt={p.promo_ends_at}
+                              discountPercent={promoDiscountPercent(p.promo_regular_price!, displayPrice)}
+                              className="ml-1.5 align-middle"
+                            />
                           )}
                         </>
                       }
