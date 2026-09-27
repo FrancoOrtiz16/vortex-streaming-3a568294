@@ -212,7 +212,8 @@ const HeroSection = () => {
 
                 {!loading && topProducts.map((p) => {
                   const serviceName = p.group_name || p.name;
-                  const styles = getServiceStyles(serviceName);
+                  // Mismo color elegido en el inventario que usa la tarjeta del catálogo.
+                  const styles = getServiceStyles(serviceName, p.color, p.secondary_color);
                   const displayPrice = getPrice(p.id, p.price);
                   const ves = convertToVES(displayPrice);
                   // Rebaja por tiempo limitado: tachado y "-X%" contra lo que

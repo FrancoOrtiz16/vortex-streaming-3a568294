@@ -215,3 +215,17 @@ export const getServiceStyles = (
     border: 'rgba(26,111,255,0.3)',
   };
 };
+
+/**
+ * Estilo de una tarjeta de gaming / gift card: se agrupan por juego, así que
+ * se toma el color del primer paquete que tenga uno (el inventario lo
+ * replica en todas las denominaciones del juego). Sin color, cae al estilo
+ * automático por nombre — mismo comportamiento que streaming.
+ */
+export const getGamingGroupStyles = (
+  gameName: string,
+  items: Array<{ color?: string | null; secondary_color?: string | null }>,
+): ServiceStyles => {
+  const colored = items.find((item) => isValidHex(item.color));
+  return getServiceStyles(gameName, colored?.color, colored?.secondary_color);
+};

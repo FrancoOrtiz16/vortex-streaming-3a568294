@@ -460,6 +460,7 @@ export type Database = {
         Row: {
           badge: string | null
           category: string
+          color: string | null
           created_at: string
           denomination_amount: number | null
           game_name: string
@@ -475,6 +476,7 @@ export type Database = {
           requires_email: boolean
           requires_player_id: boolean
           requires_server_id: boolean
+          secondary_color: string | null
           server_id_label: string
           sort_order: number
           updated_at: string
@@ -482,6 +484,7 @@ export type Database = {
         Insert: {
           badge?: string | null
           category?: string
+          color?: string | null
           created_at?: string
           denomination_amount?: number | null
           game_name: string
@@ -497,6 +500,7 @@ export type Database = {
           requires_email?: boolean
           requires_player_id?: boolean
           requires_server_id?: boolean
+          secondary_color?: string | null
           server_id_label?: string
           sort_order?: number
           updated_at?: string
@@ -504,6 +508,7 @@ export type Database = {
         Update: {
           badge?: string | null
           category?: string
+          color?: string | null
           created_at?: string
           denomination_amount?: number | null
           game_name?: string
@@ -519,6 +524,7 @@ export type Database = {
           requires_email?: boolean
           requires_player_id?: boolean
           requires_server_id?: boolean
+          secondary_color?: string | null
           server_id_label?: string
           sort_order?: number
           updated_at?: string

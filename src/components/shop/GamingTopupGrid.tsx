@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Gamepad2, Loader2, ShoppingCart } from 'lucide-react';
 import { useGamingProducts, type GamingProduct } from '@/hooks/useGamingProducts';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
-import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import { getGamingGroupStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import GamingTopupDialog from './GamingTopupDialog';
 
@@ -60,7 +60,7 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
     <>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
         {groups.map((group, index) => {
-          const serviceStyles = getServiceStyles(group.gameName);
+          const serviceStyles = getGamingGroupStyles(group.gameName, group.items);
           const logoItem = group.items.find((i) => i.image_url);
           const logo = logoItem?.image_url;
           const logoScale = (logoItem?.image_scale ?? 100) / 100;

@@ -1408,6 +1408,15 @@ en `src/lib/resellerPricing.ts`. SQL en
 `supabase/migrations/20260927000000_service_price_promotions.sql` — no se
 aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
 
+### 2026-09-28 — Color de tarjeta para gaming y gift cards
+`gaming_products.color` y `gaming_products.secondary_color`: mismo ajuste de
+color que ya tenía streaming (`services.color`), ahora en Admin → Inventario
+gaming. El panel replica el color en todas las denominaciones del mismo
+juego (la tienda agrupa por `game_name`); sin color, se usa el estilo
+automático por nombre. No toca precios ni triggers/RLS. SQL en
+`supabase/migrations/20260928000000_gaming_products_card_colors.sql` — no se
+aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

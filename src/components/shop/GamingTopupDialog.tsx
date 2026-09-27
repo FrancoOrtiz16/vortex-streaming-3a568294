@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
-import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import { getGamingGroupStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import { toast } from 'sonner';
 import type { GamingProduct } from '@/hooks/useGamingProducts';
@@ -53,7 +53,7 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
 
   if (!group) return null;
 
-  const serviceStyles = getServiceStyles(group.gameName);
+  const serviceStyles = getGamingGroupStyles(group.gameName, group.items);
   const bsPrice = (usd: number) => formatMoney(convertToVES(usd), 'VES');
   const logoItem = group.items.find((i) => i.image_url);
   const logoScale = (logoItem?.image_scale ?? 100) / 100;

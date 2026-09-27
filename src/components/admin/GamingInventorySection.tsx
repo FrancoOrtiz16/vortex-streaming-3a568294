@@ -10,6 +10,7 @@ import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { FilterChip } from './FilterChip';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 import { computeBasePriceChanges, sendResellerPriceChangePush } from '@/lib/resellerPriceChangeNotice';
+import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
 
 type GamingProduct = Tables<'gaming_products'>;
 
@@ -30,7 +31,12 @@ const emptyProduct: Omit<GamingProduct, 'id' | 'created_at' | 'updated_at' | 'ow
   sort_order: 0,
   is_available: true,
   is_featured: false,
+  color: null,
+  secondary_color: null,
 };
+
+const DEFAULT_COLOR = '#1a6fff';
+const DEFAULT_SECONDARY_COLOR = '#0d9488';
 
 const inputClass =
   'w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors disabled:opacity-40';
@@ -171,21 +177,34 @@ export function GamingInventorySection() {
         is_featured: editing.is_featured ?? false,
       };
       const payloadWithCategory = { ...payload, category: editing.category === 'gift_card' ? 'gift_card' : 'topup' };
+      // Color de la tarjeta: es por juego (la tienda agrupa por game_name),
+      // así que también se replica en las demás denominaciones más abajo.
+      const colorPayload = {
+        color: editing.color || null,
+        secondary_color: editing.color ? (editing.secondary_color || null) : null,
+      };
+      const payloadWithColor = { ...payloadWithCategory, ...colorPayload };
       const previousProduct = editing.id ? products.find((product) => product.id === editing.id) : undefined;
       const basePriceChanged = Boolean(previousProduct && Number(previousProduct.price) !== Number(editing.price));
 
       let savedId: string | null = editing.id ?? null;
       if (editing.id) {
-        let { error } = await supabase.from('gaming_products').update(payloadWithCategory).eq('id', editing.id);
-        // La columna `category` puede no existir todavía si la migración de
-        // supabase/migrations/MIGRATIONS_HISTORY.md no se corrió a mano —
-        // se reintenta sin ella para no bloquear la edición del resto del producto.
+        let { error } = await supabase.from('gaming_products').update(payloadWithColor).eq('id', editing.id);
+        // `color`/`secondary_color` y `category` pueden no existir todavía si
+        // sus migraciones no se corrieron a mano — se reintenta sin ellas (la
+        // más nueva primero) para no bloquear la edición del resto del producto.
+        if (error && isSchemaCacheMissingColumnError(error)) {
+          ({ error } = await supabase.from('gaming_products').update(payloadWithCategory).eq('id', editing.id));
+        }
         if (error && isSchemaCacheMissingColumnError(error)) {
           ({ error } = await supabase.from('gaming_products').update(payload).eq('id', editing.id));
         }
         if (error) throw error;
       } else {
-        let { data: inserted, error } = await supabase.from('gaming_products').insert(payloadWithCategory).select('id').maybeSingle();
+        let { data: inserted, error } = await supabase.from('gaming_products').insert(payloadWithColor).select('id').maybeSingle();
+        if (error && isSchemaCacheMissingColumnError(error)) {
+          ({ data: inserted, error } = await supabase.from('gaming_products').insert(payloadWithCategory).select('id').maybeSingle());
+        }
         if (error && isSchemaCacheMissingColumnError(error)) {
           ({ data: inserted, error } = await supabase.from('gaming_products').insert(payload).select('id').maybeSingle());
         }
@@ -193,9 +212,9 @@ export function GamingInventorySection() {
         savedId = inserted?.id ?? null;
       }
 
-      // Los "datos requeridos" y la categoría normalmente son iguales para
-      // todas las denominaciones de un mismo juego — se replican en las
-      // demás para no tener que repetir la edición en cada una.
+      // Los "datos requeridos", la categoría y el color de la tarjeta
+      // normalmente son iguales para todas las denominaciones de un mismo
+      // juego — se replican en las demás para no repetir la edición en cada una.
       const siblingsPayload = {
         requires_player_id: payload.requires_player_id,
         player_id_label: payload.player_id_label,
@@ -204,9 +223,15 @@ export function GamingInventorySection() {
         requires_email: payload.requires_email,
       };
       const siblingsPayloadWithCategory = { ...siblingsPayload, category: payloadWithCategory.category };
-      let siblingsQuery = supabase.from('gaming_products').update(siblingsPayloadWithCategory).eq('game_name', payload.game_name);
+      const siblingsPayloadWithColor = { ...siblingsPayloadWithCategory, ...colorPayload };
+      let siblingsQuery = supabase.from('gaming_products').update(siblingsPayloadWithColor).eq('game_name', payload.game_name);
       if (savedId) siblingsQuery = siblingsQuery.neq('id', savedId);
       let { error: syncError } = await siblingsQuery;
+      if (syncError && isSchemaCacheMissingColumnError(syncError)) {
+        let withoutColorQuery = supabase.from('gaming_products').update(siblingsPayloadWithCategory).eq('game_name', payload.game_name);
+        if (savedId) withoutColorQuery = withoutColorQuery.neq('id', savedId);
+        ({ error: syncError } = await withoutColorQuery);
+      }
       if (syncError && isSchemaCacheMissingColumnError(syncError)) {
         let fallbackQuery = supabase.from('gaming_products').update(siblingsPayload).eq('game_name', payload.game_name);
         if (savedId) fallbackQuery = fallbackQuery.neq('id', savedId);
@@ -447,6 +472,66 @@ export function GamingInventorySection() {
                   className={inputClass}
                   placeholder="Ej. Popular"
                 />
+              </DrawerField>
+              <DrawerField label="Color de la tarjeta" full>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label="Color de la tarjeta"
+                    value={editing.color || DEFAULT_COLOR}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, color: e.target.value } : null)}
+                    className="h-11 w-16 cursor-pointer rounded-xl border border-border bg-secondary p-0"
+                  />
+                  {editing.color && (
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editing.secondary_color)}
+                        onChange={(e) => setEditing((prev) => prev ? { ...prev, secondary_color: e.target.checked ? DEFAULT_SECONDARY_COLOR : null } : null)}
+                      />
+                      Degradado con un 2º color
+                    </label>
+                  )}
+                  {editing.color && editing.secondary_color && (
+                    <input
+                      type="color"
+                      aria-label="Segundo color de la tarjeta"
+                      value={editing.secondary_color}
+                      onChange={(e) => setEditing((prev) => prev ? { ...prev, secondary_color: e.target.value } : null)}
+                      className="h-11 w-16 cursor-pointer rounded-xl border border-border bg-secondary p-0"
+                    />
+                  )}
+                  {editing.color && (
+                    <button
+                      type="button"
+                      onClick={() => setEditing((prev) => prev ? { ...prev, color: null, secondary_color: null } : null)}
+                      className="rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      Usar automático
+                    </button>
+                  )}
+                </div>
+                {(() => {
+                  // Misma función que usa la tienda, para que la vista previa
+                  // sea exactamente la tarjeta que se va a ver.
+                  const preview = getServiceStyles(editing.game_name || '', editing.color, editing.secondary_color);
+                  return (
+                    <div
+                      className="mt-2 flex items-center justify-between rounded-xl px-4 py-3"
+                      style={{ background: preview.background, border: `1px solid ${preview.border}` }}
+                    >
+                      <span className="text-sm font-semibold text-white">{editing.game_name || 'Vista previa'}</span>
+                      <span className="font-display text-lg font-bold" style={priceGlowStyle(preview.accent)}>
+                        {formatPrice(Number(editing.price) || 0)}
+                      </span>
+                    </div>
+                  );
+                })()}
+                <span className="mt-1 block text-[10px] text-muted-foreground">
+                  {editing.color
+                    ? 'Se aplica a todas las denominaciones de este juego o gift card.'
+                    : 'Sin color elegido: se usa el estilo automático por nombre del juego.'}
+                </span>
               </DrawerField>
             </DrawerSection>
 

@@ -32,6 +32,9 @@ export interface GamingProduct {
   sort_order: number;
   is_available: boolean;
   is_featured: boolean;
+  /** Color de tarjeta elegido en el inventario (null = estilo automático). */
+  color: string | null;
+  secondary_color: string | null;
 }
 
 type Listener = () => void;
@@ -46,33 +49,31 @@ const notify = () => listeners.forEach((listener) => listener());
 
 async function fetchAndCache(): Promise<void> {
   try {
-    const withCategory = await supabase
-      .from('gaming_products')
-      .select(`${BASE_COLUMNS}, category`)
-      .eq('is_available', true)
-      .order('game_name', { ascending: true })
-      .order('sort_order', { ascending: true });
-
-    let data: any[] | null = withCategory.data;
-    let error: any = withCategory.error;
-
-    // La columna `category` (categoría Gift Card) puede no existir todavía
-    // si la migración no se corrió a mano en el editor SQL — en ese caso
-    // se sigue mostrando el catálogo normalmente, tratando todo como
-    // recarga ('topup').
-    if (error && isSchemaCacheMissingColumnError(error)) {
-      const fallback = await supabase
+    // Columnas que pueden faltar todavía en producción hasta que se corra a
+    // mano su migración — se van sacando en cascada, la más nueva primero:
+    // `color`/`secondary_color` (20260928000000_gaming_products_card_colors)
+    // y `category` (categoría Gift Card; sin ella todo se trata como recarga).
+    const attempts = [
+      `${BASE_COLUMNS}, category, color, secondary_color`,
+      `${BASE_COLUMNS}, category`,
+      BASE_COLUMNS,
+    ];
+    let data: any[] | null = null;
+    let error: any = null;
+    for (const columns of attempts) {
+      const result = await supabase
         .from('gaming_products')
-        .select(BASE_COLUMNS)
+        .select(columns)
         .eq('is_available', true)
         .order('game_name', { ascending: true })
         .order('sort_order', { ascending: true });
-      data = fallback.data;
-      error = fallback.error;
+      data = result.data;
+      error = result.error;
+      if (!error || !isSchemaCacheMissingColumnError(error)) break;
     }
 
     if (error) throw error;
-    cachedRows = ((data as any[]) || []).map((row) => ({ category: 'topup', ...row })) as GamingProduct[];
+    cachedRows = ((data as any[]) || []).map((row) => ({ category: 'topup', color: null, secondary_color: null, ...row })) as GamingProduct[];
   } catch (err) {
     console.error('[gamingProductsStore] Fetch error:', err);
     // Ante un fallo transitorio se conserva el último snapshot bueno en vez
