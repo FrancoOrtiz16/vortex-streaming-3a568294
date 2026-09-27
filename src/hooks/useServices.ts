@@ -27,6 +27,10 @@ export interface Service {
   is_renewable: boolean;
   color: string | null;
   secondary_color: string | null;
+  /** Precio regular mientras hay una promoción de precio activa (`price` es
+   * el precio promo). null = sin promoción. */
+  promo_regular_price: number | null;
+  promo_ends_at: string | null;
 }
 
 interface UseServicesOptions {

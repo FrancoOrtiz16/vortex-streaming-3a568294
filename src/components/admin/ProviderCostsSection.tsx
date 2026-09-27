@@ -18,7 +18,8 @@ import { toast } from 'sonner';
 import { MetricTile } from './MetricTile';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { FilterChip } from './FilterChip';
-import { mergeResellerPriceRows, applyResellerPriceEntry, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
+import { mergeResellerPriceRows, resolveResellerUnitPrice, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
+import { fetchPromoRegularPrices } from '@/lib/servicePricePromotions';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 interface ProviderCost {
@@ -235,6 +236,8 @@ export function ProviderCostsSection() {
   const [tipoFilter, setTipoFilter] = useState<'all' | 'profile' | 'account'>('account');
   const [serviceOptions, setServiceOptions] = useState<Array<{ id: string; name: string; plan_type?: string }>>([]);
   const [servicePricesById, setServicePricesById] = useState<Record<string, number>>({});
+  // Precio regular de los servicios con promoción de precio activa (ver servicePricePromotions.ts).
+  const [promoRegularById, setPromoRegularById] = useState<Record<string, number>>({});
   const [servicePricesByName, setServicePricesByName] = useState<Record<string, number>>({});
   const [resellerPriceDefaults, setResellerPriceDefaults] = useState<ResellerPriceOverrideRow[]>([]);
   const [providerAccountOptions, setProviderAccountOptions] = useState<ProviderAccountOption[]>([]);
@@ -350,6 +353,7 @@ export function ProviderCostsSection() {
         byName[s.name.toLowerCase()] = price;
       });
       setServicePricesById(byId);
+      setPromoRegularById(await fetchPromoRegularPrices());
       setServicePricesByName(byName);
     }
   };
@@ -564,10 +568,10 @@ export function ProviderCostsSection() {
     const merged = mergeResellerPriceRows(resellerPriceDefaults, []);
     const result: Record<string, number> = {};
     Object.keys(servicePricesById).forEach((serviceId) => {
-      result[serviceId] = applyResellerPriceEntry(merged[serviceId], servicePricesById[serviceId]);
+      result[serviceId] = resolveResellerUnitPrice(merged[serviceId], servicePricesById[serviceId], promoRegularById[serviceId] ?? null);
     });
     return result;
-  }, [resellerPriceDefaults, servicePricesById]);
+  }, [resellerPriceDefaults, servicePricesById, promoRegularById]);
 
   // Resuelve el "Precio de venta por perfil" para una fila tipo "profile"
   // vinculada a una suscripción puntual: el comprador es uno solo, así que
@@ -606,8 +610,8 @@ export function ProviderCostsSection() {
       .eq('reseller_id', sub.user_id)
       .eq('service_id', serviceId);
     const merged = mergeResellerPriceRows(resellerPriceDefaults, (overrideRows as ResellerPriceOverrideRow[]) || []);
-    return applyResellerPriceEntry(merged[serviceId], clientPrice);
-  }, [resellerPriceByServiceId, resellerPriceDefaults]);
+    return resolveResellerUnitPrice(merged[serviceId], clientPrice, promoRegularById[serviceId] ?? null);
+  }, [resellerPriceByServiceId, resellerPriceDefaults, promoRegularById]);
 
   // Resuelve el precio para una fila tipo "cuenta completa": como una misma
   // cuenta puede tener perfiles activos de resellers y de clientes

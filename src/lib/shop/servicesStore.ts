@@ -1,5 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
+import { syncServicePromotions } from '@/lib/servicePricePromotions';
 
 /**
  * Fuente única para la tabla `services`: antes `useProducts`, `useServices`
@@ -21,15 +22,18 @@ import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
  */
 
 const SELECT_COLUMNS =
-  'id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, requires_password, is_renewable, color, secondary_color';
-// `requires_password` e `is_renewable` son las dos columnas que puede
-// faltar todavía en producción hasta que se corra a mano la migración que
-// las agrega (ver MIGRATIONS_HISTORY.md) — se van sacando una por una del
-// select en cascada, cada una con su propio default, para no perder
-// `is_renewable` real solo porque `requires_password` (la más nueva de las
-// dos) todavía no existe.
-const SELECT_COLUMNS_NO_PASSWORD = SELECT_COLUMNS.replace('requires_password, ', '');
-const SELECT_COLUMNS_NO_PASSWORD_NO_RENEWABLE = SELECT_COLUMNS_NO_PASSWORD.replace('is_renewable, ', '');
+  'id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, requires_password, is_renewable, color, secondary_color, promo_regular_price, promo_ends_at';
+// Columnas que pueden faltar todavía en producción hasta que se corra a mano
+// la migración que las agrega (ver MIGRATIONS_HISTORY.md) — se van sacando
+// del select en cascada, la más nueva primero, cada una con su propio
+// default, para no perder las que sí existen solo porque falta una más
+// nueva. `promo_*` = promociones de precio por tiempo limitado
+// (20260927000000_service_price_promotions.sql).
+const OPTIONAL_COLUMN_STEPS: Array<{ columns: string[]; defaults: Record<string, unknown> }> = [
+  { columns: ['promo_regular_price', 'promo_ends_at'], defaults: { promo_regular_price: null, promo_ends_at: null } },
+  { columns: ['requires_password'], defaults: { requires_password: false } },
+  { columns: ['is_renewable'], defaults: { is_renewable: true } },
+];
 
 export interface ServiceRow {
   id: string;
@@ -57,6 +61,11 @@ export interface ServiceRow {
   is_renewable: boolean;
   color: string | null;
   secondary_color: string | null;
+  /** Precio regular mientras hay una promoción de precio activa (`price` es
+   * el precio promo). null = sin promoción. */
+  promo_regular_price: number | null;
+  /** Fin de la promoción activa (ISO). null = sin promoción. */
+  promo_ends_at: string | null;
 }
 
 export type ServicesVariant = 'public' | 'full';
@@ -81,31 +90,34 @@ function buildServicesQuery(columns: string, variant: ServicesVariant) {
 }
 
 async function fetchAndCache(variant: ServicesVariant): Promise<void> {
+  // Respaldo de pg_cron: activa/vence promociones de precio que ya
+  // correspondan. No se espera — si cambia algo, el canal de Realtime de
+  // `services` dispara un refetch solo.
+  void syncServicePromotions();
+
   try {
-    const withPassword = await buildServicesQuery(SELECT_COLUMNS, variant);
+    let omitted: string[] = [];
+    let defaults: Record<string, unknown> = {};
+    let result = await buildServicesQuery(SELECT_COLUMNS, variant);
 
-    let data: Array<Record<string, unknown>> | null = withPassword.data as unknown as Array<Record<string, unknown>> | null;
-    let error = withPassword.error;
-
-    // `requires_password` puede no existir todavía si la migración no se
-    // corrió a mano en el editor SQL — se reintenta sin ella.
-    if (error && isSchemaCacheMissingColumnError(error)) {
-      const withoutPassword = await buildServicesQuery(SELECT_COLUMNS_NO_PASSWORD, variant);
-      data = ((withoutPassword.data ?? []) as unknown as Array<Record<string, unknown>>).map((row) => ({ ...row, requires_password: false }));
-      error = withoutPassword.error;
-
-      // `is_renewable` es la otra columna que puede faltar (bug histórico ya
-      // documentado) — si TAMBIÉN falta, se reintenta sin ninguna de las dos.
-      if (error && isSchemaCacheMissingColumnError(error)) {
-        const withoutEither = await buildServicesQuery(SELECT_COLUMNS_NO_PASSWORD_NO_RENEWABLE, variant);
-        data = ((withoutEither.data ?? []) as unknown as Array<Record<string, unknown>>).map((row) => ({ ...row, requires_password: false, is_renewable: true }));
-        error = withoutEither.error;
-      }
+    for (const step of OPTIONAL_COLUMN_STEPS) {
+      if (!result.error || !isSchemaCacheMissingColumnError(result.error)) break;
+      omitted = [...omitted, ...step.columns];
+      defaults = { ...defaults, ...step.defaults };
+      const columns = SELECT_COLUMNS.split(', ').filter((column) => !omitted.includes(column)).join(', ');
+      result = await buildServicesQuery(columns, variant);
     }
 
-    if (error) throw error;
-    cachedRows[variant] = (data as unknown as ServiceRow[]) ?? [];
+    if (result.error) throw result.error;
+    const rows = ((result.data ?? []) as unknown as Array<Record<string, unknown>>).map((row) => ({
+      ...defaults,
+      ...row,
+      promo_regular_price:
+        row.promo_regular_price === null || row.promo_regular_price === undefined ? null : Number(row.promo_regular_price),
+    }));
+    cachedRows[variant] = rows as unknown as ServiceRow[];
     cachedError[variant] = null;
+    rebuildPromoRegularPriceIndex();
   } catch (err: any) {
     console.error(`[servicesStore:${variant}] Fetch error:`, err);
     cachedError[variant] = err?.message || 'Error al cargar el catálogo';
@@ -114,6 +126,28 @@ async function fetchAndCache(variant: ServicesVariant): Promise<void> {
   } finally {
     notify();
   }
+}
+
+/** service_id -> precio regular de los servicios con promo activa, armado
+ * con ambas variantes del snapshot. */
+let promoRegularPriceById = new Map<string, number>();
+
+function rebuildPromoRegularPriceIndex() {
+  const next = new Map<string, number>();
+  (Object.keys(cachedRows) as ServicesVariant[]).forEach((variant) => {
+    (cachedRows[variant] ?? []).forEach((row) => {
+      if (row.promo_regular_price !== null && row.promo_regular_price !== undefined) {
+        next.set(row.id, row.promo_regular_price);
+      }
+    });
+  });
+  promoRegularPriceById = next;
+}
+
+/** Precio regular de un servicio si tiene una promoción de precio activa
+ * según el último snapshot (null si no tiene, o si todavía no se cargó). */
+export function getServicePromoRegularPrice(serviceId: string): number | null {
+  return promoRegularPriceById.get(serviceId) ?? null;
 }
 
 function scheduleRefetch() {

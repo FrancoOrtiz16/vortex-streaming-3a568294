@@ -57,3 +57,28 @@ export function applyResellerPriceEntry(
 
   return regularPrice;
 }
+
+/**
+ * Precio unitario que paga un reseller por un servicio de streaming,
+ * teniendo en cuenta las promociones de precio por tiempo limitado
+ * (service_price_promotions). Durante una promo, `services.price` ES el
+ * precio promo y `services.promo_regular_price` guarda el regular:
+ *
+ * - su precio de reseller normal se calcula sobre el precio REGULAR (si no,
+ *   un `discount_percent` se aplicaría encima del precio promo);
+ * - paga el precio promo, igual que el cliente particular, salvo que su
+ *   precio normal sea todavía menor — nunca paga más que un cliente.
+ *
+ * Misma regla que validate_order_total / enforce_subscription_price_on_insert
+ * / get_reseller_demo_prices (20260927000000_service_price_promotions.sql).
+ */
+export function resolveResellerUnitPrice(
+  entry: ResellerPriceOverrideRow | undefined,
+  currentPrice: number,
+  promoRegularPrice?: number | null,
+): number {
+  if (promoRegularPrice === null || promoRegularPrice === undefined || Number.isNaN(promoRegularPrice)) {
+    return applyResellerPriceEntry(entry, currentPrice);
+  }
+  return Math.min(applyResellerPriceEntry(entry, promoRegularPrice), currentPrice);
+}

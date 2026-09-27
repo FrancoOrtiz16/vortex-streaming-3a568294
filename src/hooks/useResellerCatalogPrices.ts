@@ -3,6 +3,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import type { CatalogPriceRow } from '@/components/reseller/resellerCatalogMessage';
 import { getDurationLabel } from '@/components/reseller/resellerMessageTemplates';
+import { mergeResellerPriceRows, resolveResellerUnitPrice, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
+import { fetchPromoRegularPrices } from '@/lib/servicePricePromotions';
 
 interface UseResellerCatalogPricesResult {
   rows: CatalogPriceRow[];
@@ -10,39 +12,6 @@ interface UseResellerCatalogPricesResult {
   saveSalePrice: (serviceId: string, salePrice: number | null) => Promise<boolean>;
   refresh: () => Promise<void>;
 }
-
-type PriceOverrideRow = { service_id: string | null; custom_price: number | null; discount_percent: number | null };
-
-/** Igual a la resolución de precio de reseller usada en ResellerDashboard: los
- * defaults globales se aplican primero, y el precio propio del reseller manda. */
-const resolveConfiguredPrices = (
-  basePrices: Record<string, number>,
-  defaults: PriceOverrideRow[],
-  overrides: PriceOverrideRow[],
-): Record<string, number> => {
-  const byService: Record<string, number> = { ...basePrices };
-
-  const applyRows = (rows: PriceOverrideRow[]) => {
-    rows.forEach((row) => {
-      if (!row.service_id) return;
-      if (row.custom_price !== null && row.custom_price !== undefined) {
-        byService[row.service_id] = Number(row.custom_price);
-        return;
-      }
-      if (row.discount_percent !== null && row.discount_percent !== undefined) {
-        const base = basePrices[row.service_id];
-        if (base !== undefined) {
-          byService[row.service_id] = base * (1 - Number(row.discount_percent) / 100);
-        }
-      }
-    });
-  };
-
-  applyRows(defaults);
-  applyRows(overrides);
-
-  return byService;
-};
 
 export default function useResellerCatalogPrices(): UseResellerCatalogPricesResult {
   const { user } = useAuth();
@@ -58,7 +27,7 @@ export default function useResellerCatalogPrices(): UseResellerCatalogPricesResu
 
     setLoading(true);
 
-    const [servicesRes, categoriesRes, defaultsRes, overridesRes, salePricesRes] = await Promise.all([
+    const [servicesRes, categoriesRes, defaultsRes, overridesRes, salePricesRes, promoRegularById] = await Promise.all([
       supabase
         .from('services')
         .select('id, name, category, price, sort_order, group_name, plan_type, duration_days')
@@ -71,6 +40,7 @@ export default function useResellerCatalogPrices(): UseResellerCatalogPricesResu
         .select('service_id, custom_price, discount_percent')
         .eq('reseller_id', user.id),
       supabase.from('reseller_catalog_prices').select('service_id, sale_price').eq('reseller_id', user.id),
+      fetchPromoRegularPrices(),
     ]);
 
     type ServiceRow = {
@@ -91,16 +61,21 @@ export default function useResellerCatalogPrices(): UseResellerCatalogPricesResu
       ((categoriesRes.data ?? []) as CategoryRow[]).map((category) => [category.name, category.sort_order ?? 0]),
     );
 
-    const basePrices: Record<string, number> = {};
-    services.forEach((service) => {
-      basePrices[service.id] = Number(service.price ?? 0);
-    });
-
-    const configuredPrices = resolveConfiguredPrices(
-      basePrices,
-      (defaultsRes.data ?? []) as PriceOverrideRow[],
-      (overridesRes.data ?? []) as PriceOverrideRow[],
+    // Misma resolución que el resto de la app (defaults globales, luego la
+    // fila propia del reseller, y la regla de promociones de precio) — antes
+    // esta pantalla tenía su propia copia de la lógica.
+    const mergedEntries = mergeResellerPriceRows(
+      (defaultsRes.data ?? []) as ResellerPriceOverrideRow[],
+      (overridesRes.data ?? []) as ResellerPriceOverrideRow[],
     );
+    const configuredPrices: Record<string, number> = {};
+    services.forEach((service) => {
+      configuredPrices[service.id] = resolveResellerUnitPrice(
+        mergedEntries[service.id],
+        Number(service.price ?? 0),
+        promoRegularById[service.id] ?? null,
+      );
+    });
 
     const salePriceByService = new Map<string, number>(
       ((salePricesRes.data ?? []) as SalePriceRow[]).map((row) => [row.service_id, Number(row.sale_price)]),

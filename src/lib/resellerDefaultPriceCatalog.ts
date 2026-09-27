@@ -1,6 +1,7 @@
 import { buildPriceListBlock, type CatalogPriceRow } from '@/components/reseller/resellerCatalogMessage';
 import { DEFAULT_TEMPLATES, getDurationLabel, renderMessageTemplate } from '@/components/reseller/resellerMessageTemplates';
 import type { Service } from '@/hooks/useServices';
+import { resolveResellerUnitPrice } from '@/lib/resellerPricing';
 
 export interface DefaultPriceOverride {
   custom_price: number | null;
@@ -9,16 +10,18 @@ export interface DefaultPriceOverride {
 
 /** custom_price manda si está cargado; si no, se aplica el descuento; si
  * tampoco hay, el precio de catálogo tal cual — mismo orden que ya usaba
- * ResellerPricingSection.tsx antes de este archivo. */
+ * ResellerPricingSection.tsx antes de este archivo. Durante una promoción de
+ * precio rige la misma regla que en la tienda (resolveResellerUnitPrice): el
+ * descuento se calcula sobre el precio regular y nunca supera al promo. */
 export const computeEffectivePrice = (
-  service: Pick<Service, 'price'>,
+  service: Pick<Service, 'price'> & Partial<Pick<Service, 'promo_regular_price'>>,
   override?: DefaultPriceOverride | null,
-): number => {
-  if (!override) return service.price;
-  if (override.custom_price !== null) return override.custom_price;
-  if (override.discount_percent !== null) return service.price * (1 - override.discount_percent / 100);
-  return service.price;
-};
+): number =>
+  resolveResellerUnitPrice(
+    override ? { service_id: null, ...override } : undefined,
+    service.price,
+    service.promo_regular_price ?? null,
+  );
 
 /**
  * Arma el mensaje de catálogo con el precio efectivo aplicado a los

@@ -34,6 +34,7 @@
   import { GamingResellerPricingSection } from '@/components/admin/GamingResellerPricingSection';
   import { PromoCodesSection } from '@/components/admin/PromoCodesSection';
   import { BundlePromotionsSection } from '@/components/admin/BundlePromotionsSection';
+  import { PricePromotionsSection } from '@/components/admin/PricePromotionsSection';
   import { ActivitySection } from '@/components/admin/ActivitySection';
   import { AbandonedCartsSection } from '@/components/admin/AbandonedCartsSection';
   import { PurchaseReferencesSection } from '@/components/admin/PurchaseReferencesSection';
@@ -48,7 +49,7 @@
     '/admin-access/reseller-ranking': { title: 'Ranking de Resellers', subtitle: 'Top 3 del mes por ventas nuevas', primaryAction: 'Actualizar' },
     '/admin-access/payments': { title: 'Pagos', subtitle: 'Configurar canales de pago', primaryAction: 'Nuevo método' },
     '/admin-access/promo-codes': { title: 'Códigos Promocionales', subtitle: 'Códigos de referido con descuento y crédito acumulado', primaryAction: 'Nuevo código' },
-    '/admin-access/bundle-promotions': { title: 'Promociones', subtitle: 'Si el cliente lleva un producto, ofrecele otro con descuento', primaryAction: 'Nueva promoción' },
+    '/admin-access/bundle-promotions': { title: 'Promociones', subtitle: 'Rebajas por tiempo limitado y ofertas de complemento', primaryAction: 'Nueva promoción' },
     '/admin-access/provider-costs': { title: 'Costos de Proveedor', subtitle: 'Registra lo que pagas al proveedor por cada servicio', primaryAction: 'Nuevo costo' },
     '/admin-access/providers': { title: 'Proveedores', subtitle: 'Qué te cobra cada proveedor por producto, con duración y tipo de cuenta', primaryAction: 'Nuevo proveedor' },
     '/admin-access/stock': { title: 'Stock', subtitle: 'Cuentas de proveedor y perfiles disponibles por servicio', primaryAction: 'Nueva cuenta' },
@@ -213,7 +214,7 @@
                 <Route path="reseller-pricing" element={<ResellerPricingSection />} />
                 <Route path="payments" element={<PaymentsSection />} />
                 <Route path="promo-codes" element={<PromoCodesSection />} />
-                <Route path="bundle-promotions" element={<BundlePromotionsSection />} />
+                <Route path="bundle-promotions" element={<div className="space-y-10"><PricePromotionsSection /><BundlePromotionsSection /></div>} />
                 <Route path="reviews" element={<ReviewsModerationSection />} />
                 <Route path="settings" element={<SettingsSection />} />
                 <Route path="gaming-inventory" element={<GamingInventorySection />} />

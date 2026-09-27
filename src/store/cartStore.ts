@@ -50,6 +50,8 @@ import {
 } from '@/lib/gamingPricing';
 import { releaseStockReservation } from '@/lib/shop/stockReservations';
 import { getOwnerPendingDiscount } from '@/lib/promoCodes';
+import { syncServicePromotions } from '@/lib/servicePricePromotions';
+import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 
 export interface CartItem {
   product: CartProduct;
@@ -495,7 +497,7 @@ export function clearCart() {
 // cambió", porque el servidor sí recalcula la tarifa de reseller
 // (resolveLegitimateGamingUnitPrice) y los dos números no coincidían.
 export async function refreshCartPrices(
-  getResellerPrice?: (serviceId: string, regularPrice: number) => number,
+  getResellerPrice?: (serviceId: string, currentPrice: number, promoRegularPrice?: number | null) => number,
   getResellerGamingPrice?: (gamingProductId: string, regularPrice: number) => number,
 ): Promise<boolean> {
   const refreshable = cartItems.filter(i => i.product.id);
@@ -514,10 +516,25 @@ export async function refreshCartPrices(
 
   try {
     if (streamingIds.length > 0) {
-      const { data } = await supabase.from('services').select('id, price').in('id', streamingIds);
-      (data || []).forEach((s: { id: string; price: number }) => {
-        const regularPrice = Number(s.price);
-        priceById[s.id] = getResellerPrice ? getResellerPrice(s.id, regularPrice) : regularPrice;
+      // Antes de leer el precio vigente, activa/vence las promociones de
+      // precio que ya correspondan (respaldo de pg_cron): si una venció hace
+      // segundos, el carrito se reprecia al regular acá y no en el trigger.
+      await syncServicePromotions({ force: true });
+      let { data, error } = await supabase
+        .from('services')
+        .select('id, price, promo_regular_price' as 'id, price')
+        .in('id', streamingIds);
+      // `promo_regular_price` puede no existir si la migración todavía no se corrió.
+      if (error && isSchemaCacheMissingColumnError(error)) {
+        ({ data, error } = await supabase.from('services').select('id, price').in('id', streamingIds));
+      }
+      ((data || []) as Array<{ id: string; price: number; promo_regular_price?: number | null }>).forEach((s) => {
+        const currentPrice = Number(s.price);
+        const promoRegular = s.promo_regular_price === null || s.promo_regular_price === undefined ? null : Number(s.promo_regular_price);
+        // Con promo activa, el reseller paga el menor entre el precio promo y
+        // su precio normal (resolveResellerUnitPrice); por eso se pasa el
+        // precio regular explícito, recién leído, y no el del snapshot.
+        priceById[s.id] = getResellerPrice ? getResellerPrice(s.id, currentPrice, promoRegular) : currentPrice;
       });
     }
     if (gamingIds.length > 0) {

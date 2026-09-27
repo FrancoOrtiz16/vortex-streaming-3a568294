@@ -21,6 +21,8 @@ import { ResellerMessageTemplatesDialog } from '@/components/reseller/ResellerMe
 import { ResellerGamingOrders } from '@/components/reseller/ResellerGamingOrders';
 import { launchResellerTour } from '@/components/onboarding/resellerTour';
 import { ResellerPushButton } from '@/components/reseller/ResellerPushButton';
+import { mergeResellerPriceRows, resolveResellerUnitPrice, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
+import { fetchPromoRegularPrices } from '@/lib/servicePricePromotions';
 import {
   buildTemplateContext,
   CLIENT_MESSAGE_TEMPLATE_TYPES,
@@ -292,40 +294,28 @@ const ResellerDashboard = () => {
   const loadResellerPrices = useCallback(async () => {
     if (!user?.id) return;
 
-    const [servicesRes, myPricesRes, defaultsRes] = await Promise.all([
+    const [servicesRes, myPricesRes, defaultsRes, promoRegularById] = await Promise.all([
       supabase.from('services').select('id, price'),
       supabase.from('reseller_prices').select('service_id, custom_price, discount_percent').eq('reseller_id', user.id),
       supabase.from('reseller_price_defaults').select('service_id, custom_price, discount_percent'),
+      fetchPromoRegularPrices(),
     ]);
 
-    type PriceRow = { service_id: string | null; custom_price: number | null; discount_percent: number | null };
-
+    // Los defaults globales se aplican primero; el precio propio del reseller
+    // manda; y durante una promoción de precio rige resolveResellerUnitPrice.
+    const merged = mergeResellerPriceRows(
+      (defaultsRes.data ?? []) as ResellerPriceOverrideRow[],
+      (myPricesRes.data ?? []) as ResellerPriceOverrideRow[],
+    );
     const byService: Record<string, number> = {};
-    const basePrices: Record<string, number> = {};
-
     ((servicesRes.data ?? []) as Array<{ id: string; price: number | null }>).forEach((service) => {
-      basePrices[service.id] = Number(service.price ?? 0);
+      if (!merged[service.id] && promoRegularById[service.id] === undefined) return;
+      byService[service.id] = resolveResellerUnitPrice(
+        merged[service.id],
+        Number(service.price ?? 0),
+        promoRegularById[service.id] ?? null,
+      );
     });
-
-    const applyRows = (rows: PriceRow[]) => {
-      rows.forEach((row) => {
-        if (!row.service_id) return;
-        if (row.custom_price !== null && row.custom_price !== undefined) {
-          byService[row.service_id] = Number(row.custom_price);
-          return;
-        }
-        if (row.discount_percent !== null && row.discount_percent !== undefined) {
-          const base = basePrices[row.service_id];
-          if (base !== undefined) {
-            byService[row.service_id] = base * (1 - Number(row.discount_percent) / 100);
-          }
-        }
-      });
-    };
-
-    // Los defaults globales se aplican primero; el precio propio del reseller manda.
-    applyRows((defaultsRes.data ?? []) as PriceRow[]);
-    applyRows((myPricesRes.data ?? []) as PriceRow[]);
 
     setResellerPriceByService(byService);
   }, [user?.id]);

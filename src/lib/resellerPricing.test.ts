@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyResellerPriceEntry, mergeResellerPriceRows } from './resellerPricing';
+import { applyResellerPriceEntry, mergeResellerPriceRows, resolveResellerUnitPrice } from './resellerPricing';
 import { computeBasePriceChanges } from './resellerPriceChangeNotice';
 
 describe('mergeResellerPriceRows', () => {
@@ -80,5 +80,31 @@ describe('computeBasePriceChanges', () => {
       productId: 'srv-1', previousBasePrice: 10, nextBasePrice: 12, resellerIds: ['reseller-1'],
       resellerPrices: [{ reseller_id: 'reseller-1', product_id: 'srv-1', custom_price: 7, discount_percent: null }],
     })).toEqual([]);
+  });
+});
+
+describe('resolveResellerUnitPrice', () => {
+  const pct = { service_id: 'srv-1', custom_price: null, discount_percent: 20 };
+  const fixed = { service_id: 'srv-1', custom_price: 9, discount_percent: null };
+
+  it('behaves like applyResellerPriceEntry when there is no promotion', () => {
+    expect(resolveResellerUnitPrice(pct, 10, null)).toBe(8);
+    expect(resolveResellerUnitPrice(fixed, 10)).toBe(9);
+  });
+
+  it('charges the promo price when it is lower than the normal reseller price', () => {
+    // Regular 10, promo 6: reseller 20% = 8 sobre el regular → paga 6.
+    expect(resolveResellerUnitPrice(pct, 6, 10)).toBe(6);
+    // Precio fijo 9 > promo 6 → paga 6, nunca más que el cliente.
+    expect(resolveResellerUnitPrice(fixed, 6, 10)).toBe(6);
+  });
+
+  it('keeps the normal reseller price when it is still lower than the promo', () => {
+    // Regular 10, promo 9: el 20% (8) se calcula sobre el regular, no sobre el promo.
+    expect(resolveResellerUnitPrice(pct, 9, 10)).toBe(8);
+  });
+
+  it('charges the promo price to a reseller without configured price', () => {
+    expect(resolveResellerUnitPrice(undefined, 7, 10)).toBe(7);
   });
 });

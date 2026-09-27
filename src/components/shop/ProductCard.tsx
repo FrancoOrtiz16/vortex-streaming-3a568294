@@ -49,6 +49,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatPromoEnd, promoDiscountPercent } from '@/lib/servicePricePromotions';
 
 export interface ActiveSubscriptionMatch {
   id: string;
@@ -279,6 +280,12 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
   const displayPrice = getPrice(selected.id, selected.price);
   const priceText = formatPrice(displayPrice);
+  // Promoción de precio por tiempo limitado: se muestra el regular tachado
+  // solo si quien mira está pagando el precio promo (un reseller cuyo precio
+  // normal ya es menor ve su "PRECIO RESELLER" de siempre).
+  const showPromoPrice = selected.promo_regular_price != null
+    && Math.abs(displayPrice - selected.price) < 0.005
+    && displayPrice < selected.promo_regular_price;
   const scale = (selected.image_scale ?? 100) / 100;
   const serviceName = selected.group_name || selected.name;
   const serviceStyles = getServiceStyles(serviceName, selected.color, selected.secondary_color);
@@ -836,7 +843,20 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
           </div>
         ) : (
           <div className="font-display font-bold text-2xl sm:text-2.5xl md:text-3xl mb-2 sm:mb-4">
+            {showPromoPrice && (
+              <span className="block text-xs sm:text-sm font-semibold text-[hsl(var(--foreground)/0.45)]">
+                <span className="line-through">{formatPrice(selected.promo_regular_price!)}</span>
+                <span className="ml-1.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-300 no-underline">
+                  -{promoDiscountPercent(selected.promo_regular_price!, displayPrice)}%
+                </span>
+              </span>
+            )}
             <span style={priceGlowStyle(serviceStyles.accent)}>{priceText}</span>
+            {showPromoPrice && selected.promo_ends_at && (
+              <span className="block text-[0.625rem] sm:text-xs font-medium text-emerald-300/90 mt-0.5">
+                Oferta hasta el {formatPromoEnd(selected.promo_ends_at)}
+              </span>
+            )}
           </div>
         )}
 

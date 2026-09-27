@@ -30,6 +30,10 @@ export interface Product {
   is_renewable: boolean;
   color: string | null;
   secondary_color: string | null;
+  /** Precio regular mientras hay una promoción de precio activa (`price` es
+   * el precio promo). null = sin promoción. */
+  promo_regular_price: number | null;
+  promo_ends_at: string | null;
 }
 
 const toProduct = (item: ServiceRow): Product => ({
@@ -58,6 +62,8 @@ const toProduct = (item: ServiceRow): Product => ({
   is_renewable: item.is_renewable ?? true,
   color: item.color ?? null,
   secondary_color: item.secondary_color ?? null,
+  promo_regular_price: item.promo_regular_price ?? null,
+  promo_ends_at: item.promo_ends_at ?? null,
 });
 
 const FALLBACK_PRODUCTS: Product[] = fallbackProducts.map((item) => ({
@@ -86,6 +92,8 @@ const FALLBACK_PRODUCTS: Product[] = fallbackProducts.map((item) => ({
   is_renewable: true,
   color: null,
   secondary_color: null,
+  promo_regular_price: null,
+  promo_ends_at: null,
 }));
 
 /**

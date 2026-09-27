@@ -11,6 +11,7 @@ import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 import { computeBasePriceChanges, sendResellerPriceChangePush } from '@/lib/resellerPriceChangeNotice';
+import { fetchPromoRegularPrices } from '@/lib/servicePricePromotions';
 
 type Category = {
   id: string;
@@ -46,6 +47,8 @@ const emptyService: EditableService = {
   is_renewable: true,
   color: null,
   secondary_color: null,
+  promo_regular_price: null,
+  promo_ends_at: null,
 };
 
 const DEFAULT_COLOR = '#1a6fff';
@@ -122,7 +125,16 @@ export function InventorySection() {
       toast.error('Error cargando el inventario: ' + currentError.message);
     }
 
-    setServices((data as unknown as Service[]) || []);
+    // Promociones de precio activas: mientras dure una, `price` es el precio
+    // promo y la base rechaza cambiarlo (guard_services_price_promotion).
+    const promoRegularById = await fetchPromoRegularPrices();
+    setServices(
+      ((data as unknown as Service[]) || []).map((service) => ({
+        ...service,
+        promo_regular_price: promoRegularById[service.id] ?? null,
+        promo_ends_at: null,
+      })),
+    );
     setLoading(false);
   };
 
@@ -220,7 +232,13 @@ export function InventorySection() {
       setEditing(null);
       fetchServices();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al guardar';
+      // Los errores de Supabase no son `Error` — sin esto el mensaje real
+      // (p. ej. "tiene una promoción de precio activa") se perdía.
+      const message = err instanceof Error
+        ? err.message
+        : (typeof err === 'object' && err && 'message' in err && typeof (err as { message: unknown }).message === 'string')
+          ? (err as { message: string }).message
+          : 'Error al guardar';
       toast.error(message);
     } finally {
       setSaving(false);
@@ -353,8 +371,15 @@ export function InventorySection() {
             step="0.01"
             value={editing?.price ?? 0}
             onChange={e => setEditing(prev => prev ? { ...prev, price: parseFloat(e.target.value) || 0 } : null)}
+            disabled={editing?.promo_regular_price != null}
             className={inputClass}
           />
+          {editing?.promo_regular_price != null && (
+            <p className="mt-1 text-xs text-amber-300">
+              En promoción: el precio regular es ${editing.promo_regular_price.toFixed(2)} y vuelve solo al terminar.
+              Para cambiarlo, cancelá la promoción en Promociones.
+            </p>
+          )}
         </DrawerField>
         <DrawerField label="Categoría">
           <select
@@ -756,7 +781,7 @@ export function InventorySection() {
                     </span>
                   </td>
                   <td data-l="Duración">{service.plan_type}</td>
-                  <td data-l="Precio" className="text-right tnum" style={{ color: 'var(--admin-blue)', fontWeight: 600 }}>${service.price.toFixed(2)}</td>
+                  <td data-l="Precio" className="text-right tnum" style={{ color: 'var(--admin-blue)', fontWeight: 600 }}>${service.price.toFixed(2)}{service.promo_regular_price != null && <span className="ml-1 text-xs text-amber-300" title={`Precio regular $${service.promo_regular_price.toFixed(2)}`}>promo</span>}</td>
                   <td data-l="Visible" className="text-center">
                     <button
                       type="button"

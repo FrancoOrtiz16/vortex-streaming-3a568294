@@ -5,7 +5,7 @@ import { useServices } from '@/hooks/useServices';
 import { useCurrency } from '@/context/CurrencyContext';
 import { toast } from 'sonner';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
-import { buildDefaultPriceCatalogMessage } from '@/lib/resellerDefaultPriceCatalog';
+import { buildDefaultPriceCatalogMessage, computeEffectivePrice } from '@/lib/resellerDefaultPriceCatalog';
 import { formatCurrency } from '@/lib/priceFormat';
 import { computeResellerPriceChanges, sendResellerPriceChangePush, type ResellerPriceChange } from '@/lib/resellerPriceChangeNotice';
 
@@ -96,14 +96,12 @@ export function ResellerPricingSection() {
     () =>
       services.map((service) => {
         const row = rows[service.id] ?? EMPTY_ROW;
-        const customPrice = parseNumber(row.custom_price);
-        const discountPercent = parseNumber(row.discount_percent);
-        const effectivePrice =
-          customPrice !== null
-            ? customPrice
-            : discountPercent !== null
-            ? service.price * (1 - discountPercent / 100)
-            : service.price;
+        // Pantalla de configuración: precio reseller NORMAL (sobre el precio
+        // regular), sin el recorte de una promoción de precio en curso.
+        const effectivePrice = computeEffectivePrice({ price: service.promo_regular_price ?? service.price }, {
+          custom_price: parseNumber(row.custom_price),
+          discount_percent: parseNumber(row.discount_percent),
+        });
 
         return { service, row, effectivePrice };
       }),
@@ -281,7 +279,9 @@ export function ResellerPricingSection() {
         }
 
         priceChanges = computeResellerPriceChanges({
-          products: services.map((service) => ({ id: service.id, price: service.price })),
+          // Los defaults se definen sobre el precio REGULAR: durante una
+          // promoción de precio, `price` es el promo y daría un aviso falso.
+          products: services.map((service) => ({ id: service.id, price: service.promo_regular_price ?? service.price })),
           resellerIds,
           previousDefaults,
           nextDefaults: defaultsPayload.map((payload) => ({ product_id: payload.service_id, ...payload })),
@@ -386,7 +386,12 @@ export function ResellerPricingSection() {
               serviceRows.map(({ service, row, effectivePrice }) => (
                 <tr key={service.id}>
                   <td data-l="Servicio" className="tname">{service.name}</td>
-                  <td data-l="Precio regular" className="tnum">{formatCurrency(service.price)}</td>
+                  <td data-l="Precio regular" className="tnum">
+                    {formatCurrency(service.promo_regular_price ?? service.price)}
+                    {service.promo_regular_price != null && (
+                      <span className="block text-xs text-amber-300">En promo: {formatCurrency(service.price)}</span>
+                    )}
+                  </td>
                   <td data-l="Precio para resellers">
                     <input
                       type="number"

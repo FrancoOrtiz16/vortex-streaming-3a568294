@@ -1388,6 +1388,26 @@ expone cantidades ni montos. SQL en
 `supabase/migrations/20260926010000_get_public_top_sellers.sql` — no se
 aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
 
+### 2026-09-27 — Rebajas de precio por tiempo limitado
+Tabla `service_price_promotions` (Admin → Promociones → "Rebajas por
+tiempo limitado", solo streaming). Mientras una rebaja está activa,
+`sync_service_promotions()` reemplaza `services.price` por el precio promo
+y guarda el regular en `services.promo_regular_price` (+ `promo_ends_at`);
+al vencer lo restaura. Corre por `pg_cron` cada minuto y, como respaldo, la
+tienda la llama al cargar el catálogo y antes de pagar. Guards:
+`guard_services_price_promotion` impide cambiar el precio de un servicio
+con rebaja activa (se restauraría un regular viejo) y
+`guard_service_price_promotions` limita qué se puede editar según el
+estado. `cancel_service_price_promotion()` termina una rebaja al instante.
+
+Reseller: paga el precio promo igual que el cliente, salvo que su precio
+normal (calculado sobre el precio REGULAR) sea menor. Para eso se tocaron
+`validate_order_total()`, `enforce_subscription_price_on_insert()` y
+`get_reseller_demo_prices()`; en el frontend, `resolveResellerUnitPrice()`
+en `src/lib/resellerPricing.ts`. SQL en
+`supabase/migrations/20260927000000_service_price_promotions.sql` — no se
+aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como

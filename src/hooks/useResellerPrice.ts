@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useResellerDemoMode } from '@/context/ResellerDemoModeContext';
 import useResellerDemoPrices from '@/hooks/useResellerDemoPrices';
-import { applyResellerPriceEntry, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
+import { resolveResellerUnitPrice, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
 import { getResellerPricesSnapshot, subscribeToResellerPrices } from '@/lib/shop/resellerPriceStore';
+import { getServicePromoRegularPrice } from '@/lib/shop/servicesStore';
 
 interface UseResellerPriceResult {
   isReseller: boolean;
@@ -11,7 +12,10 @@ interface UseResellerPriceResult {
    * resuelto su precio configurado — úsalo para no cobrar/mostrar de más
    * mientras tanto (ver getPrice). */
   loading: boolean;
-  getPrice: (serviceId: string, regularPrice: number) => number;
+  /** `currentPrice` es `services.price` (durante una promoción de precio,
+   * el precio promo). `promoRegularPrice` es el precio regular si hay promo
+   * activa; si no se pasa, se busca en el snapshot de servicesStore. */
+  getPrice: (serviceId: string, currentPrice: number, promoRegularPrice?: number | null) => number;
 }
 
 /**
@@ -76,9 +80,10 @@ export default function useResellerPrice(): UseResellerPriceResult {
   }, [demoMode, authLoading, user?.id, isReseller, applySnapshot]);
 
   const getPrice = useCallback(
-    (serviceId: string, regularPrice: number) => {
-      if (demoMode) return demoPriceByService[serviceId] ?? regularPrice;
-      return applyResellerPriceEntry(resellerPrices[serviceId], regularPrice);
+    (serviceId: string, currentPrice: number, promoRegularPrice?: number | null) => {
+      if (demoMode) return demoPriceByService[serviceId] ?? currentPrice;
+      const promoRegular = promoRegularPrice !== undefined ? promoRegularPrice : getServicePromoRegularPrice(serviceId);
+      return resolveResellerUnitPrice(resellerPrices[serviceId], currentPrice, promoRegular);
     },
     [demoMode, demoPriceByService, resellerPrices],
   );

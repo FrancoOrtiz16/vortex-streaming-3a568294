@@ -5,6 +5,7 @@ import { useCart } from '@/hooks/useCart';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { useResponsive } from '@/hooks/useResponsive';
 import { toast } from 'sonner';
+import { formatPromoEnd, promoDiscountPercent } from '@/lib/servicePricePromotions';
 
 interface ServiceCardProps {
   service: Service;
@@ -15,6 +16,10 @@ const ServiceCard = ({ service, index }: ServiceCardProps) => {
   const { addItem } = useCart();
   const { isReseller, getPrice } = useResellerPrice();
   const effectivePrice = getPrice(service.id, service.price);
+  // Ver ProductCard: el regular tachado solo si se está pagando el precio promo.
+  const showPromoPrice = service.promo_regular_price != null
+    && Math.abs(effectivePrice - service.price) < 0.005
+    && effectivePrice < service.promo_regular_price;
 
   const handleAdd = () => {
     addItem({
@@ -74,9 +79,22 @@ const ServiceCard = ({ service, index }: ServiceCardProps) => {
           {service.description}
         </p>
 
+        {showPromoPrice && (
+          <div className="text-xs font-semibold text-muted-foreground">
+            <span className="line-through">${service.promo_regular_price!.toFixed(2)}</span>
+            <span className="ml-1.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-300">
+              -{promoDiscountPercent(service.promo_regular_price!, effectivePrice)}%
+            </span>
+          </div>
+        )}
         <div className="font-display font-bold text-3xl mb-2 neon-text">
           ${effectivePrice.toFixed(2)}
         </div>
+        {showPromoPrice && service.promo_ends_at && (
+          <div className="text-[11px] font-medium text-emerald-300/90 -mt-1 mb-3">
+            Oferta hasta el {formatPromoEnd(service.promo_ends_at)}
+          </div>
+        )}
 
         {isReseller && effectivePrice !== service.price && (
           <div className="text-[11px] font-semibold text-purple-300 uppercase tracking-[0.2em] mb-3">
