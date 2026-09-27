@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useResellerDemoMode } from '@/context/ResellerDemoModeContext';
 import useResellerDemoPrices from '@/hooks/useResellerDemoPrices';
-import { resolveResellerUnitPrice, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
+import { applyResellerPriceEntry, resolveResellerUnitPrice, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
 import { getResellerPricesSnapshot, subscribeToResellerPrices } from '@/lib/shop/resellerPriceStore';
 import { getServicePromoRegularPrice } from '@/lib/shop/servicesStore';
 
@@ -16,6 +16,11 @@ interface UseResellerPriceResult {
    * el precio promo). `promoRegularPrice` es el precio regular si hay promo
    * activa; si no se pasa, se busca en el snapshot de servicesStore. */
   getPrice: (serviceId: string, currentPrice: number, promoRegularPrice?: number | null) => number;
+  /** Lo que pagaría ESTA persona si no hubiera rebaja: el precio regular
+   * público para un cliente; su precio de reseller normal para un reseller.
+   * Es la base del precio tachado y del "-X%" — contra el regular público,
+   * un reseller veía un % que no era su ahorro real. */
+  getPriceWithoutPromo: (serviceId: string, currentPrice: number, promoRegularPrice?: number | null) => number;
 }
 
 /**
@@ -88,7 +93,19 @@ export default function useResellerPrice(): UseResellerPriceResult {
     [demoMode, demoPriceByService, resellerPrices],
   );
 
+  const getPriceWithoutPromo = useCallback(
+    (serviceId: string, currentPrice: number, promoRegularPrice?: number | null) => {
+      // Modo demo: la RPC no expone el precio normal del reseller, así que
+      // no se muestra rebaja (tachado = precio actual).
+      if (demoMode) return demoPriceByService[serviceId] ?? currentPrice;
+      const promoRegular = promoRegularPrice !== undefined ? promoRegularPrice : getServicePromoRegularPrice(serviceId);
+      return applyResellerPriceEntry(resellerPrices[serviceId], promoRegular ?? currentPrice);
+    },
+    [demoMode, demoPriceByService, resellerPrices],
+  );
+
   return {
+    getPriceWithoutPromo,
     isReseller: demoMode ? true : isReseller,
     loading: demoMode ? demoLoading : (authLoading || pricesLoading),
     getPrice,

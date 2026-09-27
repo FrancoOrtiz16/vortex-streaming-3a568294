@@ -81,6 +81,15 @@ export async function fetchPromoRegularPrices(): Promise<Record<string, number>>
   }
 }
 
+/**
+ * ¿Hay que mostrar la rebaja a quien mira? Compara lo que paga ahora contra
+ * lo que pagaría sin rebaja (useResellerPrice().getPriceWithoutPromo). Un
+ * reseller cuyo precio normal ya era menor que el promo no ve rebaja.
+ */
+export function isPromoSaving(priceWithoutPromo: number, currentPrice: number): boolean {
+  return priceWithoutPromo - currentPrice > 0.005;
+}
+
 /** Porcentaje de rebaja redondeado, para el badge "-X%". */
 export function promoDiscountPercent(regularPrice: number, promoPrice: number): number {
   if (!(regularPrice > 0) || !(promoPrice < regularPrice)) return 0;

@@ -7,7 +7,7 @@ import { useTopSellingServiceIds } from '@/hooks/useTopSellingServiceIds';
 import { useCurrency } from '@/context/CurrencyContext';
 import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import PromoCountdownBadge from '@/components/shop/PromoCountdownBadge';
-import { promoDiscountPercent } from '@/lib/servicePricePromotions';
+import { isPromoSaving, promoDiscountPercent } from '@/lib/servicePricePromotions';
 
 const Stat = ({ value, label }: { value: string; label: string }) => (
   <div>
@@ -88,7 +88,7 @@ const HeroSection = () => {
 
   const { products, loading } = useProducts();
   const topSellingIds = useTopSellingServiceIds(3);
-  const { getPrice } = useResellerPrice();
+  const { getPrice, getPriceWithoutPromo } = useResellerPrice();
   const { convertToVES, formatMoney } = useCurrency();
 
   const [now, setNow] = useState(() => new Date());
@@ -215,11 +215,10 @@ const HeroSection = () => {
                   const styles = getServiceStyles(serviceName);
                   const displayPrice = getPrice(p.id, p.price);
                   const ves = convertToVES(displayPrice);
-                  // Rebaja por tiempo limitado: distintivo con reloj solo si
-                  // quien mira paga el precio promo (misma regla que ProductCard).
-                  const onPromo = p.promo_regular_price != null
-                    && Math.abs(displayPrice - p.price) < 0.005
-                    && displayPrice < p.promo_regular_price;
+                  // Rebaja por tiempo limitado: tachado y "-X%" contra lo que
+                  // quien mira pagaría sin la rebaja (misma regla que ProductCard).
+                  const priceBeforePromo = getPriceWithoutPromo(p.id, p.price, p.promo_regular_price ?? null);
+                  const onPromo = p.promo_regular_price != null && isPromoSaving(priceBeforePromo, displayPrice);
                   // color del precio usa el acento del servicio
                   const priceColor = styles.accent;
                   // la letra inicial
@@ -248,11 +247,11 @@ const HeroSection = () => {
                       promo={onPromo ? (
                         <PromoCountdownBadge
                           endsAt={p.promo_ends_at}
-                          discountPercent={promoDiscountPercent(p.promo_regular_price!, displayPrice)}
+                          discountPercent={promoDiscountPercent(priceBeforePromo, displayPrice)}
                           showLabel={false}
                         />
                       ) : undefined}
-                      priceBefore={onPromo ? `$${p.promo_regular_price!.toFixed(2)}` : undefined}
+                      priceBefore={onPromo ? `$${priceBeforePromo.toFixed(2)}` : undefined}
                       price={`$${displayPrice.toFixed(2)}`}
                       priceSmall={formatMoney(ves, 'VES')}
                     />

@@ -49,7 +49,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatPromoEndShort, promoDiscountPercent } from '@/lib/servicePricePromotions';
+import { formatPromoEndShort, isPromoSaving, promoDiscountPercent } from '@/lib/servicePricePromotions';
 import PromoCountdownBadge from '@/components/shop/PromoCountdownBadge';
 
 export interface ActiveSubscriptionMatch {
@@ -253,7 +253,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     : [];
   const useTierAxis = variantsForActiveType.length > 1 && variantsForActiveType.every(v => !!v.tier_name);
 
-  const { isReseller, getPrice } = useResellerPrice();
+  const { isReseller, getPrice, getPriceWithoutPromo } = useResellerPrice();
   const purchasableVariants = allHaveAccountType
     ? variants!.filter(v => !(v.account_type && isProfileAccountType(v.account_type) && isNameOutOfStock(v.name)))
     : [];
@@ -284,22 +284,26 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   // Promoción de precio por tiempo limitado: se muestra el regular tachado
   // solo si quien mira está pagando el precio promo (un reseller cuyo precio
   // normal ya es menor ve su "PRECIO RESELLER" de siempre).
-  const showPromoPrice = selected.promo_regular_price != null
-    && Math.abs(displayPrice - selected.price) < 0.005
-    && displayPrice < selected.promo_regular_price;
+  // Rebaja por tiempo limitado: el tachado y el "-X%" se calculan contra lo
+  // que ESTA persona pagaría sin la rebaja (cliente: regular público;
+  // reseller: su precio normal). Contra el regular público, un reseller veía
+  // un % que no era su ahorro real.
+  const priceBeforePromo = getPriceWithoutPromo(selected.id, selected.price, selected.promo_regular_price ?? null);
+  const showPromoPrice = selected.promo_regular_price != null && isPromoSaving(priceBeforePromo, displayPrice);
   // Distintivo con reloj: en tarjetas de un plan, el plan seleccionado; en
   // tarjetas "Desde" (varios planes), cualquier plan en rebaja — se muestra
   // el mayor % y el fin más cercano.
   const promoBadge = (() => {
     const candidates = allHaveAccountType ? variants! : [selected];
-    const onPromo = candidates.filter((v) => {
-      if (v.promo_regular_price == null) return false;
-      const price = getPrice(v.id, v.price);
-      return Math.abs(price - v.price) < 0.005 && price < v.promo_regular_price;
+    const onPromo = candidates.flatMap((v) => {
+      if (v.promo_regular_price == null) return [];
+      const now = getPrice(v.id, v.price, v.promo_regular_price);
+      const before = getPriceWithoutPromo(v.id, v.price, v.promo_regular_price);
+      return isPromoSaving(before, now) ? [{ v, pct: promoDiscountPercent(before, now) }] : [];
     });
     if (onPromo.length === 0) return null;
-    const pct = Math.max(...onPromo.map((v) => promoDiscountPercent(v.promo_regular_price!, v.price)));
-    const ends = onPromo.map((v) => v.promo_ends_at).filter((e): e is string => Boolean(e)).sort();
+    const pct = Math.max(...onPromo.map((o) => o.pct));
+    const ends = onPromo.map((o) => o.v.promo_ends_at).filter((e): e is string => Boolean(e)).sort();
     return { pct, endsAt: ends[0] ?? null };
   })();
   const scale = (selected.image_scale ?? 100) / 100;
@@ -871,7 +875,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
             )}
             {showPromoPrice && (
               <span className="block text-xs sm:text-sm font-semibold text-[hsl(var(--foreground)/0.45)] line-through">
-                {formatPrice(selected.promo_regular_price!)}
+                {formatPrice(priceBeforePromo)}
               </span>
             )}
             <span style={priceGlowStyle(serviceStyles.accent)}>{priceText}</span>

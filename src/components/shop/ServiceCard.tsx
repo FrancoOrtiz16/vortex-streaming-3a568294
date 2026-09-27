@@ -5,7 +5,7 @@ import { useCart } from '@/hooks/useCart';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { useResponsive } from '@/hooks/useResponsive';
 import { toast } from 'sonner';
-import { formatPromoEndShort, promoDiscountPercent } from '@/lib/servicePricePromotions';
+import { formatPromoEndShort, isPromoSaving, promoDiscountPercent } from '@/lib/servicePricePromotions';
 import PromoCountdownBadge from '@/components/shop/PromoCountdownBadge';
 
 interface ServiceCardProps {
@@ -15,12 +15,12 @@ interface ServiceCardProps {
 
 const ServiceCard = ({ service, index }: ServiceCardProps) => {
   const { addItem } = useCart();
-  const { isReseller, getPrice } = useResellerPrice();
+  const { isReseller, getPrice, getPriceWithoutPromo } = useResellerPrice();
   const effectivePrice = getPrice(service.id, service.price);
-  // Ver ProductCard: el regular tachado solo si se está pagando el precio promo.
-  const showPromoPrice = service.promo_regular_price != null
-    && Math.abs(effectivePrice - service.price) < 0.005
-    && effectivePrice < service.promo_regular_price;
+  // Ver ProductCard: tachado y "-X%" contra lo que ESTA persona pagaría sin
+  // la rebaja (el reseller, contra su propio precio normal).
+  const priceBeforePromo = getPriceWithoutPromo(service.id, service.price, service.promo_regular_price ?? null);
+  const showPromoPrice = service.promo_regular_price != null && isPromoSaving(priceBeforePromo, effectivePrice);
 
   const handleAdd = () => {
     addItem({
@@ -84,13 +84,13 @@ const ServiceCard = ({ service, index }: ServiceCardProps) => {
           <div className="flex justify-center mb-1">
             <PromoCountdownBadge
               endsAt={service.promo_ends_at}
-              discountPercent={promoDiscountPercent(service.promo_regular_price!, effectivePrice)}
+              discountPercent={promoDiscountPercent(priceBeforePromo, effectivePrice)}
             />
           </div>
         )}
         {showPromoPrice && (
           <div className="text-xs font-semibold text-muted-foreground line-through">
-            ${service.promo_regular_price!.toFixed(2)}
+            ${priceBeforePromo.toFixed(2)}
           </div>
         )}
         <div className="font-display font-bold text-3xl mb-2 neon-text">
