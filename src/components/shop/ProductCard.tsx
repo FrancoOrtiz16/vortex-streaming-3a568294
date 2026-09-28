@@ -763,7 +763,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
       )}
 
       {cardFullyOutOfStock && (
-        <span className="absolute left-2 top-2 z-10 rounded-full bg-slate-500/80 px-2 py-1 text-[0.625rem] font-semibold uppercase tracking-[0.18em] text-slate-100 sm:left-3 sm:top-3">
+        <span className="absolute left-2 top-2 z-10 rounded-full bg-slate-600/90 px-2 py-0.5 sm:py-1 text-[0.5625rem] sm:text-[0.625rem] font-semibold uppercase tracking-wide sm:tracking-[0.18em] text-slate-100 sm:left-3 sm:top-3">
           Agotado
         </span>
       )}
@@ -784,7 +784,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
       </div>
 
       <div className="px-3 sm:px-4 md:px-5 pb-3 sm:pb-4 md:pb-5 flex flex-col flex-1 text-center">
-        <h3 className="font-display font-bold text-sm sm:text-base md:text-lg text-foreground mb-0.5 line-clamp-2">
+        <h3 className="font-display font-bold text-sm sm:text-base md:text-lg text-foreground mb-0.5 [text-wrap:balance]">
           {allHaveAccountType ? (product.group_name || product.name) : selected.name}
         </h3>
         <p className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-4">
@@ -805,17 +805,21 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
               return (
                 <div
                   key={type}
-                  className="flex items-center justify-between rounded-lg border px-2.5 py-1.5"
+                  // flex-wrap + whitespace-nowrap: en tarjetas angostas el precio
+                  // baja entero a su propio renglón en vez de partir "1 / Pantalla"
+                  // o "Desde / $2.50" palabra por palabra.
+                  className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 rounded-lg border px-2.5 py-1.5 text-left"
                   style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(255,255,255,0.03)' }}
                 >
-                  <span className="text-[0.6875rem] sm:text-xs text-white/85">{type}</span>
+                  <span className="whitespace-nowrap text-[0.6875rem] sm:text-xs text-white/85">{type}</span>
                   {typeOutOfStock ? (
-                    <span className="text-[0.625rem] sm:text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400">
+                    <span className="ml-auto whitespace-nowrap text-[0.625rem] sm:text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400">
                       Agotado
                     </span>
                   ) : (
-                    <span className="text-[0.6875rem] sm:text-xs font-medium" style={priceGlowStyle(serviceStyles.accent)}>
-                      {hasMultiple ? `Desde ${formatPrice(cheapestOfType)}` : formatPrice(cheapestOfType)}
+                    <span className="ml-auto whitespace-nowrap text-[0.6875rem] sm:text-xs font-medium" style={priceGlowStyle(serviceStyles.accent)}>
+                      {hasMultiple && <span className="mr-0.5 text-[0.625rem] opacity-70">desde</span>}
+                      {formatPrice(cheapestOfType)}
                     </span>
                   )}
                 </div>
@@ -846,10 +850,15 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
           <p className="text-[0.625rem] sm:text-xs text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-4">{selected.plan_type}</p>
         )}
 
+        {/* Descripción completa: con line-clamp + flex-1 la caja crecía y el
+            texto seguía pintándose después del "…" (quedaban frases cortadas
+            a la mitad). El espacio sobrante lo toma el contenedor, no el texto. */}
         {!allHaveAccountType && (
-          <p className="text-[0.6875rem] sm:text-sm md:text-sm text-[hsl(var(--foreground)/0.55)] mb-2 sm:mb-4 line-clamp-2 flex-1">
-            {selected.description}
-          </p>
+          <div className="flex-1 mb-2 sm:mb-4">
+            <p className="text-[0.6875rem] sm:text-sm md:text-sm leading-snug text-[hsl(var(--foreground)/0.55)] [text-wrap:pretty]">
+              {selected.description}
+            </p>
+          </div>
         )}
 
         {allHaveAccountType ? (

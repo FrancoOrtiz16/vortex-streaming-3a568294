@@ -76,9 +76,11 @@ const ServiceCard = ({ service, index }: ServiceCardProps) => {
           {service.plan_type}
         </p>
 
-        <p className="text-xs text-muted-foreground mb-4 line-clamp-2 flex-1">
-          {service.description}
-        </p>
+        <div className="flex-1 mb-4">
+          <p className="text-xs leading-snug text-muted-foreground [text-wrap:pretty]">
+            {service.description}
+          </p>
+        </div>
 
         {showPromoPrice && (
           <div className="flex justify-center mb-1">

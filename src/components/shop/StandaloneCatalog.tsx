@@ -618,13 +618,20 @@ const StandaloneCatalog: React.FC = () => {
           <div className="mb-10 rounded-[32px] border border-white/10 bg-gradient-to-br from-slate-950 via-[#090a11] to-[#11131d] px-6 py-6 shadow-[0_35px_65px_-28px_rgba(0,0,0,0.45)] sm:px-8 sm:py-8">
             <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
               <div className="max-w-5xl">
-                <div className="flex flex-wrap items-center gap-3 text-sm text-slate-400 mb-3">
-                  <span className="uppercase tracking-[0.36em]">Catálogo en tiempo real</span>
+                {/* En celular el espaciado ancho partía "CATÁLOGO EN TIEMPO REAL"
+                    letra por letra en varias líneas, y la fecha completa se cortaba
+                    a mitad: ahora cada pieza queda entera y la fecha solo aparece
+                    desde tablet (el "hace X" ya dice lo mismo). */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-slate-400 mb-3">
+                  <span className="whitespace-nowrap uppercase tracking-[0.2em] sm:tracking-[0.36em]">Catálogo en tiempo real</span>
                   <span className="inline-flex h-2 w-2 rounded-full bg-blue-500" />
-                  <span>
-                    {lastUpdated
-                      ? `Actualizado ${formatRelativeTime(lastUpdated)} — ${lastUpdated.toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' })}`
-                      : 'Actualizando...'}
+                  <span className="whitespace-nowrap">
+                    {lastUpdated ? `Actualizado ${formatRelativeTime(lastUpdated)}` : 'Actualizando...'}
+                    {lastUpdated && (
+                      <span className="hidden sm:inline">
+                        {` — ${lastUpdated.toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' })}`}
+                      </span>
+                    )}
                   </span>
                 </div>
                 <h2 className="font-display text-3xl font-bold text-white sm:text-5xl lg:text-6xl leading-tight">
