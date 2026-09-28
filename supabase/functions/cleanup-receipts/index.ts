@@ -18,6 +18,7 @@ import { corsHeaders } from '../_shared/cors.ts';
 declare const Deno: any;
 
 const BUCKET = 'receipts';
+const RETENTION_DAYS = 30;
 const BATCH_SIZE = 500;
 // Tope por corrida para no pasarse del tiempo máximo de la Edge Function;
 // lo que quede se borra en la corrida del día siguiente.
