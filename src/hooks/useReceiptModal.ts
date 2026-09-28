@@ -115,30 +115,36 @@ export function useReceiptModal() {
     try {
       let receiptUrl: string | null = null;
 
+      // Primero el comprobante MÁS RECIENTE de payment_history: una
+      // renovación deja su comprobante nuevo solo ahí (submitOrder.ts), y
+      // subscriptions.receipt_url se queda con el de la compra original —
+      // leer esa columna primero mostraba siempre el comprobante viejo.
+      // Misma regla que usa receipts_cleanup_candidates() en la base para
+      // decidir cuál comprobante de una suscripción activa no se borra.
       if (subscriptionId) {
-        const { data: subData, error: subError } = await supabase
-          .from('subscriptions')
+        const { data: phBySub } = await supabase
+          .from('payment_history')
           .select('receipt_url')
-          .eq('id', subscriptionId)
-          .maybeSingle();
+          .eq('subscription_id', subscriptionId)
+          .neq('receipt_url', null)
+          .order('created_at', { ascending: false })
+          .limit(1);
 
-        if (!subError && subData?.receipt_url) {
-          receiptUrl = subData.receipt_url;
+        if (phBySub?.[0]?.receipt_url) {
+          receiptUrl = phBySub[0].receipt_url;
         }
       }
 
       if (!receiptUrl) {
         if (subscriptionId) {
-          const { data: phBySub } = await supabase
-            .from('payment_history')
+          const { data: subData, error: subError } = await supabase
+            .from('subscriptions')
             .select('receipt_url')
-            .eq('subscription_id', subscriptionId)
-            .neq('receipt_url', null)
-            .order('created_at', { ascending: false })
-            .limit(1);
+            .eq('id', subscriptionId)
+            .maybeSingle();
 
-          if (phBySub?.[0]?.receipt_url) {
-            receiptUrl = phBySub[0].receipt_url;
+          if (!subError && subData?.receipt_url) {
+            receiptUrl = subData.receipt_url;
           }
         }
 

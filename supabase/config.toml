@@ -5,3 +5,7 @@ project_id = "qxmecegqnapcjlchjqld"
 # Binance Pay (ver supabase/functions/_shared/binancePay.ts).
 [functions.binance-pay-webhook]
 verify_jwt = false
+# La llama pg_cron (job `cleanup-receipts`) sin JWT de usuario — la función
+# valida el secreto compartido x-push-trigger-secret (ver su index.ts).
+[functions.cleanup-receipts]
+verify_jwt = false
