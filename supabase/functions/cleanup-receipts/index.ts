@@ -18,6 +18,7 @@ import { corsHeaders } from '../_shared/cors.ts';
 declare const Deno: any;
 
 const BUCKET = 'receipts';
+const RETENTION_DAYS = 30;
 const BATCH_SIZE = 500;
 // Tope por corrida para no pasarse del tiempo máximo de la Edge Function;
 // lo que quede se borra en la corrida del día siguiente.
@@ -56,7 +57,10 @@ Deno.serve(async (req: Request) => {
     const dryRun = new URL(req.url).searchParams.get('dry_run') === '1';
 
     if (dryRun) {
-      const { data, error } = await admin.rpc('receipts_cleanup_candidates', { p_limit: 1000 });
+      const { data, error } = await admin.rpc('receipts_cleanup_candidates', {
+        p_retention_days: RETENTION_DAYS,
+        p_limit: 1000,
+      });
       if (error) throw error;
       return json({ dry_run: true, would_delete: (data ?? []).length, files: data ?? [] });
     }
@@ -66,6 +70,7 @@ Deno.serve(async (req: Request) => {
 
     for (let batch = 0; batch < MAX_BATCHES; batch++) {
       const { data: candidates, error: candidatesError } = await admin.rpc('receipts_cleanup_candidates', {
+        p_retention_days: RETENTION_DAYS,
         p_limit: BATCH_SIZE,
       });
       if (candidatesError) throw candidatesError;
