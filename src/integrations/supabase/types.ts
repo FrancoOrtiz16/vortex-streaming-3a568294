@@ -270,7 +270,7 @@ export type Database = {
           owner_id?: string | null
           subtotal?: number
           updated_at?: string
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: [
           {
@@ -1664,6 +1664,59 @@ export type Database = {
           },
         ]
       }
+      service_price_promotions: {
+        Row: {
+          activated_at: string | null
+          created_at: string
+          created_by: string | null
+          ends_at: string
+          finished_at: string | null
+          id: string
+          label: string | null
+          promo_price: number
+          regular_price: number | null
+          service_id: string
+          starts_at: string
+          status: string
+        }
+        Insert: {
+          activated_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          ends_at: string
+          finished_at?: string | null
+          id?: string
+          label?: string | null
+          promo_price: number
+          regular_price?: number | null
+          service_id: string
+          starts_at?: string
+          status?: string
+        }
+        Update: {
+          activated_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          ends_at?: string
+          finished_at?: string | null
+          id?: string
+          label?: string | null
+          promo_price?: number
+          regular_price?: number | null
+          service_id?: string
+          starts_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_price_promotions_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       service_reviews: {
         Row: {
           comment: string | null
@@ -1730,6 +1783,8 @@ export type Database = {
           plan_badge: string | null
           plan_type: string
           price: number
+          promo_ends_at: string | null
+          promo_regular_price: number | null
           quality_label: string | null
           requires_email: boolean
           requires_password: boolean
@@ -1760,6 +1815,8 @@ export type Database = {
           plan_badge?: string | null
           plan_type?: string
           price?: number
+          promo_ends_at?: string | null
+          promo_regular_price?: number | null
           quality_label?: string | null
           requires_email?: boolean
           requires_password?: boolean
@@ -1790,6 +1847,8 @@ export type Database = {
           plan_badge?: string | null
           plan_type?: string
           price?: number
+          promo_ends_at?: string | null
+          promo_regular_price?: number | null
           quality_label?: string | null
           requires_email?: boolean
           requires_password?: boolean
@@ -2025,6 +2084,10 @@ export type Database = {
       }
     }
     Functions: {
+      _end_service_price_promotion: {
+        Args: { _final_status: string; _promo_id: string }
+        Returns: undefined
+      }
       _try_decrypt_legacy: {
         Args: { key: string; val: string }
         Returns: string
@@ -2036,6 +2099,10 @@ export type Database = {
           p_uses_count: number
         }
         Returns: number
+      }
+      cancel_service_price_promotion: {
+        Args: { _promo_id: string }
+        Returns: undefined
       }
       check_and_increment_rate_limit: {
         Args: { _key: string; _max_count: number; _window_seconds: number }
@@ -2318,6 +2385,10 @@ export type Database = {
         Args: { p_account_id: string }
         Returns: number
       }
+      save_cart_snapshot: {
+        Args: { p_guest_id?: string; p_items: Json; p_subtotal: number }
+        Returns: undefined
+      }
       set_combo_item_credentials: {
         Args: {
           _credential_email: string
@@ -2338,6 +2409,7 @@ export type Database = {
         Args: { _comment: string; _rating: number; _service_id: string }
         Returns: string
       }
+      sync_service_promotions: { Args: never; Returns: undefined }
       upsert_provider_account:
         | {
             Args: {
