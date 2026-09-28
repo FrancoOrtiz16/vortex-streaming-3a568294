@@ -2357,6 +2357,18 @@ export type Database = {
           valid: boolean
         }[]
       }
+      receipt_storage_path: { Args: { p_url: string }; Returns: string }
+      receipts_cleanup_candidates: {
+        Args: { p_limit?: number; p_retention_days?: number }
+        Returns: {
+          created_at: string
+          name: string
+        }[]
+      }
+      receipts_cleanup_clear_references: {
+        Args: { p_names: string[] }
+        Returns: number
+      }
       redeem_promo_code: {
         Args: {
           p_cart_item_count: number
