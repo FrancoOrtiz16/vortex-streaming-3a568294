@@ -351,6 +351,7 @@ export type Database = {
           created_at: string | null
           credential_email: string | null
           credential_password: string | null
+          credentials_changed_at: string | null
           id: string
           profile_name: string | null
           profile_pin: string | null
@@ -366,6 +367,7 @@ export type Database = {
           created_at?: string | null
           credential_email?: string | null
           credential_password?: string | null
+          credentials_changed_at?: string | null
           id?: string
           profile_name?: string | null
           profile_pin?: string | null
@@ -381,6 +383,7 @@ export type Database = {
           created_at?: string | null
           credential_email?: string | null
           credential_password?: string | null
+          credentials_changed_at?: string | null
           id?: string
           profile_name?: string | null
           profile_pin?: string | null
@@ -953,6 +956,8 @@ export type Database = {
           promo_code_id: string | null
           promo_discount_percentage: number | null
           receipt_url: string | null
+          renewal_days: number | null
+          renewal_service_id: string | null
           status: string
           subscription_id: string | null
           updated_at: string
@@ -970,6 +975,8 @@ export type Database = {
           promo_code_id?: string | null
           promo_discount_percentage?: number | null
           receipt_url?: string | null
+          renewal_days?: number | null
+          renewal_service_id?: string | null
           status?: string
           subscription_id?: string | null
           updated_at?: string
@@ -987,6 +994,8 @@ export type Database = {
           promo_code_id?: string | null
           promo_discount_percentage?: number | null
           receipt_url?: string | null
+          renewal_days?: number | null
+          renewal_service_id?: string | null
           status?: string
           subscription_id?: string | null
           updated_at?: string
@@ -1005,6 +1014,13 @@ export type Database = {
             columns: ["promo_code_id"]
             isOneToOne: false
             referencedRelation: "promo_codes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_history_renewal_service_id_fkey"
+            columns: ["renewal_service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
             referencedColumns: ["id"]
           },
         ]
@@ -2062,6 +2078,90 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_bot_config: {
+        Row: {
+          id: number
+          secret_hash: string
+          updated_at: string
+        }
+        Insert: {
+          id?: number
+          secret_hash: string
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          secret_hash?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      whatsapp_opt_outs: {
+        Row: {
+          created_at: string
+          phone: string
+        }
+        Insert: {
+          created_at?: string
+          phone: string
+        }
+        Update: {
+          created_at?: string
+          phone?: string
+        }
+        Relationships: []
+      }
+      whatsapp_outbox: {
+        Row: {
+          attempts: number
+          body: string
+          claimed_at: string | null
+          created_at: string
+          id: string
+          kind: string
+          last_error: string | null
+          phone: string
+          scheduled_for: string
+          sent_at: string | null
+          status: string
+          subscription_ids: string[]
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          attempts?: number
+          body: string
+          claimed_at?: string | null
+          created_at?: string
+          id?: string
+          kind: string
+          last_error?: string | null
+          phone: string
+          scheduled_for: string
+          sent_at?: string | null
+          status?: string
+          subscription_ids?: string[]
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          attempts?: number
+          body?: string
+          claimed_at?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          last_error?: string | null
+          phone?: string
+          scheduled_for?: string
+          sent_at?: string | null
+          status?: string
+          subscription_ids?: string[]
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       abandoned_carts_view: {
@@ -2092,6 +2192,19 @@ export type Database = {
         Args: { key: string; val: string }
         Returns: string
       }
+      _whatsapp_bot_check_secret: {
+        Args: { p_secret: string }
+        Returns: undefined
+      }
+      _whatsapp_bot_pause: { Args: { p_reason: string }; Returns: undefined }
+      _whatsapp_bot_set_setting: {
+        Args: { p_key: string; p_value: string }
+        Returns: undefined
+      }
+      _whatsapp_bot_setting: {
+        Args: { p_default: string; p_key: string }
+        Returns: string
+      }
       admin_set_promo_uses: {
         Args: {
           p_promo_code_id: string
@@ -2118,6 +2231,7 @@ export type Database = {
         Args: { target_user_id: string }
         Returns: undefined
       }
+      enqueue_whatsapp_renewal_reminders: { Args: never; Returns: number }
       find_subscription_by_code: {
         Args: { p_code: string }
         Returns: {
@@ -2287,6 +2401,17 @@ export type Database = {
           service_sort_order: number
         }[]
       }
+      get_reseller_ranking: {
+        Args: { p_end: string; p_limit?: number; p_start: string }
+        Returns: {
+          display_name: string
+          is_me: boolean
+          rank_position: number
+          revenue: number
+          sales_count: number
+          user_id: string
+        }[]
+      }
       get_subscription_cost_batch: {
         Args: { p_subscription_ids: string[] }
         Returns: {
@@ -2343,7 +2468,20 @@ export type Database = {
       }
       is_email_domain_blocked: { Args: { p_email: string }; Returns: boolean }
       is_maintenance_mode: { Args: never; Returns: boolean }
+      is_renewal_plan_variant: {
+        Args: {
+          p_base_service_id: string
+          p_candidate_id: string
+          p_days: number
+        }
+        Returns: boolean
+      }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      normalize_whatsapp_phone: { Args: { p_raw: string }; Returns: string }
+      plan_type_days: {
+        Args: { p_duration_days: number; p_plan_type: string }
+        Returns: number
+      }
       preview_promo_code: {
         Args: {
           p_cart_item_count: number
@@ -2388,6 +2526,10 @@ export type Database = {
       release_stock_reservation: {
         Args: { p_service_name_key: string }
         Returns: undefined
+      }
+      renewal_plan_variant: {
+        Args: { p_base_service_id: string; p_days: number }
+        Returns: string
       }
       reset_user_password: {
         Args: { new_password: string; target_user_id: string }
@@ -2450,6 +2592,33 @@ export type Database = {
             }
             Returns: string
           }
+      whatsapp_bot_claim: {
+        Args: { p_secret: string }
+        Returns: {
+          body: string
+          id: string
+          phone: string
+        }[]
+      }
+      whatsapp_bot_heartbeat: {
+        Args: { p_connection: string; p_secret: string }
+        Returns: Json
+      }
+      whatsapp_bot_opt_out: {
+        Args: { p_phone: string; p_secret: string }
+        Returns: undefined
+      }
+      whatsapp_bot_report: {
+        Args: {
+          p_error?: string
+          p_id: string
+          p_ok: boolean
+          p_permanent?: boolean
+          p_secret: string
+        }
+        Returns: undefined
+      }
+      whatsapp_bot_rotate_secret: { Args: never; Returns: string }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user" | "reseller"
