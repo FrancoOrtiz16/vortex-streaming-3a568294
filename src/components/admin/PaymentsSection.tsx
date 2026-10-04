@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Bitcoin, CreditCard, Plus, Trash2, Pencil, Smartphone, ArrowUp, ArrowDown, Power } from 'lucide-react';
+import { Bitcoin, CreditCard, Plus, Trash2, Pencil, Smartphone, ArrowUp, ArrowDown, Power, Copy } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
@@ -12,6 +12,7 @@ import {
   type StructuredPaymentFields,
 } from '@/lib/paymentDetailsParser';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
+import { buildPaymentMethodMessage } from '@/lib/paymentMethodMessage';
 
 type PaymentMethod = Tables<'payment_methods'>;
 
@@ -29,6 +30,16 @@ const getMethodColor = (type: string) => {
   if (/nequi/i.test(type)) return '#e040fb';
   if (/pago\s*móvil|pago\s*movil/i.test(type)) return '#22c55e';
   return '#1a6fff';
+};
+
+const handleCopyMessage = async (m: PaymentMethod) => {
+  try {
+    await navigator.clipboard.writeText(buildPaymentMethodMessage(m));
+    toast.success(`Mensaje de ${m.method_name} copiado. Completá el monto antes de enviarlo.`);
+  } catch (error) {
+    console.error('[PaymentsSection] Clipboard copy failed:', error);
+    toast.error('No se pudo copiar al portapapeles.');
+  }
 };
 
 export function PaymentsSection() {
@@ -337,6 +348,16 @@ export function PaymentsSection() {
                 >
                   <Power className="w-3.5 h-3.5" />
                   {m.is_active ? 'Activo' : 'Inactivo'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopyMessage(m)}
+                  title="Copiar mensaje para el cliente con los datos de pago"
+                  aria-label={`Copiar mensaje de ${m.method_name}`}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition-colors hover:bg-white/10"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Copiar
                 </button>
                 <div className="flex items-center gap-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity">
                   <button
