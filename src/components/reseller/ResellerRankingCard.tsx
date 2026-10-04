@@ -1,4 +1,5 @@
-import { ChevronDown, Loader2, Trophy } from 'lucide-react';
+import { Loader2, Trophy } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useResellerRanking, POSITION_MIN_SALES, REWARD_TIERS_USDT, type ResellerRankingEntry } from '@/hooks/useResellerRanking';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
@@ -31,19 +32,19 @@ export function ResellerRankingCard() {
             (no renovaciones); un combo suma 1 venta.
           </p>
         </div>
-        <div className="relative flex-shrink-0">
-          <select
-            value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
+        <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+          <SelectTrigger
             aria-label="Mes del ranking"
-            className="w-full appearance-none rounded-2xl border border-white/10 bg-white/5 py-2 pl-3 pr-8 text-xs text-white focus:border-primary focus:outline-none sm:w-[170px]"
+            className="h-9 w-full flex-shrink-0 rounded-2xl border-white/10 bg-white/5 text-xs text-white sm:w-[170px]"
           >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
             {monthOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
+              <SelectItem key={opt.value} value={opt.value} className="text-xs">{opt.label}</SelectItem>
             ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-        </div>
+          </SelectContent>
+        </Select>
       </div>
 
       {fetchError ? (
