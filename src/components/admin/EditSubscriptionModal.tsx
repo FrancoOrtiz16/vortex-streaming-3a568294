@@ -20,6 +20,33 @@ interface EditSubscriptionModalProps {
   onSuccess: () => void;
 }
 
+type ComboItemForm = {
+  id: string;
+  service_name: string;
+  credential_email: string;
+  credential_password: string;
+  profile_name: string;
+  profile_pin: string;
+  status: string;
+};
+
+/** Ítems del combo cuyo correo, contraseña, perfil o PIN difieren de cómo estaban al abrir el formulario. */
+function getChangedComboItemIds(current: ComboItemForm[], original: ComboItemForm[]): string[] {
+  const originalById = new Map(original.map((item) => [item.id, item]));
+  return current
+    .filter((item) => {
+      const before = originalById.get(item.id);
+      if (!before) return false;
+      return (
+        item.credential_email.trim() !== before.credential_email.trim() ||
+        item.credential_password.trim() !== before.credential_password.trim() ||
+        item.profile_name.trim() !== before.profile_name.trim() ||
+        item.profile_pin.trim() !== before.profile_pin.trim()
+      );
+    })
+    .map((item) => item.id);
+}
+
 export function EditSubscriptionModal({
   isOpen,
   subscription,
@@ -50,15 +77,15 @@ export function EditSubscriptionModal({
   // sigue en vuelo (antes se veía siempre la vista normal por un instante,
   // incluso para combos).
   const [comboLoading, setComboLoading] = useState(false);
-  const [comboItems, setComboItems] = useState<Array<{
-    id: string;
-    service_name: string;
-    credential_email: string;
-    credential_password: string;
-    profile_name: string;
-    profile_pin: string;
-    status: string;
-  }>>([]);
+  const [comboItems, setComboItems] = useState<ComboItemForm[]>([]);
+  // Cómo estaban los ítems del combo al abrir el formulario, para saber
+  // cuáles cambió el admin (ver getChangedComboItemIds).
+  const [originalComboItems, setOriginalComboItems] = useState<ComboItemForm[]>([]);
+  // Último cambio de credenciales registrado por ítem (columna
+  // combo_subscription_items.credentials_changed_at). Sirve para que el
+  // aviso de "Cambio de credenciales" incluya solo el servicio que cambió
+  // aunque el admin lo mande después de guardar y volver a abrir.
+  const [comboChangedAtById, setComboChangedAtById] = useState<Record<string, string | null>>({});
   const [durationDays, setDurationDays] = useState<number | null>(null);
   const [planSiblings, setPlanSiblings] = useState<Array<{
     id: string;
@@ -113,6 +140,8 @@ export function EditSubscriptionModal({
       setComboLoading(true);
       setIsCombo(false);
       setComboItems([]);
+      setOriginalComboItems([]);
+      setComboChangedAtById({});
       setForm({
         credential_email: '',
         credential_password: '',
@@ -327,7 +356,7 @@ export function EditSubscriptionModal({
               console.warn('[EditSubscriptionModal] Error fetching combo item status:', err);
             }
 
-            setComboItems(data.map(item => ({
+            const loadedItems: ComboItemForm[] = data.map(item => ({
               id: item.id,
               service_name: item.service_name ?? '',
               credential_email: item.credential_email ?? '',
@@ -335,7 +364,27 @@ export function EditSubscriptionModal({
               profile_name: item.profile_name ?? '',
               profile_pin: item.profile_pin ?? '',
               status: statusById[item.id] || 'active',
-            })));
+            }));
+            setComboItems(loadedItems);
+            setOriginalComboItems(loadedItems);
+
+            // Select aparte y tolerante: si la columna todavía no existe en
+            // la base (migración 20261004010000 sin correr), el resto del
+            // formulario sigue funcionando y el aviso cae al comportamiento
+            // anterior (todos los servicios del combo).
+            const { data: changedRows, error: changedError } = await supabase
+              .from('combo_subscription_items')
+              .select('id, credentials_changed_at' as 'id')
+              .eq('subscription_id', subscription.id);
+            if (changedError) {
+              console.warn('[EditSubscriptionModal] credentials_changed_at no disponible:', changedError.message);
+            } else {
+              const changedAtById: Record<string, string | null> = {};
+              ((changedRows || []) as unknown as Array<{ id: string; credentials_changed_at: string | null }>).forEach((row) => {
+                changedAtById[row.id] = row.credentials_changed_at;
+              });
+              setComboChangedAtById(changedAtById);
+            }
           } else {
             setIsCombo(false);
             setComboItems([]);
@@ -429,6 +478,8 @@ export function EditSubscriptionModal({
       setComboLoading(false);
       setIsCombo(false);
       setComboItems([]);
+      setOriginalComboItems([]);
+      setComboChangedAtById({});
       setProviderAccountsPool([]);
       setProviderCatalog([]);
     }
@@ -467,6 +518,7 @@ export function EditSubscriptionModal({
         // eligió un estado puntual distinto para alguno en el mismo
         // guardado, ese valor explícito sea el que quede al final.
         const cancellingCombo = form.status === 'cancelled' || form.status === 'expired';
+        const changedComboItemIds = getChangedComboItemIds(comboItems, originalComboItems);
 
         for (const item of comboItems) {
           // Cancelar/expirar el combo entero manda sobre el status puntual
@@ -490,6 +542,20 @@ export function EditSubscriptionModal({
             _credential_password: item.credential_password || null,
           });
           if (credError) throw credError;
+        }
+
+        // Marca qué servicios del combo cambiaron en este guardado (mismo
+        // timestamp para todos), para que el aviso de cambio de credenciales
+        // incluya solo esos. Si falla (columna sin crear), no frena el
+        // guardado: las credenciales ya quedaron guardadas arriba.
+        if (changedComboItemIds.length > 0) {
+          const { error: changedAtError } = await supabase
+            .from('combo_subscription_items')
+            .update({ credentials_changed_at: new Date().toISOString() } as never)
+            .in('id', changedComboItemIds);
+          if (changedAtError) {
+            console.warn('[EditSubscriptionModal] No se pudo registrar credentials_changed_at:', changedAtError.message);
+          }
         }
 
         const { error: phoneError } = await supabase
@@ -748,11 +814,29 @@ export function EditSubscriptionModal({
     if (isCombo && comboItems.length > 0) {
       const cleanPhone = getMessagingPhone();
       if (!cleanPhone) { toast.error('No se encontró un teléfono válido del cliente'); return; }
+      // Solo los servicios del combo que cambiaron, en este orden:
+      // 1) los que el admin editó en este formulario y todavía no guardó
+      //    (o guardó sin cerrar), comparando contra cómo estaban al abrir;
+      // 2) si no hay, los del último guardado (mismo credentials_changed_at
+      //    más reciente);
+      // 3) si tampoco hay registro (cambios viejos o columna sin crear),
+      //    todos, como antes.
+      const editedIds = new Set(getChangedComboItemIds(comboItems, originalComboItems));
+      const latestChangedAt = Object.values(comboChangedAtById)
+        .filter((value): value is string => Boolean(value))
+        .sort()
+        .pop();
+      let itemsToNotify = comboItems.filter((item) => editedIds.has(item.id));
+      if (itemsToNotify.length === 0 && latestChangedAt) {
+        itemsToNotify = comboItems.filter((item) => comboChangedAtById[item.id] === latestChangedAt);
+      }
+      if (itemsToNotify.length === 0) itemsToNotify = comboItems;
+
       const expiryDate = formatExpiryDateLong(subscription.next_renewal);
       let message = '🔐 ACTUALIZACIÓN DE CREDENCIALES\n\n';
       message += '🛒 Combo: ' + subscription.service_name + '\n';
       message += '📅 Fecha de expiración: ' + expiryDate + '\n\n';
-      for (const item of comboItems) {
+      for (const item of itemsToNotify) {
         message += '▶️ ' + item.service_name + '\n';
         message += '📧 Correo: ' + (item.credential_email || 'Pendiente') + '\n';
         message += '🔑 Contraseña: ' + (item.credential_password || 'Pendiente') + '\n';
