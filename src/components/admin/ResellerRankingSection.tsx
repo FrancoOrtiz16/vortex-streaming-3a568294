@@ -1,5 +1,5 @@
 import { ChevronDown, Loader2, Trophy } from 'lucide-react';
-import { useResellerRanking, POSITION_MIN_SALES } from '@/hooks/admin/useResellerRanking';
+import { useResellerRanking, POSITION_MIN_SALES } from '@/hooks/useResellerRanking';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 
@@ -53,13 +53,13 @@ export function ResellerRankingSection() {
               const minForPosition = POSITION_MIN_SALES[entry.position - 1];
               return (
                 <div
-                  key={entry.userId}
+                  key={entry.position}
                   className={`rounded-2xl border p-4 flex flex-col items-center text-center gap-1 ${won ? 'border-white/[0.08] bg-[#101216]' : 'border-white/[0.05] bg-[#101216]/60'}`}
                 >
                   <span className={`text-3xl ${won ? '' : 'grayscale opacity-40'}`}>{MEDALS[entry.position - 1]}</span>
                   <p className="font-display font-bold text-lg truncate max-w-full">{entry.displayName}</p>
                   <p className="text-sm text-muted-foreground">{entry.salesCount} ventas nuevas</p>
-                  <p className="text-xs text-muted-foreground/60">${entry.revenue.toFixed(2)} facturados</p>
+                  <p className="text-xs text-muted-foreground/60">${(entry.revenue ?? 0).toFixed(2)} facturados</p>
                   {won ? (
                     <p className="mt-2 text-xl font-display font-bold text-[#4ADE80]">{entry.rewardUsdt} USDT</p>
                   ) : (
@@ -80,11 +80,11 @@ export function ResellerRankingSection() {
               <table className="w-full text-sm">
                 <tbody>
                   {topSellers.slice(ranking.length).map((entry) => (
-                    <tr key={entry.userId} className="border-t border-white/[0.06]">
+                    <tr key={entry.position} className="border-t border-white/[0.06]">
                       <td className="px-4 py-2 text-muted-foreground">#{entry.position}</td>
                       <td className="px-4 py-2">{entry.displayName}</td>
                       <td className="px-4 py-2 text-right text-muted-foreground">{entry.salesCount} ventas</td>
-                      <td className="px-4 py-2 text-right text-muted-foreground/60">${entry.revenue.toFixed(2)}</td>
+                      <td className="px-4 py-2 text-right text-muted-foreground/60">${(entry.revenue ?? 0).toFixed(2)}</td>
                     </tr>
                   ))}
                 </tbody>

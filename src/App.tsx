@@ -25,6 +25,7 @@ const CartPage = lazy(() => import("./pages/CartPage"));
 const ProfilePage = lazy(() => import("./pages/Profile"));
 const ResellerDashboard = lazy(() => import("./pages/ResellerDashboard"));
 const ResellerPriceComparison = lazy(() => import("./pages/ResellerPriceComparison"));
+const ResellerRanking = lazy(() => import("./pages/ResellerRanking"));
 const ResellerGamingPriceComparison = lazy(() => import("./pages/ResellerGamingPriceComparison"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const KeywordLanding = lazy(() => import("./pages/KeywordLanding"));
@@ -119,6 +120,11 @@ function AppContent() {
                   <Route path="/reseller" element={
                     <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando panel de reseller...</div>}>
                       <ResellerDashboard />
+                    </Suspense>
+                  } />
+                  <Route path="/reseller/ranking" element={
+                    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Cargando ranking...</div>}>
+                      <ResellerRanking />
                     </Suspense>
                   } />
                   <Route path="/reseller/precios" element={

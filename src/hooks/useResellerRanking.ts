@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { isApprovedSalesStatus } from '@/hooks/sales/useSalesData';
 import { getVETDateInputISO } from '@/lib/trafficLightUtils';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
@@ -31,21 +30,55 @@ export const RANKING_START_DAY_OVERRIDE: Record<string, number> = {
 export interface ResellerRankingEntry {
   /** Puesto por volumen de ventas (1 = más vendió, 2 = segundo, etc.), independiente de si ganó premio. */
   position: number;
-  userId: string;
+  /** Solo viene para el admin o para la fila propia del reseller (ver get_reseller_ranking). */
+  userId: string | null;
   displayName: string;
   salesCount: number;
-  revenue: number;
+  /** Solo viene para el admin; para un reseller siempre es null (no ve lo facturado). */
+  revenue: number | null;
   /** 0 si no llegó al piso de su puesto (ver POSITION_MIN_SALES). */
   rewardUsdt: number;
+  /** true en la fila del reseller que está mirando. */
+  isMe: boolean;
 }
 
-export function useResellerRanking() {
+interface RankingRpcRow {
+  rank_position: number;
+  user_id: string | null;
+  display_name: string;
+  sales_count: number;
+  revenue: number | string | null;
+  is_me: boolean;
+}
+
+const TOP_SELLERS_LIMIT = 10;
+
+/**
+ * Ranking mensual de resellers. Lo usan el panel admin y el panel de
+ * reseller: el cálculo vive en la base (RPC get_reseller_ranking, ver
+ * supabase/migrations/20261004000000_get_reseller_ranking.sql) porque un
+ * reseller no puede leer las ventas de los demás por RLS. La función
+ * decide qué ve cada uno (el reseller no ve lo facturado, ni siquiera el suyo).
+ */
+export function useResellerRanking(options?: {
+  /** Canal de realtime propio de cada pantalla. */
+  channelName?: string;
+  /** Contar el total de resellers (solo el admin puede leer user_roles de todos). */
+  countResellers?: boolean;
+  /** No mostrar toast de error (el panel de reseller oculta la tarjeta si falla). */
+  silentErrors?: boolean;
+}) {
+  const channelName = options?.channelName ?? 'admin-reseller-ranking';
+  const countResellers = options?.countResellers ?? true;
+  const silentErrors = options?.silentErrors ?? false;
+
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
   const [ranking, setRanking] = useState<ResellerRankingEntry[]>([]);
   const [topSellers, setTopSellers] = useState<ResellerRankingEntry[]>([]);
+  const [myEntry, setMyEntry] = useState<ResellerRankingEntry | null>(null);
   const [totalResellers, setTotalResellers] = useState(0);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -67,32 +100,14 @@ export function useResellerRanking() {
       setLoading(true);
       setFetchError(null);
 
-      const { data: rolesData, error: rolesError } = await supabase
-        .from('user_roles')
-        .select('user_id')
-        .eq('role', 'reseller');
-      if (rolesError) throw rolesError;
-
-      const resellerIds = Array.from(new Set((rolesData || []).map((r: { user_id: string }) => r.user_id)));
-      setTotalResellers(resellerIds.length);
-
-      if (resellerIds.length === 0) {
-        setRanking([]);
-        setTopSellers([]);
-        setLoading(false);
-        return;
+      if (countResellers) {
+        const { count, error: rolesError } = await supabase
+          .from('user_roles')
+          .select('user_id', { count: 'exact', head: true })
+          .eq('role', 'reseller');
+        if (rolesError) throw rolesError;
+        setTotalResellers(count ?? 0);
       }
-
-      const { data: profilesData, error: profilesError } = await supabase
-        .from('profiles')
-        .select('user_id, display_name, email')
-        .in('user_id', resellerIds);
-      if (profilesError) throw profilesError;
-
-      const nameByUserId = new Map<string, string>();
-      (profilesData || []).forEach((p: { user_id: string; display_name: string | null; email: string | null }) => {
-        nameByUserId.set(p.user_id, p.display_name || p.email || p.user_id.slice(0, 8).toUpperCase());
-      });
 
       // Rango de fechas propio del ranking, anclado a medianoche en
       // Venezuela (UTC-4, ver trafficLightUtils.ts) — no se reutiliza
@@ -106,77 +121,55 @@ export function useResellerRanking() {
       const nextMonth = month === 12 ? 1 : month + 1;
       const endDate = new Date(getVETDateInputISO(`${nextYear}-${String(nextMonth).padStart(2, '0')}-01`));
 
-      // Mismo criterio de "venta aprobada" que el resto del panel (ver
-      // isApprovedSalesStatus en useSalesData.ts) — si una suscripción se
-      // cancela/rechaza, su status deja de ser 'active'/'confirmed' y esta
-      // consulta la excluye sola, sin necesidad de recalcular nada al
-      // cerrar el mes.
-      // Una prueba gratuita (is_trial) no es una venta real todavía y no
-      // debe sumar volumen ni recompensa al ranking (ver is_trial en
-      // subscriptions y el mismo criterio aplicado en useSalesData.ts).
-      const { data: subsData, error: subsError } = await supabase
-        .from('subscriptions')
-        .select('user_id, status, created_at, reseller_sale_price, custom_price')
-        .in('user_id', resellerIds)
-        .eq('is_trial', false)
-        .gte('created_at', startDate.toISOString())
-        .lt('created_at', endDate.toISOString());
-      if (subsError) throw subsError;
-
-      // Un combo es una sola fila en `subscriptions` (los servicios
-      // incluidos viven en combo_subscription_items), así que contar filas
-      // ya cuenta 1 venta por pedido, no una por servicio del combo.
-      const statsByUserId = new Map<string, { count: number; revenue: number }>();
-      (subsData || []).forEach((sub: { user_id: string; status: string; reseller_sale_price: number | null; custom_price: number | null }) => {
-        if (!isApprovedSalesStatus(sub.status)) return;
-        const current = statsByUserId.get(sub.user_id) || { count: 0, revenue: 0 };
-        current.count += 1;
-        current.revenue += Number(sub.reseller_sale_price ?? sub.custom_price ?? 0);
-        statsByUserId.set(sub.user_id, current);
-      });
+      // Qué cuenta como venta (status aprobado, sin pruebas gratuitas, un
+      // combo = 1 venta) y el orden (ventas, luego facturado) los resuelve
+      // la función en la base — ver el comentario de la migración.
+      // La función todavía no está en los tipos generados de Supabase.
+      const { data, error } = await supabase.rpc('get_reseller_ranking' as never, {
+        p_start: startDate.toISOString(),
+        p_end: endDate.toISOString(),
+        p_limit: TOP_SELLERS_LIMIT,
+      } as never);
+      if (error) throw error;
 
       // Orden único por volumen de ventas: quien más vendió es el candidato
       // a 1er lugar, el siguiente a 2do, etc. — nunca se reordena entre
       // puestos (ver comentario de POSITION_MIN_SALES más arriba).
-      const sortedBySales = resellerIds
-        .map((userId) => {
-          const stats = statsByUserId.get(userId) || { count: 0, revenue: 0 };
-          return {
-            userId,
-            displayName: nameByUserId.get(userId) || userId.slice(0, 8).toUpperCase(),
-            salesCount: stats.count,
-            revenue: stats.revenue,
-          };
-        })
-        .filter((entry) => entry.salesCount > 0)
-        .sort((a, b) => (b.salesCount - a.salesCount) || (b.revenue - a.revenue));
+      const entries: ResellerRankingEntry[] = (((data as unknown) || []) as RankingRpcRow[]).map((row) => {
+        const index = row.rank_position - 1;
+        return {
+          position: row.rank_position,
+          userId: row.user_id,
+          displayName: row.display_name,
+          salesCount: row.sales_count,
+          revenue: row.revenue === null ? null : Number(row.revenue),
+          // 0 si el candidato de ese puesto no llega al piso correspondiente
+          // (ej. el más vendedor del mes tiene 9 ventas y el piso de 1er
+          // lugar es 10): el puesto queda sin premio, no se lo lleva otro.
+          rewardUsdt: row.sales_count >= (POSITION_MIN_SALES[index] ?? Infinity) ? (REWARD_TIERS_USDT[index] ?? 0) : 0,
+          isMe: row.is_me,
+        };
+      });
 
-      const withPosition: ResellerRankingEntry[] = sortedBySales.map((entry, index) => ({
-        ...entry,
-        position: index + 1,
-        // 0 si el candidato de ese puesto no llega al piso correspondiente
-        // (ej. el más vendedor del mes tiene 9 ventas y el piso de 1er
-        // lugar es 10): el puesto queda sin premio, no se lo lleva otro.
-        rewardUsdt: entry.salesCount >= (POSITION_MIN_SALES[index] ?? Infinity) ? (REWARD_TIERS_USDT[index] ?? 0) : 0,
-      }));
-
-      setTopSellers(withPosition.slice(0, 10));
-      setRanking(withPosition.slice(0, POSITION_MIN_SALES.length));
+      const top = entries.filter((entry) => entry.position <= TOP_SELLERS_LIMIT);
+      setTopSellers(top);
+      setRanking(top.slice(0, POSITION_MIN_SALES.length));
+      setMyEntry(entries.find((entry) => entry.isMe) ?? null);
     } catch (err: any) {
       const message = err?.message || 'Error cargando el ranking de resellers';
       console.error('[useResellerRanking] fetch error', err);
       setFetchError(message);
-      toast.error(message);
+      if (!silentErrors) toast.error(message);
     } finally {
       setLoading(false);
     }
-  }, [selectedMonth]);
+  }, [selectedMonth, countResellers, silentErrors]);
 
   useEffect(() => {
     fetchRanking();
   }, [fetchRanking]);
 
-  useRealtimeRefresh('admin-reseller-ranking', ['subscriptions', 'user_roles', 'profiles'], () => {
+  useRealtimeRefresh(channelName, ['subscriptions', 'user_roles', 'profiles'], () => {
     void fetchRanking();
   });
 
@@ -186,6 +179,7 @@ export function useResellerRanking() {
     monthOptions,
     ranking,
     topSellers,
+    myEntry,
     totalResellers,
     loading,
     fetchError,
