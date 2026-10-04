@@ -5,6 +5,7 @@ import { createGamingTopupOrder } from '@/lib/gamingTopupManager';
 import { GAMING_MAX_PROMO_DISCOUNT_PERCENTAGE } from '@/lib/gamingPricing';
 import { formatDurationLabel } from '@/lib/durationVariants';
 import { getWhatsAppUrl, loadBusinessWhatsAppNumber } from '@/lib/whatsapp';
+import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { redeemPromoCode, consumeOwnerPendingDiscount } from '@/lib/promoCodes';
 import type { CartDiscountLine, CartItem } from '@/store/cartStore';
 import type { PaymentMethod as PMType } from '../PaymentMethods';
@@ -117,7 +118,10 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
 
     const productNames = items
       .map(i => i.product.renewal
-        ? `${i.product.name} (Renovación: ${i.product.unique_service_id || i.product.subscription_id}) x${i.quantity}`
+        // "· N días" solo si el cliente eligió otro tiempo: validate_order_total
+        // lo lee para cobrar ese tiempo (variante del catálogo o proporcional
+        // al plan, ver 20261004020000_renewal_plan_choice.sql).
+        ? `${i.product.name} (Renovación: ${i.product.unique_service_id || i.product.subscription_id}${i.product.renewal_days ? ` · ${i.product.renewal_days} días` : ''}) x${i.quantity}`
         : `${i.product.name}${i.product.duration_days ? ` (${formatDurationForOrder(i.product.duration_days)})` : ''} x${i.quantity}`
       )
       .join(', ');
@@ -470,7 +474,7 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
         throw new Error(`Renewal update error: ${updateError.message}`);
       }
       try {
-        const { error: renewalPhErr } = await supabase.from('payment_history').insert({
+        const renewalPaymentRow = {
           subscription_id: subscriptionId,
           user_id: user.id,
           amount: toRowAmount(item.product.price * item.quantity),
@@ -480,7 +484,20 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
           status: 'pending_approval',
           is_renewal: true,
           ...renewalPromoAuditFields,
-        } as any);
+        };
+        // Tiempo de renovación distinto del plan de la suscripción, elegido en
+        // el carrito (RenewalPlanSelector): validate_payment_amount valida el
+        // monto contra ese tiempo y approvePayment suma esos días.
+        const renewalChoice = item.product.renewal_days
+          ? { renewal_days: item.product.renewal_days, renewal_service_id: item.product.renewal_service_id ?? null }
+          : {};
+        let { error: renewalPhErr } = await supabase.from('payment_history').insert({
+          ...renewalPaymentRow,
+          ...renewalChoice,
+        } as never);
+        if (renewalPhErr && item.product.renewal_days && isSchemaCacheMissingColumnError(renewalPhErr)) {
+          ({ error: renewalPhErr } = await supabase.from('payment_history').insert(renewalPaymentRow as never));
+        }
         if (renewalPhErr) console.warn('[Checkout] payment_history (renovación) insert warning:', renewalPhErr.message);
       } catch (renewalPhErr) {
         console.warn('[Checkout] payment_history (renovación) insert failed:', renewalPhErr);

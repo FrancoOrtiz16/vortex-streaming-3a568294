@@ -3,6 +3,10 @@ import { toast } from 'sonner';
 import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
 import { getVETDateParts } from '@/lib/trafficLightUtils';
 import { APPROVE_PAYMENT_NOTES_SOURCE } from '@/lib/recentApproval';
+import { planTypeToRenewalDays, proportionalRenewalPrice } from '@/lib/renewalPlanOptions';
+import { mergeResellerPriceRows, resolveResellerUnitPrice, type ResellerPriceOverrideRow } from '@/lib/resellerPricing';
+import { isUserReseller } from '@/lib/userRoles';
+import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 
 /**
  * orderService — Lógica aislada de pagos/órdenes (Sandboxing).
@@ -10,6 +14,99 @@ import { APPROVE_PAYMENT_NOTES_SOURCE } from '@/lib/recentApproval';
  * - Aprobación/rechazo de pagos
  * - Gestión de suscripciones pendientes
  */
+
+/**
+ * Tiempo de renovación que el cliente eligió en el carrito, si fue distinto
+ * del plan de su suscripción (payment_history.renewal_days, ver
+ * RenewalPlanSelector y src/lib/renewalPlanOptions.ts). Se busca en el pago
+ * de renovación de ESTA solicitud (desde renewal_requested_at). null = se
+ * renueva con el plan de la suscripción, como siempre.
+ *
+ * El monto (para la fila 'approved' de payment_history) sigue la misma regla
+ * que el carrito: precio vigente del servicio del catálogo con ese tiempo
+ * (renewal_service_id, o renewal_plan_variant si el pago no lo trae) o,
+ * solo si no existe, proporcional al plan de la suscripción — en ambos
+ * casos con el precio de reseller si corresponde.
+ */
+async function resolveRenewalPlanChoice(
+  subscriptionId: string,
+  subscriptionServiceId: string,
+  renewalRequestedAt: string | null | undefined,
+  userId: string | null,
+): Promise<{ durationDays: number; serviceId: string | null; amount: number } | null> {
+  let query = supabase
+    .from('payment_history')
+    .select('renewal_days, renewal_service_id' as 'id')
+    .eq('subscription_id', subscriptionId)
+    .eq('is_renewal', true)
+    .not('renewal_days' as 'id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(1);
+  if (renewalRequestedAt) query = query.gte('created_at', renewalRequestedAt);
+  const { data, error } = await query;
+  if (error) {
+    // Columnas sin crear (migración 20261004020000 pendiente): renovación normal.
+    if (!isSchemaCacheMissingColumnError(error)) {
+      console.warn('[approvePayment] No se pudo leer el tiempo de renovación elegido:', error);
+    }
+    return null;
+  }
+  const row = data?.[0] as unknown as { renewal_days?: number | null; renewal_service_id?: string | null } | undefined;
+  const durationDays = Number(row?.renewal_days ?? 0);
+  if (!(durationDays > 0)) return null;
+  let chosenServiceId = row?.renewal_service_id ?? null;
+  // Si el pago no trae variante pero el catálogo tiene ese tiempo, se usa
+  // su precio (misma regla que validate_payment_amount): nunca proporcional
+  // cuando el precio ya está configurado.
+  if (!chosenServiceId) {
+    const { data: variantId, error: variantError } = await supabase.rpc('renewal_plan_variant' as never, {
+      p_base_service_id: subscriptionServiceId,
+      p_days: durationDays,
+    } as never);
+    if (variantError) {
+      console.warn('[approvePayment] No se pudo buscar la variante del catálogo:', variantError);
+    } else if (typeof variantId === 'string' && variantId) {
+      chosenServiceId = variantId;
+    }
+  }
+  const priceServiceId = chosenServiceId ?? subscriptionServiceId;
+
+  let { data: service, error: serviceError } = await supabase
+    .from('services')
+    .select('id, plan_type, duration_days, price, promo_regular_price' as 'id, plan_type, duration_days, price')
+    .eq('id', priceServiceId)
+    .maybeSingle();
+  if (serviceError && isSchemaCacheMissingColumnError(serviceError)) {
+    ({ data: service, error: serviceError } = await supabase
+      .from('services')
+      .select('id, plan_type, duration_days, price')
+      .eq('id', priceServiceId)
+      .maybeSingle());
+  }
+  const typedService = (serviceError ? null : service) as
+    | { plan_type: string | null; duration_days: number | null; price: number; promo_regular_price?: number | null }
+    | null;
+
+  let amount = 0;
+  if (typedService) {
+    let unit = Number(typedService.price ?? 0);
+    if (userId && (await isUserReseller(userId))) {
+      const [defaultsRes, ownRes] = await Promise.all([
+        supabase.from('reseller_price_defaults').select('service_id, custom_price, discount_percent').eq('service_id', priceServiceId),
+        supabase.from('reseller_prices').select('service_id, custom_price, discount_percent').eq('reseller_id', userId).eq('service_id', priceServiceId),
+      ]);
+      const merged = mergeResellerPriceRows(
+        (defaultsRes.data ?? []) as ResellerPriceOverrideRow[],
+        (ownRes.data ?? []) as ResellerPriceOverrideRow[],
+      );
+      unit = resolveResellerUnitPrice(merged[priceServiceId], unit, typedService.promo_regular_price ?? null);
+    }
+    const serviceDays = planTypeToRenewalDays(typedService.plan_type, typedService.duration_days) ?? durationDays;
+    amount = proportionalRenewalPrice(unit, serviceDays, durationDays);
+  }
+
+  return { durationDays, serviceId: chosenServiceId, amount };
+}
 
 export interface OrderActionResult {
   ok: boolean;
@@ -144,6 +241,18 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       '| isUntouchedFirstCycle:', isUntouchedFirstCycle,
     );
 
+    // STEP 4.5 — Tiempo de renovación elegido por el cliente en el carrito.
+    // Solo cambia cuántos días se suman en ESTA renovación: la suscripción
+    // conserva su plan (service_id), que sigue siendo la opción por defecto
+    // la próxima vez.
+    const renewalChoice = !isFirstApproval
+      ? await resolveRenewalPlanChoice(subscriptionId, currentSub.service_id, renewalRequestedAt, currentSub.user_id)
+      : null;
+    const renewalDurationDays = renewalChoice?.durationDays ?? durationDays;
+    if (renewalChoice) {
+      console.debug('[approvePayment] STEP 4.5 — tiempo elegido en el carrito:', renewalChoice);
+    }
+
     // STEP 5 — Calculate next renewal date (SOLO para renovaciones)
     // En primera aprobación, la fecha ya fue calculada y guardada por
     // createNewSubscriptionInstance al crear la suscripción. Recalcularla
@@ -166,12 +275,12 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       const nextRenewDate = calculateNextRenewal({
         isFirstApproval: false,
         currentExpiry: rawExpiry,
-        durationDays,
+        durationDays: renewalDurationDays,
       });
       console.debug(
         '[approvePayment] STEP 5 OK (renovación) — expiryPrevia:',
         rawExpiry ? rawExpiry.toISOString() : null,
-        '| planDays:', durationDays,
+        '| planDays:', renewalDurationDays,
         '| nextRenewDate:', nextRenewDate.toISOString(),
       );
 
@@ -233,7 +342,9 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     // Si venía de una prueba gratuita, custom_price seguía en 0 — usar el
     // precio de catálogo (ya el mismo que se acaba de congelar arriba) en
     // vez de registrar este pago real también como $0.
-    const amount = wasTrial ? (serviceInfo?.price ?? 0) : (currentSub.custom_price ?? serviceInfo?.price ?? 0);
+    const amount = renewalChoice && renewalChoice.amount > 0
+      ? renewalChoice.amount
+      : wasTrial ? (serviceInfo?.price ?? 0) : (currentSub.custom_price ?? serviceInfo?.price ?? 0);
     const { error: paymentHistoryError } = await supabase
       .from('payment_history')
       .insert({
@@ -242,6 +353,9 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
         amount,
         status: 'approved',
         is_renewal: !isFirstApproval,
+        // Solo cuando el cliente eligió otro tiempo (si hay renewalChoice, la
+        // columna ya existe en la base).
+        ...(renewalChoice ? { renewal_days: renewalChoice.durationDays, renewal_service_id: renewalChoice.serviceId } : {}),
         // `source` también lo usa la marca "Aprobado/Renovado" del panel
         // (src/lib/recentApproval.ts) para encontrar estas filas.
         notes: JSON.stringify({ approved_at: new Date().toISOString(), source: APPROVE_PAYMENT_NOTES_SOURCE }),

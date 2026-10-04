@@ -16,6 +16,7 @@ import { releaseOneStockUnit } from '@/lib/shop/stockReservations';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 import { OwnerCreditOfferModal } from '@/components/shop/OwnerCreditOfferModal';
+import { RenewalPlanSelector } from '@/components/shop/RenewalPlanSelector';
 
 const PLAN_ADJECTIVES: Record<number, string> = {
   15: 'quincenal',
@@ -167,6 +168,12 @@ const CartPage = () => {
                             <p className="text-[11px] text-primary mt-1">
                               Renovando servicio: {item.product.unique_service_id || item.product.subscription_id}
                             </p>
+                          )}
+                          {item.product.renewal && (
+                            <RenewalPlanSelector
+                              product={item.product}
+                              formatPrice={(usd) => formatMoney(usd, 'USD')}
+                            />
                           )}
                         </div>
                       </div>
