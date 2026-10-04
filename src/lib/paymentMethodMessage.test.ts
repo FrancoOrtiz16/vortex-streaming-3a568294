@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AMOUNT_PLACEHOLDER, buildPaymentMethodMessage } from './paymentMethodMessage';
 
 describe('buildPaymentMethodMessage', () => {
-  it('arma el mensaje de Pago Móvil con los datos y el monto en Bs primero', () => {
+  it('arma el mensaje de Pago Móvil con los datos y el monto solo en Bs', () => {
     const message = buildPaymentMethodMessage({
       method_name: 'Pago Móvil',
       method_type: 'Pago Móvil',
@@ -14,10 +14,11 @@ describe('buildPaymentMethodMessage', () => {
     expect(message).toContain('🪪 *Cédula:* 12345678');
     expect(message).toContain('🏦 *Banco:* Mercantil');
     expect(message).toContain('👤 *Titular:* Juan Pérez');
-    expect(message.indexOf(`Monto en Bs:* ${AMOUNT_PLACEHOLDER}`)).toBeLessThan(message.indexOf(`Monto en $:* ${AMOUNT_PLACEHOLDER}`));
+    expect(message).toContain(`💰 *Monto a pagar:* ${AMOUNT_PLACEHOLDER} Bs.`);
+    expect(message).not.toContain('$');
   });
 
-  it('en métodos en dólares pone primero el monto en $', () => {
+  it('en métodos en dólares deja el monto solo en $', () => {
     const message = buildPaymentMethodMessage({
       method_name: 'Binance Pay',
       method_type: 'Binance',
@@ -25,6 +26,7 @@ describe('buildPaymentMethodMessage', () => {
     });
 
     expect(message).toContain('📧 *Email:* pagos@ejemplo.com');
-    expect(message.indexOf('Monto en $')).toBeLessThan(message.indexOf('Monto en Bs'));
+    expect(message).toContain(`💵 *Monto a pagar:* $${AMOUNT_PLACEHOLDER}`);
+    expect(message).not.toContain('Bs');
   });
 });

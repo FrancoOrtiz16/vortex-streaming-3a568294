@@ -24,9 +24,10 @@ interface PaymentMethodForMessage {
 /**
  * Mensaje de WhatsApp con los datos de un método de pago, listo para pegarle
  * a un cliente (botón "Copiar" de Admin → Ajustes de Pago). Los datos salen
- * de account_info con el mismo parser que el checkout, y deja dos espacios
- * para el monto: en $ y en Bs. Para Pago Móvil/Transferencia (que se cobran
- * en bolívares, ver shouldUseVES) va primero el monto en Bs.
+ * de account_info con el mismo parser que el checkout, y deja un espacio
+ * para el monto en la moneda del método: Bs para Pago Móvil/Transferencia
+ * (que se cobran en bolívares, ver shouldUseVES), $ para el resto (Binance,
+ * Zinli, PayPal...).
  */
 export function buildPaymentMethodMessage(method: PaymentMethodForMessage): string {
   const details = parsePaymentDetails(method.account_info || '');
@@ -37,11 +38,9 @@ export function buildPaymentMethodMessage(method: PaymentMethodForMessage): stri
       : `${emoji} *${detail.label}:* ${detail.value}`;
   });
 
-  const usdLine = `💵 *Monto en $:* ${AMOUNT_PLACEHOLDER}`;
-  const vesLine = `💰 *Monto en Bs:* ${AMOUNT_PLACEHOLDER}`;
-  const amountLines = shouldUseVES(method.method_type || method.method_name)
-    ? [vesLine, usdLine]
-    : [usdLine, vesLine];
+  const amountLine = shouldUseVES(method.method_type || method.method_name)
+    ? `💰 *Monto a pagar:* ${AMOUNT_PLACEHOLDER} Bs.`
+    : `💵 *Monto a pagar:* $${AMOUNT_PLACEHOLDER}`;
 
   const instructions = method.instructions?.trim();
 
@@ -51,7 +50,7 @@ export function buildPaymentMethodMessage(method: PaymentMethodForMessage): stri
     ...detailLines,
     ...(instructions ? ['', `📝 ${instructions}`] : []),
     '',
-    ...amountLines,
+    amountLine,
     '',
     '📸 Una vez realizado el pago, envíanos la captura del comprobante por este chat para procesar tu pedido.',
     '',
