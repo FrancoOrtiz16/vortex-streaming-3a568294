@@ -1,0 +1,4 @@
+node_modules/
+.env
+# Sesión de WhatsApp: quien tenga esta carpeta puede usar el número.
+auth/

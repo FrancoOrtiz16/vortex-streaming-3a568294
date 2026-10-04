@@ -1,0 +1,21 @@
+{
+  "name": "vortex-whatsapp-bot",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Bot de recordatorios de renovación por WhatsApp (corre en un servidor aparte, no en Lovable/Supabase).",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.58.0",
+    "@whiskeysockets/baileys": "^6.7.0",
+    "dotenv": "^16.4.5",
+    "pino": "^9.4.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}

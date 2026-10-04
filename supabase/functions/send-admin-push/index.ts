@@ -161,6 +161,18 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
     };
   }
 
+  // El bot de WhatsApp se pausó solo (ver _whatsapp_bot_pause en
+  // 20261005000000_whatsapp_bot.sql): el motivo se lee de app_settings.
+  if (type === 'whatsapp_bot') {
+    const { data } = await admin.from('app_settings').select('value').eq('key', 'whatsapp_bot_status').maybeSingle();
+    return {
+      title: '⚠️ Bot de WhatsApp pausado',
+      body: data?.value || 'El bot de recordatorios se pausó. Revisalo en Ajustes.',
+      url: '/admin-access/settings',
+      tag: 'whatsapp-bot',
+    };
+  }
+
   if (type === 'test') {
     return {
       title: fallback?.title || 'Vortex Streaming',
