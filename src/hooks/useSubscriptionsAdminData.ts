@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { APPROVE_PAYMENT_NOTES_SOURCE, recentApprovalSinceISO, type RecentApproval } from '@/lib/recentApproval';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { ServiceRowData } from '@/types/serviceRowData';
@@ -30,6 +31,9 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   /** Un combo no guarda su credencial en subscriptions.credential_email — cada servicio incluido tiene la suya en combo_subscription_items. */
   const [comboCredentialEmailsBySubId, setComboCredentialEmailsBySubId] = useState<Record<string, string[]>>({});
   const [promoCodeTextById, setPromoCodeTextById] = useState<Record<string, string>>({});
+  // Aprobaciones de las últimas RECENT_APPROVAL_HOURS (marca "Aprobado" /
+  // "Renovado" en cada fila, ver src/lib/recentApproval.ts).
+  const [recentApprovalBySubId, setRecentApprovalBySubId] = useState<Record<string, RecentApproval>>({});
 
   const isMountedRef = useRef(true);
   const profileCacheRef = useRef<Map<string, ProfileInfo>>(new Map());
@@ -194,6 +198,28 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
           if (isMountedRef.current) setPromoCodeTextById((prev) => ({ ...prev, ...map }));
         });
       }
+      // No bloquea la carga: si falla, simplemente no se muestran las marcas.
+      supabase
+        .from('payment_history')
+        .select('subscription_id, is_renewal, created_at')
+        .eq('status', 'approved')
+        .gte('created_at', recentApprovalSinceISO())
+        .like('notes', `%"source":"${APPROVE_PAYMENT_NOTES_SOURCE}"%`)
+        .order('created_at', { ascending: false })
+        .then(({ data: approvalsData, error: approvalsError }) => {
+          if (approvalsError) {
+            console.warn('[useSubscriptionsAdminData] Error cargando aprobaciones recientes:', approvalsError);
+            return;
+          }
+          const approvalMap: Record<string, RecentApproval> = {};
+          (approvalsData || []).forEach((row) => {
+            // Ordenado de más nueva a más vieja: queda la última aprobación.
+            if (!row.subscription_id || approvalMap[row.subscription_id]) return;
+            approvalMap[row.subscription_id] = { kind: row.is_renewal ? 'renewed' : 'approved', at: row.created_at };
+          });
+          if (isMountedRef.current) setRecentApprovalBySubId(approvalMap);
+        });
+
       const subIds = mapped.map((r) => r.id);
       if (subIds.length > 0) {
         const { data: credsData, error: credsError } = await supabase.rpc(
@@ -408,6 +434,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     decryptedEmailBySubId,
     comboCredentialEmailsBySubId,
     promoCodeTextById,
+    recentApprovalBySubId,
     fetchAll,
   };
 }

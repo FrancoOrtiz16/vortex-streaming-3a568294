@@ -5,6 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { isUserReseller } from '@/lib/userRoles';
 import { pickMessagingPhone } from '@/lib/messagingPhone';
 import type { ServiceRowData } from '@/types/serviceRowData';
+import { isRecentApproval, RECENT_APPROVAL_HOURS, type RecentApproval } from '@/lib/recentApproval';
 
 export type UserGroup = {
   user_id: string;
@@ -31,6 +32,8 @@ interface UserSubscriptionGroupProps {
   approvingSubIds?: Set<string>;
   /** promo_code_id → código (para mostrar qué código promocional se usó, si aplica). */
   promoCodeTextById?: Record<string, string>;
+  /** Última aprobación de cada suscripción, para la marca "Aprobado" / "Renovado" de las últimas 24 h. */
+  recentApprovalBySubId?: Record<string, RecentApproval>;
 }
 
 export function UserSubscriptionGroupComponent({
@@ -47,11 +50,20 @@ export function UserSubscriptionGroupComponent({
   isAdmin,
   approvingSubIds,
   promoCodeTextById,
+  recentApprovalBySubId,
 }: UserSubscriptionGroupProps) {
   const avatarPalette = ['#2F6FED', '#8B5CF6', '#EF4444', '#F59E0B', '#22C55E'];
   const avatarSeed = `${group.user_id || ''}${group.display_name || ''}`;
   const avatarIndex = Array.from(avatarSeed).reduce((sum, char) => sum + char.charCodeAt(0), 0) % avatarPalette.length;
   const avatarBackgroundColor = avatarPalette[avatarIndex];
+  // Se evalúa al renderizar (no solo al cargar), así la marca también se va
+  // si el panel quedó abierto más de 24 h desde la aprobación.
+  const now = Date.now();
+  const recentApprovalOf = (subId: string) => {
+    const approval = recentApprovalBySubId?.[subId];
+    return isRecentApproval(approval, now) ? approval : null;
+  };
+  const recentApprovalCount = group.subscriptions.filter((sub) => recentApprovalOf(sub.id)).length;
 
   return (
     <div className="rounded-3xl border border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)]">
@@ -73,6 +85,14 @@ export function UserSubscriptionGroupComponent({
 
         <div className="flex flex-wrap items-center gap-2 md:gap-2">
           <span className="rounded-full bg-white/5 px-3 py-1 text-xs text-slate-300">{group.activeSubscriptionCount} suscripciones</span>
+          {recentApprovalCount > 0 && (
+            <span
+              title={`Aprobadas o renovadas en las últimas ${RECENT_APPROVAL_HOURS} h: revisá sus credenciales`}
+              className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-200"
+            >
+              ✅ {recentApprovalCount} {recentApprovalCount === 1 ? 'recién aprobada' : 'recién aprobadas'}
+            </span>
+          )}
           {group.anyExpiringSoon && (
             <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-amber-200">
               Vence pronto
@@ -130,6 +150,21 @@ export function UserSubscriptionGroupComponent({
                         <div className="flex flex-col gap-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span>{sub.service_name}</span>
+                            {(() => {
+                              const approval = recentApprovalOf(sub.id);
+                              if (!approval) return null;
+                              const approvedAt = new Date(approval.at).toLocaleString('es-VE', {
+                                day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+                              });
+                              return (
+                                <span
+                                  title={`${approval.kind === 'renewed' ? 'Renovación aprobada' : 'Pago aprobado'} el ${approvedAt}. La marca se quita sola a las ${RECENT_APPROVAL_HOURS} h.`}
+                                  className="rounded-full bg-emerald-500/20 border border-emerald-400/50 px-2 py-0.5 text-[9px] font-semibold uppercase text-emerald-200"
+                                >
+                                  {approval.kind === 'renewed' ? '✅ Renovado' : '✅ Aprobado'}
+                                </span>
+                              );
+                            })()}
                             {sub.status === 'cancelled' && (
                               <span className="rounded-full bg-red-500/20 border border-red-500/40 px-2 py-0.5 text-[9px] font-semibold uppercase text-red-300">
                                 Cancelada

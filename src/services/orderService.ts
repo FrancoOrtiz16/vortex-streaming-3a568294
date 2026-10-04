@@ -2,6 +2,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
 import { getVETDateParts } from '@/lib/trafficLightUtils';
+import { APPROVE_PAYMENT_NOTES_SOURCE } from '@/lib/recentApproval';
 
 /**
  * orderService — Lógica aislada de pagos/órdenes (Sandboxing).
@@ -241,7 +242,9 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
         amount,
         status: 'approved',
         is_renewal: !isFirstApproval,
-        notes: JSON.stringify({ approved_at: new Date().toISOString(), source: 'approvePayment' }),
+        // `source` también lo usa la marca "Aprobado/Renovado" del panel
+        // (src/lib/recentApproval.ts) para encontrar estas filas.
+        notes: JSON.stringify({ approved_at: new Date().toISOString(), source: APPROVE_PAYMENT_NOTES_SOURCE }),
       });
     if (paymentHistoryError) {
       console.error('[approvePayment] No se pudo registrar en payment_history:', paymentHistoryError);

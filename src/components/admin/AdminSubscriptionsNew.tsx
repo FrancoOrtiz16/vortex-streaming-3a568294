@@ -454,6 +454,7 @@ export default function AdminSubscriptionsNew() {
             isAdmin={isAdmin}
             approvingSubIds={approvingSubIds}
             promoCodeTextById={data.promoCodeTextById}
+            recentApprovalBySubId={data.recentApprovalBySubId}
           />
         ))}
         {groupedUsers.length === 0 && (
