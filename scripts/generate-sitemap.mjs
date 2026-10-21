@@ -1,6 +1,6 @@
 import fs from 'fs/promises';
 import path from 'path';
-import { PUBLIC_PATHS } from '../routes.config.js';
+import { INDEXABLE_PATHS } from '../routes.config.js';
 
 const OUTPUT_PATH = path.resolve(process.cwd(), 'public', 'sitemap.xml');
 const LANDINGS_PATH = path.resolve(process.cwd(), 'src', 'data', 'gameLandings.ts');
@@ -24,7 +24,7 @@ const buildUrlEntry = (route) => {
 };
 
 const writeSitemap = async () => {
-  const routes = [...PUBLIC_PATHS, ...(await readGamePaths())];
+  const routes = [...INDEXABLE_PATHS, ...(await readGamePaths())];
   const content = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${routes
     .map(buildUrlEntry)
     .join('\n')}\n</urlset>\n`;
