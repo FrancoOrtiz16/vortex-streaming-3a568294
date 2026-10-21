@@ -38,10 +38,12 @@
   import { ActivitySection } from '@/components/admin/ActivitySection';
   import { AbandonedCartsSection } from '@/components/admin/AbandonedCartsSection';
   import { PurchaseReferencesSection } from '@/components/admin/PurchaseReferencesSection';
+  import { OverviewSection } from '@/components/admin/OverviewSection';
   import { ErrorBoundary } from '@/components/ErrorBoundary';
   import { InstallPWABanner } from '@/components/InstallPWABanner';
 
   const adminPageConfig: Record<string, { title: string; subtitle: string; primaryAction: string }> = {
+    '/admin-access/overview': { title: 'Inicio', subtitle: 'Lo que requiere tu atención hoy', primaryAction: 'Actualizar' },
     '/admin-access/users': { title: 'Usuarios', subtitle: 'Administrar cuentas y accesos', primaryAction: 'Nuevo usuario' },
     '/admin-access/inventory': { title: 'Inventario', subtitle: 'Gestionar servicios disponibles', primaryAction: 'Agregar servicio' },
     '/admin-access/subscriptions': { title: 'Suscripciones', subtitle: 'Controlar renovaciones y vencimientos', primaryAction: 'Nueva suscripción' },
@@ -200,7 +202,8 @@
             <main className="admin-main">
               <AdminAlertsBanner counts={pendingCounts} />
               <Routes>
-                <Route index element={<Navigate to="subscriptions" replace />} />
+                <Route index element={<Navigate to="overview" replace />} />
+               <Route path="overview" element={<OverviewSection />} />
                 <Route path="users" element={<UsersSection />} />
                 <Route path="inventory" element={<InventorySection />} />
                 <Route path="categories" element={<CategoriesSection />} />
