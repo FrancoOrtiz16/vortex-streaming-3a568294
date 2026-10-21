@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { NOINDEX_PATHS } from '../../routes.config.js';
 
 const SITE_URL = 'https://vortex-streaming.lovable.app';
 
@@ -32,6 +33,7 @@ function setCanonicalLink(href: string) {
 
 /** Actualiza title, meta description y canonical según la ruta actual, ya que la app es una SPA sin SSR. */
 export function useSEO({ title, description, path, noindex = false }: SEOOptions) {
+  const excludeFromSearch = noindex || NOINDEX_PATHS.includes(path.replace(/\/+$/, '') || '/');
   useEffect(() => {
     const url = `${SITE_URL}${path}`;
     document.title = title;
@@ -41,8 +43,8 @@ export function useSEO({ title, description, path, noindex = false }: SEOOptions
     setMetaTag('property', 'og:description', description);
     setMetaTag('name', 'twitter:description', description);
     setMetaTag('property', 'og:url', url);
-    setMetaTag('name', 'robots', noindex ? 'noindex, follow' : 'index, follow');
+    setMetaTag('name', 'robots', excludeFromSearch ? 'noindex, follow' : 'index, follow');
     setCanonicalLink(url);
-  }, [title, description, path, noindex]);
+  }, [title, description, path, excludeFromSearch]);
 }
 

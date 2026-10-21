@@ -1,1 +1,2 @@
 Reseller price notifications must use the shared effective-price comparison for streaming and gaming, including base catalog changes, so fixed overrides are not falsely reported.
+Keep public search exclusions in routes.config.js and share them between useSEO and the sitemap generator so accessible noindex pages never return to the sitemap. Keep those pages crawlable so Google can read noindex; Lovable hosting does not process _headers files.
