@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1792605537084,
+      "tag": "0000_expiry_email_log",
+      "breakpoints": true
+    }
+  ]
+}
