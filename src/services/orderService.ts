@@ -42,7 +42,15 @@ async function resolveRenewalPlanChoice(
     .not('renewal_days' as 'id', 'is', null)
     .order('created_at', { ascending: false })
     .limit(1);
-  if (renewalRequestedAt) query = query.gte('created_at', renewalRequestedAt);
+  // renewal_requested_at lo fija el reloj del navegador y created_at el del
+  // servidor: se tolera un desfase de reloj de hasta 12 h para no descartar
+  // el pago recién creado (las renovaciones previas quedan mucho antes).
+  if (renewalRequestedAt) {
+    const requestedMs = new Date(renewalRequestedAt).getTime();
+    if (Number.isFinite(requestedMs)) {
+      query = query.gte('created_at', new Date(requestedMs - 12 * 60 * 60_000).toISOString());
+    }
+  }
   const { data, error } = await query;
   if (error) {
     // Columnas sin crear (migración 20261004020000 pendiente): renovación normal.
