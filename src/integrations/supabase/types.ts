@@ -462,6 +462,30 @@ export type Database = {
           },
         ]
       }
+      expiry_email_log: {
+        Row: {
+          created_at: string
+          id: string
+          kind: string
+          sent_on: string
+          subscription_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          kind: string
+          sent_on: string
+          subscription_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          kind?: string
+          sent_on?: string
+          subscription_id?: string
+        }
+        Relationships: []
+      }
       gaming_products: {
         Row: {
           badge: string | null
