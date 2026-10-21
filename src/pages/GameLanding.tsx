@@ -42,7 +42,7 @@ const GameLanding = () => {
   const cheapest = priced.length ? Math.min(...priced.map((p) => p.price)) : null;
 
   useSEO({
-    title: landing ? `${landing.title} | Vortex Streaming` : 'Recargas de juegos | Vortex Streaming',
+    title: landing ? `${landing.title} | Vortex` : 'Recargas de juegos | Vortex',
     description: landing?.description ?? 'Recargas de juegos y gift cards en Venezuela.',
     path: landing ? `/gaming/${landing.slug}` : '/gaming',
   });

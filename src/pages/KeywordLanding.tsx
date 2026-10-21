@@ -56,9 +56,9 @@ const CONTENT: Record<Variant, {
 }> = {
   streaming: {
     path: '/streaming',
-    title: 'Cuentas de Netflix, Disney+, Max y Spotify en Venezuela | Vortex',
+    title: 'Entretenimiento digital en Venezuela | Vortex',
     description:
-      'Cuentas y pantallas de streaming en Venezuela: Netflix, Disney+, Max y Spotify Premium. Paga con pago móvil, transferencia o Binance y recibe tus datos al instante.',
+      'Consulta las opciones de entretenimiento digital del catálogo de Vortex en Venezuela, con precios actualizados, pagos locales y atención por WhatsApp.',
     h1: 'Cuentas de streaming en Venezuela',
     intro:
       'Compra pantallas y cuentas completas de Netflix, Disney+, Max, Spotify Premium y más desde Venezuela, sin tarjeta de crédito internacional. Precios en dólares con conversión a bolívares al elegir pago móvil o transferencia, entrega verificada y soporte por WhatsApp.',

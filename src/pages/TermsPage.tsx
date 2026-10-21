@@ -8,8 +8,8 @@ const TermsPage = () => {
   const { termsText, loading } = useTermsText();
 
   useSEO({
-    title: 'Términos y Condiciones | Vortex Streaming',
-    description: 'Conoce los términos y condiciones de uso de Vortex Streaming para la compra de cuentas de streaming y recargas de juegos.',
+    title: 'Términos y Condiciones | Vortex',
+    description: 'Consulta las condiciones de uso, pagos y atención para los servicios del catálogo digital de Vortex.',
     path: '/terminos',
   });
 
