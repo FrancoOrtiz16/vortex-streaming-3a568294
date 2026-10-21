@@ -1,8 +1,9 @@
-import { BarChart3, CalendarClock, CreditCard, Gamepad2 } from 'lucide-react';
+import { Home, BarChart3, CalendarClock, CreditCard, Gamepad2 } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useAdminPendingCounts } from '@/hooks/admin/useAdminPendingCounts';
 
 const DESTINATIONS = [
+  { title: 'Inicio', url: '/admin-access/overview', icon: Home },
   { title: 'Ventas', url: '/admin-access/sales', icon: BarChart3 },
   { title: 'Suscripciones', url: '/admin-access/subscriptions', icon: CalendarClock, badgeKey: 'subscriptionsDueSoon' as const },
   { title: 'Pagos', url: '/admin-access/payments', icon: CreditCard, badgeKey: 'paymentsToApprove' as const },
