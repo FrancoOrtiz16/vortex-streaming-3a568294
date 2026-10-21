@@ -267,13 +267,29 @@ export function ProviderCatalogSection() {
     fetchProviders();
   };
 
+  const allExpanded = providerGroups.length > 0 && providerGroups.every((g) => expandedProviders.has(g.name));
+  const toggleAll = () =>
+    setExpandedProviders(allExpanded ? new Set() : new Set(providerGroups.map((g) => g.name)));
+
   return (
     <div className="px-3 sm:px-6">
-      <div className="mb-6">
-        <h2 className="font-display font-bold text-xl">Proveedores</h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          Precio real que cobra cada proveedor por producto. Cámbialo aquí una sola vez y se actualiza solo en todos los costos vinculados.
-        </p>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="font-display font-bold text-xl">Proveedores</h2>
+          <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
+            Lo que te cobra cada proveedor por producto. Si cambias un precio aquí, se actualiza solo en todos los costos vinculados.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {providerGroups.length > 0 && (
+            <button type="button" onClick={toggleAll} className="admin-btn">
+              {allExpanded ? 'Contraer todos' : 'Ver todos los productos'}
+            </button>
+          )}
+          <button type="button" onClick={() => openNewProviderForm()} className="admin-btn primary inline-flex items-center gap-1.5">
+            <Plus className="w-3.5 h-3.5" /> Nuevo proveedor
+          </button>
+        </div>
       </div>
 
       <div className="space-y-3">
@@ -284,24 +300,30 @@ export function ProviderCatalogSection() {
 
         {!loading && providerGroups.map((group) => {
           const isExpanded = expandedProviders.has(group.name);
+          const linkedCount = group.items.filter((i) => i.service_id).length;
           return (
-          <div key={group.name} className="rounded-xl border border-border/60 p-3">
-            <div className="flex items-center justify-between gap-3 px-1">
+          <div key={group.name} className="rounded-xl border border-border/60 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <button
                 type="button"
                 onClick={() => toggleExpanded(group.name)}
-                className="flex items-center gap-2 flex-1 min-w-0 text-left py-1"
+                aria-expanded={isExpanded}
+                className="flex items-center gap-3 flex-1 min-w-0 text-left"
               >
-                <ChevronDown className={`w-3.5 h-3.5 text-muted-foreground shrink-0 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground truncate">
-                  Proveedor: {group.name} <span className="normal-case font-normal">({group.items.length} producto{group.items.length === 1 ? '' : 's'})</span>
-                </span>
-                {group.contactPhone && (
-                  <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground shrink-0" title="Teléfono de contacto (solo visible acá)">
-                    <Phone className="w-3 h-3" />
-                    {group.contactPhone}
-                  </span>
-                )}
+                <ChevronDown className={`w-4 h-4 text-muted-foreground shrink-0 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-foreground truncate">{group.name}</div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                    <span>{group.items.length} producto{group.items.length === 1 ? '' : 's'}</span>
+                    <span>{linkedCount} vinculado{linkedCount === 1 ? '' : 's'} a tu catálogo</span>
+                    {group.contactPhone && (
+                      <span className="inline-flex items-center gap-1" title="Teléfono de contacto (solo visible acá)">
+                        <Phone className="w-3 h-3" />
+                        {group.contactPhone}
+                      </span>
+                    )}
+                  </div>
+                </div>
               </button>
               <button
                 type="button"
@@ -313,47 +335,56 @@ export function ProviderCatalogSection() {
               </button>
             </div>
             {isExpanded && (
-            <div className="space-y-2 mt-2">
+            <div className="border-t border-border/60">
+              <div className="hidden md:grid grid-cols-[2fr_2fr_1fr_1fr_1fr_auto] gap-3 px-4 py-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground bg-secondary/30">
+                <span>Producto del proveedor</span>
+                <span>Se usa para (tu catálogo)</span>
+                <span>Duración</span>
+                <span>Te cuesta</span>
+                <span>Por perfil</span>
+                <span className="w-[72px]" />
+              </div>
               {group.items.map((provider) => {
                 const service = serviceOptions.find((svc) => svc.id === provider.service_id);
                 const isProfile = isProfileAccountType(service);
+                const perProfile = provider.cost_per_account / Math.max(1, provider.profiles_per_account);
 
                 return (
-                  <div key={provider.id} className="rounded-lg bg-secondary/50 px-4 py-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="text-sm font-medium">{provider.product_name}</div>
-                      {service && (
-                        <span
-                          className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium shrink-0 text-right"
-                          style={{
-                            backgroundColor: isProfile ? 'rgba(34,197,94,0.12)' : 'rgba(26,111,255,0.12)',
-                            color: isProfile ? '#4ade80' : '#60a5fa',
-                          }}
-                        >
-                          {getAccountTypeLabel(service)}
-                        </span>
-                      )}
+                  <div key={provider.id} className="grid grid-cols-2 md:grid-cols-[2fr_2fr_1fr_1fr_1fr_auto] gap-x-3 gap-y-2 items-center px-4 py-3 border-t border-border/40 first:border-t-0 text-xs">
+                    <div className="col-span-2 md:col-span-1 min-w-0">
+                      <div className="text-sm font-medium text-foreground truncate">{provider.product_name}</div>
+                      {provider.notes && <div className="text-[11px] text-muted-foreground truncate">{provider.notes}</div>}
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <div className="col-span-2 md:col-span-1 min-w-0">
                       {service ? (
-                        <span>Duración: {getDurationLabel(service.duration_days)}</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-foreground truncate">{service.name}</span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${isProfile ? 'bg-emerald-500/15 text-emerald-300' : 'bg-primary/15 text-primary'}`}>
+                            {getAccountTypeLabel(service)}
+                          </span>
+                        </div>
                       ) : (
-                        <span>Sin vincular a un servicio de tu catálogo</span>
-                      )}
-                      {provider.profiles_per_account === 1 ? (
-                        <span>Precio: {formatMoney(provider.cost_per_account)} / perfil</span>
-                      ) : (
-                        <>
-                          <span>Precio: {formatMoney(provider.cost_per_account)} / cuenta</span>
-                          <span>{provider.profiles_per_account} perfiles</span>
-                        </>
+                        <span className="text-amber-300/80">Sin vincular</span>
                       )}
                     </div>
-                    <div className="mt-3 flex items-center gap-2">
-                      <button type="button" onClick={() => handleEditProvider(provider)} className="icon-btn" title="Editar proveedor">
+                    <div>
+                      <span className="md:hidden text-muted-foreground">Duración: </span>
+                      {service ? getDurationLabel(service.duration_days) : '—'}
+                    </div>
+                    <div>
+                      <span className="md:hidden text-muted-foreground">Te cuesta: </span>
+                      <span className="font-semibold text-foreground">{formatMoney(provider.cost_per_account)}</span>
+                      <span className="text-muted-foreground"> / {provider.profiles_per_account === 1 ? 'perfil' : `cuenta (${provider.profiles_per_account} perfiles)`}</span>
+                    </div>
+                    <div>
+                      <span className="md:hidden text-muted-foreground">Por perfil: </span>
+                      {formatMoney(perProfile)}
+                    </div>
+                    <div className="flex items-center gap-1 justify-end">
+                      <button type="button" onClick={() => handleEditProvider(provider)} className="icon-btn" title="Editar producto" aria-label={`Editar ${provider.product_name}`}>
                         <Pencil className="w-4 h-4" />
                       </button>
-                      <button type="button" onClick={() => handleDeleteProvider(provider)} className="icon-btn danger" title="Eliminar proveedor">
+                      <button type="button" onClick={() => { if (confirm(`¿Eliminar "${provider.product_name}" de ${group.name}?`)) void handleDeleteProvider(provider); }} className="icon-btn danger" title="Eliminar producto" aria-label={`Eliminar ${provider.product_name}`}>
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
@@ -365,15 +396,6 @@ export function ProviderCatalogSection() {
           </div>
           );
         })}
-
-        <button
-          type="button"
-          onClick={() => openNewProviderForm()}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-dashed border-border text-xs text-muted-foreground hover:bg-secondary transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          Nuevo proveedor
-        </button>
       </div>
 
       <AdminDrawer
