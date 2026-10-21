@@ -27,8 +27,8 @@ import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
  */
 const ResellerDemoPage = () => {
   useSEO({
-    title: 'Precios para Resellers | Vortex Streaming',
-    description: 'Mira la tienda de Vortex Streaming con precios de reseller y regístrate para empezar a revender.',
+    title: 'Catálogo para resellers | Vortex',
+    description: 'Consulta el catálogo digital de Vortex para resellers, sus precios y las opciones de registro y atención en Venezuela.',
     path: '/hazte-reseller',
   });
 

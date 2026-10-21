@@ -15,8 +15,8 @@ const Index = () => {
   const location = useLocation();
 
   useSEO({
-    title: 'Cuentas de Streaming en Venezuela | Vortex Streaming',
-    description: 'Compra cuentas y pantallas de Netflix, Disney+, Max y Spotify en Venezuela. Pago móvil y transferencia en bolívares, entrega inmediata y soporte por WhatsApp.',
+    title: 'Vortex | Catálogo digital y recargas en Venezuela',
+    description: 'Explora el catálogo digital de Vortex: entretenimiento, recargas de juegos y tarjetas digitales en Venezuela. Pagos locales y atención por WhatsApp.',
     path: '/',
   });
 
