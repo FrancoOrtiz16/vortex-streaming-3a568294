@@ -195,6 +195,7 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
           customPrice: sentCustomPrice,
           discountPercentage: effectiveDiscountPercentage,
           promoCodeId: appliedPromo?.codeId ?? null,
+          purchaseDays: item.product.purchase_days ?? null,
           precheckedAuth,
         });
         if (insertError) {
@@ -486,7 +487,7 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
           ...renewalPromoAuditFields,
         };
         // Tiempo de renovación distinto del plan de la suscripción, elegido en
-        // el carrito (RenewalPlanSelector): validate_payment_amount valida el
+        // el carrito (PlanDurationSelector): validate_payment_amount valida el
         // monto contra ese tiempo y approvePayment suma esos días.
         const renewalChoice = item.product.renewal_days
           ? { renewal_days: item.product.renewal_days, renewal_service_id: item.product.renewal_service_id ?? null }

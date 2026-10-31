@@ -9,6 +9,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { fetchProfileWhatsAppPhone, isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { calculateNextRenewal, PLAN_TYPE_TO_DAYS, planTypeToDays } from '@/lib/durationManager';
 import { isUserAdmin } from '@/lib/userRoles';
+import { RENEWAL_DURATION_DAYS } from '@/lib/renewalPlanOptions';
 
 export interface NewInstanceInput {
   userId: string;
@@ -27,6 +28,11 @@ export interface NewInstanceInput {
   discountPercentage?: number | null;
   /** Código promocional usado en esta compra, si aplica — solo para auditoría. */
   promoCodeId?: string | null;
+  /** Tiempo elegido en el carrito, mayor al plan (CartProduct.purchase_days):
+   * la suscripción conserva su plan (service_id) y dura estos días. El
+   * trigger enforce_subscription_price_on_insert valida el precio contra
+   * este tiempo (20261031000000_purchase_plan_choice.sql). */
+  purchaseDays?: number | null;
   /** Si el checkout ya resolvió sesión/rol admin/teléfono para este carrito
    * (un solo fetch para las N unidades × M ítems que se estén creando),
    * pasarlos acá evita repetir esas 3 consultas por cada unidad — antes se
@@ -99,6 +105,7 @@ export async function createNewSubscriptionInstance({
   customPrice = null,
   discountPercentage = null,
   promoCodeId = null,
+  purchaseDays = null,
   precheckedAuth,
 }: NewInstanceInput) {
   if (!userId || !serviceName) {
@@ -158,10 +165,19 @@ export async function createNewSubscriptionInstance({
     return { data: null, error: { message: err?.message || 'No se pudo determinar el plan del servicio' } };
   }
 
+  // Única excepción: un tiempo elegido en el carrito, de la misma lista
+  // fija que ofrece el selector y que vuelve a validar el trigger de precio.
+  const chosenDays = purchaseDays
+    && purchaseDays > resolvedPlan.durationDays
+    && (RENEWAL_DURATION_DAYS as readonly number[]).includes(purchaseDays)
+    ? purchaseDays
+    : null;
+  const durationDays = chosenDays ?? resolvedPlan.durationDays;
+
   const nextRenewalDate = calculateNextRenewal({
     isFirstApproval: true,
     currentExpiry: null,
-    durationDays: resolvedPlan.durationDays,
+    durationDays,
   });
 
   const basePayload = {
@@ -170,7 +186,7 @@ export async function createNewSubscriptionInstance({
     service_id: serviceId ?? null,
     status,
     next_renewal: nextRenewalDate.toISOString(),
-    duration_days: resolvedPlan.durationDays,
+    duration_days: durationDays,
     receipt_url: receiptUrl,
     credential_email: null,
     credential_password: null,
@@ -185,6 +201,20 @@ export async function createNewSubscriptionInstance({
     promo_code_id: promoCodeId,
   };
   const payloadWithPassword = { ...basePayload, requested_password: requestedPassword?.trim() || null };
+  if (chosenDays) {
+    // Columna de 20261031000000: sin ella no se debe reintentar sin el dato
+    // (se crearía por los días elegidos con el precio del plan entero), así
+    // que acá no hay fallback — PlanDurationSelector no ofrece elegir si falta.
+    const { data, error } = await supabase
+      .from('subscriptions')
+      .insert([{ ...payloadWithPassword, purchase_days: chosenDays } as never])
+      .select('id, user_id, service_name, status, next_renewal, duration_days, custom_price')
+      .maybeSingle();
+    if (error) {
+      console.error('[subscriptionManager] createNewSubscriptionInstance error:', error);
+    }
+    return { data, error };
+  }
 
   let { data, error } = await supabase
     .from('subscriptions')

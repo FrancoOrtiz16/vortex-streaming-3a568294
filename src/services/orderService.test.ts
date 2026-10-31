@@ -135,6 +135,8 @@ describe('approvePayment', () => {
           },
           error: null,
         },
+        // fetchPurchaseDays: comprada con los días del plan.
+        { data: { purchase_days: null }, error: null },
         { data: { user_id: 'user-1', service_name: 'Netflix' }, error: null },
       ],
       services: [{ data: { plan_type: '1 Mes', price: 5 }, error: null }],
@@ -175,6 +177,8 @@ describe('approvePayment', () => {
           },
           error: null,
         },
+        // fetchPurchaseDays: comprada con los días del plan.
+        { data: { purchase_days: null }, error: null },
         { data: { user_id: 'user-1', service_name: 'Netflix' }, error: null },
       ],
       services: [{ data: { plan_type: '1 Mes', price: 5 }, error: null }],
@@ -219,6 +223,7 @@ describe('approvePayment', () => {
           },
           error: null,
         },
+        { data: { purchase_days: null }, error: null }, // fetchPurchaseDays
         { data: null, error: null }, // STEP 7: update condicional no afecta filas
         { data: { status: 'active' }, error: null }, // recheck: la otra llamada ya activó
       ],
@@ -255,6 +260,8 @@ describe('approvePayment', () => {
           },
           error: null,
         },
+        // fetchPurchaseDays: comprada con los días del plan.
+        { data: { purchase_days: null }, error: null },
         { data: { user_id: 'user-1', service_name: 'Netflix' }, error: null },
       ],
       services: [
@@ -306,6 +313,8 @@ describe('approvePayment', () => {
           },
           error: null,
         },
+        // fetchPurchaseDays: comprada con los días del plan.
+        { data: { purchase_days: null }, error: null },
         { data: { user_id: 'user-1', service_name: 'Netflix' }, error: null },
       ],
       services: [
@@ -357,6 +366,8 @@ describe('approvePayment', () => {
           },
           error: null,
         },
+        // fetchPurchaseDays: comprada con los días del plan.
+        { data: { purchase_days: null }, error: null },
         { data: { user_id: 'user-1', service_name: 'Netflix' }, error: null },
       ],
       services: [
@@ -379,5 +390,105 @@ describe('approvePayment', () => {
     expect(result).toEqual({ ok: true });
     const approvedRow = mockSupabase.inserts.find((i) => i.table === 'payment_history')?.payload;
     expect(approvedRow).toMatchObject({ amount: 14, renewal_days: 90, renewal_service_id: 'srv-3m' });
+  });
+
+  it('on first approval of a purchase for a time that is not the plan, does not take it as a renewal', async () => {
+    const createdAt = new Date('2026-08-01T00:00:00.000Z');
+    // Plan de 1 mes comprado por 15 días (purchase_days): el primer ciclo
+    // vence a los 15 días, no a los 30.
+    const firstCycleExpiry = calculateNextRenewal({
+      isFirstApproval: true,
+      currentExpiry: null,
+      durationDays: 15,
+      approvalDate: createdAt,
+    });
+
+    mockSupabase = createSupabaseMock({
+      subscriptions: [
+        {
+          data: {
+            id: 'sub-1',
+            service_id: 'srv-1mes',
+            status: 'pending_approval',
+            created_at: createdAt.toISOString(),
+            next_renewal: firstCycleExpiry.toISOString(),
+            last_renewal: null,
+            renewal_requested_at: null,
+            user_id: 'user-1',
+            custom_price: 2.5,
+          },
+          error: null,
+        },
+        { data: { purchase_days: 15 }, error: null },
+        { data: { user_id: 'user-1', service_name: 'Netflix' }, error: null },
+      ],
+      services: [{ data: { plan_type: '1 Mes', price: 5 }, error: null }],
+      payment_history: [{ data: null, error: null, count: 0 }, { data: null, error: null }],
+      combo_subscription_items: [{ data: [], error: null }],
+      orders: [{ data: null, error: null }],
+    });
+
+    let capturedUpdatePayload: Record<string, unknown> | null = null;
+    mockSupabase.captureSubscriptionsUpdate((payload) => {
+      capturedUpdatePayload = payload;
+    });
+
+    const result = await approvePayment('sub-1');
+
+    expect(result).toEqual({ ok: true });
+    expect(capturedUpdatePayload).toEqual({ status: 'active' });
+    const approvedRow = mockSupabase.inserts.find((i) => i.table === 'payment_history')?.payload;
+    expect(approvedRow).toMatchObject({ amount: 2.5, is_renewal: false });
+  });
+
+  it('on renewal with the plan of a subscription bought for another time, records the plan price, not custom_price', async () => {
+    const currentExpiry = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+
+    mockSupabase = createSupabaseMock({
+      subscriptions: [
+        {
+          data: {
+            id: 'sub-1',
+            service_id: 'srv-1mes',
+            status: 'pending_approval',
+            created_at: new Date('2026-01-01T00:00:00.000Z').toISOString(),
+            next_renewal: currentExpiry.toISOString(),
+            last_renewal: null,
+            renewal_requested_at: '2026-08-09T00:00:00.000Z',
+            user_id: 'user-1',
+            // Precio de los 18 meses con que se compró.
+            custom_price: 90,
+          },
+          error: null,
+        },
+        { data: { purchase_days: 540 }, error: null },
+        { data: { user_id: 'user-1', service_name: 'Netflix' }, error: null },
+      ],
+      services: [
+        { data: { plan_type: '1 Mes', price: 5 }, error: null },
+        { data: { id: 'srv-1mes', plan_type: '1 Mes', duration_days: 30, price: 5, promo_regular_price: null }, error: null },
+      ],
+      payment_history: [
+        { data: null, error: null, count: 1 },
+        { data: [], error: null },
+        { data: null, error: null },
+      ],
+      user_roles: [{ data: [{ role: 'user' }], error: null }],
+      combo_subscription_items: [{ data: [], error: null }],
+      orders: [{ data: null, error: null }],
+    });
+
+    let capturedUpdatePayload: Record<string, unknown> | null = null;
+    mockSupabase.captureSubscriptionsUpdate((payload) => {
+      capturedUpdatePayload = payload;
+    });
+
+    const result = await approvePayment('sub-1');
+
+    expect(result).toEqual({ ok: true });
+    const expected30 = calculateNextRenewal({ isFirstApproval: false, currentExpiry, durationDays: 30 });
+    expect(capturedUpdatePayload!.next_renewal).toBe(expected30.toISOString());
+    const approvedRow = mockSupabase.inserts.find((i) => i.table === 'payment_history')?.payload;
+    expect(approvedRow).toMatchObject({ amount: 5, is_renewal: true });
   });
 });

@@ -10,7 +10,7 @@ export interface CartProduct {
   subscription_id?: string;
   unique_service_id?: string;
   renewal_note?: string;
-  /** Renovaciones: tiempo elegido en el carrito (RenewalPlanSelector),
+  /** Renovaciones: tiempo elegido en el carrito (PlanDurationSelector),
    * cuando NO es el del plan de la suscripción. Viaja a
    * payment_history.renewal_days y a la línea del pedido; approvePayment
    * suma estos días. Sin valor = se renueva con el plan de la suscripción. */
@@ -26,6 +26,18 @@ export interface CartProduct {
   /** Renovaciones: servicio del plan de la suscripción (la opción por
    * defecto del selector de tiempo, ver src/lib/renewalPlanOptions.ts). */
   renewal_default_service_id?: string;
+  /** Compras nuevas: tiempo elegido en el carrito (PlanDurationSelector),
+   * cuando es más que el plan. El plan sigue siendo `id` (la suscripción
+   * conserva su plan_type) y solo dura estos días; viaja a
+   * subscriptions.purchase_days. Sin valor = los días del plan. */
+  purchase_days?: number;
+  /** Compras nuevas: variante del catálogo con ese tiempo, si existe — solo
+   * pone el precio. Sin valor con purchase_days = proporcional al plan. */
+  purchase_service_id?: string;
+  /** Compras nuevas: días del servicio cuyo precio se usa (purchase_service_id
+   * o `id`); el precio es su precio / purchase_service_days × purchase_days
+   * (ver proportionalRenewalPrice), también al revalidar precios. */
+  purchase_service_days?: number;
   expires_at?: string;
   duration_days?: number;
   cart_key?: string;
@@ -291,7 +303,9 @@ function syncCartSnapshotToServer() {
             renewal_service_id: i.product.renewal_service_id ?? null,
             expires_at: i.product.expires_at ?? null,
           }
-        : {}),
+        : i.product.purchase_days
+          ? { purchase_days: i.product.purchase_days, purchase_service_id: i.product.purchase_service_id ?? null }
+          : {}),
     }));
 
     void supabase
@@ -510,7 +524,7 @@ export function removeFromCart(key: string) {
 
 /**
  * Cambia el tiempo de renovación de una suscripción que ya está en el
- * carrito (RenewalPlanSelector). `option` sale de fetchRenewalPlanOptions;
+ * carrito (PlanDurationSelector). `option` sale de fetchRenewalPlanOptions;
  * `price` es el precio final ya calculado para este usuario. Elegir el plan
  * de la suscripción limpia la elección y queda la renovación normal.
  */
@@ -542,6 +556,43 @@ export function setRenewalPlan(
     };
   });
   if (!changed) return;
+  persistCart();
+  notify();
+}
+
+/**
+ * Cambia el tiempo de una compra nueva que ya está en el carrito
+ * (PlanDurationSelector). El servicio (`id`) no cambia: se compra el mismo
+ * plan con más días. `option` sale de fetchRenewalPlanOptions y `price` es
+ * el precio final ya calculado para este usuario. Si ya había otra línea
+ * igual (mismo servicio y tiempo), se suman.
+ */
+export function setPurchasePlan(
+  cartKey: string,
+  option: { serviceId: string; price: number; durationDays: number; serviceDays: number; isDefault: boolean; proportional: boolean },
+) {
+  const index = cartItems.findIndex(i => !i.product.renewal && (i.product.cart_key ?? i.product.id) === cartKey);
+  if (index === -1) return;
+  const item = cartItems[index];
+  const nextKey = `${item.product.id}-${option.durationDays}`;
+  const product: CartProduct = {
+    ...item.product,
+    price: option.price,
+    duration_days: option.durationDays,
+    purchase_days: option.isDefault ? undefined : option.durationDays,
+    purchase_service_id: option.isDefault || option.proportional ? undefined : option.serviceId,
+    purchase_service_days: option.isDefault ? undefined : option.serviceDays,
+    // Misma clave que arma ProductCard (`${id}-${días}`): si quedara la
+    // vieja, agregar otra vez el plan desde la tienda crearía una segunda
+    // línea con la misma clave.
+    cart_key: nextKey,
+  };
+  const duplicateIndex = cartItems.findIndex((i, n) => n !== index && !i.product.renewal && i.product.cart_key === nextKey);
+  cartItems = duplicateIndex === -1
+    ? cartItems.map((i, n) => (n === index ? { ...i, product } : i))
+    : cartItems
+        .map((i, n) => (n === duplicateIndex ? { ...i, quantity: i.quantity + item.quantity } : i))
+        .filter((_, n) => n !== index);
   persistCart();
   notify();
 }
@@ -610,7 +661,10 @@ export async function refreshCartPrices(
   if (refreshable.length === 0) return false;
 
   const streamingIds = Array.from(new Set(
-    refreshable.filter(i => i.product.product_type !== 'gaming_topup').map(i => i.product.id)
+    refreshable
+      .filter(i => i.product.product_type !== 'gaming_topup')
+      // Compra con más tiempo: el precio sale de la variante con ese tiempo.
+      .map(i => (!i.product.renewal && i.product.purchase_service_id) || i.product.id)
   ));
   const gamingIds = Array.from(new Set(
     refreshable
@@ -659,17 +713,22 @@ export async function refreshCartPrices(
   // el carrito, el ítem en oferta vuelve a su precio normal.
   let changed = reconcileBundleItems();
   cartItems = cartItems.map(item => {
-    const catalogId = item.product.product_type === 'gaming_topup' ? item.product.gaming_product_id : item.product.id;
+    const catalogId = item.product.product_type === 'gaming_topup'
+      ? item.product.gaming_product_id
+      : (!item.product.renewal && item.product.purchase_service_id) || item.product.id;
     const catalogPrice = catalogId ? priceById[catalogId] : undefined;
     if (catalogPrice === undefined) return item;
     // Un ítem con promoción de complemento debe volver a rebajarse sobre el
     // precio de catálogo vigente; si no, el refresco le borraría el descuento.
     const pct = item.product.bundle_promo_id ? (item.product.bundle_promo_percentage ?? 0) : 0;
-    // Renovación con un tiempo que no está en el catálogo: proporcional al
-    // precio vigente del plan (misma cuenta que RenewalPlanSelector).
+    // Renovación o compra con un tiempo que no está en el catálogo:
+    // proporcional al precio vigente del plan (misma cuenta que
+    // PlanDurationSelector).
     const renewalPrice = item.product.renewal && item.product.renewal_days && item.product.renewal_service_days
       ? proportionalRenewalPrice(catalogPrice, item.product.renewal_service_days, item.product.renewal_days)
-      : catalogPrice;
+      : !item.product.renewal && item.product.purchase_days && item.product.purchase_service_days
+        ? proportionalRenewalPrice(catalogPrice, item.product.purchase_service_days, item.product.purchase_days)
+        : catalogPrice;
     const freshPrice = pct > 0
       ? Math.round(catalogPrice * (1 - pct / 100) * 100) / 100
       : renewalPrice;

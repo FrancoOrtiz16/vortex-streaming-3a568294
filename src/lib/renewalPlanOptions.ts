@@ -21,6 +21,13 @@ import { PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
  * misma regla (supabase/migrations/20261004020000_renewal_plan_choice.sql)
  * y approvePayment suma los días elegidos. Si el cliente no elige nada, se
  * renueva con el plan de su suscripción (su plan_type), como siempre.
+ *
+ * Las compras nuevas usan las mismas opciones (PlanDurationSelector), solo
+ * las de más tiempo que el plan: el cliente compra su plan con días por
+ * adelantado. Igual que al renovar, la suscripción conserva su plan
+ * (service_id / plan_type) y solo suma los días elegidos
+ * (subscriptions.purchase_days, ver 20261031000000_purchase_plan_choice.sql);
+ * la variante del catálogo, si existe, solo pone el precio.
  */
 export const RENEWAL_DURATION_DAYS = [15, 30, 90, 180, 365, 540] as const;
 
@@ -206,4 +213,26 @@ export function isRenewalPlanChoiceSupported(): Promise<boolean> {
     })().catch(() => false);
   }
   return supportPromise;
+}
+
+let purchaseSupportPromise: Promise<boolean> | null = null;
+
+/**
+ * true si la base ya tiene subscriptions.purchase_days (migración
+ * 20261031000000, que también actualiza los triggers de precio). Sin esa
+ * migración, enforce_subscription_price_on_insert cobraría el plan entero
+ * por cualquier tiempo, así que las compras nuevas no muestran el selector.
+ */
+export function isPurchasePlanChoiceSupported(): Promise<boolean> {
+  if (!purchaseSupportPromise) {
+    purchaseSupportPromise = (async () => {
+      const { error } = await supabase
+        .from('subscriptions')
+        .select('purchase_days' as 'id')
+        .limit(1);
+      if (error && isSchemaCacheMissingColumnError(error)) return false;
+      return !error;
+    })().catch(() => false);
+  }
+  return purchaseSupportPromise;
 }

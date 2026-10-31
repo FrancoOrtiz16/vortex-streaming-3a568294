@@ -4,46 +4,53 @@ import useResellerPrice from '@/hooks/useResellerPrice';
 import { formatDurationLabel } from '@/lib/durationVariants';
 import {
   fetchRenewalPlanOptions,
+  isPurchasePlanChoiceSupported,
   isRenewalPlanChoiceSupported,
   proportionalRenewalPrice,
   type RenewalPlanOption,
 } from '@/lib/renewalPlanOptions';
-import { setRenewalPlan, type CartProduct } from '@/store/cartStore';
+import { setPurchasePlan, setRenewalPlan, type CartProduct } from '@/store/cartStore';
 
-interface RenewalPlanSelectorProps {
+interface PlanDurationSelectorProps {
   product: CartProduct;
   formatPrice: (usd: number) => string;
 }
 
 /**
- * Selector de "Renovar por:" en cada renovación del carrito: 15 días, 1 mes,
- * 3 y 6 meses, 1 año y 18 meses (ver src/lib/renewalPlanOptions.ts). Por
- * defecto queda el plan de la suscripción. No se muestra si la base todavía
- * no admite elegir el tiempo.
+ * Selector de tiempo en cada ítem de streaming del carrito: "Renovar por:"
+ * en una renovación y "Comprar por:" en una compra nueva. 15 días, 1 mes,
+ * 3 y 6 meses, 1 año y 18 meses (ver src/lib/renewalPlanOptions.ts), más el
+ * plan del servicio, que queda por defecto. En una compra nueva solo los
+ * tiempos mayores al plan: es el mismo plan con días por adelantado. No se
+ * muestra si la base todavía no admite elegir el tiempo.
  */
-export function RenewalPlanSelector({ product, formatPrice }: RenewalPlanSelectorProps) {
+export function PlanDurationSelector({ product, formatPrice }: PlanDurationSelectorProps) {
   const { isReseller, loading: priceLoading, getPrice } = useResellerPrice();
   const [options, setOptions] = useState<RenewalPlanOption[]>([]);
-  const defaultServiceId = product.renewal_default_service_id ?? product.id;
+  const isRenewal = Boolean(product.renewal);
+  const defaultServiceId = isRenewal ? product.renewal_default_service_id ?? product.id : product.id;
   const subscriptionId = product.subscription_id;
+  const cartKey = product.cart_key ?? product.id;
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        if (!(await isRenewalPlanChoiceSupported())) return;
+        const supported = isRenewal ? await isRenewalPlanChoiceSupported() : await isPurchasePlanChoiceSupported();
+        if (!supported) return;
         const loaded = await fetchRenewalPlanOptions(defaultServiceId);
-        if (!cancelled) setOptions(loaded);
+        const planDays = loaded.find((o) => o.isDefault)?.durationDays ?? 0;
+        if (!cancelled) setOptions(isRenewal ? loaded : loaded.filter((o) => o.durationDays >= planDays));
       } catch (error) {
-        console.warn('[RenewalPlanSelector] No se pudieron cargar los tiempos de renovación:', error);
+        console.warn('[PlanDurationSelector] No se pudieron cargar los tiempos:', error);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [defaultServiceId]);
+  }, [defaultServiceId, isRenewal]);
 
-  if (!subscriptionId || options.length < 2 || priceLoading) return null;
+  if ((isRenewal && !subscriptionId) || options.length < 2 || priceLoading) return null;
 
   // Mismo precio que cobra el checkout: el de reseller para un reseller,
   // y proporcional si ese tiempo no existe en el catálogo.
@@ -55,12 +62,14 @@ export function RenewalPlanSelector({ product, formatPrice }: RenewalPlanSelecto
   };
 
   const defaultOption = options.find((o) => o.isDefault);
-  const selectedDays = product.renewal_days ?? defaultOption?.durationDays;
+  const selectedDays = isRenewal
+    ? product.renewal_days ?? defaultOption?.durationDays
+    : product.duration_days ?? defaultOption?.durationDays;
 
   const handleChange = (value: string) => {
     const option = options.find((o) => String(o.durationDays) === value);
     if (!option) return;
-    setRenewalPlan(subscriptionId, {
+    const choice = {
       serviceId: option.serviceId,
       name: option.name,
       price: priceOf(option),
@@ -68,21 +77,26 @@ export function RenewalPlanSelector({ product, formatPrice }: RenewalPlanSelecto
       serviceDays: option.serviceDays,
       isDefault: option.isDefault,
       proportional: option.proportional,
-    });
+    };
+    if (isRenewal) {
+      setRenewalPlan(subscriptionId as string, choice);
+    } else {
+      setPurchasePlan(cartKey, choice);
+    }
   };
 
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
-      <span className="text-[11px] text-muted-foreground">Renovar por:</span>
+      <span className="text-[11px] text-muted-foreground">{isRenewal ? 'Renovar por:' : 'Comprar por:'}</span>
       <Select value={selectedDays ? String(selectedDays) : undefined} onValueChange={handleChange}>
-        <SelectTrigger aria-label="Tiempo de renovación" className="h-8 w-auto min-w-[180px] rounded-lg text-xs">
+        <SelectTrigger aria-label={isRenewal ? 'Tiempo de renovación' : 'Tiempo de compra'} className="h-8 w-auto min-w-[180px] rounded-lg text-xs">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {options.map((option) => (
             <SelectItem key={option.durationDays} value={String(option.durationDays)} className="text-xs">
               {formatDurationLabel(option.durationDays)} · {formatPrice(priceOf(option))}
-              {option.isDefault ? ' (tu plan)' : ''}
+              {isRenewal && option.isDefault ? ' (tu plan)' : ''}
             </SelectItem>
           ))}
         </SelectContent>

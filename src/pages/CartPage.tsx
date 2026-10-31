@@ -16,7 +16,7 @@ import { releaseOneStockUnit } from '@/lib/shop/stockReservations';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 import { OwnerCreditOfferModal } from '@/components/shop/OwnerCreditOfferModal';
-import { RenewalPlanSelector } from '@/components/shop/RenewalPlanSelector';
+import { PlanDurationSelector } from '@/components/shop/PlanDurationSelector';
 
 const PLAN_ADJECTIVES: Record<number, string> = {
   15: 'quincenal',
@@ -169,8 +169,11 @@ const CartPage = () => {
                               Renovando servicio: {item.product.unique_service_id || item.product.subscription_id}
                             </p>
                           )}
-                          {item.product.renewal && (
-                            <RenewalPlanSelector
+                          {/* Recargas gaming no tienen duración, y el producto en
+                              oferta de una promoción de complemento se lleva
+                              con descuento solo en su plan. */}
+                          {(item.product.renewal || (item.product.product_type !== 'gaming_topup' && !item.product.bundle_promo_id)) && (
+                            <PlanDurationSelector
                               product={item.product}
                               formatPrice={(usd) => formatMoney(usd, 'USD')}
                             />

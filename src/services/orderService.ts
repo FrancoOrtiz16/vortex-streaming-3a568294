@@ -18,7 +18,7 @@ import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 /**
  * Tiempo de renovación que el cliente eligió en el carrito, si fue distinto
  * del plan de su suscripción (payment_history.renewal_days, ver
- * RenewalPlanSelector y src/lib/renewalPlanOptions.ts). Se busca en el pago
+ * PlanDurationSelector y src/lib/renewalPlanOptions.ts). Se busca en el pago
  * de renovación de ESTA solicitud (desde renewal_requested_at). null = se
  * renueva con el plan de la suscripción, como siempre.
  *
@@ -78,7 +78,17 @@ async function resolveRenewalPlanChoice(
     }
   }
   const priceServiceId = chosenServiceId ?? subscriptionServiceId;
+  const amount = await resolvePlanChoiceAmount(priceServiceId, durationDays, userId);
 
+  return { durationDays, serviceId: chosenServiceId, amount };
+}
+
+/**
+ * Precio de `durationDays` días con el servicio `priceServiceId` para este
+ * usuario: su precio vigente (de reseller si corresponde), proporcional si
+ * el servicio es de otro tiempo. 0 si no se pudo leer el servicio.
+ */
+async function resolvePlanChoiceAmount(priceServiceId: string, durationDays: number, userId: string | null): Promise<number> {
   let { data: service, error: serviceError } = await supabase
     .from('services')
     .select('id, plan_type, duration_days, price, promo_regular_price' as 'id, plan_type, duration_days, price')
@@ -113,7 +123,29 @@ async function resolveRenewalPlanChoice(
     amount = proportionalRenewalPrice(unit, serviceDays, durationDays);
   }
 
-  return { durationDays, serviceId: chosenServiceId, amount };
+  return amount;
+}
+
+/**
+ * Días elegidos en el carrito al comprar esta suscripción, si no fueron los
+ * del plan (subscriptions.purchase_days, ver PlanDurationSelector). Consulta
+ * aparte para que la aprobación no falle si la columna todavía no existe
+ * (migración 20261031000000 pendiente): en ese caso, null.
+ */
+async function fetchPurchaseDays(subscriptionId: string): Promise<number | null> {
+  const { data, error } = await supabase
+    .from('subscriptions')
+    .select('purchase_days' as 'id')
+    .eq('id', subscriptionId)
+    .maybeSingle();
+  if (error) {
+    if (!isSchemaCacheMissingColumnError(error)) {
+      console.warn('[approvePayment] No se pudo leer el tiempo de compra elegido:', error);
+    }
+    return null;
+  }
+  const days = Number((data as unknown as { purchase_days?: number | null } | null)?.purchase_days ?? 0);
+  return days > 0 ? days : null;
 }
 
 export interface OrderActionResult {
@@ -225,13 +257,17 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     // next_renewal == (fecha de creación + días del plan). Si la fecha
     // vigente NO coincide con ese primer ciclo, la suscripción ya fue
     // extendida antes ⇒ es una renovación.
+    // Si se compró por otro tiempo (purchase_days), su primer ciclo dura
+    // esos días, no los del plan — si no, la compra se tomaba como
+    // renovación y se le volvían a sumar los días.
     const createdAt = currentSub.created_at ? new Date(currentSub.created_at) : null;
+    const purchaseDays = await fetchPurchaseDays(subscriptionId);
     let isUntouchedFirstCycle = false;
     if (rawExpiry && createdAt) {
       const expectedFirstCycleExpiry = calculateNextRenewal({
         isFirstApproval: true,
         currentExpiry: null,
-        durationDays,
+        durationDays: purchaseDays ?? durationDays,
         approvalDate: createdAt,
       });
       isUntouchedFirstCycle =
@@ -350,9 +386,17 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
     // Si venía de una prueba gratuita, custom_price seguía en 0 — usar el
     // precio de catálogo (ya el mismo que se acaba de congelar arriba) en
     // vez de registrar este pago real también como $0.
+    // Una suscripción comprada por otro tiempo (purchase_days) tiene en
+    // custom_price el precio de ESE tiempo: al renovarla con el plan se
+    // registra el precio del plan, el que cobró el carrito.
+    const planRenewalAmount = !isFirstApproval && !renewalChoice && purchaseDays
+      ? await resolvePlanChoiceAmount(currentSub.service_id, durationDays, currentSub.user_id)
+      : 0;
     const amount = renewalChoice && renewalChoice.amount > 0
       ? renewalChoice.amount
-      : wasTrial ? (serviceInfo?.price ?? 0) : (currentSub.custom_price ?? serviceInfo?.price ?? 0);
+      : planRenewalAmount > 0
+        ? planRenewalAmount
+        : wasTrial ? (serviceInfo?.price ?? 0) : (currentSub.custom_price ?? serviceInfo?.price ?? 0);
     const { error: paymentHistoryError } = await supabase
       .from('payment_history')
       .insert({
