@@ -1,35 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import {
+  APPROVED_GAMING_STATUSES,
+  summarizeGamingSales,
+  type GamingCostRow,
+  type GamingOrderRow,
+  type GamingSalesEntry,
+} from '../../../supabase/functions/_shared/profitCore';
 
 /**
  * useGamingSalesData — ingresos y costos reales del negocio gaming
  * (recargas y gift cards), para sumarlos a los de streaming en Ventas y
  * mostrar la ganancia real de todo el negocio, no solo suscripciones.
  *
- * Solo cuentan los pedidos con pago aprobado ('processing' o 'delivered'):
- * ahí ya hubo ingreso real del cliente y, si se cargó, costo real pagado al
- * proveedor (ver gaming_provider_costs.linked_order_id, creado
- * automáticamente al aprobar el pedido — ver gamingOrderService.ts).
+ * Solo cuentan los pedidos con pago aprobado (APPROVED_GAMING_STATUSES). El
+ * cálculo vive en profitCore.ts, compartido con la Edge Function profit-api.
  */
 
-interface GamingOrderRow {
-  id: string;
-  unit_price: number;
-  custom_price: number | null;
-  quantity: number;
-  created_at: string;
-}
-
-interface GamingCostRow {
-  linked_order_id: string | null;
-  cost_per_unit: number;
-}
-
-export interface GamingSalesEntry {
-  created_at: string;
-  revenue: number;
-  cost: number;
-}
+export type { GamingSalesEntry };
 
 export interface GamingSalesTotals {
   revenue: number;
@@ -56,7 +44,7 @@ export function useGamingSalesData(): GamingSalesTotals {
         supabase
           .from('gaming_topup_orders')
           .select('id, unit_price, custom_price, quantity, created_at')
-          .in('status', ['processing', 'delivered']),
+          .in('status', [...APPROVED_GAMING_STATUSES]),
         supabase
           .from('gaming_provider_costs')
           .select('linked_order_id, cost_per_unit')
@@ -93,35 +81,5 @@ export function useGamingSalesData(): GamingSalesTotals {
     };
   }, []);
 
-  return useMemo(() => {
-    const revenue = orders.reduce((sum, o) => sum + (o.custom_price ?? o.unit_price) * o.quantity, 0);
-
-    const costByOrderId = new Map<string, number>();
-    costs.forEach((c) => {
-      if (!c.linked_order_id) return;
-      costByOrderId.set(c.linked_order_id, (costByOrderId.get(c.linked_order_id) ?? 0) + Number(c.cost_per_unit));
-    });
-
-    let cost = 0;
-    let costedOrdersCount = 0;
-    const entries: GamingSalesEntry[] = orders.map((o) => {
-      const orderRevenue = (o.custom_price ?? o.unit_price) * o.quantity;
-      const orderCost = costByOrderId.get(o.id);
-      if (orderCost !== undefined) {
-        cost += orderCost;
-        if (orderCost > 0) costedOrdersCount += 1;
-      }
-      return { created_at: o.created_at, revenue: orderRevenue, cost: orderCost ?? 0 };
-    });
-
-    return {
-      revenue,
-      cost,
-      profit: revenue - cost,
-      ordersCount: orders.length,
-      costedOrdersCount,
-      entries,
-      loading,
-    };
-  }, [orders, costs, loading]);
+  return useMemo(() => ({ ...summarizeGamingSales(orders, costs), loading }), [orders, costs, loading]);
 }

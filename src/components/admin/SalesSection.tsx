@@ -22,6 +22,11 @@ import { getProviderCost as getProviderCostUtil } from '@/lib/sales/salesCostUti
 import { getSubscriptionValue as getSubscriptionValueUtil } from '@/lib/sales/salesRevenueUtils';
 import { getServiceStyles } from '@/lib/serviceStyles';
 import { MetricTile } from './MetricTile';
+import {
+  computeBusinessProfit,
+  getActiveProviderCostTotal,
+  sumGamingEntriesInRange,
+} from '../../../supabase/functions/_shared/profitCore';
 
 function getServiceInitials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -52,9 +57,7 @@ export function SalesSection() {
   );
 
   const providerCostTotal = useMemo(
-    () => salesData.providerCosts
-      .filter((c) => c.is_active)
-      .reduce((sum, c) => sum + (c.cost_per_account ?? 0), 0),
+    () => getActiveProviderCostTotal(salesData.providerCosts),
     [salesData.providerCosts]
   );
 
@@ -82,23 +85,17 @@ export function SalesSection() {
   // diferencia de suscripciones (ver comentario de abajo).
   const gamingPeriodTotals = useMemo(() => {
     const { startDate, endDate } = getPeriodRange(monthlyMetrics.selectedMonth);
-    return gamingSales.entries.reduce((acc, entry) => {
-      const created = new Date(entry.created_at);
-      if (created < startDate || created >= endDate) return acc;
-      acc.revenue += entry.revenue;
-      acc.cost += entry.cost;
-      return acc;
-    }, { revenue: 0, cost: 0 });
+    return sumGamingEntriesInRange(gamingSales.entries, startDate, endDate);
   }, [gamingSales.entries, monthlyMetrics.selectedMonth]);
 
-  // Ganancia real de TODO el negocio: streaming (suscripciones activas,
-  // snapshot de todo lo activo ahora mismo, no depende de cuándo se vendió
-  // porque es valor recurrente) + gaming (recargas y gift cards del mes
-  // seleccionado, porque cada una es una venta puntual de una fecha).
-  const totalRevenue = monthlyMetrics.periodMetrics.revenue + gamingPeriodTotals.revenue;
-  const totalProviderCost = monthlyMetrics.periodMetrics.providerCost + gamingPeriodTotals.cost;
-  const totalProfit = totalRevenue - totalProviderCost;
-  const totalMargin = totalRevenue === 0 ? 0 : (totalProfit / totalRevenue) * 100;
+  // Ganancia real de TODO el negocio (ver computeBusinessProfit). La misma
+  // fórmula la expone la Edge Function profit-api para la billetera web.
+  const {
+    revenue: totalRevenue,
+    providerCost: totalProviderCost,
+    profit: totalProfit,
+    margin: totalMargin,
+  } = computeBusinessProfit(monthlyMetrics.periodMetrics, gamingPeriodTotals);
 
   // Suma las ventas gaming (por fecha del pedido) a la tendencia semanal de
   // streaming, para que la gráfica también refleje todo el negocio.

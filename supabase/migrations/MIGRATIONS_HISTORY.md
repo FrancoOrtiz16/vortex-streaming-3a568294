@@ -1433,6 +1433,15 @@ marcadas. SQL en
 `supabase/migrations/20260928010000_cart_snapshots_guests_and_write_access.sql`
 — no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
 
+### 2026-11-01 — API de ganancia para la billetera (`profit-api`)
+`profit_api_subscription_emails()`: correo de cuenta descifrado por
+suscripción, ejecutable solo por la `service_role` (no anon/authenticated),
+para que la Edge Function `profit-api` clasifique el costo de ventas en
+cuentas compartidas igual que el panel. Sin ella la API funciona, pero esas
+ventas quedan con costo pendiente. SQL en
+`supabase/migrations/20261101000000_profit_api_subscription_emails.sql` —
+no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como
