@@ -1,11 +1,9 @@
 import type { SalesSubscription, ProviderCost } from '@/hooks/sales/useSalesData';
-import { classifySubscriptionCost, resolveServiceCostPerProfile, type ComboItemEntry } from '@/lib/subscriptionCostUtils';
+import { getSubscriptionProviderCost, type ComboItemEntry, type ProviderCostEntry } from '../../../supabase/functions/_shared/profitCore';
 
-// Devuelve el costo por perfil de ESTA venta puntual, o null si todavía no
-// se puede clasificar (sin cuenta asignada, sin costo propio ni genérico
-// para el servicio). Antes había un fallback de matching difuso por nombre
-// que nunca devolvía null — una venta sin clasificar se veía como ganancia
-// = precio completo. Ver classifySubscriptionCost para las reglas exactas.
+// Costo por perfil de ESTA venta puntual, o null si todavía no se puede
+// clasificar. La regla vive en profitCore.ts (compartida con la Edge
+// Function profit-api, que expone la misma ganancia a la billetera).
 export function getProviderCost(
   subscription: SalesSubscription & { service_id?: string | null },
   providerCosts: ProviderCost[],
@@ -13,36 +11,11 @@ export function getProviderCost(
   comboItems: ComboItemEntry[] = [],
   serviceNameById: Record<string, string> = {},
 ): number | null {
-  const subscriptionId = (subscription as any).id as string;
-
-  // Combo: el costo real es la suma del costo por perfil de cada servicio
-  // que lo compone, no un número aparte a mantener a mano.
-  if (subscription.service_id) {
-    const includedServiceIds = comboItems
-      .filter((ci) => ci.combo_service_id === subscription.service_id)
-      .map((ci) => ci.included_service_id);
-
-    if (includedServiceIds.length > 0) {
-      let total = 0;
-      for (const includedId of includedServiceIds) {
-        const perProfile = resolveServiceCostPerProfile(
-          includedId,
-          serviceNameById[includedId] ?? '',
-          providerCosts as any,
-        );
-        if (perProfile === null) return null;
-        total += perProfile;
-      }
-      return total;
-    }
-  }
-
-  const resolvedAccountEmail = decryptedEmailById[subscriptionId] || null;
-  const classified = classifySubscriptionCost(
-    subscriptionId,
-    subscription.service_id,
-    resolvedAccountEmail,
-    providerCosts as any,
+  return getSubscriptionProviderCost(
+    subscription,
+    providerCosts as ProviderCostEntry[],
+    decryptedEmailById,
+    comboItems,
+    serviceNameById,
   );
-  return classified ? classified.costPerProfile : null;
 }

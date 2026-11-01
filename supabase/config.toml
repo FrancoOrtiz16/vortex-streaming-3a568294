@@ -9,3 +9,7 @@ verify_jwt = false
 # valida el secreto compartido x-push-trigger-secret (ver su index.ts).
 [functions.cleanup-receipts]
 verify_jwt = false
+# La llama la billetera web del dueño sin JWT de Supabase — la función valida
+# su propia clave (PROFIT_API_KEY, header Authorization: Bearer).
+[functions.profit-api]
+verify_jwt = false

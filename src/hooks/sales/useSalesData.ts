@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { getPromoCodeTextsByIds } from '@/lib/promoCodes';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
+import { APPROVED_SALES_STATUSES } from '../../../supabase/functions/_shared/profitCore';
 
 export interface SalesSubscription {
   id: string;
@@ -34,15 +35,8 @@ export interface ServicePrice {
   [key: string]: number;
 }
 
-/** Una suscripción solo cuenta como venta una vez que el pago fue aprobado
- * por un admin (`active`) o verificado por el flujo legacy (`confirmed`).
- * Antes de esto, `pending_approval` puede terminar rechazada o nunca
- * aprobada, y contaminaba el historial de ventas con compras que no
- * llegaron a concretarse (ver useMonthlyMetrics.ts, que ya usaba este
- * mismo criterio solo para los totales de dinero). */
-export function isApprovedSalesStatus(status: string): boolean {
-  return status === 'active' || status === 'confirmed';
-}
+// Criterio de "venta aprobada" compartido con la Edge Function profit-api.
+export { isApprovedSalesStatus } from '../../../supabase/functions/_shared/profitCore';
 
 export interface ProviderCost {
   id: string;
@@ -111,7 +105,7 @@ export function useSalesData() {
         // — no deben sumar a "Ventas recientes"/ingresos hasta que se
         // renueven pagas (ver approvePayment en orderService.ts, que limpia
         // is_trial al aprobar esa renovación).
-        supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at, service_id, discount_percentage, promo_code_id, custom_price, is_trial').in('status', ['active', 'confirmed']).eq('is_trial', false).order('created_at', { ascending: false }),
+        supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at, service_id, discount_percentage, promo_code_id, custom_price, is_trial').in('status', [...APPROVED_SALES_STATUSES]).eq('is_trial', false).order('created_at', { ascending: false }),
         supabase.from('services').select('id, name, price'),
         supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id, account_email'),
         supabase.from('profiles').select('user_id, display_name, email'),

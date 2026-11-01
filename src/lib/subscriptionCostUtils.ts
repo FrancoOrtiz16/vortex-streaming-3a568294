@@ -1,68 +1,20 @@
 import type { ServiceRowData } from '@/types/serviceRowData';
+import {
+  classifySubscriptionCost,
+  resolveServiceCostPerProfile,
+  type ComboItemEntry,
+  type ProviderCostEntry,
+} from '../../supabase/functions/_shared/profitCore';
 
-export interface ProviderCostEntry {
-  id: string;
-  service_name: string;
-  cost_per_account: number | null;
-  cost_per_profile: number | null;
-  profiles_per_account: number | null;
-  tipo: string | null;
-  is_active: boolean;
-  service_id?: string | null;
-  account_email?: string | null;
-  linked_subscription_id?: string | null;
-}
-
-export interface ClassifiedCost {
-  costPerProfile: number;
-  source: 'profile-linked' | 'profile-generic' | 'account';
-}
-
-// Fuente única de "¿esta suscripción puntual tiene un costo real clasificado?".
-// Nunca hace matching difuso por nombre de servicio: eso mezclaba el costo de
-// ventas y servicios distintos y hacía que una venta nueva, sin cuenta ni
-// costo propio asignado todavía, mostrara una ganancia inventada.
-export function classifySubscriptionCost(
-  subscriptionId: string,
-  serviceId: string | null | undefined,
-  resolvedAccountEmail: string | null | undefined,
-  providerCosts: ProviderCostEntry[],
-): ClassifiedCost | null {
-  const linked = providerCosts.find(
-    (cost) => cost.is_active && cost.tipo === 'profile' && cost.linked_subscription_id === subscriptionId
-  );
-  if (linked && linked.cost_per_profile != null) {
-    return { costPerProfile: Number(linked.cost_per_profile), source: 'profile-linked' };
-  }
-
-  if (serviceId) {
-    const generic = providerCosts.find(
-      (cost) =>
-        cost.is_active &&
-        cost.tipo === 'profile' &&
-        cost.service_id === serviceId &&
-        !cost.linked_subscription_id
-    );
-    if (generic && generic.cost_per_profile != null) {
-      return { costPerProfile: Number(generic.cost_per_profile), source: 'profile-generic' };
-    }
-  }
-
-  const email = resolvedAccountEmail?.trim().toLowerCase();
-  if (email) {
-    const account = providerCosts.find(
-      (cost) =>
-        cost.is_active &&
-        cost.tipo === 'account' &&
-        cost.account_email?.trim().toLowerCase() === email
-    );
-    if (account && account.cost_per_profile != null) {
-      return { costPerProfile: Number(account.cost_per_profile), source: 'account' };
-    }
-  }
-
-  return null;
-}
+// La clasificación de costos vive en profitCore.ts (compartida con la Edge
+// Function profit-api); se re-exporta acá para no cambiar los imports.
+export {
+  classifySubscriptionCost,
+  resolveServiceCostPerProfile,
+  type ClassifiedCost,
+  type ComboItemEntry,
+  type ProviderCostEntry,
+} from '../../supabase/functions/_shared/profitCore';
 
 export interface ProviderAccountEntry {
   service_name: string;
@@ -80,49 +32,6 @@ export interface ServiceCatalogEntry {
   name: string;
   price: number;
   plan_type: string | null;
-}
-
-export interface ComboItemEntry {
-  combo_service_id: string;
-  included_service_id: string;
-}
-
-// Costo por perfil "genérico" de un servicio, sin atarlo a una suscripción
-// puntual — se usa para sumar el costo de cada componente de un combo.
-// Prioriza una fila "Perfil directo" (tipo='profile') vinculada a ese
-// service_id; si no hay, cae a una fila "Cuenta completa" (tipo='account')
-// que matchee por nombre, dividiendo su costo entre los perfiles que
-// soporta esa cuenta.
-export function resolveServiceCostPerProfile(
-  serviceId: string,
-  serviceName: string,
-  providerCosts: ProviderCostEntry[],
-): number | null {
-  const profileCost = providerCosts.find(
-    (cost) => cost.is_active && cost.tipo === 'profile' && cost.service_id === serviceId
-  );
-  if (profileCost && profileCost.cost_per_profile != null) {
-    return Number(profileCost.cost_per_profile) || 0;
-  }
-
-  const nameKey = serviceName?.toLowerCase() || '';
-  const accountCost =
-    providerCosts.find(
-      (cost) => cost.is_active && cost.tipo === 'account' && cost.service_name?.toLowerCase() === nameKey
-    ) ||
-    providerCosts.find(
-      (cost) =>
-        cost.is_active &&
-        cost.tipo === 'account' &&
-        !!cost.service_name &&
-        nameKey.includes(cost.service_name.toLowerCase())
-    );
-
-  if (accountCost && accountCost.cost_per_account != null && accountCost.profiles_per_account) {
-    return Number(accountCost.cost_per_account) / Number(accountCost.profiles_per_account);
-  }
-
-  return null;
 }
 
 export function findProviderCostForSubscription(
