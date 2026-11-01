@@ -5,10 +5,14 @@
 //   de Ventas (suscripciones activas ahora mismo − costo de cuentas activas
 //   + gaming del mes). Es una foto: sube y baja con las suscripciones
 //   activas, así que no sirve para acumular saldo.
-// - `wallet`: una venta por cada pago aprobado (suscripción nueva, renovación
-//   o pedido gaming) con su ganancia. `wallet.balance` es la suma de las
-//   ventas con costo ya cargado; cada venta trae un `id` estable para que la
-//   billetera la acredite una sola vez.
+// - `wallet`: saldo inicial + una venta por cada suscripción NUEVA o pedido
+//   gaming aprobado después de ese saldo, con su ganancia. El saldo inicial
+//   es la "Ganancia real" congelada la primera vez que se llamó la API
+//   (app_settings 'profit_api_opening_balance'): ya incluye todo lo vendido
+//   hasta ese momento, así que las ventas anteriores no se vuelven a sumar.
+//   Las renovaciones no suman nunca: el dueño cuenta la ganancia de un
+//   servicio una sola vez, al venderlo. `wallet.balance` = saldo inicial +
+//   ventas con costo ya cargado; cada venta trae un `id` estable.
 //
 // El cálculo de precios y costos es el de profitCore.ts, compartido con el
 // panel, para que los dos nunca den números distintos por reglas distintas.
@@ -83,6 +87,37 @@ function timingSafeEqual(a: string, b: string): boolean {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const CASHSYNC_PATH = '/api/cashsync/daily-sales';
+// Para empezar de cero con otro saldo inicial: borrar esta fila de
+// app_settings; la próxima llamada congela la Ganancia real de ese momento.
+const OPENING_KEY = 'profit_api_opening_balance';
+
+interface OpeningBalance {
+  amount: number;
+  /** Momento en que se congeló: solo cuentan las ventas posteriores. */
+  frozen_at: string;
+  /** Día (hora de Venezuela) en que CashSync lo registra. */
+  date: string;
+}
+
+async function getOrFreezeOpeningBalance(currentProfit: number): Promise<OpeningBalance> {
+  const read = async (): Promise<OpeningBalance | null> => {
+    const { data, error } = await admin.from('app_settings').select('value').eq('key', OPENING_KEY).maybeSingle();
+    if (error) throw error;
+    return data?.value ? (JSON.parse(data.value) as OpeningBalance) : null;
+  };
+  const existing = await read();
+  if (existing) return existing;
+
+  const now = new Date().toISOString();
+  const opening: OpeningBalance = { amount: round2(currentProfit), frozen_at: now, date: caracasDateKey(now) };
+  // ignoreDuplicates: si dos llamadas llegan juntas, gana la primera y las
+  // dos devuelven el mismo valor (se relee después de insertar).
+  const { error } = await admin
+    .from('app_settings')
+    .upsert({ key: OPENING_KEY, value: JSON.stringify(opening), updated_at: now }, { onConflict: 'key', ignoreDuplicates: true });
+  if (error) throw error;
+  return (await read()) ?? opening;
+}
 const CASHSYNC_MAX_DAYS = 400;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -322,17 +357,37 @@ Deno.serve(async (req: Request) => {
     });
     sales.sort((a, b) => a.approved_at.localeCompare(b.approved_at) || a.id.localeCompare(b.id));
 
-    const recorded = sales.filter((s) => s.cost_status === 'recorded');
-    const pending = sales.filter((s) => s.cost_status === 'pending');
-    const listed = since ? sales.filter((s) => new Date(s.approved_at) >= since) : sales;
+    // El saldo inicial es siempre la Ganancia real del mes en curso en el
+    // momento de congelarlo, aunque esta llamada pida otro `month`.
+    const currentMonth = currentCaracasMonthKey();
+    let openingProfit = business.profit;
+    if (currentMonth !== month) {
+      const range = getCaracasMonthRange(currentMonth);
+      const gamingCurrent = sumGamingEntriesInRange(gamingSummary.entries, range.startDate, range.endDate);
+      openingProfit = computeBusinessProfit(streaming, gamingCurrent).profit;
+    }
+    const opening = await getOrFreezeOpeningBalance(openingProfit);
+    const frozenAt = new Date(opening.frozen_at);
+
+    // Ventas que suman a la billetera: nuevas (no renovaciones) y posteriores
+    // al saldo inicial, que ya incluye todo lo anterior.
+    const walletSales = sales.filter(
+      (s) => s.type !== 'subscription_renewal' && new Date(s.approved_at) > frozenAt,
+    );
+    const recorded = walletSales.filter((s) => s.cost_status === 'recorded');
+    const pending = walletSales.filter((s) => s.cost_status === 'pending');
+    const listed = since ? walletSales.filter((s) => new Date(s.approved_at) >= since) : walletSales;
 
     if (cashSyncDays) {
       // Ganancia del día = suma de las ventas con costo cargado. Las que
       // todavía tienen costo pendiente no suman (no se sabe su ganancia):
       // entran solas en la próxima sincronización de ese día, una vez
       // cargado el costo. Se mandan todos los días del rango, también los
-      // de 0, para que CashSync quite un día que ya no tiene ganancia.
+      // de 0, para que CashSync quite un día que ya no tiene ganancia. El
+      // saldo inicial va sumado al día en que se congeló.
       const byDay = new Map(cashSyncDays.map((d) => [d, { total: 0, orders: 0 }]));
+      const openingDay = byDay.get(opening.date);
+      if (openingDay) openingDay.total += opening.amount;
       recorded.forEach((s) => {
         const day = byDay.get(caracasDateKey(s.approved_at));
         if (!day) return;
@@ -359,7 +414,8 @@ Deno.serve(async (req: Request) => {
         gaming: { revenue: round2(gamingMonth.revenue), cost: round2(gamingMonth.cost) },
       },
       wallet: {
-        balance: round2(recorded.reduce((sum, s) => sum + (s.profit ?? 0), 0)),
+        opening_balance: opening,
+        balance: round2(opening.amount + recorded.reduce((sum, s) => sum + (s.profit ?? 0), 0)),
         revenue: round2(recorded.reduce((sum, s) => sum + s.revenue, 0)),
         cost: round2(recorded.reduce((sum, s) => sum + (s.cost ?? 0), 0)),
         sales_count: recorded.length,
