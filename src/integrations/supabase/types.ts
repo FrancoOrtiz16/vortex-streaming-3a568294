@@ -1953,6 +1953,7 @@ export type Database = {
           profile_pin: string | null
           promo_code_id: string | null
           provider_account_id: string | null
+          purchase_days: number | null
           receipt_url: string | null
           renewal_requested_at: string | null
           reposicion_started_at: string | null
@@ -1983,6 +1984,7 @@ export type Database = {
           profile_pin?: string | null
           promo_code_id?: string | null
           provider_account_id?: string | null
+          purchase_days?: number | null
           receipt_url?: string | null
           renewal_requested_at?: string | null
           reposicion_started_at?: string | null
@@ -2013,6 +2015,7 @@ export type Database = {
           profile_pin?: string | null
           promo_code_id?: string | null
           provider_account_id?: string | null
+          purchase_days?: number | null
           receipt_url?: string | null
           renewal_requested_at?: string | null
           reposicion_started_at?: string | null
@@ -2517,6 +2520,13 @@ export type Database = {
           promo_code_id: string
           reason: string
           valid: boolean
+        }[]
+      }
+      profit_api_subscription_emails: {
+        Args: { _subscription_ids: string[] }
+        Returns: {
+          credential_email: string
+          id: string
         }[]
       }
       receipt_storage_path: { Args: { p_url: string }; Returns: string }
