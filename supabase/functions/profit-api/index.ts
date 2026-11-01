@@ -13,6 +13,12 @@
 // El cálculo de precios y costos es el de profitCore.ts, compartido con el
 // panel, para que los dos nunca den números distintos por reglas distintas.
 //
+// Ruta extra para CashSync (la billetera): `GET …/profit-api/api/cashsync/
+// daily-sales?from=AAAA-MM-DD&to=AAAA-MM-DD` devuelve la ganancia de cada día
+// (hora de Venezuela) en el formato que pide CashSync. En CashSync, la "URL
+// de tu tienda" es la URL de esta función, no la de la web (lovable.app es
+// una SPA estática y responde HTML en cualquier ruta).
+//
 // Acceso: `Authorization: Bearer <PROFIT_API_KEY>` (secreto de la función).
 // Parámetros opcionales: `?month=YYYY-MM` (mes de `ganancia_real`, por
 // defecto el actual en hora de Venezuela) y `?since=<ISO>` (solo lista las
@@ -75,6 +81,30 @@ function timingSafeEqual(a: string, b: string): boolean {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const CASHSYNC_PATH = '/api/cashsync/daily-sales';
+const CASHSYNC_MAX_DAYS = 400;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Fecha AAAA-MM-DD en hora de Venezuela de un timestamp ISO. */
+function caracasDateKey(iso: string): string {
+  return new Date(new Date(iso).getTime() - CARACAS_OFFSET_HOURS * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/** Días AAAA-MM-DD de from a to (ambos incluidos), o null si el rango no es válido. */
+function listDays(from: string, to: string): string[] | null {
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) return null;
+  const start = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return null;
+  if (start.toISOString().slice(0, 10) !== from || end.toISOString().slice(0, 10) !== to) return null;
+  const days: string[] = [];
+  for (const d = start; d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+    days.push(d.toISOString().slice(0, 10));
+    if (days.length > CASHSYNC_MAX_DAYS) return null;
+  }
+  return days;
+}
 
 function getCaracasMonthRange(monthKey: string) {
   const [year, month] = monthKey.split('-').map(Number);
@@ -141,6 +171,13 @@ Deno.serve(async (req: Request) => {
   if (!provided || !timingSafeEqual(provided, apiKey)) return json({ error: 'No autorizado' }, 401);
 
   const url = new URL(req.url);
+  const isCashSync = url.pathname.endsWith(CASHSYNC_PATH);
+  const cashSyncDays = isCashSync
+    ? listDays(url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? '')
+    : null;
+  if (isCashSync && !cashSyncDays) {
+    return json({ error: `from y to deben ser fechas AAAA-MM-DD, from <= to, máximo ${CASHSYNC_MAX_DAYS} días` }, 400);
+  }
   const monthParam = url.searchParams.get('month');
   if (monthParam && !/^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam)) {
     return json({ error: 'month debe tener formato YYYY-MM' }, 400);
@@ -288,6 +325,26 @@ Deno.serve(async (req: Request) => {
     const recorded = sales.filter((s) => s.cost_status === 'recorded');
     const pending = sales.filter((s) => s.cost_status === 'pending');
     const listed = since ? sales.filter((s) => new Date(s.approved_at) >= since) : sales;
+
+    if (cashSyncDays) {
+      // Ganancia del día = suma de las ventas con costo cargado. Las que
+      // todavía tienen costo pendiente no suman (no se sabe su ganancia):
+      // entran solas en la próxima sincronización de ese día, una vez
+      // cargado el costo. Se mandan todos los días del rango, también los
+      // de 0, para que CashSync quite un día que ya no tiene ganancia.
+      const byDay = new Map(cashSyncDays.map((d) => [d, { total: 0, orders: 0 }]));
+      recorded.forEach((s) => {
+        const day = byDay.get(caracasDateKey(s.approved_at));
+        if (!day) return;
+        day.total += s.profit ?? 0;
+        day.orders += 1;
+      });
+      return json({
+        // Los montos del negocio están en USD; CashSync los toma como USDT 1:1.
+        currency: 'USDT',
+        days: cashSyncDays.map((date) => ({ date, total: round2(byDay.get(date)!.total), orders: byDay.get(date)!.orders })),
+      });
+    }
 
     return json({
       currency: 'USD',
