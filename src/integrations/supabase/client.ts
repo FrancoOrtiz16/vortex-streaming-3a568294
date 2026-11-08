@@ -42,6 +42,12 @@ const rawSupabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KE
 });
 
 // En preview de Lovable no hay una base separada de producción (ver
-// previewWriteGuard.ts) — se bloquean las escrituras reales acá, en el
-// único punto de entrada que usa el resto de la app.
-export const supabase = isLovablePreviewEnvironment() ? wrapSupabaseClientForPreview(rawSupabase) : rawSupabase;
+// previewWriteGuard.ts). El bloqueo de escrituras en preview está APAGADO
+// a pedido del dueño (2026-11-08): todo lo que se haga en la vista previa
+// (compras, aprobaciones, ediciones del admin) se guarda en la base de
+// producción. Para volver a bloquearlo, poner esto en true.
+export const PREVIEW_WRITE_GUARD_ENABLED = false;
+
+export const supabase = PREVIEW_WRITE_GUARD_ENABLED && isLovablePreviewEnvironment()
+  ? wrapSupabaseClientForPreview(rawSupabase)
+  : rawSupabase;

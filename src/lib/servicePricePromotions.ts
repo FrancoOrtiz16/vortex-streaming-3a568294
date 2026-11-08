@@ -1,4 +1,4 @@
-import { supabase } from '@/integrations/supabase/client';
+import { PREVIEW_WRITE_GUARD_ENABLED, supabase } from '@/integrations/supabase/client';
 import { isLovablePreviewEnvironment } from '@/lib/lovablePreview';
 
 /**
@@ -35,11 +35,13 @@ let inFlightSync: Promise<void> | null = null;
 /**
  * Activa/vence las promos que correspondan. pg_cron ya lo hace cada minuto;
  * esto es el respaldo por si pg_cron no está disponible. No se llama en
- * preview de Lovable (previewWriteGuard bloquearía la escritura y mostraría
- * un toast en cada carga del catálogo). Nunca tira: un fallo solo se loguea.
+ * preview de Lovable mientras el bloqueo de escrituras esté prendido
+ * (PREVIEW_WRITE_GUARD_ENABLED: previewWriteGuard bloquearía la escritura y
+ * mostraría un toast en cada carga del catálogo). Nunca tira: un fallo solo
+ * se loguea.
  */
 export function syncServicePromotions(options: { force?: boolean } = {}): Promise<void> {
-  if (isLovablePreviewEnvironment()) return Promise.resolve();
+  if (PREVIEW_WRITE_GUARD_ENABLED && isLovablePreviewEnvironment()) return Promise.resolve();
   if (inFlightSync) return inFlightSync;
   if (!options.force && Date.now() - lastSyncAt < SYNC_THROTTLE_MS) return Promise.resolve();
 
