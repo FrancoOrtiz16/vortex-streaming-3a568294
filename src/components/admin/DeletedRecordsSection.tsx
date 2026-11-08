@@ -239,7 +239,7 @@ export function DeletedRecordsSection() {
 
       <div className="glass rounded-xl overflow-hidden">
         <div className="admin-table-card">
-          <div className="card-header flex-col items-stretch gap-3">
+          <div className="flex flex-col gap-3 px-4 py-3 border-b border-white/10">
             <div>
               <p className="font-medium text-white">Todo lo que se borró</p>
               <p className="text-xs text-muted-foreground">
