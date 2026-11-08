@@ -57,6 +57,8 @@ interface Product {
    * precio regular y fin. null = sin rebaja. */
   promo_regular_price: number | null;
   promo_ends_at: string | null;
+  /** Apagado a mano en Admin → Stock: ProductCard lo muestra "Agotado". */
+  manual_out_of_stock: boolean;
 }
 
 interface GroupedItem {
@@ -92,6 +94,7 @@ const mapServiceToProduct = (item: any): Product => ({
   secondary_color: item.secondary_color ?? null,
   promo_regular_price: item.promo_regular_price ?? null,
   promo_ends_at: item.promo_ends_at ?? null,
+  manual_out_of_stock: Boolean(item.manual_out_of_stock ?? false),
 });
 
 const normalizeServiceName = (value: string) =>
