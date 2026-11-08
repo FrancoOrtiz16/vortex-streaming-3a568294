@@ -462,6 +462,51 @@ export type Database = {
           },
         ]
       }
+      deleted_records: {
+        Row: {
+          client_name: string | null
+          client_phone: string | null
+          deleted_at: string
+          deleted_by: string | null
+          id: string
+          label: string | null
+          record: Json
+          record_id: string | null
+          restored_at: string | null
+          restored_by: string | null
+          table_name: string
+          user_id: string | null
+        }
+        Insert: {
+          client_name?: string | null
+          client_phone?: string | null
+          deleted_at?: string
+          deleted_by?: string | null
+          id?: string
+          label?: string | null
+          record: Json
+          record_id?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
+          table_name: string
+          user_id?: string | null
+        }
+        Update: {
+          client_name?: string | null
+          client_phone?: string | null
+          deleted_at?: string
+          deleted_by?: string | null
+          id?: string
+          label?: string | null
+          record?: Json
+          record_id?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
+          table_name?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       delivered_orders_log: {
         Row: {
           delivered_at: string
@@ -2253,6 +2298,7 @@ export type Database = {
         Args: { p_default: string; p_key: string }
         Returns: string
       }
+      admin_restore_deleted_record: { Args: { p_id: string }; Returns: string }
       admin_set_promo_uses: {
         Args: {
           p_promo_code_id: string
