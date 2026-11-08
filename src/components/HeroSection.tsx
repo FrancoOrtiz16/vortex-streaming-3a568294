@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useProducts, Product } from '@/hooks/useProducts';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import { useTopSellingServiceIds } from '@/hooks/useTopSellingServiceIds';
+import { usePublicStoreStats } from '@/hooks/usePublicStoreStats';
 import { useCurrency } from '@/context/CurrencyContext';
 import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import PromoCountdownBadge from '@/components/shop/PromoCountdownBadge';
@@ -15,6 +16,31 @@ const Stat = ({ value, label }: { value: string; label: string }) => (
     <small className="mut">{label}</small>
   </div>
 );
+
+const formatCount = (value: number) => value.toLocaleString('es-VE');
+
+/** Números reales de la base (usePublicStoreStats). Mientras cargan, o si
+ * todavía no hay datos, no se muestra nada en su lugar. */
+const StoreStats = () => {
+  const stats = usePublicStoreStats();
+  if (!stats) return null;
+  return (
+    <>
+      {stats.deliveredOrders > 0 && (
+        <Stat
+          value={formatCount(stats.deliveredOrders)}
+          label={stats.deliveredOrders === 1 ? 'pedido entregado' : 'pedidos entregados'}
+        />
+      )}
+      {stats.reviewCount > 0 && stats.averageRating !== null && (
+        <Stat
+          value={`${stats.averageRating.toLocaleString('es-VE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}/5`}
+          label={`${formatCount(stats.reviewCount)} ${stats.reviewCount === 1 ? 'opinión verificada' : 'opiniones verificadas'}`}
+        />
+      )}
+    </>
+  );
+};
 
 const RightProduct = ({
   accentColor = '#1a6fff',
@@ -184,8 +210,7 @@ const HeroSection = () => {
             </div>
 
             <div className="proof">
-              <Stat value="1.240+" label="pedidos entregados" />
-              <Stat value="4.9/5" label="86 opiniones verificadas" />
+              <StoreStats />
               <Stat value="20–30 min" label="tiempo promedio de entrega" />
             </div>
           </div>

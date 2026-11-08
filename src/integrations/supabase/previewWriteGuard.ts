@@ -35,6 +35,7 @@ const READ_ONLY_RPCS = new Set([
   'get_provider_stock',
   'get_public_reviews',
   'get_public_stock',
+  'get_public_store_stats',
   'get_reseller_demo_prices',
   'get_subscription_credentials',
   'get_subscriptions_credentials_batch',
