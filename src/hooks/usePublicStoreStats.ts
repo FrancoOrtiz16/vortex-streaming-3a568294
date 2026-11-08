@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 
 /**
- * Totales reales de la tienda para el hero: servicios entregados y
+ * Totales reales de la tienda para el hero: pedidos entregados (streaming,
+ * renovaciones y gaming; un contador que nunca baja, ver
+ * supabase/migrations/20261108010000_delivered_orders_log.sql) y
  * calificación promedio de las reseñas aprobadas (get_public_store_stats,
- * supabase/migrations/20261108000000_public_store_stats.sql). null mientras
+ * 20261108000000_public_store_stats.sql). null mientras
  * carga o si la función todavía no existe en la base — en ese caso no se
  * muestra ningún número, nunca uno inventado.
  */
