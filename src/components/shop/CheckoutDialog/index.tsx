@@ -35,6 +35,7 @@ import { useReceiptUpload } from './useReceiptUpload';
 import { submitCheckoutOrder, CheckoutSubmissionError } from './submitOrder';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 import { releaseOneStockUnit } from '@/lib/shop/stockReservations';
+import { openWhatsApp } from '@/lib/whatsappChooser';
 
 interface CheckoutDialogProps {
   open: boolean;
@@ -322,7 +323,12 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
 
       if (typeof window !== 'undefined') {
         setTimeout(() => {
-          window.location.href = whatsappUrl;
+          // No se puede cerrar tocando afuera: es la vía por la que el
+          // negocio se entera del pedido (ver src/lib/whatsapp.ts).
+          openWhatsApp(whatsappUrl, {
+            reason: 'Envía el mensaje con tu pedido y comprobante para que lo verifiquemos.',
+            dismissible: false,
+          });
         }, 100);
       }
     } catch (err: unknown) {

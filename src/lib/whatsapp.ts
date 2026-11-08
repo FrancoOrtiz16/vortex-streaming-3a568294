@@ -23,6 +23,9 @@ const normalizeWhatsAppNumber = (number: string) => {
 // negocio se entera de una compra recién confirmada (window.location.href
 // automático, sin que el cliente haga clic en nada).
 //
+// Al hacer clic, el enlace no se abre directo: WhatsAppChooserDialog
+// pregunta si usar la app nativa o WhatsApp Web (src/lib/whatsappChooser.ts).
+//
 // Sin `number` se usa el número del negocio configurado en Ajustes. En
 // componentes, pasar `useBusinessWhatsAppNumber()` para que el enlace se
 // actualice apenas carga o cambia.

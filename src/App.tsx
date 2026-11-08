@@ -14,6 +14,7 @@ import MaintenanceGuard from "./components/maintenance/MaintenanceGuard";
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { initDevToolsBlocker } from '@/utils/devtoolsBlocker';
 import { FirstVisitTourModal } from '@/components/onboarding/FirstVisitTourModal';
+import { WhatsAppChooserDialog } from '@/components/WhatsAppChooserDialog';
 
 // Lazy load heavy components
 const ClientDashboard = lazy(() => import("./pages/ClientDashboard"));
@@ -67,6 +68,7 @@ function AppContent() {
       <TooltipProvider>
         <Toaster />
         <Sonner />
+        <WhatsAppChooserDialog />
         <div className="app relative min-h-screen text-white">
           <div className="relative z-10">
             <BrowserRouter>

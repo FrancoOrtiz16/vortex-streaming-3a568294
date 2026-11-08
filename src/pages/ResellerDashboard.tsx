@@ -43,6 +43,7 @@ import {
   type ResellerFilter,
   type ResellerSubscription,
 } from '@/components/reseller/resellerUtils';
+import { openWhatsApp } from '@/lib/whatsappChooser';
 
 export const resellerDashboardRoute = '/reseller';
 
@@ -864,7 +865,7 @@ const ResellerDashboard = () => {
 
       const message = renderMessageTemplate(templates[type], context);
       const encodedMessage = encodeURIComponent(message);
-      window.location.href = `whatsapp://send?phone=${normalizeWhatsAppPhone(phone)}&text=${encodedMessage}`;
+      openWhatsApp(`whatsapp://send?phone=${normalizeWhatsAppPhone(phone)}&text=${encodedMessage}`);
 
       if (type === 'send_credentials' && pendingChange?.id) {
         const { error } = await supabase
@@ -892,7 +893,7 @@ const ResellerDashboard = () => {
     }
 
     const encodedMessage = encodeURIComponent('Hola, te escribimos de Vortex Streaming.');
-    window.location.href = `whatsapp://send?phone=${normalizeWhatsAppPhone(phone)}&text=${encodedMessage}`;
+    openWhatsApp(`whatsapp://send?phone=${normalizeWhatsAppPhone(phone)}&text=${encodedMessage}`);
   }, []);
 
   const credentialUpdatedIds = useMemo(() => Object.keys(pendingChanges), [pendingChanges]);

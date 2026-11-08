@@ -12,6 +12,7 @@ import { pickMessagingPhone, CLIENT_PHONE_OWNER_EMAIL } from '@/lib/messagingPho
 import { isUserReseller } from '@/lib/userRoles';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { isValidWhatsAppFormat, normalizeWhatsAppPhone } from '@/components/reseller/resellerUtils';
+import { openWhatsApp } from '@/lib/whatsappChooser';
 
 interface EditSubscriptionModalProps {
   isOpen: boolean;
@@ -731,7 +732,7 @@ export function EditSubscriptionModal({
       }
       message += '⚠️ No compartas tus credenciales. De no cumplir se suspenderá la cuenta sin reembolso.';
       const encoded = encodeURIComponent(message);
-      window.location.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
+      openWhatsApp('whatsapp://send?phone=' + cleanPhone + '&text=' + encoded);
       return;
     }
 
@@ -949,7 +950,7 @@ export function EditSubscriptionModal({
     const encoded = encodeURIComponent(message);
     const nativeUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
 
-    window.location.href = nativeUrl;
+    openWhatsApp(nativeUrl);
   };
 
   const handleNotifyRenewal = () => {

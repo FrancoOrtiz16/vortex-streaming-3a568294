@@ -1,5 +1,6 @@
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { getWhatsAppUrl } from '@/lib/whatsapp';
+import { openWhatsApp } from '@/lib/whatsappChooser';
 
 /**
  * gamingOrderWhatsapp — arma y abre el mensaje de WhatsApp que confirma la
@@ -37,6 +38,6 @@ export async function notifyGamingOrderByWhatsApp(order: GamingOrderForWhatsApp)
   }
 
   const message = buildGamingOrderWhatsAppMessage(order);
-  window.open(getWhatsAppUrl(message, phone), '_blank');
+  openWhatsApp(getWhatsAppUrl(message, phone));
   return { ok: true };
 }
