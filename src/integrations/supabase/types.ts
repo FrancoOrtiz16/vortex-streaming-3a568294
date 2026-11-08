@@ -462,6 +462,72 @@ export type Database = {
           },
         ]
       }
+      deleted_records: {
+        Row: {
+          client_name: string | null
+          client_phone: string | null
+          deleted_at: string
+          deleted_by: string | null
+          id: string
+          label: string | null
+          record: Json
+          record_id: string | null
+          restored_at: string | null
+          restored_by: string | null
+          table_name: string
+          user_id: string | null
+        }
+        Insert: {
+          client_name?: string | null
+          client_phone?: string | null
+          deleted_at?: string
+          deleted_by?: string | null
+          id?: string
+          label?: string | null
+          record: Json
+          record_id?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
+          table_name: string
+          user_id?: string | null
+        }
+        Update: {
+          client_name?: string | null
+          client_phone?: string | null
+          deleted_at?: string
+          deleted_by?: string | null
+          id?: string
+          label?: string | null
+          record?: Json
+          record_id?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
+          table_name?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      delivered_orders_log: {
+        Row: {
+          delivered_at: string
+          id: number
+          kind: string
+          ref_id: string | null
+        }
+        Insert: {
+          delivered_at?: string
+          id?: number
+          kind: string
+          ref_id?: string | null
+        }
+        Update: {
+          delivered_at?: string
+          id?: number
+          kind?: string
+          ref_id?: string | null
+        }
+        Relationships: []
+      }
       expiry_email_log: {
         Row: {
           created_at: string
@@ -2232,6 +2298,7 @@ export type Database = {
         Args: { p_default: string; p_key: string }
         Returns: string
       }
+      admin_restore_deleted_record: { Args: { p_id: string }; Returns: string }
       admin_set_promo_uses: {
         Args: {
           p_promo_code_id: string
@@ -2404,6 +2471,14 @@ export type Database = {
         Returns: {
           profiles_available: number
           service_name: string
+        }[]
+      }
+      get_public_store_stats: {
+        Args: never
+        Returns: {
+          average_rating: number
+          delivered_orders: number
+          review_count: number
         }[]
       }
       get_public_top_sellers: {

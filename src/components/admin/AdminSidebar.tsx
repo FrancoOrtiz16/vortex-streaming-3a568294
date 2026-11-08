@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, Warehouse, Layers, Activity, ShoppingCart, Store, Ticket, Hash, Trophy, Home, type LucideIcon } from 'lucide-react';
+import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, Warehouse, Layers, Activity, ShoppingCart, Store, Ticket, Hash, Trophy, Home, Trash2, type LucideIcon } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -74,7 +74,10 @@ const sidebarSections: Array<{ label: string; items: SidebarNavItem[] }> = [
   },
   {
     label: 'Sistema',
-    items: [{ title: 'Ajustes', url: '/admin-access/settings', icon: Settings }],
+    items: [
+      { title: 'Ajustes', url: '/admin-access/settings', icon: Settings },
+      { title: 'Papelera', url: '/admin-access/deleted-records', icon: Trash2 },
+    ],
   },
 ];
 

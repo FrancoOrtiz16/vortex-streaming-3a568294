@@ -39,6 +39,7 @@
   import { AbandonedCartsSection } from '@/components/admin/AbandonedCartsSection';
   import { PurchaseReferencesSection } from '@/components/admin/PurchaseReferencesSection';
   import { OverviewSection } from '@/components/admin/OverviewSection';
+  import { DeletedRecordsSection } from '@/components/admin/DeletedRecordsSection';
   import { ErrorBoundary } from '@/components/ErrorBoundary';
   import { InstallPWABanner } from '@/components/InstallPWABanner';
 
@@ -66,6 +67,7 @@
     '/admin-access/gaming-reseller-pricing': { title: 'Precios Revendedores Gaming', subtitle: 'Ajusta precios de recargas para todos los resellers', primaryAction: 'Aplicar a todos' },
     '/admin-access/activity': { title: 'Actividad', subtitle: 'Quién visitó la página, cuándo y qué hizo', primaryAction: 'Actualizar' },
     '/admin-access/abandoned-carts': { title: 'Carritos Abandonados', subtitle: 'Clientes con productos en el carrito sin completar la compra', primaryAction: 'Actualizar' },
+    '/admin-access/deleted-records': { title: 'Papelera', subtitle: 'Todo lo eliminado, con sus datos completos', primaryAction: 'Actualizar' },
     '/admin-access/purchase-references': { title: 'Referencias de Compra', subtitle: 'Busca una compra por cliente, servicio o los últimos 4 dígitos del teléfono', primaryAction: 'Actualizar' },
   };
 
@@ -227,6 +229,7 @@
                 <Route path="activity" element={<ActivitySection />} />
                 <Route path="abandoned-carts" element={<AbandonedCartsSection />} />
                 <Route path="purchase-references" element={<PurchaseReferencesSection />} />
+                <Route path="deleted-records" element={<DeletedRecordsSection />} />
               </Routes>
             </main>
             <AdminBottomNav />
