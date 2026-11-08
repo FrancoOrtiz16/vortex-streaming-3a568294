@@ -462,6 +462,27 @@ export type Database = {
           },
         ]
       }
+      delivered_orders_log: {
+        Row: {
+          delivered_at: string
+          id: number
+          kind: string
+          ref_id: string | null
+        }
+        Insert: {
+          delivered_at?: string
+          id?: number
+          kind: string
+          ref_id?: string | null
+        }
+        Update: {
+          delivered_at?: string
+          id?: number
+          kind?: string
+          ref_id?: string | null
+        }
+        Relationships: []
+      }
       expiry_email_log: {
         Row: {
           created_at: string
@@ -2404,6 +2425,14 @@ export type Database = {
         Returns: {
           profiles_available: number
           service_name: string
+        }[]
+      }
+      get_public_store_stats: {
+        Args: never
+        Returns: {
+          average_rating: number
+          delivered_orders: number
+          review_count: number
         }[]
       }
       get_public_top_sellers: {
