@@ -22,14 +22,16 @@ import { syncServicePromotions } from '@/lib/servicePricePromotions';
  */
 
 const SELECT_COLUMNS =
-  'id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, requires_password, is_renewable, color, secondary_color, promo_regular_price, promo_ends_at';
+  'id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, requires_password, is_renewable, color, secondary_color, promo_regular_price, promo_ends_at, manual_out_of_stock';
 // Columnas que pueden faltar todavía en producción hasta que se corra a mano
 // la migración que las agrega (ver MIGRATIONS_HISTORY.md) — se van sacando
 // del select en cascada, la más nueva primero, cada una con su propio
 // default, para no perder las que sí existen solo porque falta una más
 // nueva. `promo_*` = promociones de precio por tiempo limitado
-// (20260927000000_service_price_promotions.sql).
+// (20260927000000_service_price_promotions.sql). `manual_out_of_stock` =
+// interruptor de Admin → Stock (20261108020000_manual_out_of_stock.sql).
 const OPTIONAL_COLUMN_STEPS: Array<{ columns: string[]; defaults: Record<string, unknown> }> = [
+  { columns: ['manual_out_of_stock'], defaults: { manual_out_of_stock: false } },
   { columns: ['promo_regular_price', 'promo_ends_at'], defaults: { promo_regular_price: null, promo_ends_at: null } },
   { columns: ['requires_password'], defaults: { requires_password: false } },
   { columns: ['is_renewable'], defaults: { is_renewable: true } },
@@ -66,6 +68,8 @@ export interface ServiceRow {
   promo_regular_price: number | null;
   /** Fin de la promoción activa (ISO). null = sin promoción. */
   promo_ends_at: string | null;
+  /** Apagado a mano en Admin → Stock: se ve "Agotado" y no se puede comprar. */
+  manual_out_of_stock: boolean;
 }
 
 export type ServicesVariant = 'public' | 'full';

@@ -37,12 +37,37 @@ function fetchComboStock(): Promise<void> {
 
   inFlight = (async () => {
     try {
-      const { data, error } = await supabase.rpc('get_combo_stock');
-      if (error) {
-        console.error('[useComboStockMap] Error loading get_combo_stock:', error);
+      const [stockRes, manualRes, itemsRes] = await Promise.all([
+        supabase.rpc('get_combo_stock'),
+        // Servicios apagados a mano en Admin → Stock. Puede fallar si la
+        // columna todavía no existe (20261108020000): se ignora.
+        supabase.from('services').select('id').eq('manual_out_of_stock' as 'id', true as never),
+        supabase.from('combo_items').select('combo_service_id, included_service_id'),
+      ]);
+      if (stockRes.error) {
+        console.error('[useComboStockMap] Error loading get_combo_stock:', stockRes.error);
         return;
       }
-      comboStockRows = (data ?? []) as ComboStockRow[];
+      const rows = ((stockRes.data ?? []) as ComboStockRow[]).map((row) => ({ ...row }));
+      // Un combo que incluye un servicio apagado (o que está apagado él
+      // mismo) queda agotado, igual que valida el trigger
+      // block_manual_out_of_stock_purchase en la base.
+      const manualIds = new Set(((manualRes.error ? [] : manualRes.data) ?? []).map((row) => (row as { id: string }).id));
+      if (manualIds.size > 0) {
+        const blockedCombos = new Set(manualIds);
+        ((itemsRes.error ? [] : itemsRes.data) ?? []).forEach((item) => {
+          const { combo_service_id, included_service_id } = item as { combo_service_id: string; included_service_id: string };
+          if (manualIds.has(included_service_id)) blockedCombos.add(combo_service_id);
+        });
+        blockedCombos.forEach((comboId) => {
+          const existing = rows.find((row) => row.combo_service_id === comboId);
+          // (Un id que no es combo queda como fila de más, pero solo se
+          // busca por el id de una tarjeta de combo.)
+          if (existing) existing.profiles_available = 0;
+          else rows.push({ combo_service_id: comboId, profiles_available: 0 });
+        });
+      }
+      comboStockRows = rows;
       fetchedAt = Date.now();
       notify();
     } catch (err) {

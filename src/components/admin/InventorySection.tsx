@@ -49,6 +49,7 @@ const emptyService: EditableService = {
   secondary_color: null,
   promo_regular_price: null,
   promo_ends_at: null,
+  manual_out_of_stock: false,
 };
 
 const DEFAULT_COLOR = '#1a6fff';

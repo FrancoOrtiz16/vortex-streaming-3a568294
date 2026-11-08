@@ -51,6 +51,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatPromoEndShort, isPromoSaving, promoDiscountPercent } from '@/lib/servicePricePromotions';
 import PromoCountdownBadge from '@/components/shop/PromoCountdownBadge';
+import { getServicesSnapshot } from '@/lib/shop/servicesStore';
 
 export interface ActiveSubscriptionMatch {
   id: string;
@@ -224,9 +225,15 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     if (!stockMap.has(key)) return false;
     return (stockMap.get(key) ?? 0) <= 0;
   };
-  const isOutOfStock = (selected.category as string) === 'Combos'
+  // Apagado a mano en Admin → Stock (services.manual_out_of_stock): agotado
+  // sin importar el cupo calculado ni el tipo de cuenta.
+  const isOutOfStock = selected.manual_out_of_stock || ((selected.category as string) === 'Combos'
     ? comboProfilesAvailable !== null && comboProfilesAvailable <= 0
-    : isNameOutOfStock(selected.name);
+    : isNameOutOfStock(selected.name));
+  // Una opción del modal de planes: apagada a mano, o de perfil sin cupo
+  // (el cupo de perfiles no limita a "Cuenta Completa").
+  const isPickOutOfStock = (v: Product) =>
+    v.manual_out_of_stock || Boolean(v.account_type && isProfileAccountType(v.account_type) && isNameOutOfStock(v.name));
 
   const allHaveAccountType = hasVariants && variants!.every(v => !!v.account_type);
   const accountTypes = allHaveAccountType
@@ -236,14 +243,13 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   // propio stock (ej. "Netflix Perfil" y "Perfil Extra" son cuentas
   // independientes aunque compartan group_name "Netflix").
   const isTypeOutOfStock = (type: string) => {
-    if (!isProfileAccountType(type)) return false;
     const variantsOfType = (variants ?? []).filter(v => v.account_type === type);
-    return variantsOfType.length > 0 && variantsOfType.every(v => isNameOutOfStock(v.name));
+    return variantsOfType.length > 0 && variantsOfType.every(isPickOutOfStock);
   };
   // El stock de perfiles (get_public_stock) solo limita las cuentas compartidas
   // por perfil. Si el servicio también ofrece "Cuenta Completa", esa opción no
   // depende de ese cupo de perfiles y debe seguir comprable aunque estén agotados.
-  const hasNonProfileAccountType = allHaveAccountType && accountTypes.some((t) => !isProfileAccountType(t));
+  const hasNonProfileAccountType = allHaveAccountType && accountTypes.some((t) => !isProfileAccountType(t) && !isTypeOutOfStock(t));
   const allProfileTypesOutOfStock = allHaveAccountType
     ? accountTypes.filter(isProfileAccountType).every((type) => isTypeOutOfStock(type))
     : isOutOfStock;
@@ -255,7 +261,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
   const { isReseller, getPrice, getPriceWithoutPromo } = useResellerPrice();
   const purchasableVariants = allHaveAccountType
-    ? variants!.filter(v => !(v.account_type && isProfileAccountType(v.account_type) && isNameOutOfStock(v.name)))
+    ? variants!.filter(v => !isPickOutOfStock(v))
     : [];
   const cheapestPrice = allHaveAccountType
     ? Math.min(...(purchasableVariants.length > 0 ? purchasableVariants : variants!).map(v => getPrice(v.id, v.price)))
@@ -394,6 +400,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
       .maybeSingle();
 
     const service = data as BundleOfferService | null;
+    // Apagado a mano en Admin → Stock (lo trae el store compartido de services).
+    if (getServicesSnapshot('full').rows?.find((row) => row.id === promo.reward_service_id)?.manual_out_of_stock
+      || getServicesSnapshot('public').rows?.find((row) => row.id === promo.reward_service_id)?.manual_out_of_stock) return;
     // Un producto que pide el correo/contraseña del cliente necesita su
     // propio flujo de datos, así que no se ofrece como complemento rápido.
     if (!service || service.is_available === false || service.requires_email || service.requires_password) return;
@@ -583,7 +592,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   };
 
   const handlePickFromModal = (variant: Product) => {
-    if (variant.account_type && isProfileAccountType(variant.account_type) && isNameOutOfStock(variant.name)) return;
+    if (isPickOutOfStock(variant)) return;
 
     if (matchedSubscription) {
       setSelected(variant);
@@ -1054,12 +1063,14 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                         const info = getPlanDisplayInfo(v);
                         const price = getPrice(v.id, v.price);
                         const isRecommended = v.id === recommendedVariantForActiveType?.id;
+                        const pickOutOfStock = isPickOutOfStock(v);
                         return (
                           <button
                             key={v.id}
                             type="button"
                             onClick={() => handlePickFromModal(v)}
-                            className="relative w-full text-left rounded-xl border p-3.5 pr-9 transition-colors"
+                            disabled={pickOutOfStock}
+                            className="relative w-full text-left rounded-xl border p-3.5 pr-9 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                             style={{
                               borderColor: isRecommended ? serviceStyles.accent : 'rgba(255,255,255,0.1)',
                               background: isRecommended ? `${serviceStyles.accent}1a` : 'rgba(255,255,255,0.03)',
@@ -1069,6 +1080,11 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="font-display font-bold text-white text-[15px]">{tierLabel}</span>
+                                  {pickOutOfStock && (
+                                    <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide border bg-slate-500/20 text-slate-300 border-slate-500/30">
+                                      Agotado
+                                    </span>
+                                  )}
                                   {v.plan_badge && (
                                     <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide border ${isRecommended ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'}`}>
                                       {v.plan_badge}

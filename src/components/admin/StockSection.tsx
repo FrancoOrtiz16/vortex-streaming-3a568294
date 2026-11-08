@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send, KeyRound, Users } from 'lucide-react';
+import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send, KeyRound, Users, Search, ChevronDown } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import {
@@ -10,6 +10,8 @@ import {
 } from './providerAccounts.utils';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
+import { FilterChip } from './FilterChip';
+import { StoreProductsStockPanel } from './StoreProductsStockPanel';
 
 interface ProviderAccount {
   id: string;
@@ -106,6 +108,11 @@ export function StockSection() {
   // compró "Perfil Extra" mientras el formulario seguía abierto.
   const [extraProfileTouched, setExtraProfileTouched] = useState(false);
   const [showPasswordId, setShowPasswordId] = useState<string | null>(null);
+  const [tab, setTab] = useState<'accounts' | 'products'>('accounts');
+  const [search, setSearch] = useState('');
+  const [serviceFilter, setServiceFilter] = useState('');
+  const [accountFilter, setAccountFilter] = useState<'all' | 'available' | 'exhausted' | 'expiring' | 'expired'>('all');
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
   const fetchAccounts = async () => {
     setLoading(true);
@@ -368,6 +375,250 @@ export function StockSection() {
     }
   };
 
+  // Estado de una cuenta para los filtros: misma fuente que la tabla
+  // (getAccountStockDisplay y semaforo).
+  const accountMatchesFilter = (acc: ProviderAccount) => {
+    const { isExhausted } = getAccountStockDisplay(acc, stock[acc.credential_email]);
+    const days = daysDiffFromToday(acc.expiry_date);
+    switch (accountFilter) {
+      case 'available': return !isExhausted;
+      case 'exhausted': return isExhausted;
+      case 'expiring': return days !== null && days >= 0 && days <= 7;
+      case 'expired': return days !== null && days < 0;
+      default: return true;
+    }
+  };
+
+  const searchTerm = search.trim().toLowerCase();
+  const visibleAccounts = accounts.filter((acc) =>
+    (!serviceFilter || acc.service_name === serviceFilter)
+    && accountMatchesFilter(acc)
+    && (!searchTerm || [acc.service_name, acc.credential_email, acc.provider_id, acc.notes, acc.extra_profile_email_1, acc.extra_profile_email_2]
+      .some((value) => (value ?? '').toLowerCase().includes(searchTerm))));
+
+  // Agrupadas por servicio (alfabético) y, dentro de cada uno, la que vence
+  // primero arriba (sin fecha al final).
+  const expiryTime = (acc: ProviderAccount) => (acc.expiry_date ? new Date(acc.expiry_date).getTime() : Number.POSITIVE_INFINITY);
+  const accountGroups = Array.from(
+    visibleAccounts.reduce((map, acc) => {
+      const key = acc.service_name?.trim() || 'Sin servicio';
+      map.set(key, [...(map.get(key) ?? []), acc]);
+      return map;
+    }, new Map<string, ProviderAccount[]>()),
+  )
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, rows]) => {
+      const sorted = [...rows].sort((a, b) => expiryTime(a) - expiryTime(b));
+      const totals = sorted.reduce((acc, row) => {
+        const display = getAccountStockDisplay(row, stock[row.credential_email]);
+        return {
+          free: acc.free + Math.max(display.profilesAvailable, 0),
+          total: acc.total + display.totalProfiles,
+          exhausted: acc.exhausted + (display.isExhausted ? 1 : 0),
+        };
+      }, { free: 0, total: 0, exhausted: 0 });
+      return { name, rows: sorted, ...totals };
+    });
+
+  const serviceNamesWithAccounts = Array.from(new Set(accounts.map((acc) => acc.service_name?.trim()).filter(Boolean) as string[]))
+    .sort((a, b) => a.localeCompare(b));
+
+  const kpis = accounts.reduce((acc, row) => {
+    const display = getAccountStockDisplay(row, stock[row.credential_email]);
+    const days = daysDiffFromToday(row.expiry_date);
+    return {
+      free: acc.free + Math.max(display.profilesAvailable, 0),
+      exhausted: acc.exhausted + (display.isExhausted ? 1 : 0),
+      expiring: acc.expiring + (days !== null && days <= 7 ? 1 : 0),
+    };
+  }, { free: 0, exhausted: 0, expiring: 0 });
+
+  const toggleGroup = (name: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name); else next.add(name);
+      return next;
+    });
+  };
+
+  const renderAccountRow = (acc: ProviderAccount) => {
+    const { linked, profilesUsed, totalProfiles, isExhausted, extraTargetService, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
+    const sem = semaforo(acc.expiry_date);
+
+    return (
+      <tr key={acc.id} className="">
+        <td className="font-medium text-foreground" data-l="Servicio">
+          {acc.service_name}
+          {extraTargetService && (
+            <div className="text-[11px] font-normal text-muted-foreground mt-0.5">
+              Presta cupo a "{extraTargetService}": {extraEmail1 || 'vacío'} · {extraEmail2 || 'vacío'}
+            </div>
+          )}
+        </td>
+        <td data-l="Correo">
+          <div className="flex items-center gap-2">
+            <div>{acc.credential_email}</div>
+            <div className="text-xs text-muted-foreground">{linked} perfiles vinculados</div>
+          </div>
+        </td>
+        <td data-l="Stock">
+          <div className="flex items-center gap-2">
+            <div className="flex-1">
+              <div className="relative h-1.5 bg-secondary rounded-full overflow-hidden mb-1">
+                <div
+                  className="h-full transition-all"
+                  style={{ width: `${Math.min(progressPercent, 100)}%`, backgroundColor: barColor }}
+                />
+              </div>
+              <div className="text-xs text-muted-foreground tnum">
+                {profilesUsed}/{totalProfiles} perfiles
+                {extraTargetService && (
+                  <span> · cupo extra: {extraUsed}/2{extraUsed >= 2 ? ' (lleno)' : ''}</span>
+                )}
+              </div>
+            </div>
+            {isExhausted && (
+              <span className="status-chip danger whitespace-nowrap">
+                Agotado
+              </span>
+            )}
+            {acc.force_available && (
+              <span
+                className="status-chip whitespace-nowrap"
+                style={{ backgroundColor: 'rgba(59,130,246,0.15)', color: '#60a5fa' }}
+                title="Se muestra disponible en la tienda aunque el cupo real esté agotado"
+              >
+                Forzado
+              </span>
+            )}
+          </div>
+        </td>
+        <td data-l="Contraseña">
+          <div className="flex items-center gap-2">
+            <div>{showPasswordId === acc.id ? acc.credential_password : '••••••••'}</div>
+            <button type="button" onClick={() => handleCopy(acc.credential_password)} className="icon-btn" title="Copiar contraseña">
+              <Copy className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={() => setShowPasswordId((s) => (s === acc.id ? null : acc.id))} className="icon-btn" title="Mostrar/ocultar">
+              {showPasswordId === acc.id ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+        </td>
+        <td data-l="ID Proveedor">{acc.provider_id || '—'}</td>
+        <td data-l="Vencimiento">{expiryDisplay}</td>
+        <td data-l="Semáforo">
+          <span className={`status-chip ${sem.color === 'green' ? 'success' : sem.color === 'amber' ? 'warning' : sem.color === 'red' ? 'danger' : 'neutral'}`}>
+            {sem.label}
+          </span>
+        </td>
+        <td data-l="">
+          <div className="acts flex items-center gap-2 justify-end">
+            <button
+              type="button"
+              onClick={() => handleResyncPassword(acc)}
+              className="icon-btn"
+              title="Repartir correo y contraseña ahora"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={() => handleEdit(acc)} className="icon-btn" title="Editar cuenta">
+              <Pencil className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={() => handleDelete(acc.id)} className="icon-btn danger" title="Eliminar cuenta">
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
+  const renderAccountCard = (acc: ProviderAccount) => {
+    const { linked, profilesUsed, totalProfiles, isExhausted, extraTargetService, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
+    const sem = semaforo(acc.expiry_date);
+
+    return (
+      <div key={acc.id} className="admin-card p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="font-semibold text-sm leading-5 truncate">{acc.service_name}</div>
+            <div className="text-xs text-muted-foreground mt-0.5 truncate">{acc.credential_email}</div>
+            {extraTargetService && (
+              <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
+                Cupo extra: {extraEmail1 || 'vacío'} · {extraEmail2 || 'vacío'}
+              </div>
+            )}
+          </div>
+          <span className={`status-chip shrink-0 ${sem.color === 'green' ? 'success' : sem.color === 'amber' ? 'warning' : sem.color === 'red' ? 'danger' : 'neutral'}`}>
+            {sem.label}
+          </span>
+        </div>
+
+        <div className="mt-3">
+          <div className="relative h-1.5 bg-secondary rounded-full overflow-hidden mb-1">
+            <div
+              className="h-full transition-all"
+              style={{ width: `${Math.min(progressPercent, 100)}%`, backgroundColor: barColor }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="tnum">
+              {profilesUsed}/{totalProfiles} perfiles &middot; {linked} vinculados
+              {extraTargetService && <> &middot; cupo extra: {extraUsed}/2{extraUsed >= 2 ? ' (lleno)' : ''}</>}
+            </span>
+            <div className="flex items-center gap-1.5">
+              {isExhausted && <span className="status-chip danger whitespace-nowrap">Agotado</span>}
+              {acc.force_available && (
+                <span
+                  className="status-chip whitespace-nowrap"
+                  style={{ backgroundColor: 'rgba(59,130,246,0.15)', color: '#60a5fa' }}
+                  title="Se muestra disponible en la tienda aunque el cupo real esté agotado"
+                >
+                  Forzado
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+          <div className="rounded-lg bg-secondary/50 p-2">
+            <div className="text-[11px] text-muted-foreground">Contraseña</div>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <span className="font-semibold truncate">{showPasswordId === acc.id ? acc.credential_password : '••••••••'}</span>
+              <button type="button" onClick={() => handleCopy(acc.credential_password)} className="icon-btn shrink-0" title="Copiar contraseña">
+                <Copy className="w-3.5 h-3.5" />
+              </button>
+              <button type="button" onClick={() => setShowPasswordId((s) => (s === acc.id ? null : acc.id))} className="icon-btn shrink-0" title="Mostrar/ocultar">
+                {showPasswordId === acc.id ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </div>
+          <div className="rounded-lg bg-secondary/50 p-2">
+            <div className="text-[11px] text-muted-foreground">Vencimiento</div>
+            <div className="font-semibold mt-0.5">{expiryDisplay}</div>
+          </div>
+        </div>
+
+        {acc.provider_id && (
+          <div className="mt-2 text-xs text-muted-foreground truncate">ID Proveedor: {acc.provider_id}</div>
+        )}
+
+        <div className="mt-3 flex items-center justify-end gap-2">
+          <button type="button" onClick={() => handleResyncPassword(acc)} className="icon-btn" title="Repartir correo y contraseña ahora">
+            <Send className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={() => handleEdit(acc)} className="icon-btn" title="Editar cuenta">
+            <Pencil className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={() => handleDelete(acc.id)} className="icon-btn danger" title="Eliminar cuenta">
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="px-3 sm:px-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
@@ -552,223 +803,153 @@ export function StockSection() {
         )}
       </AdminDrawer>
 
-      <div className="hidden sm:block overflow-x-auto overflow-y-auto max-h-[70vh]">
-        <div className="min-w-[1050px]">
-          <div className="admin-table-card">
-            <table className="w-full table-auto">
-              <thead>
-                <tr>
-                  <th>Servicio</th>
-                  <th>Correo</th>
-                  <th>Stock</th>
-                  <th>Contraseña</th>
-                  <th>ID Proveedor</th>
-                  <th>Vencimiento</th>
-                  <th>Semáforo</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">Cargando...</td>
-                  </tr>
-                ) : accounts.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">No hay cuentas registradas.</td>
-                  </tr>
-                ) : (
-                  accounts.map((acc) => {
-                    const { linked, profilesUsed, totalProfiles, isExhausted, extraTargetService, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
-                    const sem = semaforo(acc.expiry_date);
+      <div className="mb-5 flex gap-2 overflow-x-auto" role="tablist" aria-label="Secciones de stock">
+        <FilterChip active={tab === 'accounts'} onClick={() => setTab('accounts')}>Cuentas de proveedor ({accounts.length})</FilterChip>
+        <FilterChip active={tab === 'products'} onClick={() => setTab('products')}>Productos de la tienda</FilterChip>
+      </div>
 
-                    return (
-                      <tr key={acc.id} className="">
-                        <td className="font-medium text-foreground" data-l="Servicio">
-                          {acc.service_name}
-                          {extraTargetService && (
-                            <div className="text-[11px] font-normal text-muted-foreground mt-0.5">
-                              Presta cupo a "{extraTargetService}": {extraEmail1 || 'vacío'} · {extraEmail2 || 'vacío'}
-                            </div>
-                          )}
-                        </td>
-                        <td data-l="Correo">
-                          <div className="flex items-center gap-2">
-                            <div>{acc.credential_email}</div>
-                            <div className="text-xs text-muted-foreground">{linked} perfiles vinculados</div>
-                          </div>
-                        </td>
-                        <td data-l="Stock">
-                          <div className="flex items-center gap-2">
-                            <div className="flex-1">
-                              <div className="relative h-1.5 bg-secondary rounded-full overflow-hidden mb-1">
-                                <div
-                                  className="h-full transition-all"
-                                  style={{ width: `${Math.min(progressPercent, 100)}%`, backgroundColor: barColor }}
-                                />
-                              </div>
-                              <div className="text-xs text-muted-foreground tnum">
-                                {profilesUsed}/{totalProfiles} perfiles
-                                {extraTargetService && (
-                                  <span> · cupo extra: {extraUsed}/2{extraUsed >= 2 ? ' (lleno)' : ''}</span>
-                                )}
-                              </div>
-                            </div>
-                            {isExhausted && (
-                              <span className="status-chip danger whitespace-nowrap">
-                                Agotado
-                              </span>
-                            )}
-                            {acc.force_available && (
-                              <span
-                                className="status-chip whitespace-nowrap"
-                                style={{ backgroundColor: 'rgba(59,130,246,0.15)', color: '#60a5fa' }}
-                                title="Se muestra disponible en la tienda aunque el cupo real esté agotado"
-                              >
-                                Forzado
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td data-l="Contraseña">
-                          <div className="flex items-center gap-2">
-                            <div>{showPasswordId === acc.id ? acc.credential_password : '••••••••'}</div>
-                            <button type="button" onClick={() => handleCopy(acc.credential_password)} className="icon-btn" title="Copiar contraseña">
-                              <Copy className="w-4 h-4" />
-                            </button>
-                            <button type="button" onClick={() => setShowPasswordId((s) => (s === acc.id ? null : acc.id))} className="icon-btn" title="Mostrar/ocultar">
-                              {showPasswordId === acc.id ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                            </button>
-                          </div>
-                        </td>
-                        <td data-l="ID Proveedor">{acc.provider_id || '—'}</td>
-                        <td data-l="Vencimiento">{expiryDisplay}</td>
-                        <td data-l="Semáforo">
-                          <span className={`status-chip ${sem.color === 'green' ? 'success' : sem.color === 'amber' ? 'warning' : sem.color === 'red' ? 'danger' : 'neutral'}`}>
-                            {sem.label}
-                          </span>
-                        </td>
-                        <td data-l="">
-                          <div className="acts flex items-center gap-2 justify-end">
-                            <button
-                              type="button"
-                              onClick={() => handleResyncPassword(acc)}
-                              className="icon-btn"
-                              title="Repartir correo y contraseña ahora"
-                            >
-                              <Send className="w-4 h-4" />
-                            </button>
-                            <button type="button" onClick={() => handleEdit(acc)} className="icon-btn" title="Editar cuenta">
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button type="button" onClick={() => handleDelete(acc.id)} className="icon-btn danger" title="Eliminar cuenta">
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
+      {tab === 'products' ? (
+        <StoreProductsStockPanel />
+      ) : (
+        <>
+          <div className="admin-kpi-grid">
+            <div className="admin-card">
+              <div className="kpi-label">Cuentas</div>
+              <div className="kpi-value tnum">{accounts.length}</div>
+            </div>
+            <div className="admin-card">
+              <div className="kpi-label">Perfiles libres</div>
+              <div className="kpi-value tnum">{kpis.free}</div>
+            </div>
+            <div className="admin-card">
+              <div className="kpi-label">Cuentas agotadas</div>
+              <div className="kpi-value tnum">{kpis.exhausted}</div>
+            </div>
+            <div className={`admin-card ${kpis.expiring > 0 ? 'kpi-crit' : ''}`}>
+              <div className="kpi-label">Vencen en 7 días o menos</div>
+              <div className="kpi-value tnum">{kpis.expiring}</div>
+            </div>
+          </div>
+
+          <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap gap-2">
+              <FilterChip active={accountFilter === 'all'} onClick={() => setAccountFilter('all')}>Todas</FilterChip>
+              <FilterChip active={accountFilter === 'available'} onClick={() => setAccountFilter('available')}>Con cupo</FilterChip>
+              <FilterChip active={accountFilter === 'exhausted'} onClick={() => setAccountFilter('exhausted')}>Agotadas</FilterChip>
+              <FilterChip active={accountFilter === 'expiring'} onClick={() => setAccountFilter('expiring')}>Por vencer</FilterChip>
+              <FilterChip active={accountFilter === 'expired'} onClick={() => setAccountFilter('expired')}>Vencidas</FilterChip>
+            </div>
+            <div className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
+              <select
+                value={serviceFilter}
+                onChange={(e) => setServiceFilter(e.target.value)}
+                className="inl sm:w-48"
+                aria-label="Filtrar por servicio"
+              >
+                <option value="">Todos los servicios</option>
+                {serviceNamesWithAccounts.map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
+              <div className="relative sm:w-64">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Buscar correo, ID proveedor o cliente…"
+                  className="inl pl-8"
+                  aria-label="Buscar cuenta"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="hidden sm:block overflow-x-auto overflow-y-auto max-h-[70vh]">
+            <div className="min-w-[1050px]">
+              <div className="admin-table-card">
+                <table className="w-full table-auto">
+                  <thead>
+                    <tr>
+                      <th>Servicio</th>
+                      <th>Correo</th>
+                      <th>Stock</th>
+                      <th>Contraseña</th>
+                      <th>ID Proveedor</th>
+                      <th>Vencimiento</th>
+                      <th>Semáforo</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loading ? (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">Cargando...</td>
+                      </tr>
+                    ) : accountGroups.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
+                          {accounts.length === 0 ? 'No hay cuentas registradas.' : 'No hay cuentas que coincidan con el filtro.'}
                         </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <div className="space-y-3 sm:hidden">
-        {loading ? (
-          <div className="admin-card p-4 text-center text-sm text-muted-foreground">Cargando...</div>
-        ) : accounts.length === 0 ? (
-          <div className="admin-card p-4 text-center text-sm text-muted-foreground">No hay cuentas registradas.</div>
-        ) : (
-          accounts.map((acc) => {
-            const { linked, profilesUsed, totalProfiles, isExhausted, extraTargetService, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
-            const sem = semaforo(acc.expiry_date);
-
-            return (
-              <div key={acc.id} className="admin-card p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="font-semibold text-sm leading-5 truncate">{acc.service_name}</div>
-                    <div className="text-xs text-muted-foreground mt-0.5 truncate">{acc.credential_email}</div>
-                    {extraTargetService && (
-                      <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                        Cupo extra: {extraEmail1 || 'vacío'} · {extraEmail2 || 'vacío'}
-                      </div>
+                    ) : (
+                      accountGroups.map((group) => (
+                        <Fragment key={group.name}>
+                          <tr>
+                            <td colSpan={8} className="bg-white/[0.03] !py-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleGroup(group.name)}
+                                className="flex w-full items-center gap-2 text-left"
+                                aria-expanded={!collapsedGroups.has(group.name)}
+                              >
+                                <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${collapsedGroups.has(group.name) ? '-rotate-90' : ''}`} />
+                                <span className="font-semibold text-sm text-foreground">{group.name}</span>
+                                <span className="text-xs text-muted-foreground tnum">
+                                  {group.rows.length} cuenta{group.rows.length === 1 ? '' : 's'} · {group.free}/{group.total} perfiles libres
+                                </span>
+                                {group.exhausted > 0 && (
+                                  <span className="status-chip danger">{group.exhausted} agotada{group.exhausted === 1 ? '' : 's'}</span>
+                                )}
+                              </button>
+                            </td>
+                          </tr>
+                          {!collapsedGroups.has(group.name) && group.rows.map(renderAccountRow)}
+                        </Fragment>
+                      ))
                     )}
-                  </div>
-                  <span className={`status-chip shrink-0 ${sem.color === 'green' ? 'success' : sem.color === 'amber' ? 'warning' : sem.color === 'red' ? 'danger' : 'neutral'}`}>
-                    {sem.label}
-                  </span>
-                </div>
-
-                <div className="mt-3">
-                  <div className="relative h-1.5 bg-secondary rounded-full overflow-hidden mb-1">
-                    <div
-                      className="h-full transition-all"
-                      style={{ width: `${Math.min(progressPercent, 100)}%`, backgroundColor: barColor }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="tnum">
-                      {profilesUsed}/{totalProfiles} perfiles &middot; {linked} vinculados
-                      {extraTargetService && <> &middot; cupo extra: {extraUsed}/2{extraUsed >= 2 ? ' (lleno)' : ''}</>}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {isExhausted && <span className="status-chip danger whitespace-nowrap">Agotado</span>}
-                      {acc.force_available && (
-                        <span
-                          className="status-chip whitespace-nowrap"
-                          style={{ backgroundColor: 'rgba(59,130,246,0.15)', color: '#60a5fa' }}
-                          title="Se muestra disponible en la tienda aunque el cupo real esté agotado"
-                        >
-                          Forzado
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                  <div className="rounded-lg bg-secondary/50 p-2">
-                    <div className="text-[11px] text-muted-foreground">Contraseña</div>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className="font-semibold truncate">{showPasswordId === acc.id ? acc.credential_password : '••••••••'}</span>
-                      <button type="button" onClick={() => handleCopy(acc.credential_password)} className="icon-btn shrink-0" title="Copiar contraseña">
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                      <button type="button" onClick={() => setShowPasswordId((s) => (s === acc.id ? null : acc.id))} className="icon-btn shrink-0" title="Mostrar/ocultar">
-                        {showPasswordId === acc.id ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-secondary/50 p-2">
-                    <div className="text-[11px] text-muted-foreground">Vencimiento</div>
-                    <div className="font-semibold mt-0.5">{expiryDisplay}</div>
-                  </div>
-                </div>
-
-                {acc.provider_id && (
-                  <div className="mt-2 text-xs text-muted-foreground truncate">ID Proveedor: {acc.provider_id}</div>
-                )}
-
-                <div className="mt-3 flex items-center justify-end gap-2">
-                  <button type="button" onClick={() => handleResyncPassword(acc)} className="icon-btn" title="Repartir correo y contraseña ahora">
-                    <Send className="w-4 h-4" />
-                  </button>
-                  <button type="button" onClick={() => handleEdit(acc)} className="icon-btn" title="Editar cuenta">
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                  <button type="button" onClick={() => handleDelete(acc.id)} className="icon-btn danger" title="Eliminar cuenta">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                  </tbody>
+                </table>
               </div>
-            );
-          })
-        )}
-      </div>
+            </div>
+          </div>
+
+          <div className="space-y-3 sm:hidden">
+            {loading ? (
+              <div className="admin-card p-4 text-center text-sm text-muted-foreground">Cargando...</div>
+            ) : accountGroups.length === 0 ? (
+              <div className="admin-card p-4 text-center text-sm text-muted-foreground">
+                {accounts.length === 0 ? 'No hay cuentas registradas.' : 'No hay cuentas que coincidan con el filtro.'}
+              </div>
+            ) : (
+              accountGroups.map((group) => (
+                <div key={group.name} className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.name)}
+                    className="flex w-full items-center gap-2 px-1 pt-2 text-left"
+                    aria-expanded={!collapsedGroups.has(group.name)}
+                  >
+                    <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${collapsedGroups.has(group.name) ? '-rotate-90' : ''}`} />
+                    <span className="font-semibold text-sm">{group.name}</span>
+                    <span className="text-xs text-muted-foreground tnum">{group.free}/{group.total} libres</span>
+                  </button>
+                  {!collapsedGroups.has(group.name) && group.rows.map(renderAccountCard)}
+                </div>
+              ))
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

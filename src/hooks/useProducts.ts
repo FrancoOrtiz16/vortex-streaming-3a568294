@@ -34,6 +34,8 @@ export interface Product {
    * el precio promo). null = sin promoción. */
   promo_regular_price: number | null;
   promo_ends_at: string | null;
+  /** Apagado a mano en Admin → Stock: se ve "Agotado" y no se puede comprar. */
+  manual_out_of_stock: boolean;
 }
 
 const toProduct = (item: ServiceRow): Product => ({
@@ -64,6 +66,7 @@ const toProduct = (item: ServiceRow): Product => ({
   secondary_color: item.secondary_color ?? null,
   promo_regular_price: item.promo_regular_price ?? null,
   promo_ends_at: item.promo_ends_at ?? null,
+  manual_out_of_stock: Boolean(item.manual_out_of_stock ?? false),
 });
 
 const FALLBACK_PRODUCTS: Product[] = fallbackProducts.map((item) => ({
@@ -94,6 +97,7 @@ const FALLBACK_PRODUCTS: Product[] = fallbackProducts.map((item) => ({
   secondary_color: null,
   promo_regular_price: null,
   promo_ends_at: null,
+  manual_out_of_stock: false,
 }));
 
 /**

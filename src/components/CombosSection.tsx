@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useServices } from '@/hooks/useServices';
+import { useComboStockMap } from '@/hooks/useComboStockMap';
 import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
@@ -74,30 +75,14 @@ const CombosSection = () => {
     return () => { cancelled = true; };
   }, [comboProduct]);
 
-  const [isComboOutOfStock, setIsComboOutOfStock] = useState(false);
-
-  useEffect(() => {
-    if (!comboProduct) {
-      setIsComboOutOfStock(false);
-      return;
-    }
-    let cancelled = false;
-    supabase
-      .rpc('get_combo_stock')
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) {
-          console.error('[CombosSection] Error cargando get_combo_stock:', error);
-          setIsComboOutOfStock(false);
-          return;
-        }
-        const comboStock = (data ?? []).find((row) => row.combo_service_id === comboProduct.id);
-        // Si no hay fila para este combo (sin componentes matcheables en stock),
-        // se asume disponible en vez de bloquear la compra por falta de datos.
-        setIsComboOutOfStock((comboStock?.profiles_available ?? 1) <= 0);
-      });
-    return () => { cancelled = true; };
-  }, [comboProduct]);
+  // Mismo stock compartido que las tarjetas de combo del catálogo
+  // (useComboStockMap), que ya marca agotado un combo apagado a mano en
+  // Admin → Stock o que incluye un servicio apagado. Sin fila para este
+  // combo (sin componentes matcheables en stock) se asume disponible en vez
+  // de bloquear la compra por falta de datos.
+  const comboStockRows = useComboStockMap(Boolean(comboProduct));
+  const comboStock = comboProduct ? comboStockRows.find((row) => row.combo_service_id === comboProduct.id) : undefined;
+  const isComboOutOfStock = Boolean(comboProduct?.manual_out_of_stock) || (comboStock?.profiles_available ?? 1) <= 0;
 
   // Los servicios incluidos se resuelven contra `services` (que incluye no
   // disponibles) para que un componente agotado siga aportando su precio de

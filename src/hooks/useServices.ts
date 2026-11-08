@@ -31,6 +31,8 @@ export interface Service {
    * el precio promo). null = sin promoción. */
   promo_regular_price: number | null;
   promo_ends_at: string | null;
+  /** Apagado a mano en Admin → Stock: se ve "Agotado" y no se puede comprar. */
+  manual_out_of_stock: boolean;
 }
 
 interface UseServicesOptions {
