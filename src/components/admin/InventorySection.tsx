@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Plus, Pencil, Trash2, Loader2, Eye, EyeOff, Search, Tag, Image, Layers, Boxes } from 'lucide-react';
+import { Plus, Pencil, Trash2, Loader2, Search, Tag, Image, Layers, Boxes } from 'lucide-react';
+import { getServiceStyles } from '@/lib/serviceStyles';
+import ServiceLogo from '@/components/shop/ServiceLogo';
 import { supabase } from '@/integrations/supabase/client';
 import { Service } from '@/hooks/useServices';
 import { toast } from 'sonner';
@@ -52,6 +54,12 @@ const emptyService: EditableService = {
   manual_out_of_stock: false,
 };
 
+// Columnas de la tabla de planes (computadora); en celular cada plan es una
+// ficha de 2 columnas.
+const COLS = 'px-4 lg:grid-cols-[minmax(170px,1.5fr)_110px_minmax(120px,1fr)_130px_86px_100px_118px_76px] lg:items-center lg:gap-3';
+
+type InvFilter = 'all' | 'visible' | 'hidden' | 'promo' | 'out' | `cat:${string}`;
+
 const DEFAULT_COLOR = '#1a6fff';
 const DEFAULT_SECONDARY_COLOR = '#0d9488';
 
@@ -63,8 +71,9 @@ export function InventorySection() {
   const [editing, setEditing] = useState<EditableService | null>(null);
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [page, setPage] = useState(1);
-  const ITEMS_PER_PAGE = 8;
+  const [invFilter, setInvFilter] = useState<InvFilter>('all');
+  // Agotados a mano (se marcan en Stock): solo para mostrarlo aquí.
+  const [outOfStockIds, setOutOfStockIds] = useState<Set<string>>(new Set());
 
   const fetchCategories = async () => {
     try {
@@ -129,6 +138,18 @@ export function InventorySection() {
     // Promociones de precio activas: mientras dure una, `price` es el precio
     // promo y la base rechaza cambiarlo (guard_services_price_promotion).
     const promoRegularById = await fetchPromoRegularPrices();
+    // Si la columna no existe todavía, simplemente no se marca ninguno.
+    try {
+      const { data: stockRows, error: stockError } = await supabase
+        .from('services')
+        .select('id, manual_out_of_stock' as never)
+        .eq('manual_out_of_stock' as never, true as never);
+      if (!stockError) {
+        setOutOfStockIds(new Set(((stockRows as unknown as Array<{ id: string }>) || []).map((r) => r.id)));
+      }
+    } catch {
+      // sin datos de agotado
+    }
     setServices(
       ((data as unknown as Service[]) || []).map((service) => ({
         ...service,
@@ -321,16 +342,75 @@ export function InventorySection() {
     return { label, background: '#334155' };
   };
 
+  const categoryLabel = (value: string) => {
+    if (value === 'gaming_subscription') return 'Gaming';
+    const match = categories.find((cat) => cat.id === value || cat.name === value);
+    const name = match?.name ?? value;
+    return name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Sin categoría';
+  };
+
   const filteredServices = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return services;
-    return services.filter((service) =>
-      service.name.toLowerCase().includes(query) ||
-      service.category.toLowerCase().includes(query)
+    let list = services;
+    if (invFilter === 'visible') list = list.filter((s) => s.is_available);
+    else if (invFilter === 'hidden') list = list.filter((s) => !s.is_available);
+    else if (invFilter === 'promo') list = list.filter((s) => s.promo_regular_price != null);
+    else if (invFilter === 'out') list = list.filter((s) => outOfStockIds.has(s.id));
+    else if (invFilter.startsWith('cat:')) list = list.filter((s) => categoryLabel(s.category) === invFilter.slice(4));
+    if (!query) return list;
+    return list.filter((service) =>
+      [service.name, service.group_name, service.category, service.account_type, service.tier_name, service.plan_type]
+        .some((v) => (v || '').toLowerCase().includes(query)),
     );
-  }, [searchQuery, services]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, services, invFilter, outOfStockIds, categories]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredServices.length / ITEMS_PER_PAGE));
+  // Planes agrupados por producto (group_name o, si no tiene, su nombre),
+  // en el orden del catálogo.
+  const groups = useMemo(() => {
+    const map = new Map<string, { key: string; name: string; plans: Service[]; order: number }>();
+    filteredServices.forEach((service) => {
+      const name = service.group_name || service.name;
+      const key = name.toLowerCase();
+      const existing = map.get(key);
+      if (existing) {
+        existing.plans.push(service);
+        existing.order = Math.min(existing.order, service.sort_order ?? 0);
+      } else {
+        map.set(key, { key, name, plans: [service], order: service.sort_order ?? 0 });
+      }
+    });
+    return Array.from(map.values())
+      .map((g) => ({ ...g, plans: [...g.plans].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.price - b.price) }))
+      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  }, [filteredServices]);
+
+  const productCount = useMemo(() => new Set(services.map((s) => (s.group_name || s.name).toLowerCase())).size, [services]);
+  const visibleTotal = services.filter((s) => s.is_available).length;
+  const promoTotal = services.filter((s) => s.promo_regular_price != null).length;
+
+  const kpiTiles: Array<{ label: string; value: number; hint: string; target: InvFilter; tone?: string }> = [
+    { label: 'Planes', value: services.length, hint: `${productCount} productos`, target: 'all' },
+    { label: 'Visibles en tienda', value: visibleTotal, hint: 'Se pueden comprar', target: 'visible', tone: 'text-emerald-400' },
+    { label: 'Ocultos', value: services.length - visibleTotal, hint: 'No aparecen en la tienda', target: 'hidden' },
+    { label: 'En promoción', value: promoTotal, hint: 'Con precio rebajado', target: 'promo', tone: promoTotal > 0 ? 'text-amber-400' : undefined },
+  ];
+
+  const filterChips = useMemo(() => {
+    const counts = new Map<string, number>();
+    services.forEach((s) => {
+      const label = categoryLabel(s.category);
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    });
+    return [
+      { value: 'all' as InvFilter, label: 'Todas', count: services.length },
+      ...Array.from(counts.entries()).map(([label, count]) => ({ value: `cat:${label}` as InvFilter, label, count })),
+      { value: 'hidden' as InvFilter, label: 'Ocultos', count: services.length - services.filter((s) => s.is_available).length },
+      { value: 'out' as InvFilter, label: 'Agotados', count: outOfStockIds.size },
+    ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [services, categories, outOfStockIds]);
+
 
   const isComboCategory = useMemo(() => {
     if (!editing) return false;
@@ -683,17 +763,6 @@ export function InventorySection() {
     </AdminDrawer>
   );
 
-  const currentPage = Math.min(page, totalPages);
-  const paginatedServices = filteredServices.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
-
-  useEffect(() => {
-    setPage(1);
-  }, [searchQuery]);
-
-  useEffect(() => {
-    setPage((prevPage) => Math.min(prevPage, totalPages));
-  }, [totalPages]);
-
   const updateImageScale = async (id: string, scale: number) => {
     const { error } = await supabase
       .from('services')
@@ -715,135 +784,228 @@ export function InventorySection() {
   }
 
   return (
-    <div className="relative">
+    <div className="relative space-y-4 text-white">
       {renderEditDrawer()}
 
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-display font-bold text-xl">Inventario ({services.length})</h2>
+          <h2 className="font-display font-bold text-xl">Inventario</h2>
+          <p>Los servicios que se muestran en la tienda, con todos los datos de cada plan.</p>
         </div>
         <button
           type="button"
           onClick={() => setEditing({ ...emptyService })}
-          className="inline-flex w-full max-w-[220px] items-center justify-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors md:w-auto"
+          className="inline-flex h-[38px] w-full items-center justify-center gap-1.5 rounded-[11px] bg-[#1a8cff] px-4 text-[13px] font-semibold text-white transition hover:bg-[#3a9cff] sm:w-auto"
         >
-          <Plus className="w-3.5 h-3.5" />
-          <span className="hidden md:inline">Nuevo servicio</span>
+          <Plus className="h-4 w-4" />
+          Nuevo servicio
         </button>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-[1fr_auto] mb-6">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+      {/* Cifras: tocar una filtra la lista. */}
+      <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2.5 lg:grid-cols-4">
+        {kpiTiles.map((t) => {
+          const active = invFilter === t.target;
+          return (
+            <button
+              key={t.label}
+              type="button"
+              onClick={() => setInvFilter(active && t.target !== 'all' ? 'all' : t.target)}
+              className={`rounded-2xl border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12] px-4 py-3 text-left transition hover:border-[#1a8cff]/50 ${active ? 'ring-1 ring-inset ring-[#1a8cff]' : ''}`}
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]">{t.label}</p>
+              <p className={`mt-0.5 font-display text-[22px] font-bold leading-tight ${t.tone ?? 'text-white'}`}>{t.value}</p>
+              <p className="truncate text-[11px] text-[#98a1b3]">{t.hint}</p>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="space-y-2.5">
+        <label className="relative block">
+          <span className="sr-only">Buscar en el inventario</span>
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#647086]" />
           <input
+            type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar servicio o tipo..."
-            className="w-full pl-10 pr-4 py-3 rounded-xl bg-secondary/80 border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+            placeholder="Buscar servicio, plan o categoría…"
+            className="h-[38px] w-full rounded-full border border-[#283042] bg-white/[0.04] pl-10 pr-4 text-[13px] text-white outline-none placeholder:text-[#647086] focus:border-[#1a8cff]"
           />
-        </div>
-        <div className="flex items-center gap-2 text-sm text-muted-foreground justify-end">
-          <span className="hidden sm:inline">Mostrando:</span>
-          <span className="font-semibold text-foreground">{filteredServices.length}</span>
-          <span>resultados</span>
+        </label>
+        <div className="-mx-[13px] flex gap-1.5 overflow-x-auto px-[13px] [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
+          {filterChips.map((chip) => {
+            const active = invFilter === chip.value;
+            return (
+              <button
+                key={chip.value}
+                type="button"
+                onClick={() => setInvFilter(chip.value)}
+                className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold transition ${
+                  active ? 'border-[#2563eb] bg-[#2563eb] text-white' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                {chip.label}
+                <span className={`text-[11px] ${active ? 'text-white/80' : 'text-[#647086]'}`}>{chip.count}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="admin-table-card">
-        <table>
-          <thead>
-            <tr>
-              <th> </th>
-              <th>Servicio</th>
-              <th>Tipo</th>
-              <th>Duración</th>
-              <th className="text-right">Precio</th>
-              <th className="text-center">Visible</th>
-              <th className="text-center">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {paginatedServices.map((service) => {
-              const logo = getServiceLogo(service);
-              return (
-                <tr key={service.id} className={service.is_available ? '' : 'opacity-60'}>
-                  <td data-l="">
+      {groups.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[#283042] p-8 text-center text-sm text-[#98a1b3]">
+          No se encontraron servicios.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {groups.map((group) => {
+            const first = group.plans[0];
+            const styles = getServiceStyles(group.name, first.color, first.secondary_color);
+            const visibleCount = group.plans.filter((p) => p.is_available).length;
+            return (
+              <article key={group.key} className="overflow-hidden rounded-2xl border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12]">
+                {/* Cabecera del producto */}
+                <div className="flex items-center gap-3 border-b border-[#1c2230] px-4 py-3">
+                  <span
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border"
+                    style={{ borderColor: styles.border, background: `radial-gradient(circle at 50% 35%, ${styles.accent}73, #0b0f17 75%)` }}
+                  >
+                    {first.image_url ? (
+                      <ServiceLogo src={first.image_url} alt="" accent={styles.accent} className="max-h-[70%] max-w-[78%] object-contain" />
+                    ) : (
+                      <span className="font-display text-sm font-bold" style={{ color: styles.accent }}>{getServiceLogo(first).label}</span>
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-display text-base font-semibold">{group.name}</p>
+                    <p className="text-xs text-[#647086]">
+                      {group.plans.length} {group.plans.length === 1 ? 'plan' : 'planes'} · {visibleCount} {visibleCount === 1 ? 'visible' : 'visibles'}
+                    </p>
+                  </div>
+                  <span className="hidden whitespace-nowrap rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-[#98a1b3] sm:inline">
+                    {categoryLabel(first.category)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setEditing({
+                      ...emptyService,
+                      name: group.name,
+                      group_name: first.group_name ?? null,
+                      category: first.category,
+                      image_url: first.image_url,
+                      color: first.color ?? null,
+                      secondary_color: first.secondary_color ?? null,
+                    })}
+                    className="inline-flex h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[9px] border border-[#1a8cff]/30 bg-[#1a8cff]/[0.12] px-2.5 text-xs font-semibold text-[#5aaeff] transition hover:bg-[#1a8cff]/20"
+                    title="Agregar un plan a este producto"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Agregar plan
+                  </button>
+                </div>
+
+                {/* Títulos de columnas (computadora) */}
+                <div className={`${COLS} hidden bg-[#0b0e15] py-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#647086] lg:grid`}>
+                  <span>Plan</span>
+                  <span>Duración</span>
+                  <span>Detalles</span>
+                  <span>Datos que pide</span>
+                  <span>Renovable</span>
+                  <span>Precio</span>
+                  <span>Estado</span>
+                  <span className="text-right">Acciones</span>
+                </div>
+
+                {group.plans.map((service) => {
+                  const planTitle = [service.account_type, service.tier_name].filter(Boolean).join(' · ') || service.plan_type || service.name;
+                  const details = [
+                    service.screen_count ? `${service.screen_count} ${service.screen_count === 1 ? 'pantalla' : 'pantallas'}` : null,
+                    service.quality_label,
+                  ].filter(Boolean);
+                  const isPromo = service.promo_regular_price != null;
+                  const isOut = outOfStockIds.has(service.id);
+                  const label = (text: string) => <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#647086] lg:hidden">{text}</span>;
+                  return (
                     <div
-                      className="flex h-10 w-10 items-center justify-center rounded-[5px] text-sm font-semibold text-white"
-                      style={{ background: logo.background }}
+                      key={service.id}
+                      className={`${COLS} grid grid-cols-[repeat(2,minmax(0,1fr))] gap-x-3.5 gap-y-2.5 border-t border-[#1c2230] py-3 first-of-type:border-t-0 ${service.is_available ? '' : 'opacity-55'}`}
                     >
-                      {logo.label}
+                      <div className="col-span-2 min-w-0 lg:col-span-1">
+                        <p className="truncate text-[13px] font-semibold">{planTitle}</p>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {service.badge && <span className="rounded-full bg-[#e0ae3e]/[0.14] px-2 py-0.5 text-[10.5px] font-semibold text-[#e0ae3e]">{service.badge}</span>}
+                          {service.plan_badge && <span className="rounded-full bg-[#1a8cff]/[0.14] px-2 py-0.5 text-[10.5px] font-semibold text-[#5aaeff]">{service.plan_badge}</span>}
+                          {isPromo && <span className="rounded-full bg-amber-400/[0.14] px-2 py-0.5 text-[10.5px] font-semibold text-amber-300">Promo</span>}
+                          {isOut && <span className="rounded-full bg-rose-400/[0.12] px-2 py-0.5 text-[10.5px] font-semibold text-rose-400">Agotado</span>}
+                        </div>
+                      </div>
+                      <div className="text-[13px]">
+                        {label('Duración')}
+                        {service.plan_type || '—'}
+                        {service.duration_days && !/d[ií]as?/i.test(service.plan_type || '') && (
+                          <span className="block text-[11px] text-[#647086]">{service.duration_days} días</span>
+                        )}
+                      </div>
+                      <div className="text-[13px]">
+                        {label('Detalles')}
+                        {details.length > 0 ? (
+                          <>
+                            {details[0]}
+                            {details[1] && <span className="block text-[11px] text-[#647086]">{details[1]}</span>}
+                          </>
+                        ) : (
+                          <span className="text-xs text-[#647086]">—</span>
+                        )}
+                      </div>
+                      <div>
+                        {label('Datos que pide')}
+                        <div className="flex flex-wrap gap-1">
+                          {service.requires_email && <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10.5px] font-semibold text-[#98a1b3]">Correo</span>}
+                          {service.requires_password && <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10.5px] font-semibold text-[#98a1b3]">Contraseña</span>}
+                          {!service.requires_email && !service.requires_password && <span className="text-xs text-[#647086]">Ninguno</span>}
+                        </div>
+                      </div>
+                      <div className="text-xs">
+                        {label('Renovable')}
+                        {(service.is_renewable ?? true) ? <span className="font-semibold text-emerald-400">Sí</span> : <span className="text-[#647086]">No</span>}
+                      </div>
+                      <div>
+                        {label('Precio')}
+                        <span className="font-display text-[15px] font-bold tnum">${service.price.toFixed(2)}</span>
+                        {isPromo && <span className="block text-[11px] text-[#647086] line-through">${service.promo_regular_price!.toFixed(2)}</span>}
+                      </div>
+                      <div>
+                        {label('Estado')}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={service.is_available}
+                          onClick={() => toggleAvailability(service)}
+                          title={service.is_available ? 'Ocultar de la tienda' : 'Mostrar en la tienda'}
+                          className="inline-flex items-center gap-2 text-xs font-semibold text-[#98a1b3]"
+                        >
+                          <span className={`relative h-5 w-[34px] shrink-0 rounded-full transition ${service.is_available ? 'bg-emerald-400/35' : 'bg-[#283042]'}`}>
+                            <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${service.is_available ? 'left-4 bg-emerald-400' : 'left-0.5 bg-[#98a1b3]'}`} />
+                          </span>
+                          {service.is_available ? 'Visible' : 'Oculto'}
+                        </button>
+                      </div>
+                      <div className="col-span-2 flex justify-end gap-1.5 border-t border-[#1c2230] pt-2.5 lg:col-span-1 lg:border-0 lg:pt-0">
+                        <button type="button" onClick={() => setEditing(service)} className="grid h-8 w-8 place-items-center rounded-[9px] border border-[#283042] text-slate-300 transition hover:bg-white/[0.08] hover:text-white" title="Editar" aria-label="Editar">
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button type="button" onClick={() => handleDelete(service.id)} className="grid h-8 w-8 place-items-center rounded-[9px] border border-[#283042] text-[#647086] transition hover:border-rose-400/45 hover:text-rose-400" title="Eliminar" aria-label="Eliminar">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
-                  </td>
-                  <td data-l="Servicio" className="tname">{service.name}</td>
-                  <td data-l="Tipo">
-                    <span className="inline-flex rounded-full border border-border bg-secondary/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                      {service.category}
-                    </span>
-                  </td>
-                  <td data-l="Duración">{service.plan_type}</td>
-                  <td data-l="Precio" className="text-right tnum" style={{ color: 'var(--admin-blue)', fontWeight: 600 }}>${service.price.toFixed(2)}{service.promo_regular_price != null && <span className="ml-1 text-xs text-amber-300" title={`Precio regular $${service.promo_regular_price.toFixed(2)}`}>promo</span>}</td>
-                  <td data-l="Visible" className="text-center">
-                    <button
-                      type="button"
-                      onClick={() => toggleAvailability(service)}
-                      className={`p-2 rounded-lg transition-colors ${
-                        service.is_available
-                          ? 'text-emerald-400 hover:bg-emerald-500/10'
-                          : 'text-red-400 hover:bg-red-500/10'
-                      }`}
-                      title={service.is_available ? 'Ocultar servicio' : 'Mostrar servicio'}
-                    >
-                      {service.is_available ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                    </button>
-                  </td>
-                  <td data-l="">
-                    <div className="acts">
-                      <button type="button" onClick={() => setEditing(service)} className="icon-btn" title="Editar">
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button type="button" onClick={() => handleDelete(service.id)} className="icon-btn danger" title="Eliminar">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {paginatedServices.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-sm text-muted-foreground">
-                  No se encontraron servicios.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="text-sm text-muted-foreground">
-          Página {currentPage} de {totalPages}
+                  );
+                })}
+              </article>
+            );
+          })}
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-            disabled={currentPage === 1}
-            className="rounded-xl border border-border bg-secondary/80 px-3 py-2 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-50 hover:bg-secondary transition-colors"
-          >
-            Anterior
-          </button>
-          <button
-            type="button"
-            onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-            disabled={currentPage === totalPages}
-            className="rounded-xl border border-border bg-secondary/80 px-3 py-2 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-50 hover:bg-secondary transition-colors"
-          >
-            Siguiente
-          </button>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
