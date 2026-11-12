@@ -1,5 +1,6 @@
 import { ShoppingCart } from 'lucide-react';
-import { getServiceStyles, logoContrastFilter } from '@/lib/serviceStyles';
+import { getServiceStyles } from '@/lib/serviceStyles';
+import ServiceLogo from '@/components/shop/ServiceLogo';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useServices } from '@/hooks/useServices';
@@ -231,7 +232,7 @@ const CombosSection = () => {
                         }}
                         title={service.name}
                       >
-                        <img src={service.image_url} alt={service.name} className="h-[76%] w-[76%] object-contain" style={{ filter: logoContrastFilter(styles.accent) }} loading="lazy" />
+                        <ServiceLogo src={service.image_url} alt={service.name} accent={styles.accent} className="h-[76%] w-[76%] object-contain" />
                       </span>
                     </span>
                   );

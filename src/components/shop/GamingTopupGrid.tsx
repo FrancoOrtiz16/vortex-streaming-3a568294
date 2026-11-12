@@ -4,7 +4,8 @@ import { Gamepad2, Loader2, ShoppingCart, Wallet } from 'lucide-react';
 import { useGamingProducts, type GamingProduct } from '@/hooks/useGamingProducts';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
 import { useCurrency } from '@/context/CurrencyContext';
-import { catalogCardBackground, getGamingGroupStyles, logoContrastFilter, priceGlowStyle } from '@/lib/serviceStyles';
+import { catalogCardBackground, getGamingGroupStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import ServiceLogo from './ServiceLogo';
 import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import GamingTopupDialog from './GamingTopupDialog';
 
@@ -92,16 +93,14 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
 
               {/* Sin overflow-hidden: recortaba el resplandor del logo. */}
               <div className="relative flex items-center justify-center mt-[22px] h-[84px] min-[481px]:mt-[18px] min-[481px]:h-[112px]">
-                {/* Luz suave detrás del logo: despega los logos oscuros
-                    (Disney+, Max...) del fondo del mismo color. */}
-                <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[92px] w-[92px] min-[481px]:h-[120px] min-[481px]:w-[120px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.16),rgba(255,255,255,0.05)_45%,transparent_70%)]" />
                 {logo ? (
-                  <img
+                  <ServiceLogo
                     src={logo}
                     alt={group.gameName}
-                    className="relative w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] object-contain"
-                    style={{ transform: `scale(${logoScale})`, filter: logoContrastFilter(serviceStyles.accent) }}
-                    loading="lazy"
+                    accent={serviceStyles.accent}
+                    glow
+                    className="w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] object-contain"
+                    style={{ transform: `scale(${logoScale})` }}
                   />
                 ) : (
                   <Gamepad2 className="w-12 h-12" style={{ color: serviceStyles.accent }} />

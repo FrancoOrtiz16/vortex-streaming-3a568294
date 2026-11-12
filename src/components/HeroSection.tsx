@@ -6,7 +6,8 @@ import useResellerPrice from '@/hooks/useResellerPrice';
 import { useTopSellingServiceIds } from '@/hooks/useTopSellingServiceIds';
 import { usePublicStoreStats } from '@/hooks/usePublicStoreStats';
 import { useCurrency } from '@/context/CurrencyContext';
-import { getServiceStyles, logoContrastFilter, priceGlowStyle } from '@/lib/serviceStyles';
+import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import ServiceLogo from '@/components/shop/ServiceLogo';
 import PromoCountdownBadge from '@/components/shop/PromoCountdownBadge';
 import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
 import { isPromoSaving, promoDiscountPercent } from '@/lib/servicePricePromotions';
@@ -80,7 +81,7 @@ const RightProduct = ({
       }}
     >
       {image ? (
-        <img src={image} alt="" className="w-[78%] h-[78%] object-contain" style={{ filter: logoContrastFilter(accentColor) }} loading="lazy" />
+        <ServiceLogo src={image} alt="" accent={accentColor} className="w-[78%] h-[78%] object-contain" />
       ) : (
         <span style={{ color: accentColor, fontWeight: 800, fontSize: '1.05rem' }}>{letter}</span>
       )}

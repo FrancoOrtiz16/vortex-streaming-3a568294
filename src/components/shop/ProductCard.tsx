@@ -28,7 +28,8 @@ import { useResponsive } from '@/hooks/useResponsive';
 import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
 import { toast } from 'sonner';
 import { getDurationDaysFromLabel } from '@/lib/durationVariants';
-import { catalogCardBackground, getServiceStyles, logoContrastFilter, priceGlowStyle } from '@/lib/serviceStyles';
+import { catalogCardBackground, getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import ServiceLogo from './ServiceLogo';
 import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import { supabase } from '@/integrations/supabase/client';
 import { useComboEmailRequirementMap, useComboPasswordRequirementMap } from '@/hooks/useComboEmailRequirement';
@@ -786,18 +787,13 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
       {/* Logo grande con un resplandor del color del servicio. */}
       <div className="relative flex items-center justify-center mt-[22px] h-[84px] min-[481px]:mt-[18px] min-[481px]:h-[112px]">
-        {/* Luz suave detrás del logo: despega los logos oscuros
-            (Disney+, Max...) del fondo del mismo color. */}
-        <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[92px] w-[92px] min-[481px]:h-[120px] min-[481px]:w-[120px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.16),rgba(255,255,255,0.05)_45%,transparent_70%)]" />
-        <img
+        <ServiceLogo
           src={selected.image}
           alt={selected.name}
-          className="relative w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] object-contain will-change-transform"
-          style={{
-            transform: `scale(${scale})`,
-            filter: logoContrastFilter(serviceStyles.accent),
-          }}
-          loading="lazy"
+          accent={serviceStyles.accent}
+          glow
+          className="w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] object-contain will-change-transform"
+          style={{ transform: `scale(${scale})` }}
         />
       </div>
 
