@@ -74,9 +74,18 @@ export const TOUR_STEPS: DriveStep[] = [
  * driver.js ese ya es el último paso alcanzable.
  */
 export function launchSiteTour(userId: string | null, pathname: string) {
+  // Hasta 1060 px el carrito y el ingreso están en la barra inferior
+  // (MobileTabBar) y los de la cabecera se ocultan.
+  const onTabBar = window.matchMedia('(max-width: 1060px)').matches;
   const steps = TOUR_STEPS
     .filter((step) => !(userId && step.element === '#tour-login-link'))
-    .map((step) => ({ ...step, skipMissingElement: true }));
+    .map((step) => ({
+      ...step,
+      element: onTabBar && (step.element === '#tour-cart-link' || step.element === '#tour-login-link')
+        ? `${step.element}-mobile`
+        : step.element,
+      skipMissingElement: true,
+    }));
 
   const driverObj = driver({
     showProgress: true,

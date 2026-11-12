@@ -12,95 +12,24 @@ import {
 
 const LOGIN_HINT_DISMISSED_KEY = 'vortex_login_hint_dismissed';
 
-const UserMenu = () => {
-  const { user, isAdmin, isReseller, signOut } = useAuth();
+/**
+ * Opciones del menú de cuenta. Se usa en la cabecera (computadora) y en el
+ * botón "Cuenta" de la barra inferior (celular y tablet), así las dos
+ * muestran siempre lo mismo.
+ */
+export const AccountMenuContent = ({ side = 'bottom', align = 'end' }: { side?: 'top' | 'bottom'; align?: 'start' | 'center' | 'end' }) => {
+  const { isAdmin, isReseller, signOut } = useAuth();
   const navigate = useNavigate();
-  const [showLoginHint, setShowLoginHint] = useState(false);
-
-  useEffect(() => {
-    if (user) return;
-    try {
-      if (localStorage.getItem(LOGIN_HINT_DISMISSED_KEY)) return;
-    } catch {
-      // localStorage no disponible (ej. modo privado estricto): mostrar igual, sin recordar el cierre.
-    }
-    setShowLoginHint(true);
-  }, [user]);
-
-  // El modal de bienvenida (FirstVisitTourModal.tsx) ya cubre "¿nuevo por
-  // acá?" en la primera visita — si está por aparecer, oculta este globito
-  // para no mostrar dos avisos iguales a la vez.
-  useEffect(() => {
-    const hide = () => setShowLoginHint(false);
-    window.addEventListener('vortex:welcome-tour-shown', hide);
-    return () => window.removeEventListener('vortex:welcome-tour-shown', hide);
-  }, []);
-
-  const dismissLoginHint = () => {
-    setShowLoginHint(false);
-    try {
-      localStorage.setItem(LOGIN_HINT_DISMISSED_KEY, '1');
-    } catch {
-      // no-op
-    }
-  };
 
   const handleSignOut = async () => {
     await signOut();
     navigate('/');
   };
 
-  if (!user) {
-    return (
-      <div className="relative">
-        <Link
-          id="tour-login-link"
-          to="/auth"
-          aria-label="Iniciar sesión"
-          onClick={dismissLoginHint}
-          className="p-2 rounded-lg hover:bg-secondary transition-colors block"
-        >
-          <User className="w-5 h-5 text-white" />
-        </Link>
-        {showLoginHint && (
-          <div className="absolute right-0 top-full mt-2 z-50 w-72 rounded-xl border border-primary/30 bg-[#0d0d1a] shadow-xl p-4 animate-in fade-in slide-in-from-top-1">
-            <div className="absolute -top-1.5 right-3 w-3 h-3 bg-[#0d0d1a] border-t border-l border-primary/30 rotate-45" />
-            <button
-              type="button"
-              onClick={dismissLoginHint}
-              aria-label="Cerrar aviso"
-              className="absolute top-2 right-2 text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <p className="text-sm text-foreground pr-5 leading-relaxed">
-              👋 ¿Nuevo por aquí? <span className="font-semibold">Inicia sesión o regístrate</span> aquí.
-            </p>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  const displayName =
-    user.user_metadata?.display_name ||
-    user.email?.split('@')[0] ||
-    'Usuario';
-
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button id="tour-account-menu" className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-secondary transition-colors outline-none">
-          <div className="w-7 h-7 rounded-full gradient-neon flex items-center justify-center text-primary-foreground text-xs font-bold">
-            {displayName.charAt(0).toUpperCase()}
-          </div>
-          <span className="hidden sm:block text-sm font-medium max-w-[100px] truncate">
-            {displayName}
-          </span>
-        </button>
-      </DropdownMenuTrigger>
       <DropdownMenuContent
-        align="end"
+        side={side}
+        align={align}
         className="w-52 glass border-border backdrop-blur-xl rounded-xl p-1.5"
       >
         {!isReseller && (
@@ -172,6 +101,91 @@ const UserMenu = () => {
           Cerrar Sesión
         </DropdownMenuItem>
       </DropdownMenuContent>
+  );
+};
+
+const UserMenu = () => {
+  const { user } = useAuth();
+  const [showLoginHint, setShowLoginHint] = useState(false);
+
+  useEffect(() => {
+    if (user) return;
+    try {
+      if (localStorage.getItem(LOGIN_HINT_DISMISSED_KEY)) return;
+    } catch {
+      // localStorage no disponible (ej. modo privado estricto): mostrar igual, sin recordar el cierre.
+    }
+    setShowLoginHint(true);
+  }, [user]);
+
+  // El modal de bienvenida (FirstVisitTourModal.tsx) ya cubre "¿nuevo por
+  // acá?" en la primera visita — si está por aparecer, oculta este globito
+  // para no mostrar dos avisos iguales a la vez.
+  useEffect(() => {
+    const hide = () => setShowLoginHint(false);
+    window.addEventListener('vortex:welcome-tour-shown', hide);
+    return () => window.removeEventListener('vortex:welcome-tour-shown', hide);
+  }, []);
+
+  const dismissLoginHint = () => {
+    setShowLoginHint(false);
+    try {
+      localStorage.setItem(LOGIN_HINT_DISMISSED_KEY, '1');
+    } catch {
+      // no-op
+    }
+  };
+
+  if (!user) {
+    return (
+      <div className="relative">
+        <Link
+          id="tour-login-link"
+          to="/auth"
+          aria-label="Iniciar sesión"
+          onClick={dismissLoginHint}
+          className="p-2 rounded-lg hover:bg-secondary transition-colors block"
+        >
+          <User className="w-5 h-5 text-white" />
+        </Link>
+        {showLoginHint && (
+          <div className="absolute right-0 top-full mt-2 z-50 w-72 rounded-xl border border-primary/30 bg-[#0d0d1a] shadow-xl p-4 animate-in fade-in slide-in-from-top-1">
+            <div className="absolute -top-1.5 right-3 w-3 h-3 bg-[#0d0d1a] border-t border-l border-primary/30 rotate-45" />
+            <button
+              type="button"
+              onClick={dismissLoginHint}
+              aria-label="Cerrar aviso"
+              className="absolute top-2 right-2 text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <p className="text-sm text-foreground pr-5 leading-relaxed">
+              👋 ¿Nuevo por aquí? <span className="font-semibold">Inicia sesión o regístrate</span> aquí.
+            </p>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const displayName =
+    user.user_metadata?.display_name ||
+    user.email?.split('@')[0] ||
+    'Usuario';
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button id="tour-account-menu" className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-secondary transition-colors outline-none">
+          <div className="w-7 h-7 rounded-full gradient-neon flex items-center justify-center text-primary-foreground text-xs font-bold">
+            {displayName.charAt(0).toUpperCase()}
+          </div>
+          <span className="hidden sm:block text-sm font-medium max-w-[100px] truncate">
+            {displayName}
+          </span>
+        </button>
+      </DropdownMenuTrigger>
+      <AccountMenuContent />
     </DropdownMenu>
   );
 };

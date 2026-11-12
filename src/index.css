@@ -665,3 +665,8 @@ a:hover{color:var(--color-neon-glow)}
 .m .frow .sb{white-space:normal}
 .m .line{grid-template-columns:40px minmax(0,1fr);row-gap:12px}
 .m .line>span:last-child{grid-column:1/-1;display:flex;justify-content:space-between}
+
+/* Espacio para la barra inferior (MobileTabBar) hasta 1060 px. */
+@media (max-width: 1060px) {
+  body.has-tabbar { padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
+}
