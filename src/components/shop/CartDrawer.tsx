@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Trash2, X } from 'lucide-react';
@@ -8,6 +8,10 @@ import { useCurrency } from '@/context/CurrencyContext';
 import { useCartLineActions } from '@/hooks/shop/useCartLineActions';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import CartLineItem from '@/components/shop/CartLineItem';
+import PromoCodeBox from '@/components/shop/PromoCodeBox';
+import CheckoutDialog from '@/components/shop/CheckoutDialog';
+import { CheckoutErrorBoundary } from '@/components/shop/CheckoutErrorBoundary';
+import { OwnerCreditOfferModal } from '@/components/shop/OwnerCreditOfferModal';
 
 interface CartDrawerProps {
   open: boolean;
@@ -17,9 +21,10 @@ interface CartDrawerProps {
 /**
  * Carrito lateral para celular y tablet (lo abre "Carrito" en la barra
  * inferior). Angosto (deja ver la página detrás) y con las mismas líneas que
- * la página del carrito (CartLineItem, formato original). El pago se hace en /cart: "Proceder
- * al pago" lleva ahí y abre el checkout, así ese flujo (crédito acumulado,
- * reserva de la sesión de pago) sigue en un solo lugar.
+ * la página del carrito (CartLineItem, formato original). Todo se completa
+ * aquí: código de descuento (PromoCodeBox), crédito acumulado y el mismo
+ * checkout de /cart, que se abre encima. Solo se va a /cart con "Ver carrito
+ * completo".
  */
 const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
   // z-50 como el resto de los diálogos: así el aviso de stock, que se abre
@@ -30,16 +35,19 @@ const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
     return () => document.body.classList.remove('cart-drawer-open');
   }, [open]);
 
-  const { items, count, subtotal, discountBreakdown, gamingCommission, total, clear } = useCart();
+  const { items, count, subtotal, discountBreakdown, gamingCommission, total, clear, ownerCreditPercentage, ownerCreditEffectivePercentage, ownerCreditHasBenefit, ownerCreditDecision, isCartReseller, hasBundlePromo, applyOwnerCredit, deferOwnerCredit } = useCart();
   const { formatMoney, convertToVES, rate } = useCurrency();
   const { decrement, increment, blocked, closeModal } = useCartLineActions();
   const navigate = useNavigate();
   const rateLabel = rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  const goToCheckout = () => {
-    onOpenChange(false);
-    navigate('/cart', { state: { openCheckout: true } });
-  };
+  // El pago se hace aquí mismo: "Proceder al pago" abre el mismo checkout
+  // de /cart encima del carrito lateral, sin cambiar de página.
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const goToCheckout = () => setCheckoutOpen(true);
+
+  // Crédito acumulado sin decidir: se ofrece igual que en /cart.
+  const showCreditModal = open && items.length > 0 && !isCartReseller && !hasBundlePromo && ownerCreditPercentage > 0 && ownerCreditDecision === 'pending';
 
   return (
     <>
@@ -101,6 +109,9 @@ const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
                     con su equivalente en Bs. y la tasa en la misma línea, botón
                     de pago y dos enlaces discretos. */}
                 <div className="border-t border-[#1c2230] px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-3">
+                  <div className="mb-3">
+                    <PromoCodeBox />
+                  </div>
                   <div className="space-y-1 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="text-[#98a1b3]">Subtotal</span>
@@ -172,6 +183,19 @@ const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
         alreadyInCart={blocked?.alreadyInCart ?? false}
         onClose={closeModal}
       />
+      <OwnerCreditOfferModal
+        open={showCreditModal}
+        percentage={ownerCreditPercentage}
+        effectivePercentage={ownerCreditEffectivePercentage}
+        hasBenefit={ownerCreditHasBenefit}
+        onApply={applyOwnerCredit}
+        onDefer={deferOwnerCredit}
+      />
+      {/* Mismo checkout que /cart (misma key para montarlo de cero en cada
+          apertura, ver el cleanup de CheckoutDialog). */}
+      <CheckoutErrorBoundary key={checkoutOpen ? 'checkout-open' : 'checkout-closed'}>
+        <CheckoutDialog open={checkoutOpen} onOpenChange={setCheckoutOpen} />
+      </CheckoutErrorBoundary>
     </>
   );
 };

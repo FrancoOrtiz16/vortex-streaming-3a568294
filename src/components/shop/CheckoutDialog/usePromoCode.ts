@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import type { User } from '@supabase/supabase-js';
 import {
@@ -6,6 +6,7 @@ import {
   getPromoOverride,
   getOwnerCreditDecision,
   applyOwnerCredit,
+  subscribeCart,
   type PromoOverride,
 } from '@/store/cartStore';
 import { previewPromoCode, PROMO_REASON_MESSAGES } from '@/lib/promoCodes';
@@ -14,6 +15,36 @@ export interface AppliedPromo {
   code: string;
   codeId: string;
   discountPercentage: number;
+}
+
+/*
+ * Código promocional aplicado a mano, compartido por todo el carrito: se
+ * escribe en el carrito (PromoCodeBox, en el carrito lateral y en /cart) y
+ * el checkout lo lee al registrar el pedido (submitOrder.ts lo audita).
+ * Antes vivía en el estado local de CheckoutDialog y se borraba al cerrarlo.
+ *
+ * Solo cuenta como aplicado mientras cartStore.promoOverride sigue siendo
+ * ESE código: si el carrito se vacía, cambia el usuario, se aplica el
+ * crédito acumulado o entra una promoción de complemento, deja de valer
+ * solo — así nunca queda un descuento aplicado sin su auditoría ni una
+ * auditoría sin descuento.
+ */
+let storedPromo: AppliedPromo | null = null;
+const promoListeners = new Set<() => void>();
+const setStoredPromo = (value: AppliedPromo | null) => {
+  storedPromo = value;
+  promoListeners.forEach((listener) => listener());
+};
+const subscribePromo = (listener: () => void) => {
+  promoListeners.add(listener);
+  return () => promoListeners.delete(listener);
+};
+
+/** El código aplicado a mano, si sigue vigente en el carrito. */
+export function useAppliedPromo(): AppliedPromo | null {
+  const stored = useSyncExternalStore(subscribePromo, () => storedPromo);
+  const override = useSyncExternalStore(subscribeCart, getPromoOverride);
+  return stored && override?.type === 'code' && override.codeId === stored.codeId ? stored : null;
 }
 
 interface UsePromoCodeParams {
@@ -32,18 +63,14 @@ interface UsePromoCodeParams {
 }
 
 /**
- * Encapsula SOLO el código promocional aplicado a mano. El crédito
- * acumulado del dueño de un código (automático, no requiere que el cliente
- * escriba nada) vive en cartStore.ts — se carga apenas se conoce al usuario
- * y el cliente decide aplicarlo o dejarlo para después desde el modal del
- * carrito (ver OwnerCreditOfferModal en CartPage.tsx), no acá. Antes ese
- * crédito se cargaba y aplicaba DENTRO de este hook, gateado por si el
- * diálogo de checkout estaba abierto — por eso nunca se veía en /cart.
+ * Escribir, aplicar y quitar el código promocional. El crédito acumulado del
+ * dueño de un código (automático) vive en cartStore.ts y se decide desde el
+ * carrito (OwnerCreditOfferModal / PromoCodeBox), no acá.
  */
 export function usePromoCode({ user, promoEligibleCount, streamingCount, hasBundlePromo, setPromoOverride }: UsePromoCodeParams) {
   const [promoCodeInput, setPromoCodeInput] = useState('');
   const [promoChecking, setPromoChecking] = useState(false);
-  const [appliedPromo, setAppliedPromo] = useState<AppliedPromo | null>(null);
+  const appliedPromo = useAppliedPromo();
 
   useEffect(() => {
     // Si el cliente aceptó una promoción de complemento después de aplicar un
@@ -52,7 +79,7 @@ export function usePromoCode({ user, promoEligibleCount, streamingCount, hasBund
     // ignora mientras haya una promoción de complemento activa).
     if (!hasBundlePromo) return;
     if (getPromoOverride()?.type === 'code') setPromoOverride(null);
-    setAppliedPromo(null);
+    setStoredPromo(null);
     setPromoCodeInput('');
   }, [hasBundlePromo, setPromoOverride]);
 
@@ -88,8 +115,9 @@ export function usePromoCode({ user, promoEligibleCount, streamingCount, hasBund
         toast.error(PROMO_REASON_MESSAGES[result.reason ?? ''] || 'Código inválido');
         return;
       }
-      setAppliedPromo({ code, codeId: result.promoCodeId, discountPercentage: result.discountPercentage });
+      setStoredPromo({ code, codeId: result.promoCodeId, discountPercentage: result.discountPercentage });
       setPromoOverride({ type: 'code', codeId: result.promoCodeId });
+      setPromoCodeInput('');
       // % real ya aplicado (no el nominal del código): en carritos con gaming
       // o gift cards difieren porque esa parte queda topada, y prometerle acá
       // el % crudo del código es justo lo que generaba la confusión.
@@ -100,7 +128,7 @@ export function usePromoCode({ user, promoEligibleCount, streamingCount, hasBund
   };
 
   const handleRemovePromo = () => {
-    setAppliedPromo(null);
+    setStoredPromo(null);
     setPromoCodeInput('');
     // Un código a mano reemplazó el crédito acumulado al aplicarse (ver
     // handleApplyPromo); al quitarlo, si el cliente ya había elegido
@@ -113,23 +141,6 @@ export function usePromoCode({ user, promoEligibleCount, streamingCount, hasBund
     }
   };
 
-  /** Se llama al cerrar el diálogo: un código aplicado A MANO es de un solo
-   * intento de checkout, no se arrastra a la próxima apertura. El crédito
-   * acumulado del dueño y su decisión (aplicar/dejar para después) NO se
-   * tocan acá — viven en cartStore.ts, no en esta sesión de checkout. */
-  const resetPromoState = () => {
-    if (getPromoOverride()?.type === 'code') {
-      if (getOwnerCreditDecision() === 'applied') {
-        applyOwnerCredit();
-      } else {
-        setPromoOverride(null);
-      }
-    }
-    setPromoCodeInput('');
-    setAppliedPromo(null);
-    setPromoChecking(false);
-  };
-
   return {
     promoCodeInput,
     setPromoCodeInput,
@@ -137,6 +148,5 @@ export function usePromoCode({ user, promoEligibleCount, streamingCount, hasBund
     appliedPromo,
     handleApplyPromo,
     handleRemovePromo,
-    resetPromoState,
   };
 }

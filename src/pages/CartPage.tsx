@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Trash2, ArrowLeft, ShoppingBag, Info, Clock, KeyRound } from 'lucide-react';
 import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { useSEO } from '@/hooks/useSEO';
 import { useCartLineActions } from '@/hooks/shop/useCartLineActions';
 import CartLineItem from '@/components/shop/CartLineItem';
+import PromoCodeBox from '@/components/shop/PromoCodeBox';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 import { OwnerCreditOfferModal } from '@/components/shop/OwnerCreditOfferModal';
@@ -20,8 +21,6 @@ const CartPage = () => {
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const { decrement, increment, blocked: blockedStock, closeModal: closeStockLimitModal } = useCartLineActions();
-  const location = useLocation();
-  const navigate = useNavigate();
   const renewalItems = items.filter(item => item.product.renewal);
 
   // Apenas se sabe que hay crédito acumulado sin decisión tomada, se ofrece
@@ -47,16 +46,6 @@ const CartPage = () => {
       setCheckoutOpen(true);
     }
   }, []);
-
-  // "Proceder al pago" del carrito lateral (CartDrawer) llega con
-  // state.openCheckout: se abre el checkout y se limpia el state para que
-  // volver atrás o recargar no lo reabra.
-  useEffect(() => {
-    if ((location.state as { openCheckout?: boolean } | null)?.openCheckout) {
-      setCheckoutOpen(true);
-      navigate(location.pathname, { replace: true, state: null });
-    }
-  }, [location.state, location.pathname, navigate]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -141,6 +130,8 @@ const CartPage = () => {
                 </h2>
 
                 <BusinessHoursNotice />
+
+                <PromoCodeBox />
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">

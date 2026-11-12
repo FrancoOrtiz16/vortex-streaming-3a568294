@@ -30,7 +30,7 @@ import {
   savePersistedCheckoutState,
   clearPersistedCheckoutState,
 } from './persistedState';
-import { usePromoCode } from './usePromoCode';
+import { useAppliedPromo } from './usePromoCode';
 import { useReceiptUpload } from './useReceiptUpload';
 import { submitCheckoutOrder, CheckoutSubmissionError } from './submitOrder';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
@@ -44,7 +44,7 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const { user, isAdmin } = useAuth();
-  const { items, count, streamingCount, promoEligibleCount, total, discount, discountBreakdown, hasBundlePromo, discountSettings, effectiveDiscountPercentage: cartEffectiveDiscountPercentage, clear, removeItem, setQuantity, refreshPrices, setPromoOverride, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit, deferOwnerCredit } = useCart();
+  const { items, count, streamingCount, total, discount, discountBreakdown, discountSettings, clear, removeItem, setQuantity, refreshPrices, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { loading: resellerGamingPriceLoading, getPrice: getResellerGamingPrice } = useResellerGamingPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
@@ -63,15 +63,9 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [phoneLoading, setPhoneLoading] = useState(false);
   const [showWhatsAppGate, setShowWhatsAppGate] = useState(false);
-  const {
-    promoCodeInput,
-    setPromoCodeInput,
-    promoChecking,
-    appliedPromo,
-    handleApplyPromo,
-    handleRemovePromo,
-    resetPromoState,
-  } = usePromoCode({ user, promoEligibleCount, streamingCount, hasBundlePromo, setPromoOverride });
+  // El código promocional se aplica en el carrito (PromoCodeBox); acá solo
+  // se lee para registrarlo con el pedido (submitOrder.ts).
+  const appliedPromo = useAppliedPromo();
 
   useEffect(() => {
     // Red de seguridad: el crédito se decide en el modal del carrito
@@ -166,29 +160,17 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
   }, [open, selectedMethod, receiptUrl, currency]);
 
   useEffect(() => {
-    // CartPage.tsx envuelve este diálogo en un componente con
-    // key={checkoutOpen ? 'checkout-open' : 'checkout-closed'}: cada vez que
-    // se abre o se cierra, React desmonta esta instancia por completo y
-    // monta una nueva — nunca hay una transición open:true→false dentro de
-    // la MISMA instancia. Antes había un efecto separado que intentaba
-    // detectarla con un ref "¿ya montó?" y nunca llegaba a dispararse, así
-    // que resetPromoState() jamás corría al cerrar sin pagar: un código
-    // promocional aplicado a mano quedaba pegado en cartStore.promoOverride
-    // (un singleton fuera de React, no se resetea solo con el remount) sin
-    // ningún botón "Quitar" visible para sacarlo — y si el cliente volvía a
-    // abrir el checkout y pagaba, el total salía con el descuento aplicado
-    // pero sin auditoría (appliedPromo ya en null en la instancia nueva), lo
-    // que validate_order_total podía rechazar por no coincidir con el
-    // catálogo. Este cleanup sí corre en cada desmonte real (abrir o
-    // cerrar), así que resetPromoState() ahora se ejecuta siempre que
-    // corresponde. Sin este cleanup el método de pago también quedaba en
-    // sessionStorage y reaparecía solo al volver al carrito en la misma
-    // pestaña. Un F5 real no dispara este cleanup — el navegador destruye el
-    // runtime de JS antes de que React llegue a ejecutarlo — así que
-    // refrescar a mitad de un checkout en curso sigue funcionando igual.
+    // CartPage.tsx y CartDrawer.tsx envuelven este diálogo en un componente
+    // con key={checkoutOpen ? 'checkout-open' : 'checkout-closed'}: cada vez
+    // que se abre o se cierra se monta una instancia nueva, y este cleanup
+    // corre en cada desmonte real. Limpia el método de pago guardado en
+    // sessionStorage para que no reaparezca solo al volver a abrir. El
+    // código promocional ya NO se borra acá: se aplica en el carrito
+    // (PromoCodeBox) y sigue a la vista ahí, con su botón "Quitar" — ver
+    // useAppliedPromo en usePromoCode.ts. Un F5 real no dispara este
+    // cleanup, así que refrescar a mitad de un checkout sigue funcionando.
     return () => {
       clearPersistedCheckoutState();
-      resetPromoState();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -505,81 +487,6 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
                     <span className="shrink-0 font-semibold">-{formatMoney(line.amount, 'USD')}</span>
                   </div>
                 ))}
-              </div>
-            )}
-
-            {!isReseller && (
-              <div className="rounded-xl border border-border bg-secondary/30 p-3">
-                {hasBundlePromo ? (
-                  <p className="text-xs text-muted-foreground">
-                    Tu carrito tiene una promoción de complemento activa, así que no se pueden usar códigos promocionales en esta compra.
-                  </p>
-                ) : appliedPromo ? (
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-emerald-300">
-                      ✓ Código "{appliedPromo.code}" aplicado: {cartEffectiveDiscountPercentage}% de descuento
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleRemovePromo}
-                      className="shrink-0 text-xs text-muted-foreground underline hover:text-foreground"
-                    >
-                      Quitar
-                    </button>
-                  </div>
-                ) : ownerCreditPercentage > 0 && ownerCreditDecision !== 'deferred' ? (
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-emerald-300">
-                      🎁 Tienes un {cartEffectiveDiscountPercentage}% de descuento acumulado — se aplicará automáticamente en esta compra.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={deferOwnerCredit}
-                      className="shrink-0 text-xs text-muted-foreground underline hover:text-foreground"
-                    >
-                      Dejar para después
-                    </button>
-                  </div>
-                ) : (
-                  // Sin código aplicado y sin crédito "aplicado" activo: siempre se
-                  // puede escribir un código a mano, aunque haya crédito DEJADO
-                  // PARA DESPUÉS — antes esas dos ramas de arriba cubrían cualquier
-                  // ownerCreditPercentage > 0 sin importar la decisión, así que un
-                  // cliente que decía "Dejar para después" se quedaba sin forma de
-                  // llegar nunca a este input.
-                  <div className="space-y-2">
-                    {ownerCreditPercentage > 0 && ownerCreditDecision === 'deferred' && (
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs text-muted-foreground">
-                          Tienes un {Math.round(ownerCreditPercentage)}% de descuento acumulado sin usar en esta compra.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={applyOwnerCredit}
-                          className="shrink-0 text-xs text-primary underline hover:text-foreground"
-                        >
-                          Aplicar ahora
-                        </button>
-                      </div>
-                    )}
-                    <div className="flex items-center gap-2">
-                      <input
-                        value={promoCodeInput}
-                        onChange={(e) => setPromoCodeInput(e.target.value)}
-                        placeholder="¿Tienes un código promocional?"
-                        className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-secondary text-xs border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleApplyPromo}
-                        disabled={!promoCodeInput.trim() || promoChecking}
-                        className="shrink-0 px-3 py-2 rounded-lg bg-secondary/70 hover:bg-secondary text-xs font-semibold border border-border disabled:opacity-50 transition-colors"
-                      >
-                        {promoChecking ? 'Verificando...' : 'Aplicar'}
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
             )}
 
