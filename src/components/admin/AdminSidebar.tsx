@@ -31,7 +31,7 @@ interface SidebarNavItem {
 // Agrupado por uso: lo del día a día arriba, lo que se configura de vez en
 // cuando abajo. "Métodos de pago" es la configuración de canales (los pagos
 // por aprobar se revisan en Suscripciones).
-const sidebarSections: Array<{ label: string; items: SidebarNavItem[] }> = [
+export const sidebarSections: Array<{ label: string; items: SidebarNavItem[] }> = [
   {
     label: 'Día a día',
     items: [

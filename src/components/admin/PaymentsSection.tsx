@@ -156,7 +156,7 @@ export function PaymentsSection() {
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 md:gap-0 mb-6">
         <div className="flex items-center gap-3">
           <CreditCard className="w-5 h-5 text-primary" />
-          <h2 className="font-display font-bold text-xl">Ajustes de Pago</h2>
+          <h2 className="font-display font-bold text-xl">Métodos de pago</h2>
         </div>
         <button
           type="button"

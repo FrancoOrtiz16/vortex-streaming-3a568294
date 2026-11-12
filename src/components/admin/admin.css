@@ -2,18 +2,20 @@
   /* Surfaces — one neutral family, three steps of depth + inset. Depth comes
      from the surface step, never from a shadow (the only shadow in the admin
      panel is the drawer's, because it overlaps content). */
-  --admin-bg: #050508;      /* page canvas */
-  --admin-chrome: #08080d;  /* sidebar + topbar */
-  --admin-surface: #0d0d12; /* cards + tables */
-  --admin-surface2: #0a0a0f;/* table headers, drawer section bodies (inset) */
-  --admin-border: rgba(255,255,255,0.07);
-  --admin-border2: rgba(255,255,255,0.12);
+  /* Misma paleta que la tienda (fondo #04060b, tarjetas #0f131b, bordes
+     #283042) para que el panel se sienta parte del mismo producto. */
+  --admin-bg: #04060b;      /* page canvas */
+  --admin-chrome: #080b12;  /* sidebar + topbar */
+  --admin-surface: #0f131b; /* cards + tables */
+  --admin-surface2: #0b0e15;/* table headers, drawer section bodies (inset) */
+  --admin-border: rgba(255,255,255,0.08);
+  --admin-border2: #283042;
   --admin-text: #ffffff;
   --admin-text-muted: rgba(255,255,255,0.45);
   --admin-text-hint: rgba(255,255,255,0.25);
 
   /* Accents — each one means exactly one thing. */
-  --admin-blue: #1a6fff;   /* primary action */
+  --admin-blue: #1a8cff;   /* primary action */
   --admin-green: #22c55e;  /* money in your favor */
   --admin-amber: #f59e0b;  /* requires your action */
   --admin-red: #ef4444;    /* cost / destructive */
@@ -149,10 +151,10 @@
 .admin-topbar .admin-search input::placeholder { color: rgba(255,255,255,0.3) }
 
 /* Buttons */
-.admin-btn { padding:5px 11px; border-radius:6px; font-size:11.5px; border:0.5px solid rgba(255,255,255,0.12); background:transparent; color: rgba(255,255,255,0.6); cursor:pointer }
+.admin-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:34px; padding:6px 13px; border-radius:10px; font-size:12.5px; font-weight:600; border:1px solid var(--admin-border2); background: rgba(255,255,255,0.03); color: rgba(255,255,255,0.8); cursor:pointer; white-space:nowrap }
 .admin-btn:hover { background: rgba(255,255,255,0.06); color: white }
 .admin-btn.primary { background: var(--admin-blue); border-color: var(--admin-blue); color: white }
-.admin-btn.primary:hover { background: #155edb }
+.admin-btn.primary:hover { background: #3a9cff }
 
 /* Main content */
 .admin-main { background: var(--admin-bg); padding:18px 20px 44px; overflow-y:auto; flex:1 }
@@ -172,8 +174,8 @@
 }
 
 /* Backwards compatibility: map existing utility class `glass` to admin card styles inside admin */
-.admin-root .glass { background: var(--admin-surface); border: 0.5px solid var(--admin-border); border-radius:8px; padding:12px 14px }
-.admin-root .rounded-xl { border-radius:8px }
+.admin-root .glass { background: linear-gradient(180deg, var(--admin-surface), var(--admin-chrome)); border: 1px solid var(--admin-border2); border-radius:14px; padding:14px 16px }
+.admin-root .rounded-xl { border-radius:12px }
 .admin-root .bg-card { background: var(--admin-surface) }
 
 /* Generic admin table fallback */
@@ -185,22 +187,22 @@
 /* KPI cards — neutral tile, colored figure. Depth from the surface step,
    never from a per-tone tint: that's what made every tile compete before. */
 .admin-kpi-grid, .kpis { display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; margin-bottom:14px }
-.admin-card, .kpis > * { background: var(--admin-surface); border: 0.5px solid var(--admin-border); border-radius:12px; padding:14px 15px }
+.admin-card, .kpis > * { background: linear-gradient(180deg, var(--admin-surface), var(--admin-chrome)); border: 1px solid var(--admin-border2); border-radius:16px; padding:14px 16px }
 .kpi-crit { border-color: rgba(245,158,11,.34) }
-.kpi-label { font-size:10px; text-transform:uppercase; letter-spacing:0.18em; color: rgba(255,255,255,0.35); font-weight:600 }
+.kpi-label { font-size:11px; text-transform:uppercase; letter-spacing:0.12em; color: #647086; font-weight:600 }
 .kpi-value { font-family: var(--font-display); font-size:26px; font-weight:700; color: var(--admin-text); letter-spacing:-.01em; }
 .kpi-hint { font-size:10.5px; color: rgba(255,255,255,0.35); margin-top:2px }
 
 /* Tables */
-.admin-table-card { background: var(--admin-surface); border: 0.5px solid var(--admin-border); border-radius:11px; overflow:hidden }
+.admin-table-card { background: linear-gradient(180deg, var(--admin-surface), var(--admin-chrome)); border: 1px solid var(--admin-border2); border-radius:16px; overflow:hidden }
 .admin-table-card .card-header { padding:12px 15px; border-bottom: 0.5px solid var(--admin-border); display:flex; align-items:center; justify-content:space-between }
 .admin-table-card .search-row { padding:9px 14px; border-bottom: 0.5px solid var(--admin-border); display:flex; gap:8px; align-items:center }
 .admin-table-card table { width:100%; border-collapse:collapse }
 .admin-table-card thead { background: var(--admin-surface2); position: sticky; top: 0; z-index: 1; }
-.admin-table-card th { font-size:10px; text-transform:uppercase; letter-spacing:.13em; color: rgba(255,255,255,0.3); padding:8px 14px; border-bottom: 0.5px solid var(--admin-border) }
+.admin-table-card th { font-size:11px; text-transform:uppercase; letter-spacing:.12em; color: #647086; font-weight:600; padding:10px 14px; border-bottom: 1px solid var(--admin-border) }
 .admin-table-card tbody tr { height:44px; border-bottom: 0.5px solid rgba(255,255,255,0.04); transition: background var(--admin-dur-color); }
 .admin-table-card tbody tr:hover { background: rgba(255,255,255,0.028) }
-.admin-table-card td { padding:0 14px; font-size:12.5px; color: rgba(255,255,255,0.75) }
+.admin-table-card td { padding:0 14px; font-size:13px; color: rgba(255,255,255,0.8) }
 .admin-table-card td.tname { font-weight:600; color: var(--admin-text); }
 .admin-table-card td.tmono { font-family: monospace; font-size:11.5px; }
 
@@ -222,7 +224,7 @@
 .status-chip.danger { background: rgba(239,68,68,0.12); color: #f87171 }
 
 /* Icon button */
-.icon-btn { width:26px; height:26px; display:inline-flex; align-items:center; justify-content:center; border-radius:7px; border:0.5px solid rgba(255,255,255,0.08); color: rgba(255,255,255,0.4); font-size:13px; background:transparent; transition: border-color var(--admin-dur-color), color var(--admin-dur-color); }
+.icon-btn { width:30px; height:30px; display:inline-flex; align-items:center; justify-content:center; border-radius:7px; border:0.5px solid rgba(255,255,255,0.08); color: rgba(255,255,255,0.4); font-size:13px; background:transparent; transition: border-color var(--admin-dur-color), color var(--admin-dur-color); }
 .icon-btn:hover { border-color: rgba(255,255,255,0.2); color:white }
 .icon-btn.danger:hover { border-color: var(--admin-red); color: var(--admin-red) }
 
@@ -231,9 +233,9 @@
 
 /* Filter chip — neutral pill by default, blue only when active. Replaces
    filter buttons that used to stay permanently tinted by status. */
-.fchip { padding:7px 14px; border-radius:999px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; border:0.5px solid var(--admin-border2); background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.55); cursor:pointer; transition: background var(--admin-dur-color), color var(--admin-dur-color), border-color var(--admin-dur-color); white-space:nowrap; }
+.fchip { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 14px; border-radius:999px; font-size:13px; font-weight:600; border:1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #cbd5e1; cursor:pointer; transition: background var(--admin-dur-color), color var(--admin-dur-color), border-color var(--admin-dur-color); white-space:nowrap; }
 .fchip:hover { background: rgba(255,255,255,0.09); color:#fff; }
-.fchip.active { background: var(--admin-blue); border-color: var(--admin-blue); color:#fff; }
+.fchip.active { background: #2563eb; border-color: #2563eb; color:#fff; }
 
 /* ===========================================================
    DRAWER — replaces centered modals for record editing so the
@@ -476,3 +478,24 @@
 .admin-sidebar .footer-btn:hover { background: rgba(255,255,255,0.07); color: #fff; }
 .admin-sidebar .footer-btn.danger { color: #fb7185; border-color: rgba(251,113,133,0.35); }
 .admin-sidebar .footer-btn.danger:hover { background: rgba(251,113,133,0.1); }
+
+/* Encabezado uniforme de las secciones: etiqueta con el grupo del menú
+   (la pone AdminAccess) y el título de cada sección con el mismo tamaño. */
+.admin-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #5aaeff; margin: 2px 0 6px; }
+.admin-main h2.font-display.font-bold.text-xl,
+.admin-main h2.font-display.font-bold.text-2xl { font-size: 26px; line-height: 1.15; letter-spacing: -.02em; color: #fff; }
+.admin-main h2.font-display.font-bold.text-xl + p,
+.admin-main h2.font-display.font-bold.text-2xl + p { color: #98a1b3; font-size: 13px; }
+@media (max-width: 767px) {
+  .admin-main h2.font-display.font-bold.text-xl,
+  .admin-main h2.font-display.font-bold.text-2xl { font-size: 23px; }
+  .admin-topbar .title { font-size: 15px; font-weight: 600; }
+}
+/* Campos de formulario dentro del panel: misma altura y foco azul. */
+.admin-main input[type="text"], .admin-main input[type="search"], .admin-main input[type="number"],
+.admin-main input[type="email"], .admin-main input:not([type]), .admin-main select {
+  border-radius: 10px;
+}
+.admin-main input:focus-visible, .admin-main select:focus-visible, .admin-main textarea:focus-visible {
+  outline: none; border-color: #1a8cff !important; box-shadow: 0 0 0 3px rgba(26,140,255,0.15);
+}

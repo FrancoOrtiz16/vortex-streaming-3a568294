@@ -7,7 +7,7 @@
   import { supabase } from '@/integrations/supabase/client';
   import { MfaChallenge } from '@/components/admin/MfaChallenge';
   import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
-  import { AdminSidebar } from '@/components/admin/AdminSidebar';
+  import { AdminSidebar, sidebarSections } from '@/components/admin/AdminSidebar';
   import { AdminAlertsBanner } from '@/components/admin/AdminAlertsBanner';
   import { AdminBottomNav } from '@/components/admin/AdminBottomNav';
   import { useAdminPendingCounts } from '@/hooks/admin/useAdminPendingCounts';
@@ -183,7 +183,9 @@
             <InstallPWABanner />
             <header className="admin-topbar">
               <div className="left">
-                <SidebarTrigger className="text-white" />
+                {/* En celular el menú se abre con "Más" de la barra inferior y
+                    la cuenta está en el pie de ese menú: aquí sobraban. */}
+                <SidebarTrigger className="hidden text-white md:inline-flex" />
                 <div>
                   <div className="title truncate max-w-[45vw] sm:max-w-none">{pageConfig.title}</div>
                   <div className="subtitle hidden sm:block">{pageConfig.subtitle}</div>
@@ -212,12 +214,20 @@
                   <ExternalLink className="w-3.5 h-3.5" />
                   Ver tienda
                 </a>
-                <UserMenu />
+                <div className="hidden md:block">
+                  <UserMenu />
+                </div>
               </div>
             </header>
             <main className="admin-main">
               {/* En el inicio los pendientes ya están en "Para hacer hoy". */}
               {pageKey !== '/admin-access/overview' && <AdminAlertsBanner counts={pendingCounts} />}
+              {(() => {
+                // Grupo del menú de esta sección ("Catálogo y precios", …).
+                if (['/admin-access/overview', '/admin-access/subscriptions', '/admin-access/gaming-orders'].includes(pageKey)) return null;
+                const group = sidebarSections.find((g) => g.items.some((i) => i.url === pageKey));
+                return group ? <p className="admin-eyebrow">{group.label}</p> : null;
+              })()}
               <Routes>
                 <Route index element={<Navigate to="overview" replace />} />
                <Route path="overview" element={<OverviewSection />} />

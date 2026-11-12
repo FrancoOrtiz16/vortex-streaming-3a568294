@@ -136,7 +136,7 @@ export function ReviewsModerationSection() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="font-display font-bold text-xl">Moderación de Comentarios</h2>
+          <h2 className="font-display font-bold text-xl">Comentarios</h2>
           <p className="text-sm text-muted-foreground mt-1">
             {pendingCount} reseña{pendingCount === 1 ? '' : 's'} pendiente{pendingCount === 1 ? '' : 's'} de aprobación
           </p>

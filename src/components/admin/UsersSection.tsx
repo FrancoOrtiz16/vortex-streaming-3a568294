@@ -596,7 +596,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
     <div>
       <div className="flex items-center gap-3 mb-6">
         <Shield className="w-5 h-5 text-primary" />
-        <h2 className="font-display font-bold text-xl">User Control Center</h2>
+        <h2 className="font-display font-bold text-xl">Usuarios</h2>
       </div>
 
       <div className="kpis">
