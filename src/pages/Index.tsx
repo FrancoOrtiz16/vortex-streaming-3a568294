@@ -4,10 +4,8 @@ import { useSEO } from '@/hooks/useSEO';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
 import CatalogVault from '@/components/catalog/CatalogVault';
-import Features from '@/components/Features';
 import CombosSection from '@/components/CombosSection';
 import HowItWorksSection from '@/components/HowItWorksSection';
-import FaqSection from '@/components/FaqSection';
 import Footer from '@/components/Footer';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
 import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
@@ -55,15 +53,12 @@ const Index = () => {
         </Suspense>
 
         <main className="relative flex-1">
-          {/* Orden del diseño aprobado: portada, catálogo (con accesos por
-              categoría), combos, beneficios, cómo funciona, testimonios y
-              preguntas frecuentes. */}
+          {/* Portada (con opiniones), catálogo, combos y "Cómo funciona",
+              que reúne pasos, beneficios y preguntas frecuentes en pestañas. */}
           <HeroSection />
           <CatalogVault />
           <CombosSection />
-          <Features />
           <HowItWorksSection />
-          <FaqSection />
         </main>
 
         <Suspense fallback={null}>

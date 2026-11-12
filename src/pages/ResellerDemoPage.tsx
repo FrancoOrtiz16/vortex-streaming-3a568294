@@ -5,10 +5,8 @@ import { ResellerDemoModeProvider } from '@/context/ResellerDemoModeContext';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
 import CatalogVault from '@/components/catalog/CatalogVault';
-import Features from '@/components/Features';
 import CombosSection from '@/components/CombosSection';
 import HowItWorksSection from '@/components/HowItWorksSection';
-import FaqSection from '@/components/FaqSection';
 import Footer from '@/components/Footer';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
 import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
@@ -63,9 +61,7 @@ const ResellerDemoPage = () => {
             <HeroSection />
             <CatalogVault />
             <CombosSection />
-            <Features />
             <HowItWorksSection />
-            <FaqSection />
           </main>
 
           <Suspense fallback={null}>
