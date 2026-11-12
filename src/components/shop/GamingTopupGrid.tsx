@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Gamepad2, Loader2, ShoppingCart } from 'lucide-react';
+import { Gamepad2, Loader2, ShoppingCart, Wallet } from 'lucide-react';
 import { useGamingProducts, type GamingProduct } from '@/hooks/useGamingProducts';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
+import { useCurrency } from '@/context/CurrencyContext';
 import { getGamingGroupStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import GamingTopupDialog from './GamingTopupDialog';
@@ -20,6 +21,7 @@ interface GamingTopupGridProps {
 const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
   const { products, loading } = useGamingProducts();
   const { getPrice } = useResellerGamingPrice();
+  const { convertToVES, formatMoney } = useCurrency();
   const [selectedGroup, setSelectedGroup] = useState<GamingGroup | null>(null);
 
   const groups = useMemo<GamingGroup[]>(() => {
@@ -58,7 +60,7 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:gap-3">
         {groups.map((group, index) => {
           const serviceStyles = getGamingGroupStyles(group.gameName, group.items);
           const logoItem = group.items.find((i) => i.image_url);
@@ -73,7 +75,7 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3, delay: Math.min(index * 0.05, 0.3) }}
-              className="group relative rounded-2xl overflow-hidden flex flex-col min-w-0 w-full max-w-[320px] mx-auto md:max-w-none"
+              className="group relative h-full rounded-2xl overflow-hidden flex flex-col min-w-0 w-full max-w-[320px] mx-auto md:max-w-none transition-transform duration-300 hover:-translate-y-1"
               style={{ background: serviceStyles.background, border: `1px solid ${serviceStyles.border}` }}
             >
               <span className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[0.625rem] sm:text-[10px] font-bold uppercase tracking-wider gradient-neon text-primary-foreground">
@@ -95,12 +97,24 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
               </div>
 
               <div className="px-3 sm:px-4 md:px-5 pb-3 sm:pb-4 md:pb-5 flex flex-col flex-1 text-center">
-                <h3 className="font-display font-bold text-sm sm:text-base md:text-lg text-foreground mb-0.5 line-clamp-2">
+                {/* Misma estructura que ProductCard: título con alto reservado,
+                    etiqueta, píldora del plan, precio y botón alineados. */}
+                <h3 className="font-display font-bold text-sm sm:text-base md:text-lg leading-tight text-foreground mb-1 min-h-[2.5em] line-clamp-2">
                   {group.gameName}
                 </h3>
-                <p className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-4">
+                <p className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-3 min-h-[1.25em] truncate">
                   Elegí tu recarga
                 </p>
+
+                <div
+                  className="mb-2 sm:mb-4 mx-auto w-full max-w-[260px] flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl border px-2.5 sm:px-3 py-1.5 sm:py-2 text-[0.6875rem] sm:text-sm font-medium text-white/85"
+                  style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(255,255,255,0.04)' }}
+                >
+                  <Wallet className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 shrink-0" />
+                  <span className="truncate">
+                    {group.items.length} {group.items.length === 1 ? 'monto' : 'montos'}
+                  </span>
+                </div>
 
                 <div className="mb-2 sm:mb-4 flex-1 flex flex-col items-center justify-end gap-0.5">
                   <span className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.5)]">
@@ -109,12 +123,15 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
                   <span className="font-display font-bold text-xl sm:text-2xl" style={priceGlowStyle(serviceStyles.accent)}>
                     {formatPrice(cheapest)}
                   </span>
+                  <span className="text-[0.625rem] sm:text-xs text-[hsl(var(--foreground)/0.5)]">
+                    {formatMoney(convertToVES(cheapest), 'VES')}
+                  </span>
                 </div>
 
                 <button
                   onClick={() => setSelectedGroup(group)}
-                  className="w-full flex h-8 sm:h-9 md:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-[rgba(255,255,255,0.25)] bg-[rgba(255,255,255,0.12)] text-[0.625rem] sm:text-xs font-semibold text-white transition-all duration-300 hover:bg-[rgba(255,255,255,0.2)] hover:border-[rgba(255,255,255,0.4)] hover:opacity-90 active:scale-95"
-                  style={{ backdropFilter: 'blur(4px)' }}
+                  className="mt-auto w-full flex h-9 sm:h-10 md:h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl border text-[0.6875rem] sm:text-xs md:text-sm font-semibold text-white transition-all duration-300 hover:bg-[rgba(255,255,255,0.2)] hover:border-[rgba(255,255,255,0.4)] hover:opacity-90 active:scale-95"
+                  style={{ backdropFilter: 'blur(4px)', backgroundColor: 'rgba(255,255,255,0.08)', borderColor: serviceStyles.border }}
                 >
                   <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[rgba(255,255,255,0.7)]" />
                   <span className="hidden sm:inline">Ver recargas disponibles</span>

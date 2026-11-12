@@ -50,6 +50,7 @@ const RightProduct = ({
   priceSmall,
   priceColor = '#9b5cff',
   letter = 'P',
+  image,
   promo,
   priceBefore,
 }: {
@@ -60,6 +61,9 @@ const RightProduct = ({
   priceSmall?: string;
   priceColor?: string;
   letter?: string;
+  /** Logo del servicio (el mismo de la tarjeta del catálogo). Sin logo se
+   * muestra la inicial como antes. */
+  image?: string;
   /** Distintivo de rebaja: va en su propia línea, fuera del subtítulo
    * truncado (ahí quedaba cortado). */
   promo?: ReactNode;
@@ -68,14 +72,18 @@ const RightProduct = ({
 }) => (
   <div className="frow transform transition-all duration-300 hover:-translate-y-1 hover:shadow-panel" style={{ borderColor: 'rgba(255,255,255,0.04)' }}>
     <div
-      className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+      className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden"
       style={{
         background: `linear-gradient(160deg, ${accentColor}29, ${accentColor}0f)`,
         border: `1.5px solid ${accentColor}55`,
         boxShadow: `0 8px 20px ${accentColor}26`,
       }}
     >
-      <span style={{ color: accentColor, fontWeight: 800, fontSize: '1.05rem' }}>{letter}</span>
+      {image ? (
+        <img src={image} alt="" className="w-[78%] h-[78%] object-contain" loading="lazy" />
+      ) : (
+        <span style={{ color: accentColor, fontWeight: 800, fontSize: '1.05rem' }}>{letter}</span>
+      )}
     </div>
 
     <div className="text-sm">
@@ -258,6 +266,7 @@ const HeroSection = () => {
                       accentColor={styles.accent}
                       priceColor={priceColor}
                       letter={letter}
+                      image={p.image && p.image !== '/placeholder.svg' ? p.image : undefined}
                       title={p.name}
                       subtitle={
                         <>

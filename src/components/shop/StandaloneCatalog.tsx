@@ -103,12 +103,15 @@ const normalizeServiceName = (value: string) =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase();
 
-const CategoryDivider: React.FC<{ label: string; color: string }> = ({ label, color }) => {
+const CategoryDivider: React.FC<{ label: string; color: string; count?: number }> = ({ label, color, count }) => {
   return (
-    <div className="col-span-full py-4 flex items-center gap-3">
-      <div className="flex items-center gap-2">
-        <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
-        <span className="text-xs font-semibold uppercase tracking-widest text-white/35">{label}</span>
+    <div className="col-span-full pt-6 pb-3 first:pt-1 flex items-center gap-3">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color, boxShadow: `0 0 10px ${color}` }} />
+        <h3 className="font-display text-base sm:text-lg font-semibold text-white truncate">{label}</h3>
+        {typeof count === 'number' && count > 0 && (
+          <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 text-[11px] font-medium text-white/50">{count}</span>
+        )}
       </div>
       <div className="flex-1 h-px bg-white/10" />
     </div>
@@ -517,7 +520,7 @@ const StandaloneCatalog: React.FC = () => {
                 <Skeleton key={i} className="h-10 w-24 rounded-2xl" />
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:gap-3">
               {Array.from({ length: 10 }).map((_, i) => (
                 <ProductCardSkeleton key={i} />
               ))}
@@ -681,7 +684,9 @@ const StandaloneCatalog: React.FC = () => {
             </div>
           </div>
 
-          <div className="mb-8 flex flex-wrap items-center gap-3 pb-2">
+          {/* En celular las pestañas se deslizan en una sola fila en vez de
+              apilarse en 2-3 renglones que empujaban el catálogo hacia abajo. */}
+          <div className="mb-6 sm:mb-8 -mx-4 px-4 sm:mx-0 sm:px-0 flex sm:flex-wrap items-center gap-2 sm:gap-3 pb-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {filters.map(f => {
               const active = category === f.value;
               const activeBackground = f.value === 'all' ? '#2563eb' : f.color;
@@ -690,7 +695,7 @@ const StandaloneCatalog: React.FC = () => {
                   key={f.value}
                   type="button"
                   onClick={() => setCategory(f.value)}
-                  className={`rounded-2xl px-4 py-3 text-sm font-semibold transition-all whitespace-nowrap ${
+                  className={`shrink-0 rounded-full px-4 py-2.5 sm:py-3 text-sm font-semibold transition-all whitespace-nowrap ${
                     active
                       ? 'text-white shadow-[0_0_20px_rgba(59,130,246,0.22)]'
                       : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
@@ -724,7 +729,7 @@ const StandaloneCatalog: React.FC = () => {
               ) : (
                 <>
                 {grouped.length > 0 && (
-                <div className="grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:gap-3">
                   {category === 'all' ? (
                 // When showing all categories, group by category and add dividers
                 (() => {
@@ -744,7 +749,7 @@ const StandaloneCatalog: React.FC = () => {
                     if (items.length === 0) return [];
                     const cat = categories.find((c) => c.name === categoryName);
                     return [
-                      <CategoryDivider key={`divider-${categoryName}`} label={cat?.name ?? categoryName} color={cat?.color ?? '#64748b'} />,
+                      <CategoryDivider key={`divider-${categoryName}`} label={cat?.name ?? categoryName} color={cat?.color ?? '#64748b'} count={items.length} />,
                       ...items.map((item, i) => {
                         // El precio de reseller lo aplica ProductCard con su
                         // propia instancia de useResellerPrice() (necesario
@@ -795,14 +800,14 @@ const StandaloneCatalog: React.FC = () => {
 
                 {category === 'all' && gamingTopupProducts.length > 0 && (
                   <>
-                    <CategoryDivider label="Recargas Gaming" color="#22c55e" />
+                    <CategoryDivider label="Recargas Gaming" color="#22c55e" count={new Set(gamingTopupProducts.map((p) => p.game_name)).size} />
                     <GamingTopupGrid category="topup" />
                   </>
                 )}
 
                 {category === 'all' && giftCardProducts.length > 0 && (
                   <>
-                    <CategoryDivider label="Gift Cards" color="#d946ef" />
+                    <CategoryDivider label="Gift Cards" color="#d946ef" count={new Set(giftCardProducts.map((p) => p.game_name)).size} />
                     <GamingTopupGrid category="gift_card" />
                   </>
                 )}
