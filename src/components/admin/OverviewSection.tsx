@@ -305,7 +305,7 @@ export function OverviewSection() {
           {top3Services.length === 0 ? (
             <p className="mt-3 text-sm text-[#98a1b3]">{loadingSales ? 'Cargando…' : 'Sin ventas este mes.'}</p>
           ) : (
-            top3Services.map((svc) => (
+            top3Services.slice(0, 3).map((svc) => (
               <div key={svc.name} className="mt-3">
                 <div className="flex justify-between gap-2 text-[13px]">
                   <span className="truncate font-semibold">{svc.name}</span>

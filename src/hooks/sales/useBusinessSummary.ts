@@ -106,14 +106,14 @@ export function useBusinessSummary() {
 
     return Object.entries(map)
       .sort((a, b) => b[1].profit - a[1].profit)
-      .slice(0, 3)
+      .slice(0, 5)
       .map(([name, data]) => ({ name, ...data }));
   }, [salesData.subscriptions, monthlyMetrics.selectedMonth, getSubscriptionValue, getProviderCost]);
 
   const recentSubscriptions = useMemo(() => {
     return [...salesData.subscriptions]
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .slice(0, 5);
+      .slice(0, 10);
   }, [salesData.subscriptions]);
 
   return {

@@ -48,68 +48,85 @@ export function RecentSubscriptionsTable({
   getProviderCost,
   promoCodeTextById,
 }: RecentSubscriptionsTableProps) {
+  // Computadora: tabla con columnas; celular: filas compactas.
+  const cols = 'md:grid md:grid-cols-[minmax(180px,1.6fr)_minmax(120px,1fr)_110px_90px_110px] md:items-center md:gap-3';
   return (
-    <div className="rounded-2xl bg-[#101216] border border-white/[0.04] p-3 sm:p-4">
-      <div className="flex items-start justify-between gap-3 mb-3 sm:mb-4">
+    <div className="rounded-[18px] border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12] p-4 sm:px-[18px]">
+      <div className="mb-2 flex items-center justify-between gap-3">
         <div>
-          <h3 className="font-display font-semibold text-sm">Ventas recientes</h3>
-          <p className="text-[11px] text-muted-foreground/60 mt-0.5">Últimas {subscriptions.length} operaciones aprobadas</p>
+          <h3 className="font-display text-[15px] font-semibold">Ventas recientes</h3>
+          <p className="mt-0.5 text-[11px] text-[#647086]">Últimas {subscriptions.length} operaciones aprobadas</p>
         </div>
-        <Link to="/admin-access/subscriptions" className="text-[12px] text-primary hover:underline flex-shrink-0">
+        <Link to="/admin-access/subscriptions" className="flex-shrink-0 text-[12px] font-semibold text-[#5aaeff] hover:underline">
           Ver todas
         </Link>
       </div>
-      <div className="space-y-1">
-        {subscriptions.length === 0 && (
-          <p className="text-[13px] text-muted-foreground/60 py-2">Sin ventas recientes</p>
-        )}
-        {subscriptions.map((subscription) => {
-          const price = getSubscriptionValue(subscription);
-          const cost = getProviderCost(subscription);
-          const profit = cost !== null ? price - cost : null;
-          const clientName = profileMap.get(subscription.user_id)
-            || subscription.user_id.slice(0, 8).toUpperCase();
-          const style = getServiceStyles(subscription.service_name);
+      {subscriptions.length === 0 ? (
+        <p className="py-2 text-[13px] text-[#98a1b3]">Sin ventas recientes</p>
+      ) : (
+        <>
+          <div className={`hidden border-b border-[#1c2230] pb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#647086] ${cols}`}>
+            <span>Servicio</span>
+            <span>Cliente</span>
+            <span>Fecha</span>
+            <span className="text-right">Precio</span>
+            <span className="text-right">Ganancia</span>
+          </div>
+          {subscriptions.map((subscription) => {
+            const price = getSubscriptionValue(subscription);
+            const cost = getProviderCost(subscription);
+            const profit = cost !== null ? price - cost : null;
+            const clientName = profileMap.get(subscription.user_id)
+              || subscription.user_id.slice(0, 8).toUpperCase();
+            const style = getServiceStyles(subscription.service_name);
+            const promoText = subscription.promo_code_id ? promoCodeTextById?.[subscription.promo_code_id] : undefined;
 
-          return (
-            <div
-              key={subscription.id}
-              className="flex items-center gap-2.5 py-2.5 border-t border-white/[0.05] first:border-t-0"
-            >
+            return (
               <div
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[11px] font-semibold flex-shrink-0"
-                style={{ background: style.background, color: style.accent, border: `0.5px solid ${style.border}` }}
+                key={subscription.id}
+                className={`flex items-center gap-2.5 border-t border-[#1c2230] py-2.5 first:border-t-0 md:first:border-t-0 ${cols}`}
               >
-                {getInitials(subscription.service_name)}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs text-white font-medium truncate flex items-center gap-1.5">
-                  <span className="truncate">{subscription.service_name}</span>
-                  {subscription.promo_code_id && (
-                    <span
-                      title={promoCodeTextById?.[subscription.promo_code_id] ? `Código: ${promoCodeTextById[subscription.promo_code_id]}` : undefined}
-                      className="shrink-0 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/30 px-1.5 py-[1px] text-[9px] font-semibold uppercase text-fuchsia-200"
-                    >
-                      🎁{typeof subscription.discount_percentage === 'number' ? ` ${subscription.discount_percentage}%` : ''}
-                    </span>
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <div
+                    className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-[10px] text-[11px] font-semibold"
+                    style={{ background: style.background, color: style.accent, border: `0.5px solid ${style.border}` }}
+                  >
+                    {getInitials(subscription.service_name)}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-[13px] font-semibold text-white">
+                      <span className="truncate">{subscription.service_name}</span>
+                      {subscription.promo_code_id && (
+                        <span
+                          title={promoText ? `Código: ${promoText}` : undefined}
+                          className="shrink-0 rounded-full border border-fuchsia-400/30 bg-fuchsia-500/15 px-1.5 py-[1px] text-[9px] font-semibold uppercase text-fuchsia-200"
+                        >
+                          {promoText ?? 'Promo'}{typeof subscription.discount_percentage === 'number' ? ` ${subscription.discount_percentage}%` : ''}
+                        </span>
+                      )}
+                    </p>
+                    <p className="truncate text-[11px] text-[#98a1b3] md:hidden">
+                      {clientName} · {formatRelativeTime(subscription.created_at)}
+                    </p>
+                  </div>
+                </div>
+                <span className="hidden truncate text-[13px] text-[#c9d1de] md:block">{clientName}</span>
+                <span className="hidden text-[12px] text-[#98a1b3] md:block">{formatRelativeTime(subscription.created_at)}</span>
+                <div className="flex-shrink-0 text-right md:contents">
+                  <p className="tnum text-[13px] font-semibold text-white md:text-right">${price.toFixed(2)}</p>
+                  {profit !== null ? (
+                    <p className="tnum mt-0.5 text-[11px] font-semibold text-emerald-400 md:mt-0 md:text-right md:text-[13px]">
+                      <span className="md:hidden">+</span>${profit.toFixed(2)}
+                    </p>
+                  ) : (
+                    <p className="mt-0.5 text-[11px] text-[#647086] md:mt-0 md:text-right">Sin clasificar</p>
                   )}
-                </p>
-                <p className="text-[11px] text-muted-foreground truncate">
-                  {clientName} · {formatRelativeTime(subscription.created_at)}
-                </p>
+                </div>
               </div>
-              <div className="flex-shrink-0 text-right">
-                <p className="tnum text-xs font-medium text-[#7fa8f0]">${price.toFixed(2)}</p>
-                {profit !== null ? (
-                  <p className="tnum text-[10px] text-emerald-400/70 mt-0.5">ganancia ${profit.toFixed(2)}</p>
-                ) : (
-                  <p className="text-[10px] text-muted-foreground/50 mt-0.5">Sin clasificar</p>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </>
+      )}
     </div>
   );
 }

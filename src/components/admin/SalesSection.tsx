@@ -14,30 +14,20 @@ import { supabase } from '@/integrations/supabase/client';
 import { useCurrency } from '@/context/CurrencyContext';
 import { isApprovedSalesStatus } from '@/hooks/sales/useSalesData';
 import { getPeriodRange } from '@/hooks/sales/useMonthlyMetrics';
-import { useWeeklyTrend, DAYS, getCurrentWeekRange, getWeekDayLabel } from '@/hooks/sales/useWeeklyTrend';
+import { DAYS, getCurrentWeekRange, getWeekDayLabel } from '@/hooks/sales/useWeeklyTrend';
 import { RecentSubscriptionsTable } from './sales/RecentSubscriptionsTable';
 import { useBusinessSummary } from '@/hooks/sales/useBusinessSummary';
 import type { SalesSubscription } from '@/hooks/sales/useSalesData';
-import { getServiceStyles } from '@/lib/serviceStyles';
-import { MetricTile } from './MetricTile';
-
-function getServiceInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'SV';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-}
 
 export function SalesSection() {
   // Cálculos compartidos con el inicio del panel (OverviewSection): una sola
-  // fuente para ingresos, costos, ganancia, top 3 y ventas recientes.
+  // fuente para ingresos, costos, ganancia, top 5 y ventas recientes.
   const {
     salesData,
     getProviderCost,
     getSubscriptionValue,
     activeProviderCostsCount,
     monthlyMetrics,
-    gamingPeriodTotals,
     totalRevenue,
     totalProviderCost,
     totalProfit,
@@ -48,30 +38,6 @@ export function SalesSection() {
   } = useBusinessSummary();
   const { convertToVES } = useCurrency();
   const [exporting, setExporting] = useState(false);
-  const weeklyTrend = useWeeklyTrend(salesData.subscriptions, getSubscriptionValue, getProviderCost);
-
-  // Suma las ventas gaming (por fecha del pedido) a la tendencia semanal de
-  // streaming, para que la gráfica también refleje todo el negocio.
-  const combinedWeeklyChartData = useMemo(() => {
-    const { weekStart, weekEnd } = getCurrentWeekRange();
-    const gamingByDay: Record<string, { ventas: number; costos: number }> = {};
-    DAYS.forEach((day) => { gamingByDay[day] = { ventas: 0, costos: 0 }; });
-
-    gamingSales.entries.forEach((entry) => {
-      const created = new Date(entry.created_at);
-      if (created < weekStart || created >= weekEnd) return;
-      const dayLabel = getWeekDayLabel(created);
-      gamingByDay[dayLabel].ventas += entry.revenue;
-      gamingByDay[dayLabel].costos += entry.cost;
-    });
-
-    return weeklyTrend.weeklyChartData.map((point) => {
-      const ventas = point.ventas + Math.round(gamingByDay[point.day].ventas);
-      const costos = point.costos + Math.round(gamingByDay[point.day].costos);
-      return { ...point, ventas, costos, ganancia: ventas - costos };
-    });
-  }, [weeklyTrend.weeklyChartData, gamingSales.entries]);
-
   useEffect(() => {
     const channel = supabase.channel('subscriptions-changes');
 
@@ -171,179 +137,243 @@ export function SalesSection() {
     }
   }, [salesData.subscriptions, salesData.profileMap, salesData.decryptedEmailById, getSubscriptionValue, monthlyMetrics.selectedMonth]);
 
+  // Tendencia por día de la semana actual o del mes elegido, con los totales
+  // del período arriba (sin redondear) y las ventas del mes (cantidad,
+  // ticket promedio y mezcla streaming / gaming). Mismas reglas que la
+  // tendencia semanal: precio vendido y costo clasificado de cada venta.
+  const [trendRange, setTrendRange] = useState<'week' | 'month'>('week');
+  const rangeStats = useCallback((from: Date, to: Date, labels: string[], labelOf: (d: Date) => string) => {
+    const buckets: Record<string, { ventas: number; costos: number }> = {};
+    labels.forEach((l) => { buckets[l] = { ventas: 0, costos: 0 }; });
+    let streaming = 0;
+    let gaming = 0;
+    let count = 0;
+    let costs = 0;
+    salesData.subscriptions.forEach((sub) => {
+      const created = new Date(sub.created_at);
+      if (created < from || created >= to) return;
+      const value = getSubscriptionValue(sub as never);
+      const cost = getProviderCost(sub as never) ?? 0;
+      const key = labelOf(created);
+      if (buckets[key]) { buckets[key].ventas += value; buckets[key].costos += cost; }
+      streaming += value;
+      costs += cost;
+      count += 1;
+    });
+    gamingSales.entries.forEach((entry) => {
+      const created = new Date(entry.created_at);
+      if (created < from || created >= to) return;
+      const key = labelOf(created);
+      if (buckets[key]) { buckets[key].ventas += entry.revenue; buckets[key].costos += entry.cost; }
+      gaming += entry.revenue;
+      costs += entry.cost;
+      count += 1;
+    });
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    return {
+      points: labels.map((l) => ({ day: l, ventas: r2(buckets[l].ventas), costos: r2(buckets[l].costos), ganancia: r2(buckets[l].ventas - buckets[l].costos) })),
+      revenue: streaming + gaming,
+      cost: costs,
+      streaming,
+      gaming,
+      count,
+    };
+  }, [salesData.subscriptions, gamingSales.entries, getSubscriptionValue, getProviderCost]);
+
+  const monthStats = useMemo(() => {
+    const { startDate, endDate } = getPeriodRange(monthlyMetrics.selectedMonth);
+    const daysInMonth = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0).getDate();
+    const labels = Array.from({ length: daysInMonth }, (_, i) => String(i + 1));
+    return rangeStats(startDate, endDate, labels, (d) => String(d.getDate()));
+  }, [rangeStats, monthlyMetrics.selectedMonth]);
+
+  const weekStats = useMemo(() => {
+    const { weekStart, weekEnd } = getCurrentWeekRange();
+    return rangeStats(weekStart, weekEnd, [...DAYS], (d) => getWeekDayLabel(d));
+  }, [rangeStats]);
+
+  const trend = trendRange === 'week' ? weekStats : monthStats;
+  const ticket = monthStats.count > 0 ? monthStats.revenue / monthStats.count : 0;
+  const topMax = Math.max(1, ...top3Services.map((s) => s.profit));
+  const card = 'rounded-[18px] border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12] p-4 sm:px-[18px]';
+  const monthLabel = monthlyMetrics.monthOptions.find((o) => o.value === monthlyMetrics.selectedMonth)?.label ?? '';
+
   return (
-    <div>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-4 sm:mb-6">
+    <div className="space-y-3.5 text-white">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground/50 mb-1">General</p>
           <h2 className="font-display font-bold text-2xl">Ventas</h2>
-          <p className="text-sm text-muted-foreground mt-1">Ingresos, costos y margen de todo el negocio: suscripciones activas + recargas y gift cards gaming.</p>
-          <p className="text-[11px] text-muted-foreground/50 mt-2">
-            El mes seleccionado filtra la parte de gaming y afecta el Top 3 de servicios y la exportación a Excel. Suscripciones muestra siempre todo lo activo ahora mismo.
+          <p className="flex items-center gap-1.5">
+            Ingresos, costos y ganancia de todo el negocio.
+            <span
+              className="inline-grid h-[18px] w-[18px] cursor-help place-items-center rounded-full border border-[#283042] text-[11px] text-[#647086]"
+              title="Ingresos y costos: todas las suscripciones activas ahora más las recargas y gift cards gaming del mes elegido. El mes elegido también define el top, las ventas del mes y el Excel."
+            >
+              ?
+            </span>
           </p>
         </div>
-        <div className="flex flex-col items-stretch sm:items-end gap-2 flex-shrink-0">
-          <div className="relative">
+        <div className="flex w-full gap-2 sm:w-auto">
+          <div className="relative flex-1 sm:flex-none">
             <select
               value={monthlyMetrics.selectedMonth}
               onChange={(e) => monthlyMetrics.setSelectedMonth(e.target.value)}
-              className="appearance-none pl-3 pr-8 py-2 rounded-xl bg-[#101216] text-sm border border-white/[0.08] focus:border-primary focus:outline-none w-full sm:w-[180px]"
+              aria-label="Mes"
+              className="h-[38px] w-full appearance-none rounded-[11px] border border-[#283042] bg-white/[0.04] pl-3 pr-8 text-[13px] font-semibold focus:border-[#1a8cff] focus:outline-none sm:w-[190px]"
             >
               {monthlyMetrics.monthOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
             </select>
-            <ChevronDown className="w-3.5 h-3.5 text-muted-foreground absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#647086]" />
           </div>
           <button
             type="button"
             onClick={handleExportExcel}
             disabled={exporting}
-            className="flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#101216] border border-white/[0.08] text-sm font-medium hover:bg-white/[0.06] disabled:opacity-60 w-full sm:w-[180px]"
+            className="inline-flex h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[11px] border border-[#283042] bg-white/[0.03] px-3.5 text-[13px] font-semibold hover:bg-white/[0.07] disabled:opacity-60"
           >
-            {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-            Exportar Excel
+            {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            Excel
           </button>
         </div>
       </div>
 
-      <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-2 sm:gap-0 sm:grid-cols-[1fr_20px_1fr_20px_1fr]">
-          <MetricTile
-            label="Ingresos brutos"
-            value={`$${totalRevenue.toFixed(2)}`}
-            color="#60A5FA"
-            hint={`${revenueInBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs. · $${gamingPeriodTotals.revenue.toFixed(2)} de gaming`}
-          />
-          <div className="hidden sm:flex items-center justify-center font-display text-white/40 text-lg">−</div>
-          <MetricTile
-            label="Costos de proveedor"
-            value={`$${totalProviderCost.toFixed(2)}`}
-            color="#F87171"
-            hint={`${activeProviderCostsCount} servicios activos · $${gamingPeriodTotals.cost.toFixed(2)} de gaming`}
-          />
-          <div className="hidden sm:flex items-center justify-center font-display text-white/40 text-lg">=</div>
-          <MetricTile
-            label="Ganancia real"
-            value={`$${totalProfit.toFixed(2)}`}
-            color="#4ADE80"
-            hint={`Margen ${totalMargin.toFixed(0)}% · todo el negocio`}
-          />
+      {/* Cifras */}
+      <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2.5 lg:grid-cols-4">
+        <div className={card}>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]">Ingresos</p>
+          <p className="mt-1 font-display text-[21px] font-bold leading-tight tnum sm:text-[26px]">${totalRevenue.toFixed(2)}</p>
+          <p className="truncate text-xs text-[#98a1b3]">{revenueInBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs.</p>
         </div>
-
-        <div className="h-2 rounded-md overflow-hidden bg-white/[0.08] flex">
-          <div
-            className="h-full rounded-l-md"
-            style={{ width: `${costSharePercent}%`, background: 'linear-gradient(90deg, #EF4444, #F87171)' }}
-          />
-          <div
-            className="h-full rounded-r-md"
-            style={{ width: `${profitSharePercent}%`, background: 'linear-gradient(90deg, #22C55E, #4ADE80)' }}
-          />
+        <div className={card}>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]">Costo de proveedor</p>
+          <p className="mt-1 font-display text-[21px] font-bold leading-tight text-[#f87171] tnum sm:text-[26px]">${totalProviderCost.toFixed(2)}</p>
+          <p className="truncate text-xs text-[#98a1b3]">{activeProviderCostsCount} servicios activos</p>
+        </div>
+        <div className={`${card} border-emerald-400/30 bg-[radial-gradient(120%_80%_at_0_0,rgba(74,222,128,0.10),transparent_60%)]`}>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]">Ganancia real</p>
+          <p className="mt-1 font-display text-[21px] font-bold leading-tight text-emerald-400 tnum sm:text-[26px]">${totalProfit.toFixed(2)}</p>
+          <p className="text-xs text-[#98a1b3]">Margen {totalMargin.toFixed(0)}%</p>
+        </div>
+        <div className={card}>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]">Ventas del mes</p>
+          <p className="mt-1 font-display text-[21px] font-bold leading-tight tnum sm:text-[26px]">{monthStats.count}</p>
+          <p className="truncate text-xs text-[#98a1b3]">{monthStats.count > 0 ? `Ticket promedio $${ticket.toFixed(2)}` : 'Sin ventas este mes'}</p>
         </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr] mt-4">
-        <div className="rounded-2xl bg-[#101216] border border-white/[0.04] p-3 sm:p-4 h-full flex flex-col">
-          <h3 className="font-display font-semibold text-sm">Tendencia — última semana</h3>
-          <p className="text-[11px] text-muted-foreground/60 mb-3 sm:mb-4">Ingresos contra costo de proveedor · streaming + gaming</p>
-          <div className="flex-1 min-h-[220px] w-full">
+      <div className={`${card} py-3`}>
+        <div className="flex h-2 overflow-hidden rounded-full bg-white/[0.06]">
+          <div className="h-full" style={{ width: `${costSharePercent}%`, background: 'linear-gradient(90deg, #EF4444, #F87171)' }} />
+          <div className="h-full" style={{ width: `${profitSharePercent}%`, background: 'linear-gradient(90deg, #22C55E, #4ADE80)' }} />
+        </div>
+        <div className="mt-1.5 flex justify-between text-[11px] text-[#647086]">
+          <span>Costo {costSharePercent.toFixed(0)}%</span>
+          <span>Ganancia {profitSharePercent.toFixed(0)}%</span>
+        </div>
+      </div>
+
+      <div className="grid gap-3.5 xl:grid-cols-[1.5fr_1fr]">
+        {/* Tendencia */}
+        <div className={`${card} flex flex-col`}>
+          <div className="flex items-center gap-2">
+            <h3 className="font-display text-[15px] font-semibold">Tendencia</h3>
+            <div className="ml-auto inline-flex rounded-full border border-[#283042] p-0.5">
+              {([['week', 'Esta semana'], ['month', 'Este mes']] as const).map(([value, text]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setTrendRange(value)}
+                  className={`h-[26px] rounded-full px-2.5 text-xs font-semibold transition ${trendRange === value ? 'bg-[#2563eb] text-white' : 'text-[#98a1b3] hover:text-white'}`}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2">
+            {[
+              { label: 'Ingresos', value: trend.revenue, cls: 'text-white' },
+              { label: 'Costos', value: trend.cost, cls: 'text-[#f87171]' },
+              { label: 'Ganancia', value: trend.revenue - trend.cost, cls: 'text-emerald-400' },
+            ].map((t) => (
+              <div key={t.label} className="rounded-xl border border-[#1c2230] px-2.5 py-2">
+                <p className="text-[10.5px] text-[#647086]">{t.label}</p>
+                <p className={`font-display text-[15px] font-bold tnum ${t.cls}`}>${t.value.toFixed(2)}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 min-h-[220px] w-full flex-1">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={combinedWeeklyChartData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }} barGap={4}>
+              <BarChart data={trend.points} margin={{ top: 4, right: 4, left: -20, bottom: 0 }} barGap={trendRange === 'week' ? 4 : 1}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" />
-                <XAxis
-                  dataKey="day"
-                  tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.35)' }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.35)' }}
-                  axisLine={false}
-                  tickLine={false}
-                />
+                <XAxis dataKey="day" tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.35)' }} axisLine={false} tickLine={false} interval={trendRange === 'week' ? 0 : 'preserveStartEnd'} />
+                <YAxis tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.35)' }} axisLine={false} tickLine={false} />
                 <Tooltip
-                  contentStyle={{
-                    background: '#07070f',
-                    border: '0.5px solid rgba(255,255,255,0.1)',
-                    borderRadius: '12px',
-                    fontSize: '12px',
-                  }}
+                  contentStyle={{ background: '#0f131b', border: '1px solid #283042', borderRadius: '12px', fontSize: '12px' }}
                   labelStyle={{ color: 'rgba(255,255,255,0.6)' }}
                   cursor={{ fill: 'rgba(255,255,255,0.03)' }}
+                  labelFormatter={(label: string) => (trendRange === 'week' ? label : `${label} de ${monthLabel}`)}
                   formatter={(value: number, name: string) => [
-                    '$' + value.toFixed(2),
-                    name === 'ventas' ? 'Ingresos'
-                      : name === 'costos' ? 'Costos'
-                      : 'Ganancia'
+                    '$' + Number(value).toFixed(2),
+                    name === 'ventas' ? 'Ingresos' : name === 'costos' ? 'Costos' : 'Ganancia',
                   ]}
                 />
-                <Bar dataKey="ventas" fill="#3B82F6" radius={[4, 4, 0, 0]} maxBarSize={16} />
-                <Bar dataKey="costos" fill="#EF4444" radius={[4, 4, 0, 0]} maxBarSize={16} />
-                <Bar dataKey="ganancia" fill="#22C55E" radius={[4, 4, 0, 0]} maxBarSize={16} />
+                <Bar dataKey="ventas" fill="#3B82F6" radius={[4, 4, 0, 0]} maxBarSize={trendRange === 'week' ? 16 : 7} />
+                <Bar dataKey="costos" fill="#EF4444" radius={[4, 4, 0, 0]} maxBarSize={trendRange === 'week' ? 16 : 7} />
+                <Bar dataKey="ganancia" fill="#22C55E" radius={[4, 4, 0, 0]} maxBarSize={trendRange === 'week' ? 16 : 7} />
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <div className="mt-3 flex flex-wrap gap-4 text-[11px]">
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-[#3B82F6]" />
-              <span className="text-muted-foreground">Ingresos</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-[#EF4444]" />
-              <span className="text-muted-foreground">Costos</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-[#22C55E]" />
-              <span className="text-muted-foreground">Ganancia</span>
-            </div>
+          <div className="mt-2 flex flex-wrap gap-4 text-[11px] text-[#98a1b3]">
+            <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#3B82F6]" />Ingresos</span>
+            <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#EF4444]" />Costos</span>
+            <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#22C55E]" />Ganancia</span>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#101216] border border-white/[0.04] p-3 sm:p-4">
-          <h3 className="font-display font-semibold text-sm">Top 3 servicios</h3>
-          <p className="text-[11px] text-muted-foreground/60 mb-3">Por ganancia del período</p>
+        {/* Top del mes y mezcla */}
+        <div className={card}>
+          <h3 className="flex items-center gap-2 font-display text-[15px] font-semibold">
+            Top del mes <span className="ml-auto font-sans text-xs font-medium text-[#647086]">por ganancia</span>
+          </h3>
           {top3Services.length === 0 ? (
-            <p className="text-[13px] text-muted-foreground/60">Sin datos</p>
+            <p className="mt-3 text-sm text-[#98a1b3]">Sin ventas este mes.</p>
           ) : (
-            <div className="space-y-2">
-              {top3Services.map((svc, i) => {
-                const style = getServiceStyles(svc.name);
-                return (
-                  <div key={svc.name} className="flex items-center gap-3 min-w-0 rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2">
-                    <div className="w-6 h-6 rounded-full bg-[#8B5CF6] flex items-center justify-center text-[11px] font-semibold text-white flex-shrink-0">
-                      {i + 1}
-                    </div>
-                    <div
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-[11px] font-semibold flex-shrink-0"
-                      style={{ background: style.background, color: style.accent, border: `0.5px solid ${style.border}` }}
-                    >
-                      {getServiceInitials(svc.name)}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[12.5px] text-white font-medium truncate">{svc.name}</p>
-                      <p className="text-[11px] text-muted-foreground/60 truncate">
-                        {svc.count} venta{svc.count === 1 ? '' : 's'} · ${svc.revenue.toFixed(2)} facturado
-                      </p>
-                    </div>
-                    <span className="tnum text-[13px] text-emerald-400 font-semibold flex-shrink-0 whitespace-nowrap">${svc.profit.toFixed(2)}</span>
-                  </div>
-                );
-              })}
-            </div>
+            top3Services.map((svc) => (
+              <div key={svc.name} className="mt-3">
+                <div className="flex justify-between gap-2 text-[13px]">
+                  <span className="truncate font-semibold">{svc.name}</span>
+                  <span className="font-bold text-emerald-400 tnum">${svc.profit.toFixed(2)}</span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
+                  <i className="block h-full rounded-full bg-gradient-to-r from-[#1a8cff] to-[#5aaeff]" style={{ width: `${Math.max(4, (svc.profit / topMax) * 100)}%` }} />
+                </div>
+                <p className="mt-1 text-[11px] text-[#647086]">{svc.count} venta{svc.count === 1 ? '' : 's'} · ${svc.revenue.toFixed(2)} facturado</p>
+              </div>
+            ))
           )}
+          <div className="mt-4 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2.5">
+            <div className="rounded-xl border border-[#1c2230] px-3 py-2">
+              <p className="text-[11px] text-[#647086]">Streaming en el mes</p>
+              <p className="font-display text-[17px] font-bold tnum">${monthStats.streaming.toFixed(2)}</p>
+            </div>
+            <div className="rounded-xl border border-[#1c2230] px-3 py-2">
+              <p className="text-[11px] text-[#647086]">Gaming en el mes</p>
+              <p className="font-display text-[17px] font-bold tnum">${monthStats.gaming.toFixed(2)}</p>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div className="mt-4">
-        <RecentSubscriptionsTable
-          subscriptions={recentSubscriptions}
-          profileMap={salesData.profileMap}
-          getSubscriptionValue={getSubscriptionValue}
-          getProviderCost={getProviderCost}
-          promoCodeTextById={salesData.promoCodeTextById}
-        />
-      </div>
+      <RecentSubscriptionsTable
+        subscriptions={recentSubscriptions}
+        profileMap={salesData.profileMap}
+        getSubscriptionValue={getSubscriptionValue}
+        getProviderCost={getProviderCost}
+        promoCodeTextById={salesData.promoCodeTextById}
+      />
     </div>
   );
 }
