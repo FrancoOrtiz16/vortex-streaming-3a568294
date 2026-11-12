@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Trash2, ArrowLeft, ShoppingBag, Minus, Plus, Info, Clock, KeyRound } from 'lucide-react';
 import { useCart } from '@/hooks/useCart';
@@ -9,37 +9,22 @@ import Footer from '@/components/Footer';
 import CheckoutDialog from '@/components/shop/CheckoutDialog';
 import { CheckoutErrorBoundary } from '@/components/shop/CheckoutErrorBoundary';
 import { toast } from 'sonner';
-import { formatDurationLabel } from '@/lib/durationVariants';
 import { useSEO } from '@/hooks/useSEO';
-import { useStockClaim } from '@/hooks/shop/useStockClaim';
-import { releaseOneStockUnit } from '@/lib/shop/stockReservations';
+import { getPlanBadge, useCartLineActions } from '@/hooks/shop/useCartLineActions';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 import { OwnerCreditOfferModal } from '@/components/shop/OwnerCreditOfferModal';
 import { PlanDurationSelector } from '@/components/shop/PlanDurationSelector';
-
-const PLAN_ADJECTIVES: Record<number, string> = {
-  15: 'quincenal',
-  30: 'mensual',
-  90: 'trimestral',
-  180: 'semestral',
-  365: 'anual',
-};
-
-const getPlanBadge = (category: string, durationDays: number) => {
-  const isCombo = category?.toLowerCase() === 'combos';
-  if (isCombo) {
-    const adjective = PLAN_ADJECTIVES[durationDays] ?? formatDurationLabel(durationDays).toLowerCase();
-    return `Combo ${adjective}`;
-  }
-  return formatDurationLabel(durationDays).toLowerCase();
-};
+import ServiceLogo from '@/components/shop/ServiceLogo';
+import { getServiceStyles } from '@/lib/serviceStyles';
 
 const CartPage = () => {
-  const { items, count, subtotal, discountBreakdown, gamingCommission, total, removeItem, setQuantity, clear, ownerCreditPercentage, ownerCreditEffectivePercentage, ownerCreditHasBenefit, ownerCreditDecision, isCartReseller, hasBundlePromo, applyOwnerCredit, deferOwnerCredit } = useCart();
+  const { items, count, subtotal, discountBreakdown, gamingCommission, total, removeItem, clear, ownerCreditPercentage, ownerCreditEffectivePercentage, ownerCreditHasBenefit, ownerCreditDecision, isCartReseller, hasBundlePromo, applyOwnerCredit, deferOwnerCredit } = useCart();
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const { blocked: blockedStock, claimAndAdd, closeModal: closeStockLimitModal } = useStockClaim();
+  const { decrement, increment, blocked: blockedStock, closeModal: closeStockLimitModal } = useCartLineActions();
+  const location = useLocation();
+  const navigate = useNavigate();
   const renewalItems = items.filter(item => item.product.renewal);
 
   // Apenas se sabe que hay crédito acumulado sin decisión tomada, se ofrece
@@ -65,6 +50,16 @@ const CartPage = () => {
       setCheckoutOpen(true);
     }
   }, []);
+
+  // "Proceder al pago" del carrito lateral (CartDrawer) llega con
+  // state.openCheckout: se abre el checkout y se limpia el state para que
+  // volver atrás o recargar no lo reabra.
+  useEffect(() => {
+    if ((location.state as { openCheckout?: boolean } | null)?.openCheckout) {
+      setCheckoutOpen(true);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, navigate]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -138,9 +133,10 @@ const CartPage = () => {
                     >
                       <div className="flex items-center gap-4 flex-1 min-w-0">
                         <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 overflow-hidden bg-secondary/60 border border-border p-1.5">
-                          <img
+                          <ServiceLogo
                             src={item.product.image || '/logo192.png'}
                             alt={item.product.name}
+                            accent={getServiceStyles(item.product.name).accent}
                             className="w-full h-full object-contain"
                           />
                         </div>
@@ -185,17 +181,7 @@ const CartPage = () => {
                         {!item.product.renewal && (
                           <div className="flex items-center rounded-lg border border-border overflow-hidden">
                             <button
-                              onClick={() => {
-                                const isCombo = (item.product.category as string) === 'Combos';
-                                const isGaming = item.product.product_type === 'gaming_topup';
-                                // Best-effort: libera 1 unidad de la reserva de este
-                                // servicio (no bloquea la UI si falla, se limpiaría
-                                // sola por TTL).
-                                if (!isCombo && !isGaming) {
-                                  void releaseOneStockUnit(item.product.name);
-                                }
-                                setQuantity(key, item.quantity - 1);
-                              }}
+                              onClick={() => decrement(item)}
                               disabled={item.quantity <= 1}
                               aria-label={`Quitar una unidad de ${item.product.name}`}
                               className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
@@ -204,20 +190,7 @@ const CartPage = () => {
                             </button>
                             <span className="w-8 text-center text-xs font-semibold">{item.quantity}</span>
                             <button
-                              onClick={() => {
-                                const isCombo = (item.product.category as string) === 'Combos';
-                                const isGaming = item.product.product_type === 'gaming_topup';
-                                const proceed = () => setQuantity(key, item.quantity + 1);
-                                // Los combos dependen del stock de sus servicios
-                                // individuales (no de get_public_stock directamente)
-                                // y gaming no maneja stock de perfiles — solo se
-                                // reclama acá para servicios individuales.
-                                if (isCombo || isGaming) {
-                                  proceed();
-                                  return;
-                                }
-                                void claimAndAdd(item.product.name, item.quantity, proceed);
-                              }}
+                              onClick={() => increment(item)}
                               aria-label={`Agregar una unidad de ${item.product.name}`}
                               className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
                             >

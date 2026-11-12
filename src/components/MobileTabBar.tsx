@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Home, LayoutGrid, ShoppingCart, User } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -6,6 +6,7 @@ import { useCart } from '@/hooks/useCart';
 import { useAuth } from '@/hooks/useAuth';
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { AccountMenuContent } from '@/components/UserMenu';
+import CartDrawer from '@/components/shop/CartDrawer';
 
 /**
  * Barra inferior para celular y tablet (hasta 1060 px). La monta Header, así
@@ -21,6 +22,10 @@ const MobileTabBar = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const [cartOpen, setCartOpen] = useState(false);
+
+  // Al cambiar de página se cierra el carrito lateral.
+  useEffect(() => { setCartOpen(false); }, [pathname]);
 
   useEffect(() => {
     document.body.classList.add('has-tabbar');
@@ -50,9 +55,10 @@ const MobileTabBar = () => {
     }`;
 
   return createPortal(
+    <>
     <nav
       aria-label="Navegación móvil"
-      className="fixed inset-x-0 bottom-0 z-[60] grid grid-cols-4 border-t border-[#1c2230] bg-[rgba(8,11,18,0.96)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-[14px] min-[1061px]:hidden"
+      className="mobile-tabbar fixed inset-x-0 bottom-0 z-[60] grid grid-cols-4 border-t border-[#1c2230] bg-[rgba(8,11,18,0.96)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-[14px] min-[1061px]:hidden"
     >
       <button type="button" onClick={goHome} className={item(pathname === '/')}>
         <Home className="h-[18px] w-[18px]" />
@@ -62,7 +68,14 @@ const MobileTabBar = () => {
         <LayoutGrid className="h-[18px] w-[18px]" />
         Catálogo
       </button>
-      <Link id="tour-cart-link-mobile" to="/cart" aria-label="Carrito de compras" className={item(pathname === '/cart')}>
+      {/* Abre el carrito lateral; en /cart ya se ve el carrito completo. */}
+      <button
+        type="button"
+        id="tour-cart-link-mobile"
+        aria-label="Carrito de compras"
+        onClick={() => (pathname === '/cart' ? window.scrollTo({ top: 0, behavior: 'smooth' }) : setCartOpen(true))}
+        className={item(pathname === '/cart' || cartOpen)}
+      >
         <ShoppingCart className="h-[18px] w-[18px]" />
         Carrito
         {count > 0 && (
@@ -70,7 +83,7 @@ const MobileTabBar = () => {
             {count > 99 ? '99+' : count}
           </span>
         )}
-      </Link>
+      </button>
       {user ? (
         // Con sesión: abre el mismo menú de cuenta que la cabecera
         // (perfil, panel, admin, cerrar sesión).
@@ -89,7 +102,9 @@ const MobileTabBar = () => {
           Cuenta
         </Link>
       )}
-    </nav>,
+    </nav>
+    <CartDrawer open={cartOpen} onOpenChange={setCartOpen} />
+    </>,
     document.body,
   );
 };

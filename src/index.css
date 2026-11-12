@@ -670,3 +670,7 @@ a:hover{color:var(--color-neon-glow)}
 @media (max-width: 1060px) {
   body.has-tabbar { padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* Carrito lateral abierto: sin barra inferior ni WhatsApp encima. */
+body.cart-drawer-open .mobile-tabbar,
+body.cart-drawer-open #tour-whatsapp { display: none !important; }
