@@ -32,9 +32,9 @@ const HowItWorksSection = () => {
       <div className="container mx-auto px-4">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between mb-8">
           <div>
-            <div className="text-[11px] uppercase tracking-[0.4em] text-[#6b7280]">Pago manual, sin sorpresas</div>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5aaeff]">Pago manual, sin sorpresas</div>
             <h2
-              className="mt-3 text-3xl md:text-4xl lg:text-5xl font-bold leading-tight"
+              className="mt-3 font-display text-3xl md:text-4xl font-bold leading-tight"
               style={{
                 color: '#ffffff',
                 textShadow: '0 0 14px rgba(255,255,255,0.08)',

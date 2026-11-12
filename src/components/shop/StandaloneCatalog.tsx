@@ -118,11 +118,10 @@ const categoryIcon = (label: string): LucideIcon => {
 const CategoryDivider: React.FC<{ label: string; color: string; count?: number }> = ({ label, color, count }) => {
   return (
     <div className="col-span-full pt-6 pb-3 first:pt-1 flex items-center gap-3">
-      <div className="flex items-center gap-2.5 min-w-0">
-        <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color, boxShadow: `0 0 10px ${color}` }} />
-        <h3 className="font-display text-base sm:text-lg font-semibold text-white truncate">{label}</h3>
+      <div className="flex items-center gap-3 min-w-0" data-color={color}>
+        <h3 className="font-display text-lg sm:text-xl font-semibold tracking-[-0.01em] text-white truncate">{label}</h3>
         {typeof count === 'number' && count > 0 && (
-          <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 text-[11px] font-medium text-white/50">{count}</span>
+          <span className="shrink-0 rounded-full border border-[#283042] px-[9px] py-[3px] text-xs text-[#647086]">{count}</span>
         )}
       </div>
       <div className="flex-1 h-px bg-white/10" />
@@ -553,7 +552,7 @@ const StandaloneCatalog: React.FC = () => {
                 <Skeleton key={i} className="h-10 w-24 rounded-2xl" />
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:gap-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:gap-3.5">
               {Array.from({ length: 10 }).map((_, i) => (
                 <ProductCardSkeleton key={i} />
               ))}
@@ -784,7 +783,7 @@ const StandaloneCatalog: React.FC = () => {
               ) : (
                 <>
                 {grouped.length > 0 && (
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:gap-3">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:gap-3.5">
                   {category === 'all' ? (
                 // When showing all categories, group by category and add dividers
                 (() => {

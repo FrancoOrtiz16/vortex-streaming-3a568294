@@ -758,7 +758,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     <motion.div
       {...cardAnimationProps}
       layout={false}
-      className="group relative h-full rounded-[18px] overflow-hidden flex flex-col min-w-0 w-full max-w-[320px] mx-auto md:max-w-none transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-22px_var(--card-glow)]"
+      className="group relative h-full rounded-[18px] overflow-hidden flex flex-col min-w-0 w-full max-w-[320px] mx-auto md:max-w-none px-2.5 pt-3 pb-3 min-[481px]:px-3.5 min-[481px]:pt-3.5 min-[481px]:pb-4 transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-22px_var(--card-glow)]"
       style={{
         background: catalogCardBackground(serviceStyles),
         border: `1px solid ${serviceStyles.border}`,
@@ -767,26 +767,30 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
       }}
     >
       {selected.badge && (
-        <span className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[0.625rem] sm:text-[10px] font-bold uppercase tracking-wider gradient-neon text-primary-foreground">
+        <span
+          className={`absolute top-2.5 right-2.5 z-10 rounded-full border px-[9px] py-1 text-[10px] font-bold uppercase leading-4 tracking-[0.08em] ${
+            /popular/i.test(selected.badge)
+              ? 'border-white/15 bg-[rgba(4,6,11,0.75)] text-[#e0ae3e]'
+              : 'border-[#1a8cff] bg-[#1a8cff] text-white'
+          }`}
+        >
           {selected.badge}
         </span>
       )}
 
       {cardFullyOutOfStock && (
-        <span className="absolute left-2 top-2 z-10 rounded-full bg-rose-500/85 px-2 py-0.5 sm:py-1 text-[0.5625rem] sm:text-[0.625rem] font-bold uppercase tracking-wide sm:tracking-[0.12em] text-white sm:left-3 sm:top-3">
+        <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-[rgba(244,63,94,0.85)] px-[9px] py-1 text-[10px] font-bold uppercase leading-4 tracking-[0.08em] text-white">
           Agotado
         </span>
       )}
 
       {/* Logo grande con un resplandor del color del servicio. */}
-      <div className="relative flex items-center justify-center h-28 sm:h-32 md:h-36 px-3 pt-7 pb-2 sm:px-4 sm:pt-8 overflow-hidden">
+      <div className="relative flex items-center justify-center mt-[22px] h-[84px] min-[481px]:mt-[18px] min-[481px]:h-[112px]">
         <img
           src={selected.image}
           alt={selected.name}
-          className="w-full h-auto object-contain will-change-transform"
+          className="w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] rounded-[20px] object-contain will-change-transform"
           style={{
-            maxHeight: 'clamp(4.5rem, 10vw, 6.75rem)',
-            maxWidth: '78%',
             transform: `scale(${scale})`,
             filter: `drop-shadow(0 12px 24px ${serviceStyles.accent}73)`,
           }}
@@ -794,21 +798,21 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         />
       </div>
 
-      <div className="px-3 sm:px-4 md:px-5 pb-3 sm:pb-4 md:pb-5 flex flex-col flex-1 text-center">
+      <div className="mt-2.5 flex flex-col flex-1 gap-2.5 text-center">
         {/* Alto reservado para el título (2 líneas) y la etiqueta (1 línea):
             así los selectores, precios y botones quedan alineados en fila
             aunque un nombre sea más largo que otro. */}
-        <h3 className="font-display font-bold text-sm sm:text-base md:text-lg leading-tight text-foreground mb-1 min-h-[2.5em] flex items-center justify-center [text-wrap:balance]">
+        <h3 className="font-display font-bold text-sm min-[481px]:text-[17px] leading-[1.25] tracking-[-0.01em] text-foreground min-h-[36px] min-[481px]:min-h-[42px] flex items-center justify-center [text-wrap:balance]">
           {allHaveAccountType ? (product.group_name || product.name) : selected.name}
         </h3>
-        <p className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-3 min-h-[1.25em] truncate">
+        <p className="h-[13px] text-[10px] font-bold uppercase leading-[13px] tracking-[0.14em] text-[#98a1b3] truncate">
           {allHaveAccountType
             ? (
               // En celular (tarjetas de ~170 px) la frase completa no entra en
               // una línea y quedaba cortada con "…".
               <>
-                <span className="sm:hidden">Tipo de cuenta</span>
-                <span className="hidden sm:inline">Elegí un tipo de cuenta</span>
+                <span className="min-[481px]:hidden">Tipo de cuenta</span>
+                <span className="hidden min-[481px]:inline">Elegí un tipo de cuenta</span>
               </>
             )
             : hasVariants
@@ -819,7 +823,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         </p>
 
         {allHaveAccountType && (
-          <div className="flex-1 flex flex-col justify-center gap-1.5 mb-2 sm:mb-4 w-full max-w-[240px] mx-auto">
+          <div className="flex flex-col justify-center gap-1.5 w-full">
             {accountTypes.map((type) => {
               const variantsOfType = variants!.filter(v => v.account_type === type);
               const cheapestOfType = Math.min(...variantsOfType.map(v => getPrice(v.id, v.price)));
@@ -852,12 +856,12 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         )}
 
         {!allHaveAccountType && hasVariants && (
-          <div className="relative mb-2 sm:mb-4 mx-auto w-full max-w-[260px]">
+          <div className="relative w-full">
             <select
               data-tour="duration-select"
               value={selected.id}
               onChange={handleVariantChange}
-              className="w-full appearance-none rounded-full border bg-[rgba(4,6,11,0.55)] px-2.5 sm:px-3 py-1.5 sm:py-2 pr-7 sm:pr-8 text-[0.6875rem] sm:text-sm font-semibold text-white outline-none transition-all duration-300 focus:ring-2 focus:ring-primary/20 text-center [text-align-last:center]"
+              className="h-[38px] w-full appearance-none rounded-full border bg-[rgba(4,6,11,0.55)] pl-2 pr-6 min-[481px]:pl-3.5 min-[481px]:pr-8 text-xs min-[481px]:text-[13px] font-semibold text-white outline-none transition-all duration-300 focus:ring-2 focus:ring-primary/20 text-center [text-align-last:center]"
               style={{ borderColor: serviceStyles.border }}
             >
               {variants!.map(v => (
@@ -866,7 +870,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                 </option>
               ))}
             </select>
-            <ChevronDown className="pointer-events-none absolute right-2 sm:right-3 top-1/2 h-3.5 sm:h-4 w-3.5 sm:w-4 -translate-y-1/2 text-slate-400" />
+            <ChevronDown className="pointer-events-none absolute right-2 min-[481px]:right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           </div>
         )}
 
@@ -874,10 +878,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
           // Misma forma y alto que el selector de duración, para que las
           // tarjetas de un solo plan queden alineadas con las de varios.
           <div
-            className="mb-2 sm:mb-4 mx-auto w-full max-w-[260px] flex items-center justify-center gap-1.5 rounded-full border px-2.5 sm:px-3 py-1.5 sm:py-2 text-[0.6875rem] sm:text-sm font-semibold text-white/90"
+            className="h-[38px] w-full flex items-center justify-center gap-1.5 rounded-full border px-2 min-[481px]:px-3.5 text-xs min-[481px]:text-[13px] font-semibold text-white/90"
             style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(4,6,11,0.55)' }}
           >
-            <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 shrink-0" />
+            <Clock className="w-3.5 h-3.5 opacity-60 shrink-0" />
             <span className="truncate">{selected.plan_type}</span>
           </div>
         )}
@@ -888,9 +892,9 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
             se corta limpio en 3 líneas y el espacio sobrante lo toma el
             contenedor. El texto completo queda en el title. */}
         {!allHaveAccountType && (
-          <div className="flex-1 mb-2 sm:mb-4">
+          <div className="flex-1">
             <p
-              className="text-[0.6875rem] sm:text-sm md:text-sm leading-snug text-[hsl(var(--foreground)/0.55)] [text-wrap:pretty] line-clamp-3"
+              className="min-h-[54px] min-[481px]:min-h-[58px] text-xs min-[481px]:text-[13px] leading-[1.5] text-[#98a1b3] [text-wrap:pretty] line-clamp-3"
               title={selected.description}
             >
               {selected.description}
@@ -899,22 +903,22 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         )}
 
         {allHaveAccountType ? (
-          <div className="mb-2 sm:mb-4 flex-1 flex flex-col items-center justify-end gap-0.5">
+          <div className="flex-1 flex flex-col items-center justify-end pt-1.5">
             {promoBadge && !cardFullyOutOfStock && (
               <PromoCountdownBadge endsAt={promoBadge.endsAt} discountPercent={promoBadge.pct} className="mb-1" />
             )}
-            <span className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.5)]">
+            <span className="text-[10px] font-bold uppercase leading-4 tracking-[0.14em] text-[#98a1b3]">
               Desde
             </span>
-            <span className="font-display font-bold text-2xl sm:text-[1.875rem] leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
+            <span className="font-display font-bold text-[22px] min-[481px]:text-[30px] leading-[1.15]" style={priceGlowStyle(serviceStyles.accent)}>
               {formatPrice(cheapestPrice!)}
             </span>
-            <span className="text-[0.625rem] sm:text-xs text-[hsl(var(--foreground)/0.5)]">
+            <span className="text-xs leading-[1.6] text-[#98a1b3]">
               {bsPrice(cheapestPrice!)}
             </span>
           </div>
         ) : (
-          <div className="font-display font-bold text-2xl sm:text-[1.875rem] leading-tight mb-2 sm:mb-4">
+          <div className="font-display font-bold text-[22px] min-[481px]:text-[30px] leading-[1.15] pt-1.5">
             {/* Junto al precio y no en una esquina: en móvil (tarjetas de
                 ~170 px) chocaba con el distintivo del producto. */}
             {promoBadge && !cardFullyOutOfStock && (
@@ -922,7 +926,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                 <PromoCountdownBadge endsAt={promoBadge.endsAt} discountPercent={promoBadge.pct} />
               </span>
             )}
-            <span className="block font-body text-[0.625rem] sm:text-xs font-medium uppercase tracking-widest text-[hsl(var(--foreground)/0.5)] mb-0.5">
+            <span className="block font-body text-[10px] font-bold uppercase leading-4 tracking-[0.14em] text-[#98a1b3]">
               Precio
             </span>
             {showPromoPrice && (
@@ -931,7 +935,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
               </span>
             )}
             <span style={priceGlowStyle(serviceStyles.accent)}>{priceText}</span>
-            <span className="block font-body text-[0.625rem] sm:text-xs font-normal text-[hsl(var(--foreground)/0.5)] mt-0.5">
+            <span className="block font-body text-xs font-normal leading-[1.6] text-[#98a1b3]">
               {bsPrice(displayPrice)}
             </span>
             {showPromoPrice && selected.promo_ends_at && (
@@ -1251,7 +1255,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         <button
           onClick={allHaveAccountType ? handleOpenPlanModal : handleAdd}
           disabled={cardFullyOutOfStock}
-          className={`mt-auto w-full flex h-9 sm:h-10 md:h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl border text-[0.6875rem] sm:text-xs md:text-sm font-semibold transition-all duration-300 will-change-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`mt-auto w-full flex h-10 min-[481px]:h-11 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-xs min-[481px]:text-[13px] font-semibold transition-all duration-300 will-change-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
             cardFullyOutOfStock
               ? 'border-[rgba(148,163,184,0.25)] bg-[rgba(100,116,139,0.15)] text-[#cbd5e1]'
               // Colores por variables CSS (no inline) para que el hover pueda
@@ -1264,11 +1268,11 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
             backdropFilter: 'blur(4px)',
           }}
         >
-          <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-80" />
-          <span className="hidden sm:inline">
+          <ShoppingCart className="w-4 h-4" />
+          <span className="hidden min-[481px]:inline">
             {cardFullyOutOfStock ? 'Agotado' : (allHaveAccountType ? 'Ver planes disponibles' : 'Añadir al carrito')}
           </span>
-          <span className="sm:hidden">
+          <span className="min-[481px]:hidden">
             {cardFullyOutOfStock ? 'Agotado' : (allHaveAccountType ? 'Ver planes' : 'Añadir')}
           </span>
         </button>

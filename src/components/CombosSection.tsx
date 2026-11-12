@@ -1,4 +1,5 @@
-import { ArrowRight } from 'lucide-react';
+import { ShoppingCart } from 'lucide-react';
+import { getServiceStyles } from '@/lib/serviceStyles';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useServices } from '@/hooks/useServices';
@@ -201,106 +202,96 @@ const CombosSection = () => {
   return (
     <section id="combos" className="py-12 scroll-mt-24">
       <div className="container mx-auto px-4">
-        <div className="flex flex-col gap-6 lg:gap-8 lg:flex-row lg:items-end justify-between mb-8">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end justify-between mb-7">
           <div>
-            <span className="text-xs uppercase tracking-[0.3em] text-[#8f97b3]">COMBOS</span>
-            <h2 className="mt-3 text-3xl md:text-4xl font-bold text-white leading-tight">
-              Dos plataformas, { }
-              <span
-                style={{
-                  fontFamily: 'Space Grotesk, sans-serif',
-                  fontSize: 'inherit',
-                  lineHeight: 'inherit',
-                  color: '#DDAC3C',
-                  fontWeight: 700,
-                }}
-              >
-                un solo pago
-              </span>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5aaeff]">Combos</span>
+            <h2 className="mt-3 font-display text-3xl md:text-4xl font-bold leading-tight text-white">
+              Dos plataformas, un solo pago
             </h2>
           </div>
-          <div className="text-sm text-[#a4b1d7] max-w-xl">
-            Elige el combo que más te convenga y recibe tus credenciales en 20–30 min. Todo con pago manual y precios claros en USD y Bs.
+          <div className="text-sm text-[#98a1b3] max-w-md">
+            Más barato que comprarlas por separado, con la misma entrega en 20–30 min. Precios claros en USD y Bs.
           </div>
         </div>
 
-        <div className={`grid grid-cols-1 gap-5 items-start ${comboProduct && upcomingCombo ? 'xl:grid-cols-[1.45fr_0.9fr]' : ''}`}>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 items-stretch">
           {comboProduct && (
-            <div
-              className="rounded-[16px] border p-5 sm:p-6 shadow-[0_20px_50px_rgba(0,0,0,0.35)]"
-              style={{
-                borderColor: '#5822b4',
-                backgroundImage: 'radial-gradient(circle at top left, rgba(82, 50, 255, 0.16), transparent 24%), radial-gradient(circle at top right, rgba(79, 70, 229, 0.08), transparent 18%), linear-gradient(180deg, rgba(16, 8, 46, 0.94) 0%, rgba(10, 4, 26, 0.85) 40%, rgba(6, 4, 22, 0.98) 100%)',
-                backgroundColor: '#04050f',
-              }}
-            >
-              <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2 mb-3">
-                    <span className="text-[11px] uppercase tracking-[0.4em] text-[#8f97b3]">Combo mensual</span>
-                    <span className="inline-flex items-center rounded-full bg-[#1b2a56] px-3 py-1 text-[11px] font-semibold text-[#8dd8ff] uppercase tracking-[0.18em]">
-                      NUEVO
-                    </span>
-                  </div>
-
-                  <h3 className="text-2xl sm:text-3xl font-semibold text-white">{comboProduct.name}</h3>
-                  <p className="mt-2 text-sm text-[#b8c0df] max-w-md">{comboProduct.description ?? 'Dos plataformas en una sola compra, con entrega en 20–30 min.'}</p>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    {includedServices.map((service) => (
+            <article className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-gradient-to-br from-[#151a24] to-[#0f131b] p-5">
+              <div className="flex items-center gap-2.5">
+                {includedServices.map((service, i) => {
+                  const styles = getServiceStyles(service.group_name || service.name, service.color, service.secondary_color);
+                  return (
+                    <span key={service.id} className="contents">
+                      {i > 0 && <span className="font-display text-lg font-semibold text-[#647086]">+</span>}
                       <span
-                        key={service.id}
-                        className="rounded-full border border-[#6ba5fa] bg-[#0c1c3d] px-3 py-1 text-xs font-medium text-[#6ba5fa]"
+                        className="grid h-[58px] w-[58px] shrink-0 place-items-center rounded-xl border"
+                        style={{
+                          background: `radial-gradient(circle at 50% 35%, ${styles.accent}66, #0b0f17 75%)`,
+                          borderColor: `${styles.accent}59`,
+                        }}
+                        title={service.name}
                       >
-                        {service.name}
+                        <img src={service.image_url} alt={service.name} className="h-[76%] w-[76%] object-contain" loading="lazy" />
                       </span>
-                    ))}
-                    {includedServices.length > 0 && !isComboOutOfStock && (
-                      <span className="rounded-full border border-[#5a4316] bg-[#251b0d] px-3 py-1 text-xs font-semibold text-[#f8c348] shadow-[0_0_10px_rgba(248,195,72,0.5)]">
-                        Ahorras ${savingsUSD.toFixed(2)} / {formatMoney(savingsVES, 'VES')}
-                      </span>
-                    )}
-                    {isComboOutOfStock && (
-                      <span className="rounded-full border border-red-500/50 bg-red-950/40 px-3 py-1 text-xs font-semibold text-red-400">
-                        Agotado
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-4 pt-1 lg:flex-col lg:items-end lg:justify-center lg:gap-3 lg:pt-0 lg:shrink-0">
-                  <div className="lg:text-right">
-                    <div className="text-[30px] sm:text-[34px] font-semibold text-[#7dd3fc] leading-none drop-shadow-[0_0_18px_rgba(125,211,252,0.8)]">${comboPriceUSD.toFixed(2)}</div>
-                    <div className="mt-1 text-sm text-[#ddac3c] drop-shadow-[0_0_12px_rgba(221,172,60,0.75)]">{formatMoney(comboPriceVES, 'VES')}</div>
-                    {isReseller && comboEffectivePrice !== comboProduct.price && (
-                      <div className="mt-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[#a78bfa]">
-                        PRECIO RESELLER
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddCombo}
-                    disabled={isComboOutOfStock}
-                    className="inline-flex items-center justify-center gap-2 rounded-full border border-[#6ba5fa] bg-[#06112b] px-6 py-2.5 text-sm font-semibold text-[#6ba5fa] shadow-[0_0_18px_rgba(106,165,250,0.35)] transition duration-200 hover:bg-[#0b1f48] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {isComboOutOfStock ? 'Agotado' : 'Añadir'}
-                    {!isComboOutOfStock && <ArrowRight className="w-4 h-4" />}
-                  </button>
-                </div>
+                    </span>
+                  );
+                })}
+                <span className="ml-auto rounded-full border border-[#1a8cff] bg-[#1a8cff] px-[9px] py-1 text-[10px] font-bold uppercase leading-4 tracking-[0.08em] text-white">
+                  Combo mensual
+                </span>
               </div>
-            </div>
+
+              <div>
+                <h3 className="font-display text-lg font-semibold text-white">{comboProduct.name}</h3>
+                <p className="mt-0.5 text-[13px] text-[#98a1b3]">{comboProduct.description ?? 'Dos plataformas en una sola compra, con entrega en 20–30 min.'}</p>
+              </div>
+
+              {includedServices.length > 0 && !isComboOutOfStock && (
+                <span className="self-start rounded-full border border-[rgba(34,197,94,0.3)] bg-[rgba(34,197,94,0.1)] px-2.5 py-1 text-xs font-semibold text-[#4ade80]">
+                  Ahorras ${savingsUSD.toFixed(2)} / {formatMoney(savingsVES, 'VES')}
+                </span>
+              )}
+              {isComboOutOfStock && (
+                <span className="self-start rounded-full bg-[rgba(244,63,94,0.85)] px-[9px] py-1 text-[10px] font-bold uppercase leading-4 tracking-[0.08em] text-white">
+                  Agotado
+                </span>
+              )}
+
+              <div className="mt-auto flex items-end justify-between gap-2.5 border-t border-white/10 pt-3">
+                <div>
+                  <span className="block text-[10px] font-bold uppercase leading-4 tracking-[0.14em] text-[#98a1b3]">1 Mes</span>
+                  <span className="block font-display text-[22px] font-bold leading-[1.15] text-[#1a8cff] [text-shadow:0_0_18px_rgba(26,140,255,0.45)]">
+                    ${comboPriceUSD.toFixed(2)}
+                  </span>
+                  <span className="block text-xs text-[#98a1b3]">{formatMoney(comboPriceVES, 'VES')}</span>
+                  {isReseller && comboEffectivePrice !== comboProduct.price && (
+                    <span className="mt-1 block text-[10px] font-bold uppercase tracking-[0.22em] text-[#a78bfa]">
+                      PRECIO RESELLER
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddCombo}
+                  disabled={isComboOutOfStock}
+                  className="inline-flex h-[42px] items-center gap-1.5 rounded-[11px] border border-[#283042] bg-[#151a24] px-3.5 text-[13px] font-semibold text-white transition-colors hover:border-[#1a8cff] hover:bg-[#1a8cff] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {!isComboOutOfStock && <ShoppingCart className="h-4 w-4" />}
+                  {isComboOutOfStock ? 'Agotado' : 'Añadir'}
+                </button>
+              </div>
+            </article>
           )}
 
           {upcomingCombo && (
-            <div className="rounded-[32px] border border-[rgba(255,255,255,0.08)] bg-[#090a12] p-6 shadow-[0_20px_40px_rgba(0,0,0,0.25)]">
-              <div className="text-xs uppercase tracking-[0.35em] text-[#8f97b3]">PRÓXIMAMENTE</div>
-              <h3 className="mt-4 text-xl font-semibold text-white">{upcomingCombo.name}</h3>
-              <p className="mt-3 text-sm text-[#b8c0df]">{upcomingCombo.description || 'Combo en inventario pendiente de lanzamiento.'}</p>
-              <div className="mt-6 rounded-2xl border border-[#2d3254] bg-white/5 p-4 text-sm text-[#c3caf8]">
+            <article className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-[#0b0e15] p-5">
+              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#98a1b3]">Próximamente</span>
+              <h3 className="font-display text-lg font-semibold text-white">{upcomingCombo.name}</h3>
+              <p className="text-[13px] text-[#98a1b3]">{upcomingCombo.description || 'Combo en inventario pendiente de lanzamiento.'}</p>
+              <div className="mt-auto rounded-xl border border-white/10 bg-white/5 p-3 text-[13px] text-[#c3caf8]">
                 Este combo está marcado como próximamente en inventario.
               </div>
-            </div>
+            </article>
           )}
         </div>
       </div>

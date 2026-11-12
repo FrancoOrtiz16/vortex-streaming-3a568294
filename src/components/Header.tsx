@@ -61,44 +61,6 @@ const Header = () => {
           </Link>
         </nav>
         <div className="hdr-r">
-          <div
-            className="rate rate-desktop"
-            title="Tasa del día"
-            style={{
-              alignItems: 'center',
-              gap: 12,
-              padding: '8px 16px',
-              borderRadius: 999,
-              border: '1px solid rgba(224,181,92,0.18)',
-              background: 'rgba(0,0,0,0)',
-            }}
-          >
-            <small
-              style={{
-                fontFamily: 'Inter, sans-serif',
-                fontSize: 10,
-                color: 'rgba(224,181,92,0.6)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.18em',
-                flex: '0 0 auto',
-              }}
-            >
-              TASA HOY
-            </small>
-
-            <div
-              style={{
-                fontFamily: 'Space Grotesk, sans-serif',
-                fontSize: 12.5,
-                color: '#E0B55C',
-                fontWeight: 700,
-                lineHeight: '18.75px',
-              }}
-            >
-              {(!user || loadingRate) ? '--' : formatMoney(rate, 'VES')}
-            </div>
-          </div>
-
           <Link id="tour-cart-link" to="/cart" aria-label="Carrito de compras" className="relative p-2 rounded-lg hover:bg-secondary transition-colors text-foreground">
             <ShoppingCart className="w-5 h-5" />
             {count > 0 && (
@@ -112,10 +74,15 @@ const Header = () => {
         </div>
       </div>
 
+      {/* Franja de la preview: tasa del día, entrega y horario de soporte. */}
       <div className="hdr-rate-mobile" title="Tasa del día">
-        <span className="hdr-rate-mobile-dot" />
-        <small>TASA HOY</small>
-        <b>{(!user || loadingRate) ? '--' : formatMoney(rate, 'VES')}</b>
+        <span className="hdr-rate-item hdr-rate-gold">
+          <span className="hdr-rate-mobile-dot" />
+          <small>TASA HOY</small>
+        </span>
+        <b>{(!user || loadingRate) ? '--' : `1 USD = ${formatMoney(rate, 'VES')}`}</b>
+        <span className="hdr-rate-item">Entrega <strong>20–30 min</strong></span>
+        <span className="hdr-rate-item">Soporte <strong>9:00 am – 10:00 pm</strong></span>
       </div>
     </header>
   );

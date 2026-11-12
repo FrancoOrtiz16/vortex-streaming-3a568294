@@ -11,6 +11,7 @@ import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
 import FaqSection from '@/components/FaqSection';
 import Footer from '@/components/Footer';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
+import MobileTabBar from '@/components/MobileTabBar';
 import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
 
 const Index = () => {
@@ -73,8 +74,10 @@ const Index = () => {
         </Suspense>
 
         <Suspense fallback={null}>
-          <WhatsAppFloat />
+          <WhatsAppFloat aboveTabBar />
         </Suspense>
+
+        <MobileTabBar />
       </div>
     </EmergencyErrorBoundary>
   );

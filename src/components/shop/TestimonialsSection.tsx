@@ -135,13 +135,13 @@ export function TestimonialsSection() {
       <div className="absolute -left-8 top-12 w-96 h-96 rounded-full bg-[rgba(10,120,255,0.08)] blur-[120px] pointer-events-none hidden md:block" />
       <div className="absolute right-28 top-24 w-72 h-72 rounded-full bg-[rgba(88,34,180,0.06)] blur-[100px] pointer-events-none hidden md:block" />
       <div className="mx-auto relative max-w-[1480px] px-4">
-        <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-7 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[11px] uppercase tracking-[0.34em] text-slate-400/70 mb-3">Testimonios reales</p>
-            <h2 className="font-body text-[44px] font-bold tracking-tight text-white sm:text-[60px] lg:text-[68px] leading-[0.95]">
-              Lo que dicen nuestros <span className="text-neon neon-text drop-shadow-[0_0_32px_rgba(59,130,246,0.35)]">clientes</span>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5aaeff] mb-3">Testimonios reales</p>
+            <h2 className="font-display text-3xl md:text-4xl font-bold leading-tight text-white">
+              Lo que dicen nuestros clientes
             </h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">Opiniones verificadas de clientes con suscripción activa</p>
+            <p className="mt-2 max-w-2xl text-sm text-[#98a1b3]">Opiniones verificadas de clientes con suscripción activa.</p>
           </div>
           {user && (
             <button
@@ -236,7 +236,7 @@ export function TestimonialsSection() {
             <p className="text-sm text-slate-400">Aún no hay opiniones publicadas. ¡Sé el primero!</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-3 items-stretch">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3 items-stretch">
             {reviews.map((review, index) => {
               return (
                 <motion.div
@@ -245,37 +245,35 @@ export function TestimonialsSection() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.3, delay: Math.min(index * 0.06, 0.24) }}
-                  className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[rgba(255,255,255,0.05)] bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.05),_transparent_20%),radial-gradient(circle_at_20%_20%,_rgba(59,130,246,0.08),_transparent_12%),radial-gradient(circle_at_80%_80%,_rgba(255,255,255,0.02),_transparent_18%)] p-5 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.8)] backdrop-blur-[24px] transition-all hover:border-blue-500/25 hover:bg-[rgba(255,255,255,0.08)]"
+                  className="group relative flex h-full flex-col gap-3.5 rounded-2xl border border-white/10 bg-[#0f131b] p-5 transition-colors hover:border-blue-500/25"
                 >
-                  <div className="relative flex items-start justify-between gap-3 mb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/10 ring-1 ring-white/10 text-xs font-semibold text-white">
-                        <span className="relative z-10">{getInitials(review.display_name)}</span>
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-white truncate">{review.display_name}</p>
-                        {review.service_name && (
-                          <p className="text-[12px] text-slate-400/80 truncate">{review.service_name}</p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-0.5 text-amber-400/80">
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <Star
-                          key={i}
-                          className={`w-3 h-3 ${i < review.rating ? 'fill-amber-400/80 text-amber-400/80' : 'text-slate-600'}`}
-                        />
-                      ))}
-                    </div>
+                  {/* Orden de la preview: estrellas, comentario y abajo quién
+                      lo escribe, con el sello de verificado a la derecha. */}
+                  <div className="flex items-center gap-0.5" aria-label={`${review.rating} de 5`}>
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star
+                        key={i}
+                        className={`w-3.5 h-3.5 ${i < review.rating ? 'fill-[#e0ae3e] text-[#e0ae3e]' : 'text-slate-600'}`}
+                      />
+                    ))}
                   </div>
 
-                  {review.comment && (
-                    <p className="text-[13px] text-slate-400 mb-5 leading-6">{review.comment}</p>
-                  )}
+                  <p className="flex-1 text-sm leading-6 text-[#cdd3df]">{review.comment || ' '}</p>
 
-                  <div className="mt-auto inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#22C55E]">
-                    <Check className="w-3 h-3" />
-                    Cliente verificado
+                  <div className="flex items-center gap-2.5">
+                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[#283042] bg-[#151a24] text-xs font-bold text-[#5aaeff]">
+                      {getInitials(review.display_name)}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-white truncate">{review.display_name}</p>
+                      {review.service_name && (
+                        <p className="text-xs text-[#647086] truncate">{review.service_name}</p>
+                      )}
+                    </div>
+                    <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#4ade80]">
+                      <Check className="w-3.5 h-3.5" />
+                      Verificado
+                    </span>
                   </div>
                 </motion.div>
               );

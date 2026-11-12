@@ -60,7 +60,7 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:gap-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:gap-3.5">
         {groups.map((group, index) => {
           const serviceStyles = getGamingGroupStyles(group.gameName, group.items);
           const logoItem = group.items.find((i) => i.image_url);
@@ -68,6 +68,14 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
           const logoScale = (logoItem?.image_scale ?? 100) / 100;
           const prices = group.items.map((i) => getPrice(i.id, i.price));
           const cheapest = Math.min(...prices);
+          // Las recargas no traen descripción propia: se arma con lo que pide
+          // el producto (el mismo dato que se pide en el checkout).
+          const sample = group.items[0];
+          const description = category === 'gift_card'
+            ? 'Tarjeta de regalo con código digital.'
+            : sample?.requires_player_id
+              ? `Recarga directo a tu ${(sample.player_id_label || 'ID de jugador').trim()}.`
+              : 'Recarga directo a tu cuenta.';
 
           return (
             <motion.div
@@ -75,20 +83,21 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3, delay: Math.min(index * 0.05, 0.3) }}
-              className="group relative h-full rounded-[18px] overflow-hidden flex flex-col min-w-0 w-full max-w-[320px] mx-auto md:max-w-none transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-22px_var(--card-glow)]"
+              className="group relative h-full rounded-[18px] overflow-hidden flex flex-col min-w-0 w-full max-w-[320px] mx-auto md:max-w-none px-2.5 pt-3 pb-3 min-[481px]:px-3.5 min-[481px]:pt-3.5 min-[481px]:pb-4 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-22px_var(--card-glow)]"
               style={{ background: catalogCardBackground(serviceStyles), border: `1px solid ${serviceStyles.border}`, ['--card-glow' as string]: `${serviceStyles.accent}b3` }}
             >
-              <span className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[0.625rem] sm:text-[10px] font-bold uppercase tracking-wider gradient-neon text-primary-foreground">
+              <span className="absolute top-2.5 right-2.5 z-10 rounded-full border border-[#1a8cff] bg-[#1a8cff] px-[9px] py-1 text-[10px] font-bold uppercase leading-4 tracking-[0.08em] text-white">
                 Nuevo
               </span>
 
-              <div className="relative flex items-center justify-center h-28 sm:h-32 md:h-36 px-3 pt-7 pb-2 sm:px-4 sm:pt-8 overflow-hidden">
+              {/* Sin overflow-hidden: recortaba el resplandor del logo. */}
+              <div className="relative flex items-center justify-center mt-[22px] h-[84px] min-[481px]:mt-[18px] min-[481px]:h-[112px]">
                 {logo ? (
                   <img
                     src={logo}
                     alt={group.gameName}
-                    className="w-full h-auto object-contain"
-                    style={{ maxHeight: 'clamp(4.5rem, 10vw, 6.75rem)', maxWidth: '78%', transform: `scale(${logoScale})`, filter: `drop-shadow(0 12px 24px ${serviceStyles.accent}73)` }}
+                    className="w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] rounded-[20px] object-contain"
+                    style={{ transform: `scale(${logoScale})`, filter: `drop-shadow(0 12px 24px ${serviceStyles.accent}73)` }}
                     loading="lazy"
                   />
                 ) : (
@@ -96,46 +105,51 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
                 )}
               </div>
 
-              <div className="px-3 sm:px-4 md:px-5 pb-3 sm:pb-4 md:pb-5 flex flex-col flex-1 text-center">
+              <div className="mt-2.5 flex flex-col flex-1 gap-2.5 text-center">
                 {/* Misma estructura que ProductCard: título con alto reservado,
                     etiqueta, píldora del plan, precio y botón alineados. */}
-                <h3 className="font-display font-bold text-sm sm:text-base md:text-lg leading-tight text-foreground mb-1 min-h-[2.5em] line-clamp-2">
+                <h3 className="font-display font-bold text-sm min-[481px]:text-[17px] leading-[1.25] tracking-[-0.01em] text-foreground min-h-[36px] min-[481px]:min-h-[42px] flex items-center justify-center [text-wrap:balance]">
                   {group.gameName}
                 </h3>
-                <p className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.6)] mb-2 sm:mb-3 min-h-[1.25em] truncate">
+                <p className="h-[13px] text-[10px] font-bold uppercase leading-[13px] tracking-[0.14em] text-[#98a1b3] truncate">
                   Elegí tu recarga
                 </p>
 
                 <div
-                  className="mb-2 sm:mb-4 mx-auto w-full max-w-[260px] flex items-center justify-center gap-1.5 rounded-full border px-2.5 sm:px-3 py-1.5 sm:py-2 text-[0.6875rem] sm:text-sm font-semibold text-white/90"
+                  className="h-[38px] w-full flex items-center justify-center gap-1.5 rounded-full border px-2 min-[481px]:px-3.5 text-xs min-[481px]:text-[13px] font-semibold text-white/90"
                   style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(4,6,11,0.55)' }}
                 >
-                  <Wallet className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 shrink-0" />
+                  <Wallet className="w-3.5 h-3.5 opacity-60 shrink-0" />
                   <span className="truncate">
-                    {group.items.length} {group.items.length === 1 ? 'monto' : 'montos'}
+                    {group.items.length === 1 ? '1 monto' : 'Varios montos'}
                   </span>
                 </div>
 
-                <div className="mb-2 sm:mb-4 flex-1 flex flex-col items-center justify-end gap-0.5">
-                  <span className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.5)]">
+                <div className="flex-1">
+                  <p className="min-h-[54px] min-[481px]:min-h-[58px] text-xs min-[481px]:text-[13px] leading-[1.5] text-[#98a1b3] [text-wrap:pretty] line-clamp-3">
+                    {description}
+                  </p>
+                </div>
+
+                <div className="flex flex-col items-center pt-1.5">
+                  <span className="text-[10px] font-bold uppercase leading-4 tracking-[0.14em] text-[#98a1b3]">
                     Desde
                   </span>
-                  <span className="font-display font-bold text-2xl sm:text-[1.875rem] leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
+                  <span className="font-display font-bold text-[22px] min-[481px]:text-[30px] leading-[1.15]" style={priceGlowStyle(serviceStyles.accent)}>
                     {formatPrice(cheapest)}
                   </span>
-                  <span className="text-[0.625rem] sm:text-xs text-[hsl(var(--foreground)/0.5)]">
+                  <span className="text-xs leading-[1.6] text-[#98a1b3]">
                     {formatMoney(convertToVES(cheapest), 'VES')}
                   </span>
                 </div>
 
                 <button
                   onClick={() => setSelectedGroup(group)}
-                  className="mt-auto w-full flex h-9 sm:h-10 md:h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-[color:var(--btn-border)] bg-[rgba(4,6,11,0.55)] text-[0.6875rem] sm:text-xs md:text-sm font-semibold text-white transition-all duration-300 hover:border-[color:var(--btn-fill)] hover:bg-[var(--btn-fill)] hover:text-[#04060b] active:scale-95"
+                  className="mt-auto w-full flex h-10 min-[481px]:h-11 items-center justify-center gap-1.5 rounded-xl border border-[color:var(--btn-border)] bg-[rgba(4,6,11,0.55)] px-3.5 text-xs min-[481px]:text-[13px] font-semibold text-white transition-all duration-300 hover:border-[color:var(--btn-fill)] hover:bg-[var(--btn-fill)] hover:text-[#04060b] active:scale-95"
                   style={{ backdropFilter: 'blur(4px)', ['--btn-border' as string]: serviceStyles.border, ['--btn-fill' as string]: serviceStyles.accent }}
                 >
-                  <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-80" />
-                  <span className="hidden sm:inline">Ver recargas disponibles</span>
-                  <span className="sm:hidden">Ver recargas</span>
+                  <ShoppingCart className="w-4 h-4" />
+                  Ver recargas
                 </button>
               </div>
             </motion.div>

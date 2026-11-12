@@ -72,11 +72,10 @@ const RightProduct = ({
 }) => (
   <div className="frow transform transition-all duration-300 hover:-translate-y-1 hover:shadow-panel" style={{ borderColor: 'rgba(255,255,255,0.04)' }}>
     <div
-      className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden"
+      className="w-[52px] h-[52px] rounded-xl flex items-center justify-center shrink-0 overflow-hidden"
       style={{
-        background: `linear-gradient(160deg, ${accentColor}29, ${accentColor}0f)`,
-        border: `1.5px solid ${accentColor}55`,
-        boxShadow: `0 8px 20px ${accentColor}26`,
+        background: `radial-gradient(circle at 50% 35%, ${accentColor}66, #0b0f17 75%)`,
+        border: `1px solid ${accentColor}59`,
       }}
     >
       {image ? (
@@ -94,7 +93,7 @@ const RightProduct = ({
 
     <div className="text-right">
       {priceBefore && <small className="mut block line-through">{priceBefore}</small>}
-      <div className="font-display font-bold text-lg" style={priceGlowStyle(priceColor)}>
+      <div className="font-display font-bold text-xl" style={priceGlowStyle(priceColor)}>
         {price}
       </div>
       {priceSmall && <small className="mut">{priceSmall}</small>}
@@ -224,11 +223,11 @@ const HeroSection = () => {
           </div>
 
           {/* Right panel (destacados) */}
-          <div className="hidden md:block md:col-span-5">
+          <div className="md:col-span-5">
             <div className="feat glass p-6" style={{ borderRadius: 20 }}>
               <div className="feat-hd mb-4">
                 <div>
-                  <small className="eyebrow">DESTACADOS DE HOY</small>
+                  <small className="block text-xs font-semibold uppercase tracking-[0.16em] text-[#5aaeff]">Destacados de hoy</small>
                   <div className="text-sm mut">Lo que más se está vendiendo</div>
                 </div>
                 <div className="mut text-xs">{timeLabel}</div>
