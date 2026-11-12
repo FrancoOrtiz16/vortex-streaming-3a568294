@@ -97,56 +97,60 @@ const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
                   ))}
                 </div>
 
-                {/* Resumen compacto: subtotal y descuentos en letra chica, total
-                    destacado y la tasa del día en una línea. */}
-                <div className="space-y-1.5 border-t border-[#1c2230] px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-3 text-[13px]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Subtotal</span>
-                    <span className="font-display font-semibold">{formatMoney(subtotal, 'USD')}</span>
-                  </div>
-                  {discountBreakdown.map((line) => (
-                    <div key={line.key} className="flex items-start justify-between gap-3 text-green-400">
-                      <span>
-                        {line.label}
-                        {line.alreadyInPrice && (
-                          <span className="block text-[11px] text-muted-foreground">Ya aplicado en el precio del producto</span>
-                        )}
-                      </span>
-                      <span className="whitespace-nowrap font-display font-semibold">{`-${formatMoney(line.amount, 'USD')}`}</span>
-                    </div>
-                  ))}
-                  {gamingCommission > 0 && (
+                {/* Resumen: líneas de detalle en letra chica, total destacado
+                    con su equivalente en Bs. y la tasa en la misma línea, botón
+                    de pago y dos enlaces discretos. */}
+                <div className="border-t border-[#1c2230] px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-3">
+                  <div className="space-y-1 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground">Comisión (recargas)</span>
-                      <span className="font-display font-semibold">{formatMoney(gamingCommission, 'USD')}</span>
+                      <span className="text-[#98a1b3]">Subtotal</span>
+                      <span className="font-display font-semibold text-white">{formatMoney(subtotal, 'USD')}</span>
                     </div>
-                  )}
-                  <div className="flex items-baseline justify-between border-t border-[#1c2230] pt-2">
-                    <span className="text-sm font-medium text-white">Total</span>
-                    <span className="text-right">
-                      <span className="block font-display text-lg font-bold leading-tight gold-text">{formatMoney(total, 'USD')}</span>
-                      <span className="block text-[11px] text-muted-foreground">{formatMoney(convertToVES(total), 'VES')}</span>
-                    </span>
+                    {discountBreakdown.map((line) => (
+                      <div key={line.key} className="flex items-start justify-between gap-3 text-green-400">
+                        <span>
+                          {line.label}
+                          {line.alreadyInPrice && (
+                            <span className="block text-[10px] text-muted-foreground">Ya aplicado en el precio del producto</span>
+                          )}
+                        </span>
+                        <span className="whitespace-nowrap font-display font-semibold">{`-${formatMoney(line.amount, 'USD')}`}</span>
+                      </div>
+                    ))}
+                    {gamingCommission > 0 && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#98a1b3]">Comisión (recargas)</span>
+                        <span className="font-display font-semibold text-white">{formatMoney(gamingCommission, 'USD')}</span>
+                      </div>
+                    )}
                   </div>
-                  <p className="text-[10px] leading-4 text-[#647086]">
-                    Bs. a la tasa del día ({rateLabel} Bs.); se recalcula en el checkout si cambia.
-                  </p>
+
+                  <div className="mt-2.5 border-t border-[#1c2230] pt-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-semibold text-white">Total</span>
+                      <span className="font-display text-xl font-bold leading-none gold-text">{formatMoney(total, 'USD')}</span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-[11px] text-[#647086]">
+                      <span title="Si la tasa cambia antes de pagar, el monto se recalcula en el checkout.">Tasa del día: {rateLabel} Bs.</span>
+                      <span className="text-[#98a1b3]">{formatMoney(convertToVES(total), 'VES')}</span>
+                    </div>
+                  </div>
 
                   <button
                     type="button"
                     onClick={goToCheckout}
-                    className="w-full rounded-xl py-2.5 text-sm font-semibold text-primary-foreground gradient-neon transition-opacity hover:opacity-90"
+                    className="mt-3 h-11 w-full rounded-xl text-sm font-semibold text-primary-foreground gradient-neon transition-opacity hover:opacity-90"
                   >
                     Proceder al pago
                   </button>
-                  <div className="flex items-center justify-between pt-0.5 text-xs">
+                  <div className="mt-2 flex items-center justify-between text-[11px]">
                     <button
                       type="button"
                       onClick={() => { clear(); toast.info('Carrito vaciado'); }}
-                      className="flex items-center gap-1 text-muted-foreground transition-colors hover:text-destructive"
+                      className="flex items-center gap-1 text-[#647086] transition-colors hover:text-destructive"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Vaciar
+                      <Trash2 className="h-3 w-3" />
+                      Vaciar carrito
                     </button>
                     <Link
                       to="/cart"
