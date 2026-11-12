@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Home, LayoutGrid, ShoppingCart, User } from 'lucide-react';
+import { BadgePercent, Home, Shield, ShoppingCart, User } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useCart } from '@/hooks/useCart';
 import { useAuth } from '@/hooks/useAuth';
-import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { AccountMenuContent } from '@/components/UserMenu';
 import CartDrawer from '@/components/shop/CartDrawer';
 
 /**
@@ -19,7 +17,7 @@ import CartDrawer from '@/components/shop/CartDrawer';
  */
 const MobileTabBar = () => {
   const { count } = useCart();
-  const { user } = useAuth();
+  const { user, isAdmin, isReseller } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [cartOpen, setCartOpen] = useState(false);
@@ -40,15 +38,20 @@ const MobileTabBar = () => {
     navigate('/');
   };
 
-  const goToCatalog = () => {
-    if (pathname === '/') {
-      document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return;
-    }
-    navigate('/', { state: { scrollTo: 'catalogo' } });
-  };
+  // "Cuenta" lleva directo al panel de cada uno (ahí está "Cerrar sesión").
+  const accountPath = !user ? '/auth' : isReseller ? '/reseller' : '/dashboard';
+  // Sección propia según el tipo de cuenta: admin → panel de admin,
+  // reseller → comparativa de precios. Un cliente común no tiene otra, así
+  // que la barra queda en 3 botones. (El catálogo ya está en "Inicio".)
+  const extra = !user
+    ? null
+    : isAdmin
+      ? { to: '/admin-access', label: 'Admin', Icon: Shield }
+      : isReseller
+        ? { to: '/reseller/precios', label: 'Precios', Icon: BadgePercent }
+        : null;
 
-  const accountActive = ['/dashboard', '/reseller', '/auth'].some((p) => pathname.startsWith(p));
+  const accountActive = pathname === '/auth' || pathname === '/dashboard' || pathname === '/profile' || pathname === '/reseller';
   const item = (active: boolean) =>
     `relative flex h-[60px] flex-col items-center justify-center gap-[3px] text-[11px] font-medium outline-none transition-colors ${
       active ? 'text-[#5aaeff]' : 'text-[#98a1b3] hover:text-white'
@@ -58,15 +61,11 @@ const MobileTabBar = () => {
     <>
     <nav
       aria-label="Navegación móvil"
-      className="mobile-tabbar fixed inset-x-0 bottom-0 z-[60] grid grid-cols-4 border-t border-[#1c2230] bg-[rgba(8,11,18,0.96)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-[14px] min-[1061px]:hidden"
+      className={`mobile-tabbar fixed inset-x-0 bottom-0 z-[60] grid ${extra ? 'grid-cols-4' : 'grid-cols-3'} border-t border-[#1c2230] bg-[rgba(8,11,18,0.96)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-[14px] min-[1061px]:hidden`}
     >
       <button type="button" onClick={goHome} className={item(pathname === '/')}>
         <Home className="h-[18px] w-[18px]" />
         Inicio
-      </button>
-      <button type="button" onClick={goToCatalog} className={item(false)}>
-        <LayoutGrid className="h-[18px] w-[18px]" />
-        Catálogo
       </button>
       {/* Abre el carrito lateral; en /cart ya se ve el carrito completo. */}
       <button
@@ -84,24 +83,21 @@ const MobileTabBar = () => {
           </span>
         )}
       </button>
-      {user ? (
-        // Con sesión: abre el mismo menú de cuenta que la cabecera
-        // (perfil, panel, admin, cerrar sesión).
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button type="button" className={item(accountActive)}>
-              <User className="h-[18px] w-[18px]" />
-              Cuenta
-            </button>
-          </DropdownMenuTrigger>
-          <AccountMenuContent side="top" align="end" />
-        </DropdownMenu>
-      ) : (
-        <Link id="tour-login-link-mobile" to="/auth" aria-label="Iniciar sesión" className={item(accountActive)}>
-          <User className="h-[18px] w-[18px]" />
-          Cuenta
+      {extra && (
+        <Link to={extra.to} className={item(pathname.startsWith(extra.to))}>
+          <extra.Icon className="h-[18px] w-[18px]" />
+          {extra.label}
         </Link>
       )}
+      <Link
+        id={user ? undefined : 'tour-login-link-mobile'}
+        to={accountPath}
+        aria-label={user ? 'Mi cuenta' : 'Iniciar sesión'}
+        className={item(accountActive)}
+      >
+        <User className="h-[18px] w-[18px]" />
+        Cuenta
+      </Link>
     </nav>
     <CartDrawer open={cartOpen} onOpenChange={setCartOpen} />
     </>,

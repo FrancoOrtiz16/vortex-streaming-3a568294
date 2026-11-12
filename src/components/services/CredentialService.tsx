@@ -11,7 +11,9 @@ interface CredentialServiceProps {
   subscriptionId?: string;
   serviceName?: string;
   triggerLabel?: string;
-  variant?: 'button' | 'icon-only';
+  /** 'card': botón a todo el ancho con el estilo de las tarjetas del panel
+   * del cliente (ClientDashboard). */
+  variant?: 'button' | 'icon-only' | 'card';
 }
 
 /**
@@ -151,7 +153,9 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
     return (
       <button
         disabled
-        className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-secondary/50 text-sm font-semibold text-white opacity-50 cursor-not-allowed"
+        className={variant === 'card'
+          ? 'inline-flex h-10 w-full items-center justify-center gap-2 rounded-[11px] border border-[#283042] bg-white/[0.02] text-[13px] font-semibold text-[#647086] cursor-not-allowed'
+          : 'inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-secondary/50 text-sm font-semibold text-white opacity-50 cursor-not-allowed'}
         aria-label="Cargando credenciales"
       >
         <Loader2 className="w-4 h-4 animate-spin" />
@@ -198,7 +202,13 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
           setIsOpen(true);
         }
       }}
-      className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl font-semibold transition-all duration-300 ${
+      className={variant === 'card' ? `inline-flex h-10 w-full items-center justify-center gap-2 rounded-[11px] border text-[13px] font-semibold transition-colors ${
+        keyState === 'expired'
+          ? 'border-red-500/30 bg-red-500/10 text-red-400'
+          : keyState === 'active'
+          ? 'border-[#283042] bg-white/[0.03] text-white hover:bg-white/[0.07]'
+          : 'border-[#283042] bg-white/[0.02] text-[#647086] cursor-not-allowed'
+      }` : `inline-flex items-center gap-2 px-3 py-2 rounded-xl font-semibold transition-all duration-300 ${
         keyState === 'expired'
           ? 'bg-red-500/20 text-red-400 border border-red-500/30 opacity-90'
           : keyState === 'active'
@@ -213,9 +223,10 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
       {keyState === 'expired' ? (
         <Lock className="w-4 h-4" />
       ) : (
-        <Key className={`w-4 h-4 ${keyState === 'active' ? 'animate-pulse' : ''}`} />
+        <Key className={`w-4 h-4 ${keyState === 'active' && variant !== 'card' ? 'animate-pulse' : ''}`} />
       )}
-      {variant !== 'icon-only' && (
+      {variant === 'card' && (keyState === 'expired' ? 'Bloqueado' : keyState === 'active' ? 'Credenciales' : 'Pendiente')}
+      {variant === 'button' && (
         keyState === 'expired' 
           ? '🔒 Bloqueado' 
           : keyState === 'active' 

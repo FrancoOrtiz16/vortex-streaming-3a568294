@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSEO } from '@/hooks/useSEO';
 import { Link, useNavigate } from 'react-router-dom';
-import { Loader2, MessageSquareText, PlayCircle } from 'lucide-react';
+import { Loader2, LogOut, MessageSquareText, PlayCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -117,7 +117,7 @@ const ResellerDashboard = () => {
     path: '/reseller',
     noindex: true,
   });
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, signOut } = useAuth();
   const navigate = useNavigate();
   const { templates, saveTemplate, resetTemplate } = useResellerMessageTemplates(user?.id);
   const [messagesDialogOpen, setMessagesDialogOpen] = useState(false);
@@ -981,6 +981,17 @@ const ResellerDashboard = () => {
                 >
                   <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
                   Mensajes
+                </button>
+                {/* En celular "Cuenta" de la barra inferior trae aquí: el
+                    cierre de sesión tiene que estar a mano (en computadora
+                    también está en el menú de la cabecera). */}
+                <button
+                  type="button"
+                  onClick={async () => { await signOut(); navigate('/'); }}
+                  className="inline-flex items-center gap-2 rounded-2xl border border-red-500/30 bg-red-500/[0.06] px-4 py-2 text-xs font-semibold text-red-300 transition hover:bg-red-500/[0.12]"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  Cerrar sesión
                 </button>
               </div>
             </div>

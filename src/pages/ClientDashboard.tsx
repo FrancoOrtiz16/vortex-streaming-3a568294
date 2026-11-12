@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, ElementType } from 're
 import { useSEO } from '@/hooks/useSEO';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Package, Clock, CheckCircle, RefreshCw, Eye, EyeOff, Loader2, AlertCircle, ChevronDown, Gift } from 'lucide-react';
+import { Clock, CheckCircle, RefreshCw, Eye, EyeOff, Loader2, AlertCircle, ChevronDown, Gift, Check, LogOut, ShoppingBag, Tv } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CredentialService from '@/components/services/CredentialService';
@@ -12,10 +12,12 @@ import { getUserSubscriptions } from '@/integrations/supabase/subscriptions-help
 import { fetchProfileWhatsAppPhone } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
-import { ExpiryBadge } from '@/components/ExpiryBadge';
 import { useCart } from '@/hooks/useCart';
 import { CartProduct } from '@/store/cartStore';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+import { useProducts } from '@/hooks/useProducts';
+import { getServiceStyles } from '@/lib/serviceStyles';
+import ServiceLogo from '@/components/shop/ServiceLogo';
 
 interface Subscription {
   id: string;
@@ -183,7 +185,9 @@ const ClientDashboard = () => {
     path: '/dashboard',
     noindex: true,
   });
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, signOut } = useAuth();
+  // Catálogo (logos, colores y duración de cada servicio para las tarjetas).
+  const { products } = useProducts();
   const navigate = useNavigate();
   const location = useLocation();
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
@@ -435,15 +439,6 @@ const ClientDashboard = () => {
     }
   };
 
-  const getServiceAccent = (name: string = '') => {
-    const n = name.toLowerCase();
-    if (n.includes('netflix')) return { border: 'border-red-500/40', avatar: 'bg-red-900/60 text-red-300' };
-    if (n.includes('disney')) return { border: 'border-blue-500/40', avatar: 'bg-blue-900/60 text-blue-300' };
-    if (n.includes('spotify')) return { border: 'border-emerald-500/40', avatar: 'bg-emerald-900/60 text-emerald-300' };
-    if (n.includes('max') || n.includes('hbo')) return { border: 'border-purple-500/40', avatar: 'bg-purple-900/60 text-purple-300' };
-    if (n.includes('prime')) return { border: 'border-cyan-500/40', avatar: 'bg-cyan-900/60 text-cyan-300' };
-    return { border: 'border-white/10', avatar: 'bg-slate-700/60 text-slate-300' };
-  };
 
   interface SupabaseServiceRow {
     id: string;
@@ -566,73 +561,6 @@ const ClientDashboard = () => {
   // Display each subscription individually
   const subscriptions = subs;
 
-  const auroraBackgroundStyles = `
-    .aurora-blob-1,
-    .aurora-blob-2,
-    .aurora-blob-3 {
-      position: absolute;
-      border-radius: 9999px;
-      pointer-events: none;
-      filter: blur(10px);
-      opacity: 0.95;
-      will-change: transform;
-      z-index: 0;
-    }
-
-    .aurora-blob-1 {
-      top: -140px;
-      left: -100px;
-      width: 420px;
-      height: 420px;
-      background: radial-gradient(circle, rgba(47, 111, 255, 0.2) 0%, rgba(47, 111, 255, 0) 70%);
-      animation: auroraDrift1 16s ease-in-out infinite;
-    }
-
-    .aurora-blob-2 {
-      top: -110px;
-      right: -120px;
-      width: 380px;
-      height: 380px;
-      background: radial-gradient(circle, rgba(93, 202, 165, 0.14) 0%, rgba(93, 202, 165, 0) 70%);
-      animation: auroraDrift2 20s ease-in-out infinite;
-    }
-
-    .aurora-blob-3 {
-      bottom: -160px;
-      left: 25%;
-      width: 440px;
-      height: 440px;
-      background: radial-gradient(circle, rgba(255, 178, 32, 0.08) 0%, rgba(255, 178, 32, 0) 70%);
-      animation: auroraDrift3 24s ease-in-out infinite;
-    }
-
-    @keyframes auroraDrift1 {
-      0% { transform: translate(0, 0) scale(1); }
-      50% { transform: translate(30px, 20px) scale(1.08); }
-      100% { transform: translate(0, 0) scale(1); }
-    }
-
-    @keyframes auroraDrift2 {
-      0% { transform: translate(0, 0) scale(1); }
-      50% { transform: translate(-25px, 15px) scale(1.05); }
-      100% { transform: translate(0, 0) scale(1); }
-    }
-
-    @keyframes auroraDrift3 {
-      0% { transform: translate(0, 0) scale(1); }
-      50% { transform: translate(15px, -20px) scale(1.1); }
-      100% { transform: translate(0, 0) scale(1); }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .aurora-blob-1,
-      .aurora-blob-2,
-      .aurora-blob-3 {
-        animation: none !important;
-        transform: none !important;
-      }
-    }
-  `;
 
   if (authLoading || loading) {
     return (
@@ -646,400 +574,415 @@ const ClientDashboard = () => {
     );
   }
 
-  const activeSubsForSummary = (subscriptions || []).filter(
-    (s) => s?.id && (s.status === 'active' || s.status === 'confirmed') && s.next_renewal
+  // ── Datos para la vista ─────────────────────────────────────────────
+  const firstName = (
+    (user?.user_metadata?.display_name as string | undefined) ||
+    user?.email?.split('@')[0] ||
+    ''
+  ).trim().split(/\s+/)[0];
+
+  // Logo, color y duración de cada servicio: los mismos del catálogo
+  // (por service_id y, si no hay, por nombre).
+  const visualFor = (name: string, serviceId?: string | null) => {
+    const lower = (name || '').toLowerCase();
+    const product =
+      (serviceId ? products.find((p) => p.id === serviceId) : undefined) ||
+      products.find((p) => p.name.toLowerCase() === lower) ||
+      products.find((p) => p.group_name && lower.includes(p.group_name.toLowerCase())) ||
+      products.find((p) => lower.includes(p.name.toLowerCase()));
+    const styles = getServiceStyles(product?.group_name || name, product?.color, product?.secondary_color);
+    const image = product?.image && product.image !== '/placeholder.svg' ? product.image : null;
+    return { styles, image, durationDays: product?.duration_days || 30 };
+  };
+
+  const isLive = (s: Subscription) => s.status === 'active' || s.status === 'confirmed';
+  const allSubs = (subscriptions || []).filter((s) => s?.id);
+  const daysOf = (s: Subscription) => (isLive(s) && s.next_renewal ? getDaysUntilExpiry(s.next_renewal) : null);
+  // Primero lo que vence antes; sin fecha (pendientes, vencidos) al final.
+  const sortedSubs = [...allSubs].sort((a, b) => (daysOf(a) ?? 1e9) - (daysOf(b) ?? 1e9));
+  const liveSubs = allSubs.filter((s) => isLive(s));
+  const comboCount = liveSubs.filter((s) => (comboItemsMap[s.id] ?? []).length > 0).length;
+  const withDays = sortedSubs.filter((s) => daysOf(s) !== null);
+  const nextExpiring = withDays[0];
+  // Aviso con una semana de margen (antes solo a partir de 3 días).
+  const soonList = withDays.filter((s) => (daysOf(s) as number) <= 7);
+
+  const daysText = (days: number) => (days <= 0 ? 'Vencido' : days === 1 ? '1 día' : `${days} días`);
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/');
+  };
+
+  const logoTile = (name: string, serviceId?: string | null, size = 56) => {
+    const { styles, image } = visualFor(name, serviceId);
+    return (
+      <span
+        className="grid shrink-0 place-items-center rounded-[14px] border"
+        style={{
+          width: size,
+          height: size,
+          borderColor: styles.border,
+          background: `radial-gradient(circle at 50% 35%, ${styles.accent}73, #0b0f17 75%)`,
+        }}
+      >
+        {image ? (
+          <ServiceLogo src={image} alt="" accent={styles.accent} className="max-h-[70%] max-w-[78%] object-contain" />
+        ) : (
+          <span className="font-display text-lg font-bold" style={{ color: styles.accent }}>
+            {name?.charAt(0).toUpperCase()}
+          </span>
+        )}
+      </span>
+    );
+  };
+
+  const statusChip = (status: string) => (
+    <span className={`shrink-0 self-start rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusColor(status)}`}>
+      {statusLabel(status)}
+    </span>
   );
-  const summaryWithDays = activeSubsForSummary
-    .map((s) => ({ sub: s, days: getDaysUntilExpiry(s.next_renewal) }))
-    .sort((a, b) => a.days - b.days);
-  const nextExpiring = summaryWithDays[0];
-  const attentionList = summaryWithDays.filter((x) => x.days <= 3);
+
+  const timeLeft = (sub: Subscription) => {
+    const days = daysOf(sub);
+    if (days === null) {
+      return <p className="text-xs text-[#647086]">Sin fecha de vencimiento todavía.</p>;
+    }
+    const total = sub.service_id ? visualFor(sub.service_name, sub.service_id).durationDays : 30;
+    const soon = days <= 7;
+    const pct = Math.max(4, Math.min(100, (days / Math.max(total, days, 1)) * 100));
+    return (
+      <div>
+        <div className="flex items-baseline justify-between text-xs text-[#98a1b3]">
+          <span>{soon ? 'Vence pronto' : 'Tiempo restante'}</span>
+          <b className={`font-display text-[15px] font-bold ${soon ? 'text-amber-400' : 'text-white'}`}>{daysText(days)}</b>
+        </div>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
+          <i
+            className={`block h-full rounded-full ${soon ? 'bg-gradient-to-r from-amber-500 to-amber-300' : 'bg-gradient-to-r from-[#1a8cff] to-[#5aaeff]'}`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  const renewButton = (sub: Subscription, small = false) => (
+    <button
+      type="button"
+      onClick={() => handleRenew(sub)}
+      disabled={renewing === sub.id}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-[11px] bg-[#1a8cff] font-semibold text-white transition-colors hover:bg-[#3a9cff] disabled:opacity-60 ${
+        small ? 'h-8 px-3 text-xs' : 'h-10 w-full text-[13px]'
+      }`}
+    >
+      {renewing === sub.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+      Renovar
+    </button>
+  );
 
   return (
-    <div className="relative min-h-screen flex flex-col">
-      <style>{auroraBackgroundStyles}</style>
-      <div className="aurora-blob-1" aria-hidden="true" />
-      <div className="aurora-blob-2" aria-hidden="true" />
-      <div className="aurora-blob-3" aria-hidden="true" />
+    <div className="relative flex min-h-screen flex-col">
       <Header />
-      <main className="relative z-10 flex-1 pt-24 pb-12">
-        <div className="container mx-auto px-4 max-w-4xl">
-          <Link to="/" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-6 transition-colors">
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Inicio
-          </Link>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-1" id="tutorial-dashboard-menu">
-            <h1 className="font-display font-bold text-2xl">Mi Panel</h1>
-            {user && (
+      <main className="relative z-10 flex-1 pb-12">
+        <div className="mx-auto w-full max-w-[1180px] px-4">
+          {/* Saludo */}
+          <section className="flex flex-wrap items-end justify-between gap-4 pb-5 pt-7 sm:pb-6 sm:pt-9" id="tutorial-dashboard-menu">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5aaeff]">Mi panel</p>
+              <h1 className="mt-2 font-display text-[28px] font-bold leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
+                {firstName ? `Hola, ${firstName}` : 'Hola'}
+              </h1>
+              <p className="mt-1 text-sm text-[#98a1b3]">Tus servicios, credenciales y renovaciones en un solo lugar.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {profilePhone ? (
+                <span className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/[0.06] px-3 text-[13px] text-emerald-400">
+                  <Check className="h-3.5 w-3.5" /> WhatsApp verificado
+                </span>
+              ) : (
+                <span className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/[0.06] px-3 text-[13px] text-amber-400">
+                  <AlertCircle className="h-3.5 w-3.5" /> Falta tu WhatsApp
+                </span>
+              )}
               <button
+                type="button"
                 onClick={() => navigate('/profile')}
-                className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition"
                 id="tutorial-dashboard-profile"
+                className="inline-flex h-[34px] items-center rounded-full border border-[#283042] bg-white/[0.03] px-3.5 text-[13px] font-semibold text-white transition-colors hover:bg-white/[0.07]"
               >
                 {profilePhone ? 'Editar WhatsApp' : 'Añadir WhatsApp'}
               </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 mb-6 mt-3">
-            <div className="bg-white/5 border border-white/10 rounded-2xl px-4 py-3">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Vence más pronto</p>
-              {nextExpiring ? (
-                <p className={`text-sm font-semibold ${nextExpiring.days <= 3 ? 'text-amber-400' : 'text-foreground'}`}>
-                  {nextExpiring.sub.service_name} · {nextExpiring.days <= 0 ? 'Vencido' : `${nextExpiring.days} día(s)`}
-                </p>
-              ) : (
-                <p className="text-sm font-semibold text-muted-foreground">Sin datos</p>
-              )}
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/[0.06] px-3.5 text-[13px] font-semibold text-red-300 transition-colors hover:bg-red-500/[0.12]"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Cerrar sesión
+              </button>
             </div>
-            <div className="bg-white/5 border border-white/10 rounded-2xl px-4 py-3">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Verificación</p>
-              {profilePhone ? (
-                <p className="text-sm font-semibold text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle className="w-3.5 h-3.5" /> WhatsApp ok
-                </p>
-              ) : (
-                <p className="text-sm font-semibold text-amber-400 flex items-center gap-1.5">
-                  <AlertCircle className="w-3.5 h-3.5" /> Falta WhatsApp
-                </p>
-              )}
-            </div>
-          </div>
+          </section>
 
-          {ownerCreditPercentage > 0 && (
-            <div className="mb-8 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] px-4 py-3 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-emerald-500/15 flex items-center justify-center shrink-0">
-                <Gift className="w-4 h-4 text-emerald-400" />
-              </div>
+          {/* Resumen */}
+          <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+            <div className="col-span-2 flex items-center gap-3 rounded-[18px] border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12] p-3.5 sm:col-span-1 sm:gap-3.5 sm:p-4">
+              <span className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl bg-[#1a8cff]/[0.12] text-[#5aaeff]"><Tv className="h-5 w-5" /></span>
               <div>
-                <p className="text-sm font-semibold text-emerald-300">
-                  {Math.round(ownerCreditPercentage)}% de descuento acumulado
-                </p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Por referidos que usaron tu código. Podés aplicarlo o dejarlo para después al entrar a tu carrito.
-                </p>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]">Servicios activos</p>
+                <p className="font-display text-[22px] font-bold leading-tight text-white">{liveSubs.length}</p>
+                <p className="text-xs text-[#98a1b3]">{comboCount > 0 ? `${comboCount} combo${comboCount !== 1 ? 's' : ''} incluido${comboCount !== 1 ? 's' : ''}` : 'Perfiles y cuentas'}</p>
               </div>
             </div>
-          )}
+            <div className="flex flex-col gap-2 rounded-[18px] border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12] p-3.5 sm:flex-row sm:items-center sm:gap-3.5 sm:p-4">
+              <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-amber-400/[0.12] text-amber-400 sm:h-[42px] sm:w-[42px] sm:rounded-xl"><Clock className="h-5 w-5" /></span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]">Vence más pronto</p>
+                <p className="font-display text-lg font-bold leading-tight text-white sm:text-[22px]">
+                  {nextExpiring ? daysText(daysOf(nextExpiring) as number) : '—'}
+                </p>
+                <p className="truncate text-xs text-[#98a1b3]">{nextExpiring ? nextExpiring.service_name : 'Sin servicios activos'}</p>
+              </div>
+            </div>
+            <div className={`flex flex-col gap-2 rounded-[18px] border bg-gradient-to-b from-[#0f131b] to-[#080b12] p-3.5 sm:flex-row sm:items-center sm:gap-3.5 sm:p-4 ${ownerCreditPercentage > 0 ? 'border-emerald-400/30' : 'border-[#283042]'}`}>
+              <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-emerald-400/[0.12] text-emerald-400 sm:h-[42px] sm:w-[42px] sm:rounded-xl"><Gift className="h-5 w-5" /></span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]">Descuento acumulado</p>
+                <p className="font-display text-lg font-bold leading-tight text-white sm:text-[22px]">{ownerCreditPercentage > 0 ? `${Math.round(ownerCreditPercentage)}%` : '0%'}</p>
+                <p className="text-xs text-[#98a1b3]">{ownerCreditPercentage > 0 ? 'Se aplica en tu carrito' : 'Por referidos con tu código'}</p>
+              </div>
+            </div>
+          </section>
 
-          {attentionList.length > 0 && (
-            <div className="mb-8">
-              <h2 className="font-display font-semibold text-sm mb-3 flex items-center gap-2 text-amber-400">
-                <AlertCircle className="w-4 h-4" />
-                Necesitan atención
+          {/* Por vencer esta semana */}
+          {soonList.length > 0 && (
+            <section className="mt-5 rounded-[18px] border border-amber-400/30 bg-amber-400/[0.05] px-4 py-3.5" aria-label="Por vencer esta semana">
+              <h2 className="mb-1.5 flex items-center gap-2 font-display text-sm font-semibold text-amber-400">
+                <AlertCircle className="h-4 w-4" /> Por vencer esta semana
               </h2>
-              <div className="flex flex-col gap-2">
-                {attentionList.map(({ sub, days }) => (
-                  <div
-                    key={sub.id}
-                    className="border-l-2 border-amber-400 bg-amber-500/[0.06] rounded-r-xl px-3 py-2.5 flex items-center justify-between"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center text-[11px] font-bold text-amber-300">
-                        {sub.service_name?.charAt(0).toUpperCase()}
-                      </div>
-                      <div>
-                        <p className="text-xs font-medium">{sub.service_name}</p>
-                        <p className="text-[11px] text-amber-400">
-                          {days <= 0 ? 'Vencido' : days === 1 ? 'Vence mañana' : `Vence en ${days} días`}
-                        </p>
-                      </div>
+              {soonList.map((sub) => {
+                const days = daysOf(sub) as number;
+                return (
+                  <div key={sub.id} className="flex items-center gap-3 border-t border-amber-400/[0.14] py-2 first-of-type:border-t-0">
+                    {logoTile(sub.service_name, sub.service_id, 36)}
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-white">{sub.service_name}</p>
+                      <p className="text-xs text-amber-400">{days <= 0 ? 'Vencido' : `Vence en ${daysText(days)}`}</p>
                     </div>
-                    <button
-                      onClick={() => handleRenew(sub)}
-                      disabled={renewing === sub?.id}
-                      className="text-xs px-3 py-1.5 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
-                    >
-                      {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Añadir al carrito'}
-                    </button>
+                    <div className="ml-auto">{renewButton(sub, true)}</div>
                   </div>
-                ))}
-              </div>
+                );
+              })}
+            </section>
+          )}
+
+          {/* Pestañas */}
+          <div className="mb-4 mt-7 flex flex-wrap items-center justify-between gap-3 border-b border-[#1c2230] pb-3">
+            <div className="flex w-full gap-2 sm:w-auto" role="tablist">
+              {([
+                { id: 'services', label: 'Mis servicios', count: allSubs.length },
+                { id: 'history', label: 'Pedidos', count: orders.length },
+              ] as const).map((t) => {
+                const on = activeTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    onClick={() => setActiveTab(t.id)}
+                    className={`inline-flex h-[38px] flex-1 items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors sm:flex-none ${
+                      on
+                        ? 'border-[#2563eb] bg-[#2563eb] text-white shadow-[0_0_20px_rgba(59,130,246,0.22)]'
+                        : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    {t.label}
+                    <span className={`text-[11px] ${on ? 'text-white/80' : 'text-[#647086]'}`}>{t.count}</span>
+                  </button>
+                );
+              })}
             </div>
-          )}
-
-          <div className="flex gap-1 bg-white/5 rounded-2xl p-1 mb-6">
-            <button
-              onClick={() => setActiveTab('services')}
-              className={`flex-1 text-center text-xs font-medium py-2 rounded-xl transition-colors ${
-                activeTab === 'services' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
-              }`}
-            >
-              Mis servicios
-            </button>
-            <button
-              onClick={() => setActiveTab('history')}
-              className={`flex-1 text-center text-xs font-medium py-2 rounded-xl transition-colors ${
-                activeTab === 'history' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
-              }`}
-            >
-              Historial
-            </button>
           </div>
-
-          {activeTab === 'history' && (
-            <>
-              {/* Historial de Pedidos */}
-          <h2 className="font-display font-semibold text-lg mb-4 flex items-center gap-2">
-            <Package className="w-4 h-4 text-primary" />
-            Historial de Pedidos
-          </h2>
-          <div className="bg-black/40 border border-white/10 backdrop-blur-xl rounded-3xl overflow-hidden mb-8" id="tutorial-dashboard-orders">
-            {orders.length === 0 ? (
-              <div className="px-4 py-8 text-center text-slate-400 text-sm">
-                No tienes pedidos aún.
-              </div>
-            ) : (
-              <div className="divide-y divide-white/10">
-                {(() => {
-                  const initialOrders = orders.filter(o => !parseOrderDisplay(o).isRenewal);
-                  const renewalOrders = orders.filter(o => parseOrderDisplay(o).isRenewal);
-
-                  const renewalsByService: Record<string, Order[]> = {};
-                  renewalOrders.forEach(o => {
-                    const { serviceName } = parseOrderDisplay(o);
-                    if (!renewalsByService[serviceName]) renewalsByService[serviceName] = [];
-                    renewalsByService[serviceName].push(o);
-                  });
-
-                  return initialOrders.map((order) => {
-                    const { serviceName, planType, date } = parseOrderDisplay(order);
-                    const serviceRenewals = renewalsByService[serviceName] || [];
-
-                    return (
-                      <div key={order.id}>
-                        <div className="px-4 py-4">
-                          <div className="flex items-center justify-between">
-                            <div>
-                              <p className="font-medium text-sm">
-                                {serviceName}
-                                {planType && (
-                                  <span className="text-xs font-normal text-muted-foreground ml-1">
-                                    ({planType})
-                                  </span>
-                                )}
-                              </p>
-                              <p className="text-xs text-muted-foreground mt-0.5">
-                                Compra inicial · {date}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-3">
-                              <span className="font-display font-bold text-sm gold-text">
-                                ${Number(order.total).toFixed(2)}
-                              </span>
-                              <span className={`px-2 py-1 rounded-full text-xs font-bold ${statusConfig[order.status]?.className || 'text-muted-foreground'}`}>
-                                {statusConfig[order.status]?.label || order.status}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {serviceRenewals.length > 0 && (
-                          <div className="px-4 pb-4 bg-white/[0.02] border-t border-white/5">
-                            <p className="text-xs text-muted-foreground flex items-center gap-1 mt-3 mb-2">
-                              <RefreshCw className="w-3 h-3" />
-                              {serviceRenewals.length} {serviceRenewals.length === 1 ? 'renovación' : 'renovaciones'}
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                              {serviceRenewals.map((r) => {
-                                const { date: rDate } = parseOrderDisplay(r);
-                                return (
-                                  <span
-                                    key={r.id}
-                                    className="inline-flex items-center gap-1.5 text-xs text-muted-foreground bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5"
-                                  >
-                                    <RefreshCw className="w-2.5 h-2.5" />
-                                    {rDate} · ${Number(r.total).toFixed(2)}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  });
-                })()}
-              </div>
-            )}
-          </div>
-          </>
-          )}
 
           {activeTab === 'services' && (
-            <>
-              {/* Historial de Suscripciones */}
-              <h2 className="font-display font-semibold text-lg mb-4 flex items-center gap-2 text-[#1a6fff]">
-                <RefreshCw className="w-4 h-4 text-[#1a6fff]" />
-                Historial de Suscripciones
-              </h2>
-              <div className="bg-black/40 border border-white/10 backdrop-blur-xl rounded-3xl overflow-hidden" id="tutorial-dashboard-subs">
-                {subs.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-slate-400 text-sm">
-                    No tienes servicios activos aún.
-                  </div>
-                ) : (
-                  <div className="divide-y divide-white/10">
-                    {subscriptions?.filter(s => s?.id)?.map((sub) => {
-                      const subComboItems = comboItemsMap[sub.id] ?? [];
-                      const isCombo = subComboItems.length > 0;
-                      const isExpanded = expandedCombos.has(sub.id);
-                      const accent = getServiceAccent(sub?.service_name);
+            <section id="tutorial-dashboard-subs">
+              {sortedSubs.length === 0 ? (
+                <div className="rounded-[18px] border border-dashed border-[#283042] px-5 py-10 text-center text-[#98a1b3]">
+                  <ShoppingBag className="mx-auto h-8 w-8 text-[#647086]" />
+                  <p className="mt-2.5 font-display text-[17px] font-semibold text-white">Aún no tienes servicios</p>
+                  <p className="mt-1 text-sm">Cuando compres un perfil o una cuenta, aparecerá aquí con sus credenciales.</p>
+                  <Link to="/" state={{ scrollTo: 'catalogo' }} className="mt-4 inline-flex h-10 items-center rounded-[11px] bg-[#1a8cff] px-5 text-sm font-semibold text-white">
+                    Ver catálogo
+                  </Link>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3.5 lg:grid-cols-3">
+                  {sortedSubs.map((sub) => {
+                    const subComboItems = comboItemsMap[sub.id] ?? [];
+                    const isCombo = subComboItems.length > 0;
+                    const isExpanded = expandedCombos.has(sub.id);
+                    const { styles } = visualFor(isCombo ? subComboItems[0]?.service_name ?? sub.service_name : sub.service_name, isCombo ? null : sub.service_id);
+                    const cardStyle = {
+                      borderColor: styles.border,
+                      background: `radial-gradient(120% 70% at 0% 0%, ${styles.accent}29, transparent 60%), linear-gradient(180deg, #0f131b, #080b12)`,
+                    };
 
-                      if (isCombo) {
-                        return (
-                          <motion.div
-                            key={sub.id}
-                            initial={{ opacity: 0, x: -10 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            className="px-4 py-4 border-b border-white/5 last:border-b-0"
-                          >
-                            <div className="relative">
-                              <div className="absolute -top-1.5 left-1.5 right-1.5 bottom-0 bg-primary/10 border border-primary/20 rounded-2xl" />
-                              <div className="relative bg-[#0d1420] border border-primary/40 rounded-2xl overflow-hidden">
-                                <div className="bg-primary/15 px-3 py-2 flex items-center justify-between">
-                                  <div className="flex items-center gap-2">
-                                    <Package className="w-3.5 h-3.5 text-primary" />
-                                    <span className="text-[10px] font-semibold tracking-wide text-primary uppercase">
-                                      Paquete · {subComboItems.length} servicios
-                                    </span>
-                                  </div>
-                                  <span className={`text-xs px-2 py-0.5 rounded-full ${statusColor(sub?.status)}`}>
-                                    {statusLabel(sub?.status)}
-                                  </span>
-                                </div>
-                                <div className="p-3">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <div className="flex items-center gap-2">
-                                      <div className="flex -space-x-2">
-                                        {subComboItems.slice(0, 4).map((item) => {
-                                          const itemAccent = getServiceAccent(item.service_name);
-                                          return (
-                                            <div
-                                              key={item.id}
-                                              className={`w-5 h-5 rounded-full border-2 border-[#0d1420] flex items-center justify-center text-[9px] font-bold ${itemAccent.avatar}`}
-                                            >
-                                              {item.service_name?.charAt(0).toUpperCase()}
-                                            </div>
-                                          );
-                                        })}
-                                      </div>
-                                      <p className="font-medium text-sm">{sub?.service_name || 'Combo'}</p>
-                                    </div>
-                                    <ExpiryBadge
-                                      nextRenewal={
-                                        sub.status === 'active' || sub.status === 'confirmed' ? sub.next_renewal : null
-                                      }
-                                    />
-                                  </div>
-                                  <p className="text-xs text-muted-foreground mb-3">
-                                    ID: VORTEX-{sub?.id?.slice(0, 8)?.toUpperCase() || 'N/A'}
-                                  </p>
-                                  <button
-                                    onClick={() =>
-                                      setExpandedCombos((prev) => {
-                                        const next = new Set(prev);
-                                        if (next.has(sub.id)) next.delete(sub.id);
-                                        else next.add(sub.id);
-                                        return next;
-                                      })
-                                    }
-                                    className="w-full text-xs px-3 py-2 rounded-xl bg-primary/10 border border-primary/25 text-primary flex items-center justify-center gap-1.5"
-                                  >
-                                    {isExpanded ? 'Ocultar servicios' : `Ver los ${subComboItems.length} servicios`}
-                                    <ChevronDown className={`w-3 h-3 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                                  </button>
-                                  {isExpanded && (
-                                    <div className="flex flex-col gap-2 mt-3">
-                                      {subComboItems.map((item) => {
-                                        const itemAccent = getServiceAccent(item.service_name);
-                                        return (
-                                          <div
-                                            key={item.id}
-                                            className={`flex items-center justify-between rounded-xl px-3 py-2 border-l-2 ${itemAccent.border} bg-black/30`}
-                                          >
-                                            <span className="text-xs text-muted-foreground font-medium">{item.service_name}</span>
-                                            <ComboCredentialButton item={item} />
-                                          </div>
-                                        );
-                                      })}
-                                      <div className="flex justify-end mt-1">
-                                        <button
-                                          onClick={() => handleRenew(sub)}
-                                          disabled={renewing === sub?.id}
-                                          className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
-                                        >
-                                          {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Añadir al carrito'}
-                                        </button>
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
+                    return (
+                      <motion.article
+                        key={sub.id}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="flex flex-col gap-3.5 rounded-[18px] border p-4"
+                        style={cardStyle}
+                      >
+                        <div className="flex items-center gap-3">
+                          {isCombo ? (
+                            <div className="flex shrink-0">
+                              {subComboItems.slice(0, 3).map((item, i) => (
+                                <span key={item.id} className={i > 0 ? '-ml-3' : ''}>
+                                  {logoTile(item.service_name, null, 44)}
+                                </span>
+                              ))}
                             </div>
-                          </motion.div>
-                        );
-                      }
+                          ) : (
+                            logoTile(sub.service_name, sub.service_id)
+                          )}
+                          <div className="min-w-0">
+                            {isCombo && (
+                              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#5aaeff]">
+                                Paquete · {subComboItems.length} servicios
+                              </p>
+                            )}
+                            <h3 className="font-display text-base font-semibold leading-tight text-white">{sub.service_name || (isCombo ? 'Combo' : 'Servicio')}</h3>
+                            <p className="mt-0.5 text-[11px] tracking-[0.04em] text-[#647086]">VORTEX-{sub.id.slice(0, 8).toUpperCase()}</p>
+                          </div>
+                          <div className="ml-auto self-start">{statusChip(sub.status)}</div>
+                        </div>
 
-                      return (
-                        <motion.div
-                          key={sub.id}
-                          initial={{ opacity: 0, x: -10 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          className={`px-4 py-4 border-b border-white/5 last:border-b-0 border-l-2 ${accent.border}`}
-                        >
-                          <div className="flex items-center justify-between mb-2">
-                            <div className="flex items-center gap-3">
-                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${accent.avatar}`}>
-                                <Package className="w-4 h-4" />
+                        {timeLeft(sub)}
+
+                        {isCombo && isExpanded && (
+                          <div className="flex flex-col gap-1.5">
+                            {subComboItems.map((item) => (
+                              <div key={item.id} className="flex items-center justify-between rounded-[10px] border border-[#1c2230] bg-black/30 px-2.5 py-1.5 text-xs text-[#98a1b3]">
+                                {item.service_name}
+                                <ComboCredentialButton item={item} />
                               </div>
-                              <div>
-                                <p className="font-medium text-sm">{sub?.service_name || 'Servicio'}</p>
-                                <p className="text-xs text-muted-foreground">
-                                  ID: VORTEX-{sub?.id?.slice(0, 8)?.toUpperCase() || 'N/A'}
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="mt-auto grid grid-cols-2 gap-2">
+                          {isCombo ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedCombos((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(sub.id)) next.delete(sub.id);
+                                  else next.add(sub.id);
+                                  return next;
+                                })
+                              }
+                              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[11px] border border-[#283042] bg-white/[0.03] text-[13px] font-semibold text-white transition-colors hover:bg-white/[0.07]"
+                            >
+                              {isExpanded ? 'Ocultar' : 'Ver servicios'}
+                              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                            </button>
+                          ) : (
+                            <CredentialService subscriptionId={sub.id} serviceName={sub.service_name} variant="card" />
+                          )}
+                          {renewButton(sub)}
+                        </div>
+                      </motion.article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeTab === 'history' && (
+            <section id="tutorial-dashboard-orders">
+              {orders.length === 0 ? (
+                <div className="rounded-[18px] border border-dashed border-[#283042] px-5 py-10 text-center text-[#98a1b3]">
+                  <ShoppingBag className="mx-auto h-8 w-8 text-[#647086]" />
+                  <p className="mt-2.5 font-display text-[17px] font-semibold text-white">Aún no hay pedidos en la tienda</p>
+                  <p className="mx-auto mt-1 max-w-md text-sm">
+                    Tus servicios activos se ven en "Mis servicios". Aquí aparecerán las compras y renovaciones que hagas desde la web.
+                  </p>
+                  <Link to="/" state={{ scrollTo: 'catalogo' }} className="mt-4 inline-flex h-10 items-center rounded-[11px] bg-[#1a8cff] px-5 text-sm font-semibold text-white">
+                    Ver catálogo
+                  </Link>
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-[18px] border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12]">
+                  <div className="divide-y divide-[#1c2230]">
+                    {(() => {
+                      const initialOrders = orders.filter((o) => !parseOrderDisplay(o).isRenewal);
+                      const renewalOrders = orders.filter((o) => parseOrderDisplay(o).isRenewal);
+
+                      const renewalsByService: Record<string, Order[]> = {};
+                      renewalOrders.forEach((o) => {
+                        const { serviceName } = parseOrderDisplay(o);
+                        if (!renewalsByService[serviceName]) renewalsByService[serviceName] = [];
+                        renewalsByService[serviceName].push(o);
+                      });
+
+                      return initialOrders.map((order) => {
+                        const { serviceName, planType, date } = parseOrderDisplay(order);
+                        const serviceRenewals = renewalsByService[serviceName] || [];
+
+                        return (
+                          <div key={order.id}>
+                            <div className="flex items-center gap-3 px-4 py-3.5">
+                              {logoTile(serviceName, null, 40)}
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold text-white">
+                                  {serviceName}
+                                  {planType && <span className="ml-1 text-xs font-normal text-[#98a1b3]">({planType})</span>}
+                                </p>
+                                <p className="mt-0.5 text-xs text-[#647086]">Compra inicial · {date}</p>
+                              </div>
+                              <div className="text-right">
+                                <p className="font-display text-sm font-bold gold-text">${Number(order.total).toFixed(2)}</p>
+                                <p className={`text-[11px] font-semibold ${statusConfig[order.status]?.className || 'text-muted-foreground'}`}>
+                                  {statusConfig[order.status]?.label || order.status}
                                 </p>
                               </div>
                             </div>
-                            <ExpiryBadge
-                              nextRenewal={
-                                sub.status === 'active' || sub.status === 'confirmed' ? sub.next_renewal : null
-                              }
-                            />
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className={`text-xs px-2 py-1 rounded-full ${statusColor(sub?.status)}`}>
-                              {statusLabel(sub?.status)}
-                            </span>
-                            <div className="flex gap-2">
-                              {sub?.id && (
-                                <CredentialService
-                                  subscriptionId={sub?.id}
-                                  serviceName={sub?.service_name}
-                                  triggerLabel="🔑 Credenciales"
-                                  variant="button"
-                                />
-                              )}
-                              {sub?.id && (
-                                <button
-                                  onClick={() => handleRenew(sub)}
-                                  disabled={renewing === sub?.id}
-                                  className="text-xs px-3 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded-lg transition-colors disabled:opacity-50"
-                                >
-                                  {renewing === sub?.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Añadir al carrito'}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </motion.div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
 
+                            {serviceRenewals.length > 0 && (
+                              <div className="border-t border-white/5 bg-white/[0.02] px-4 pb-3.5">
+                                <p className="mb-2 mt-3 flex items-center gap-1 text-xs text-[#98a1b3]">
+                                  <RefreshCw className="h-3 w-3" />
+                                  {serviceRenewals.length} {serviceRenewals.length === 1 ? 'renovación' : 'renovaciones'}
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  {serviceRenewals.map((r) => {
+                                    const { date: rDate } = parseOrderDisplay(r);
+                                    return (
+                                      <span
+                                        key={r.id}
+                                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-[#98a1b3]"
+                                      >
+                                        <RefreshCw className="h-2.5 w-2.5" />
+                                        {rDate} · ${Number(r.total).toFixed(2)}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
         </div>
       </main>
       <Footer />
