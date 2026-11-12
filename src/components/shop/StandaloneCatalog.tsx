@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
@@ -524,6 +524,43 @@ const StandaloneCatalog: React.FC = () => {
     document.getElementById('catalogo-listado')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  // Pestañas: al elegir una, se desliza la fila para que quede entera a la
+  // vista y, si el cliente ya había bajado por los productos (la fila está
+  // fija arriba en celular), vuelve al inicio del listado.
+  const tabsRowRef = useRef<HTMLDivElement>(null);
+  const pickTab = (value: string, button: HTMLButtonElement) => {
+    setCategory(value);
+    const row = tabsRowRef.current;
+    if (row) {
+      const left = button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2;
+      // Sin animación: un desplazamiento suave de la fila se corta si a la
+      // vez la página vuelve al inicio del listado.
+      row.scrollLeft = Math.max(0, left);
+    }
+    const anchor = document.getElementById('catalogo-listado');
+    if (anchor && anchor.getBoundingClientRect().top < 0) {
+      anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const sortSelect = (className: string) => (
+    <label className={`relative shrink-0 ${className}`}>
+      <span className="sr-only">Filtrar productos destacados</span>
+      <select
+        value={sortOption}
+        onChange={(e) => setSortOption(e.target.value)}
+        className="w-full appearance-none rounded-full border border-white/10 bg-white/5 px-5 py-2.5 pr-10 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+        aria-label="Filtro de catálogo por precio"
+      >
+        <option value="">Sin filtro</option>
+        <option value="Destacados">Destacados</option>
+        <option value="Menor precio">Menor precio</option>
+        <option value="Mayor precio">Mayor precio</option>
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
+    </label>
+  );
+
   const ProductCardSkeleton = () => (
     <div className="rounded-2xl p-4 border border-border bg-secondary/50 overflow-hidden">
       <div className="h-40 bg-muted rounded-xl mb-4 animate-pulse" />
@@ -653,8 +690,10 @@ const StandaloneCatalog: React.FC = () => {
 
       <section id="catalogo" className="py-10 sm:py-14 bg-transparent">
         <div className="mx-auto max-w-[1480px] px-4">
-          {/* Accesos rápidos por categoría: llevan directo a esa pestaña. */}
-          <div className="mb-10 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
+          {/* Accesos rápidos por categoría: llevan directo a esa pestaña.
+              Solo en computadora: en celular repetían las pestañas de abajo
+              y empujaban los productos casi una pantalla. */}
+          <div className="mb-10 hidden gap-3 lg:grid lg:grid-cols-6">
             {filters.filter((f) => f.value !== 'all').map((f) => {
               const Icon = categoryIcon(f.label);
               return (
@@ -707,59 +746,59 @@ const StandaloneCatalog: React.FC = () => {
             </p>
           </div>
 
-          {/* Barra de herramientas: búsqueda, pestañas con contador y orden. En
-              celular las pestañas se deslizan en una sola fila en vez de
-              apilarse en 2-3 renglones que empujaban el catálogo hacia abajo. */}
-          <div id="catalogo-listado" className="mb-6 sm:mb-8 flex scroll-mt-28 flex-col gap-3 border-b border-white/10 pb-3 lg:flex-row lg:items-center">
-            <label className="relative block lg:w-64 lg:shrink-0">
-              <span className="sr-only">Buscar servicio</span>
-              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Buscar servicio..."
-                className="w-full rounded-full border border-white/10 bg-white/5 py-2.5 pl-11 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
-            </label>
-
-            <div className="-mx-4 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0 lg:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {filters.map(f => {
-                const active = category === f.value;
-                const activeBackground = f.value === 'all' ? '#2563eb' : f.color;
-                return (
-                  <button
-                    key={f.value}
-                    type="button"
-                    onClick={() => setCategory(f.value)}
-                    className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-all whitespace-nowrap ${
-                      active
-                        ? 'text-white shadow-[0_0_20px_rgba(59,130,246,0.22)]'
-                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-                    }`}
-                    style={active ? { backgroundColor: activeBackground, borderColor: activeBackground } : undefined}
-                  >
-                    {f.label}
-                    <span className={`text-[11px] font-semibold ${active ? 'text-white/80' : 'text-slate-500'}`}>{tabCounts[f.value] ?? 0}</span>
-                  </button>
-                );
-              })}
+          {/* Barra de herramientas: búsqueda, pestañas con contador y orden.
+              Computadora: todo en una fila. Celular y tablet: búsqueda y orden
+              en una fila, y debajo las pestañas, que se deslizan de lado y
+              quedan fijas bajo la cabecera mientras se recorren los productos
+              (por eso la barra usa `contents`: las pestañas tienen que ser
+              hijas directas del contenedor del catálogo para quedar fijas). */}
+          <div id="catalogo-listado" className="scroll-mt-28" aria-hidden="true" />
+          <div className="contents lg:mb-8 lg:flex lg:flex-row lg:items-center lg:gap-3 lg:border-b lg:border-white/10 lg:pb-3">
+            <div className="mb-2 flex gap-2 lg:contents">
+              <label className="relative block min-w-0 flex-1 lg:w-64 lg:flex-none lg:shrink-0">
+                <span className="sr-only">Buscar servicio</span>
+                <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Buscar servicio..."
+                  className="w-full rounded-full border border-white/10 bg-white/5 py-2.5 pl-11 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+              </label>
+              {sortSelect('w-[42%] max-w-[180px] lg:hidden')}
             </div>
 
-            <label className="relative inline-flex w-full shrink-0 lg:w-auto lg:min-w-[10rem]">
-              <span className="sr-only">Filtrar productos destacados</span>
-              <select
-                value={sortOption}
-                onChange={(e) => setSortOption(e.target.value)}
-                className="w-full appearance-none rounded-full border border-white/10 bg-white/5 px-5 py-2.5 pr-10 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                aria-label="Filtro de catálogo por precio"
+            <div className="sticky top-[95px] z-30 -mx-4 mb-4 border-b border-white/10 bg-[rgba(4,6,11,0.94)] py-2 backdrop-blur-md min-[481px]:top-[103px] lg:static lg:mx-0 lg:mb-0 lg:min-w-0 lg:flex-1 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+              <div
+                ref={tabsRowRef}
+                className="flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] lg:px-0 [&::-webkit-scrollbar]:hidden"
               >
-                <option value="">Sin filtro</option>
-                <option value="Destacados">Destacados</option>
-                <option value="Menor precio">Menor precio</option>
-                <option value="Mayor precio">Mayor precio</option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
-            </label>
+                {filters.map(f => {
+                  const active = category === f.value;
+                  const activeBackground = f.value === 'all' ? '#2563eb' : f.color;
+                  return (
+                    <button
+                      key={f.value}
+                      type="button"
+                      onClick={(e) => pickTab(f.value, e.currentTarget)}
+                      className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-all whitespace-nowrap ${
+                        active
+                          ? 'text-white shadow-[0_0_20px_rgba(59,130,246,0.22)]'
+                          : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                      }`}
+                      style={active ? { backgroundColor: activeBackground, borderColor: activeBackground } : undefined}
+                    >
+                      {f.label}
+                      <span className={`text-[11px] font-semibold ${active ? 'text-white/80' : 'text-slate-500'}`}>{tabCounts[f.value] ?? 0}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {/* Desvanecido: indica que hay más categorías deslizando. */}
+              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#04060b] to-transparent lg:hidden" />
+            </div>
+
+            {sortSelect('hidden lg:inline-flex lg:min-w-[10rem]')}
           </div>
 
           {isGamingTopupsTab ? (
