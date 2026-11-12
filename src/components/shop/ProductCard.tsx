@@ -28,7 +28,7 @@ import { useResponsive } from '@/hooks/useResponsive';
 import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
 import { toast } from 'sonner';
 import { getDurationDaysFromLabel } from '@/lib/durationVariants';
-import { catalogCardBackground, getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import { catalogCardBackground, getServiceStyles, logoContrastFilter, priceGlowStyle } from '@/lib/serviceStyles';
 import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import { supabase } from '@/integrations/supabase/client';
 import { useComboEmailRequirementMap, useComboPasswordRequirementMap } from '@/hooks/useComboEmailRequirement';
@@ -786,13 +786,16 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
       {/* Logo grande con un resplandor del color del servicio. */}
       <div className="relative flex items-center justify-center mt-[22px] h-[84px] min-[481px]:mt-[18px] min-[481px]:h-[112px]">
+        {/* Luz suave detrás del logo: despega los logos oscuros
+            (Disney+, Max...) del fondo del mismo color. */}
+        <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[92px] w-[92px] min-[481px]:h-[120px] min-[481px]:w-[120px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.16),rgba(255,255,255,0.05)_45%,transparent_70%)]" />
         <img
           src={selected.image}
           alt={selected.name}
-          className="w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] object-contain will-change-transform"
+          className="relative w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] object-contain will-change-transform"
           style={{
             transform: `scale(${scale})`,
-            filter: `drop-shadow(0 12px 24px ${serviceStyles.accent}73)`,
+            filter: logoContrastFilter(serviceStyles.accent),
           }}
           loading="lazy"
         />
@@ -832,21 +835,23 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
               return (
                 <div
                   key={type}
-                  // flex-wrap + whitespace-nowrap: en tarjetas angostas el precio
-                  // baja entero a su propio renglón en vez de partir "1 / Pantalla"
-                  // o "Desde / $2.50" palabra por palabra.
-                  className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 rounded-full border px-3 py-1.5 text-left"
+                  // Nombre a la izquierda y precio a la derecha, siempre en la
+                  // misma fila y con el mismo alto: "desde" va encima del
+                  // precio en vez de empujarlo a otro renglón.
+                  className="grid min-h-[38px] grid-cols-[minmax(0,1fr)_auto] items-center gap-1 min-[481px]:gap-2 rounded-[14px] border px-2 min-[481px]:px-3 py-1 text-left"
                   style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(4,6,11,0.55)' }}
                 >
-                  <span className="whitespace-nowrap text-[0.6875rem] sm:text-xs text-white/85">{type}</span>
+                  <span className={`text-[11px] min-[481px]:text-xs font-medium leading-tight ${typeOutOfStock ? 'text-white/45' : 'text-white/90'}`}>{type}</span>
                   {typeOutOfStock ? (
-                    <span className="ml-auto whitespace-nowrap text-[0.625rem] sm:text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400">
+                    <span className="rounded-full border border-white/10 bg-white/5 px-1 min-[481px]:px-1.5 py-0.5 text-[8px] min-[481px]:text-[9px] font-bold uppercase leading-none tracking-[0.06em] text-slate-400">
                       Agotado
                     </span>
                   ) : (
-                    <span className="ml-auto whitespace-nowrap text-[0.6875rem] sm:text-xs font-medium" style={priceGlowStyle(serviceStyles.accent)}>
-                      {hasMultiple && <span className="mr-0.5 text-[0.625rem] opacity-70">desde</span>}
-                      {formatPrice(cheapestOfType)}
+                    <span className="flex flex-col items-end leading-none">
+                      {hasMultiple && <span className="mb-0.5 text-[8px] font-semibold uppercase tracking-[0.12em] text-white/45">desde</span>}
+                      <span className="whitespace-nowrap text-xs min-[481px]:text-[13px] font-bold" style={priceGlowStyle(serviceStyles.accent)}>
+                        {formatPrice(cheapestOfType)}
+                      </span>
                     </span>
                   )}
                 </div>
@@ -894,7 +899,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         {!allHaveAccountType && (
           <div className="flex-1">
             <p
-              className="min-h-[54px] min-[481px]:min-h-[58px] text-xs min-[481px]:text-[13px] leading-[1.5] text-[#98a1b3] [text-wrap:pretty] line-clamp-3"
+              className="h-[54px] min-[481px]:h-[57px] text-xs leading-[18px] min-[481px]:text-[13px] min-[481px]:leading-[19px] text-[#98a1b3] [text-wrap:pretty] line-clamp-3"
               title={selected.description}
             >
               {selected.description}

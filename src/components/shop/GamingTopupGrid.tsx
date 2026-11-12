@@ -4,7 +4,7 @@ import { Gamepad2, Loader2, ShoppingCart, Wallet } from 'lucide-react';
 import { useGamingProducts, type GamingProduct } from '@/hooks/useGamingProducts';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
 import { useCurrency } from '@/context/CurrencyContext';
-import { catalogCardBackground, getGamingGroupStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import { catalogCardBackground, getGamingGroupStyles, logoContrastFilter, priceGlowStyle } from '@/lib/serviceStyles';
 import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import GamingTopupDialog from './GamingTopupDialog';
 
@@ -92,12 +92,15 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
 
               {/* Sin overflow-hidden: recortaba el resplandor del logo. */}
               <div className="relative flex items-center justify-center mt-[22px] h-[84px] min-[481px]:mt-[18px] min-[481px]:h-[112px]">
+                {/* Luz suave detrás del logo: despega los logos oscuros
+                    (Disney+, Max...) del fondo del mismo color. */}
+                <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[92px] w-[92px] min-[481px]:h-[120px] min-[481px]:w-[120px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.16),rgba(255,255,255,0.05)_45%,transparent_70%)]" />
                 {logo ? (
                   <img
                     src={logo}
                     alt={group.gameName}
-                    className="w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] object-contain"
-                    style={{ transform: `scale(${logoScale})`, filter: `drop-shadow(0 12px 24px ${serviceStyles.accent}73)` }}
+                    className="relative w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] object-contain"
+                    style={{ transform: `scale(${logoScale})`, filter: logoContrastFilter(serviceStyles.accent) }}
                     loading="lazy"
                   />
                 ) : (
@@ -126,7 +129,7 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
                 </div>
 
                 <div className="flex-1">
-                  <p className="min-h-[54px] min-[481px]:min-h-[58px] text-xs min-[481px]:text-[13px] leading-[1.5] text-[#98a1b3] [text-wrap:pretty] line-clamp-3">
+                  <p className="h-[54px] min-[481px]:h-[57px] text-xs leading-[18px] min-[481px]:text-[13px] min-[481px]:leading-[19px] text-[#98a1b3] [text-wrap:pretty] line-clamp-3">
                     {description}
                   </p>
                 </div>

@@ -84,6 +84,12 @@ const ensureReadableAccent = (hex: string) => {
  * degradado del servicio con un brillo de su color de acento que baja desde
  * arriba. `accent` siempre es hex de 6 dígitos (ver ensureReadableAccent),
  * por eso se le puede concatenar el alfa. */
+/** Filtro de los logos: un contorno claro muy fino y un halo blanco
+ * suave para que los logos oscuros resalten sobre el fondo del mismo
+ * color, más el resplandor del color del servicio debajo. */
+export const logoContrastFilter = (accent: string) =>
+  `drop-shadow(0 0 1px rgba(255,255,255,0.5)) drop-shadow(0 0 10px rgba(255,255,255,0.22)) drop-shadow(0 12px 24px ${accent}73)`;
+
 export const catalogCardBackground = (styles: ServiceStyles) =>
   `radial-gradient(130% 60% at 50% 0%, ${styles.accent}59, transparent 70%), ${styles.background}`;
 
