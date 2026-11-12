@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Zap, Download } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ManualSubscriptionModal } from './ManualSubscriptionModal';
 import { EditSubscriptionModal } from './EditSubscriptionModal';
@@ -29,8 +30,27 @@ import type { ServiceRowData } from '@/types/serviceRowData';
 export default function AdminSubscriptionsNew() {
   const [approvingSubIds, setApprovingSubIds] = useState<Set<string>>(new Set());
   const deletingSubIdsRef = useRef<Set<string>>(new Set());
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'pending' | 'dueSoon' | 'expired' | 'cancelled' | 'waitingReplacement'>('all');
+  // Atajos desde el inicio y la cabecera del panel: ?q= (buscador),
+  // ?filtro=vence (vencen pronto) y ?nueva=1 (crear suscripción manual).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
+  const [filter, setFilter] = useState<'all' | 'pending' | 'dueSoon' | 'expired' | 'cancelled' | 'waitingReplacement'>(() =>
+    searchParams.get('filtro') === 'vence' ? 'dueSoon' : searchParams.get('filtro') === 'pagos' ? 'pending' : 'all',
+  );
+  useEffect(() => {
+    const q = searchParams.get('q');
+    if (q !== null) setSearch(q);
+    const f = searchParams.get('filtro');
+    if (f === 'vence') setFilter('dueSoon');
+    if (f === 'pagos') setFilter('pending');
+    if (searchParams.get('nueva') === '1') {
+      setShowManualModal(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('nueva');
+      setSearchParams(next, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
   const [pendingRenewalScope, setPendingRenewalScope] = useState<'all' | 'renewals'>('all');
   const MANUAL_MODAL_KEY = 'admin_manual_subscription_modal_open_v1';
   const [showManualModal, setShowManualModal] = useState<boolean>(() => {

@@ -12,21 +12,14 @@ import {
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useCurrency } from '@/context/CurrencyContext';
-import { useSalesData, isApprovedSalesStatus } from '@/hooks/sales/useSalesData';
-import { useMonthlyMetrics, getPeriodRange } from '@/hooks/sales/useMonthlyMetrics';
+import { isApprovedSalesStatus } from '@/hooks/sales/useSalesData';
+import { getPeriodRange } from '@/hooks/sales/useMonthlyMetrics';
 import { useWeeklyTrend, DAYS, getCurrentWeekRange, getWeekDayLabel } from '@/hooks/sales/useWeeklyTrend';
-import { useGamingSalesData } from '@/hooks/sales/useGamingSalesData';
 import { RecentSubscriptionsTable } from './sales/RecentSubscriptionsTable';
+import { useBusinessSummary } from '@/hooks/sales/useBusinessSummary';
 import type { SalesSubscription } from '@/hooks/sales/useSalesData';
-import { getProviderCost as getProviderCostUtil } from '@/lib/sales/salesCostUtils';
-import { getSubscriptionValue as getSubscriptionValueUtil } from '@/lib/sales/salesRevenueUtils';
 import { getServiceStyles } from '@/lib/serviceStyles';
 import { MetricTile } from './MetricTile';
-import {
-  computeBusinessProfit,
-  getActiveProviderCostTotal,
-  sumGamingEntriesInRange,
-} from '../../../supabase/functions/_shared/profitCore';
 
 function getServiceInitials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -36,66 +29,26 @@ function getServiceInitials(name: string) {
 }
 
 export function SalesSection() {
-  const salesData = useSalesData();
+  // Cálculos compartidos con el inicio del panel (OverviewSection): una sola
+  // fuente para ingresos, costos, ganancia, top 3 y ventas recientes.
+  const {
+    salesData,
+    getProviderCost,
+    getSubscriptionValue,
+    activeProviderCostsCount,
+    monthlyMetrics,
+    gamingPeriodTotals,
+    totalRevenue,
+    totalProviderCost,
+    totalProfit,
+    totalMargin,
+    top3Services,
+    recentSubscriptions,
+    gamingSales,
+  } = useBusinessSummary();
   const { convertToVES } = useCurrency();
   const [exporting, setExporting] = useState(false);
-
-  const getProviderCost = useCallback(
-    (subscription: SalesSubscription & { service_id?: string | null }): number | null => getProviderCostUtil(
-      subscription,
-      salesData.providerCosts,
-      salesData.decryptedEmailById,
-      salesData.comboItems,
-      salesData.serviceNameById,
-    ),
-    [
-      salesData.providerCosts,
-      salesData.decryptedEmailById,
-      salesData.comboItems,
-      salesData.serviceNameById,
-    ]
-  );
-
-  const providerCostTotal = useMemo(
-    () => getActiveProviderCostTotal(salesData.providerCosts),
-    [salesData.providerCosts]
-  );
-
-  const activeProviderCostsCount = useMemo(
-    () => salesData.providerCosts.filter((c) => c.is_active).length,
-    [salesData.providerCosts]
-  );
-
-  const getSubscriptionValue = useCallback(
-    (subscription: SalesSubscription & { service_id?: string | null }): number => getSubscriptionValueUtil(
-      subscription,
-      salesData.servicePricesById,
-      salesData.servicePrices,
-      salesData.resellerPriceMap,
-    ),
-    [salesData.servicePricesById, salesData.servicePrices, salesData.resellerPriceMap]
-  );
-
-  const monthlyMetrics = useMonthlyMetrics(salesData.subscriptions, getSubscriptionValue, providerCostTotal);
   const weeklyTrend = useWeeklyTrend(salesData.subscriptions, getSubscriptionValue, getProviderCost);
-  const gamingSales = useGamingSalesData();
-
-  // Gaming son ventas puntuales (recargas/gift cards), así que sí importa en
-  // qué fecha se hicieron: solo cuentan las del mes seleccionado, a
-  // diferencia de suscripciones (ver comentario de abajo).
-  const gamingPeriodTotals = useMemo(() => {
-    const { startDate, endDate } = getPeriodRange(monthlyMetrics.selectedMonth);
-    return sumGamingEntriesInRange(gamingSales.entries, startDate, endDate);
-  }, [gamingSales.entries, monthlyMetrics.selectedMonth]);
-
-  // Ganancia real de TODO el negocio (ver computeBusinessProfit). La misma
-  // fórmula la expone la Edge Function profit-api para la billetera web.
-  const {
-    revenue: totalRevenue,
-    providerCost: totalProviderCost,
-    profit: totalProfit,
-    margin: totalMargin,
-  } = computeBusinessProfit(monthlyMetrics.periodMetrics, gamingPeriodTotals);
 
   // Suma las ventas gaming (por fecha del pedido) a la tendencia semanal de
   // streaming, para que la gráfica también refleje todo el negocio.
@@ -172,46 +125,6 @@ export function SalesSection() {
       supabase.removeChannel(channel);
     };
   }, [salesData.fetchSubscriptionsAndPrices, salesData.markUpdated]);
-
-  const top3Services = useMemo(() => {
-    const { startDate, endDate } = getPeriodRange(monthlyMetrics.selectedMonth);
-    const periodSubs = salesData.subscriptions.filter((sub) => {
-      const created = new Date(sub.created_at);
-      return created >= startDate && created < endDate;
-    });
-    if (periodSubs.length === 0) return [];
-
-    const map: Record<string, {
-      count: number; revenue: number; profit: number
-    }> = {};
-
-    periodSubs.forEach((sub) => {
-      const price = getSubscriptionValue(sub as any);
-      const cost = getProviderCost(sub as any);
-
-      if (!map[sub.service_name]) {
-        map[sub.service_name] = { count: 0, revenue: 0, profit: 0 };
-      }
-      map[sub.service_name].count += 1;
-      map[sub.service_name].revenue += price;
-      // Ventas sin costo clasificado no suman a la ganancia — sumar 0 la
-      // inflaría como si el costo real fuera cero en vez de desconocido.
-      if (cost !== null) {
-        map[sub.service_name].profit += price - cost;
-      }
-    });
-
-    return Object.entries(map)
-      .sort((a, b) => b[1].profit - a[1].profit)
-      .slice(0, 3)
-      .map(([name, data]) => ({ name, ...data }));
-  }, [salesData.subscriptions, monthlyMetrics.selectedMonth, getSubscriptionValue, getProviderCost]);
-
-  const recentSubscriptions = useMemo(() => {
-    return [...salesData.subscriptions]
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .slice(0, 5);
-  }, [salesData.subscriptions]);
 
   const costSharePercent = useMemo(() => {
     if (totalRevenue <= 0) return 0;

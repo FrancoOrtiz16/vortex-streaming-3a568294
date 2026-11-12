@@ -1,17 +1,22 @@
-import { Home, BarChart3, CalendarClock, CreditCard, Gamepad2 } from 'lucide-react';
+import { Home, BarChart3, CalendarClock, Gamepad2, Menu } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
+import { useSidebar } from '@/components/ui/sidebar';
 import { useAdminPendingCounts } from '@/hooks/admin/useAdminPendingCounts';
 
+// Lo que más se usa en el día a día; el resto está en "Más" (el menú
+// lateral completo). Antes "Pagos" llevaba a la configuración de métodos de
+// pago aunque mostraba el contador de pagos por aprobar (que se revisan en
+// Suscripciones).
 const DESTINATIONS = [
   { title: 'Inicio', url: '/admin-access/overview', icon: Home },
-  { title: 'Ventas', url: '/admin-access/sales', icon: BarChart3 },
   { title: 'Suscripciones', url: '/admin-access/subscriptions', icon: CalendarClock, badgeKey: 'subscriptionsDueSoon' as const },
-  { title: 'Pagos', url: '/admin-access/payments', icon: CreditCard, badgeKey: 'paymentsToApprove' as const },
   { title: 'Gaming', url: '/admin-access/gaming-orders', icon: Gamepad2, badgeKey: 'gamingOrdersPending' as const },
+  { title: 'Ventas', url: '/admin-access/sales', icon: BarChart3 },
 ];
 
 export function AdminBottomNav() {
   const pendingCounts = useAdminPendingCounts();
+  const { setOpenMobile } = useSidebar();
 
   return (
     <nav className="admin-bottom-nav">
@@ -25,6 +30,10 @@ export function AdminBottomNav() {
           </NavLink>
         );
       })}
+      <button type="button" onClick={() => setOpenMobile(true)}>
+        <Menu className="w-[18px] h-[18px]" />
+        <span>Más</span>
+      </button>
     </nav>
   );
 }

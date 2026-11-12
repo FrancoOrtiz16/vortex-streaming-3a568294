@@ -1,7 +1,7 @@
   import { useEffect, useState, type CSSProperties } from 'react';
   import { useSEO } from '@/hooks/useSEO';
   import { motion } from 'framer-motion';
-  import { Shield, Lock, AlertTriangle, Search } from 'lucide-react';
+  import { Shield, Lock, AlertTriangle, Search, ExternalLink } from 'lucide-react';
   import { useNavigate, useLocation, Routes, Route, Navigate } from 'react-router-dom';
   import { useAuth } from '@/hooks/useAuth';
   import { supabase } from '@/integrations/supabase/client';
@@ -50,7 +50,7 @@
     '/admin-access/subscriptions': { title: 'Suscripciones', subtitle: 'Controlar renovaciones y vencimientos', primaryAction: 'Nueva suscripción' },
     '/admin-access/sales': { title: 'Ventas', subtitle: 'Monitorizar ingresos y pedidos', primaryAction: 'Actualizar datos' },
     '/admin-access/reseller-ranking': { title: 'Ranking de Resellers', subtitle: 'Top 3 del mes por ventas nuevas', primaryAction: 'Actualizar' },
-    '/admin-access/payments': { title: 'Pagos', subtitle: 'Configurar canales de pago', primaryAction: 'Nuevo método' },
+    '/admin-access/payments': { title: 'Métodos de pago', subtitle: 'Configurar canales de pago', primaryAction: 'Nuevo método' },
     '/admin-access/promo-codes': { title: 'Códigos Promocionales', subtitle: 'Códigos de referido con descuento y crédito acumulado', primaryAction: 'Nuevo código' },
     '/admin-access/bundle-promotions': { title: 'Promociones', subtitle: 'Rebajas por tiempo limitado y ofertas de complemento', primaryAction: 'Nueva promoción' },
     '/admin-access/provider-costs': { title: 'Costos de Proveedor', subtitle: 'Registra lo que pagas al proveedor por cada servicio', primaryAction: 'Nuevo costo' },
@@ -189,20 +189,35 @@
                   <div className="subtitle hidden sm:block">{pageConfig.subtitle}</div>
                 </div>
               </div>
-              <div className="admin-search hidden md:flex">
+              {/* Busca en Suscripciones (cliente, correo, servicio o ID). Antes
+                  este campo no hacía nada. */}
+              <form
+                className="admin-search hidden md:flex"
+                role="search"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const q = new FormData(e.currentTarget).get('q')?.toString().trim() ?? '';
+                  navigate(`/admin-access/subscriptions${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+                }}
+              >
                 <Search className="w-3.5 h-3.5 text-white/30 shrink-0" />
-                <input type="text" placeholder="Buscar en todo el panel" />
-              </div>
+                <input type="search" name="q" placeholder="Buscar cliente, correo, servicio o ID…" aria-label="Buscar en suscripciones" />
+              </form>
               <div className="right">
                 <div className="hidden sm:flex" style={{ alignItems: 'center', gap: 8 }}>
                   <div className={`w-1.5 h-1.5 rounded-full ${'bg-green-500'}`} />
                   <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>Sincronizado</span>
                 </div>
+                <a href="/" className="admin-store-link hidden sm:inline-flex" title="Ver la tienda">
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Ver tienda
+                </a>
                 <UserMenu />
               </div>
             </header>
             <main className="admin-main">
-              <AdminAlertsBanner counts={pendingCounts} />
+              {/* En el inicio los pendientes ya están en "Para hacer hoy". */}
+              {pageKey !== '/admin-access/overview' && <AdminAlertsBanner counts={pendingCounts} />}
               <Routes>
                 <Route index element={<Navigate to="overview" replace />} />
                <Route path="overview" element={<OverviewSection />} />

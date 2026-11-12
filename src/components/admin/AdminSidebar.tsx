@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, Warehouse, Layers, Activity, ShoppingCart, Store, Ticket, Hash, Trophy, Home, Trash2, type LucideIcon } from 'lucide-react';
+import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, Warehouse, Layers, Activity, ShoppingCart, Store, Ticket, Hash, Trophy, Home, Trash2, ExternalLink, type LucideIcon } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -28,53 +28,61 @@ interface SidebarNavItem {
   badgeRequiresAction?: boolean;
 }
 
+// Agrupado por uso: lo del día a día arriba, lo que se configura de vez en
+// cuando abajo. "Métodos de pago" es la configuración de canales (los pagos
+// por aprobar se revisan en Suscripciones).
 const sidebarSections: Array<{ label: string; items: SidebarNavItem[] }> = [
   {
-    label: 'General',
+    label: 'Día a día',
     items: [
       { title: 'Inicio', url: '/admin-access/overview', icon: Home },
-      { title: 'Ventas', url: '/admin-access/sales', icon: BarChart3 },
-      { title: 'Ranking de Resellers', url: '/admin-access/reseller-ranking', icon: Trophy },
       { title: 'Suscripciones', url: '/admin-access/subscriptions', icon: CalendarClock, badgeKey: 'subscriptionsDueSoon', badgeRequiresAction: true },
+      { title: 'Pedidos gaming', url: '/admin-access/gaming-orders', icon: ClipboardList, badgeKey: 'gamingOrdersPending', badgeRequiresAction: true },
       { title: 'Usuarios', url: '/admin-access/users', icon: Users },
-      { title: 'Comentarios', url: '/admin-access/reviews', icon: MessageSquareText, badgeKey: 'pendingReviews' },
-      { title: 'Códigos Promocionales', url: '/admin-access/promo-codes', icon: Ticket },
-      { title: 'Promociones', url: '/admin-access/bundle-promotions', icon: BadgePercent },
+      { title: 'Referencias de compra', url: '/admin-access/purchase-references', icon: Hash },
     ],
   },
   {
-    label: 'Catálogo',
+    label: 'Negocio',
+    items: [
+      { title: 'Ventas', url: '/admin-access/sales', icon: BarChart3 },
+      { title: 'Ranking de resellers', url: '/admin-access/reseller-ranking', icon: Trophy },
+      { title: 'Carritos abandonados', url: '/admin-access/abandoned-carts', icon: ShoppingCart, badgeKey: 'abandonedCarts' },
+      { title: 'Actividad', url: '/admin-access/activity', icon: Activity },
+    ],
+  },
+  {
+    label: 'Catálogo y precios',
     items: [
       { title: 'Inventario', url: '/admin-access/inventory', icon: Boxes },
       { title: 'Categorías', url: '/admin-access/categories', icon: Tag },
-      { title: 'Proveedores', url: '/admin-access/providers', icon: Store },
-      { title: 'Costos de Proveedor', url: '/admin-access/provider-costs', icon: DollarSign, badgeKey: 'inactiveProviderCosts' },
       { title: 'Stock', url: '/admin-access/stock', icon: Warehouse },
-      { title: 'Stock de Combos', url: '/admin-access/combo-stock', icon: Layers },
-      { title: 'Precios de Revendedores', url: '/admin-access/reseller-pricing', icon: BadgePercent },
-      { title: 'Pagos', url: '/admin-access/payments', icon: CreditCard, badgeKey: 'paymentsToApprove', badgeRequiresAction: true },
-    ],
-  },
-  {
-    label: 'Analítica',
-    items: [
-      { title: 'Actividad', url: '/admin-access/activity', icon: Activity },
-      { title: 'Carritos Abandonados', url: '/admin-access/abandoned-carts', icon: ShoppingCart, badgeKey: 'abandonedCarts' },
-      { title: 'Referencias de Compra', url: '/admin-access/purchase-references', icon: Hash },
+      { title: 'Stock de combos', url: '/admin-access/combo-stock', icon: Layers },
+      { title: 'Proveedores', url: '/admin-access/providers', icon: Store },
+      { title: 'Costos de proveedor', url: '/admin-access/provider-costs', icon: DollarSign, badgeKey: 'inactiveProviderCosts' },
+      { title: 'Precios de resellers', url: '/admin-access/reseller-pricing', icon: BadgePercent },
     ],
   },
   {
     label: 'Gaming',
     items: [
-      { title: 'Catálogo Gaming', url: '/admin-access/gaming-inventory', icon: Gamepad2 },
-      { title: 'Pedidos Gaming', url: '/admin-access/gaming-orders', icon: ClipboardList, badgeKey: 'gamingOrdersPending', badgeRequiresAction: true },
-      { title: 'Costos Gaming', url: '/admin-access/gaming-provider-costs', icon: DollarSign },
-      { title: 'Precios Gaming', url: '/admin-access/gaming-reseller-pricing', icon: BadgePercent },
+      { title: 'Catálogo gaming', url: '/admin-access/gaming-inventory', icon: Gamepad2 },
+      { title: 'Costos gaming', url: '/admin-access/gaming-provider-costs', icon: DollarSign },
+      { title: 'Precios gaming', url: '/admin-access/gaming-reseller-pricing', icon: BadgePercent },
+    ],
+  },
+  {
+    label: 'Marketing',
+    items: [
+      { title: 'Promociones', url: '/admin-access/bundle-promotions', icon: BadgePercent },
+      { title: 'Códigos promocionales', url: '/admin-access/promo-codes', icon: Ticket },
+      { title: 'Comentarios', url: '/admin-access/reviews', icon: MessageSquareText, badgeKey: 'pendingReviews' },
     ],
   },
   {
     label: 'Sistema',
     items: [
+      { title: 'Métodos de pago', url: '/admin-access/payments', icon: CreditCard },
       { title: 'Ajustes', url: '/admin-access/settings', icon: Settings },
       { title: 'Papelera', url: '/admin-access/deleted-records', icon: Trash2 },
     ],
@@ -163,13 +171,17 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
       </SidebarContent>
 
       <SidebarFooter className="footer">
+        <a href="/" className="nav-item" title="Ver la tienda">
+          <ExternalLink className="w-4 h-4 shrink-0" />
+          {!collapsed && <span className="flex-1 min-w-0 truncate">Ver la tienda</span>}
+        </a>
         <div className="footer-user">
           <div className="avatar">{initials}</div>
           {!collapsed && <div className="username">{userName}</div>}
         </div>
         <button type="button" onClick={onSignOut} className="nav-item footer-logout">
           <LogOut className="w-4 h-4 shrink-0" />
-          {!collapsed && <span className="flex-1 min-w-0 truncate">Cerrar Sesión</span>}
+          {!collapsed && <span className="flex-1 min-w-0 truncate">Cerrar sesión</span>}
         </button>
       </SidebarFooter>
     </Sidebar>
