@@ -96,7 +96,7 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
                   <img
                     src={logo}
                     alt={group.gameName}
-                    className="w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] rounded-[20px] object-contain"
+                    className="w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] object-contain"
                     style={{ transform: `scale(${logoScale})`, filter: `drop-shadow(0 12px 24px ${serviceStyles.accent}73)` }}
                     loading="lazy"
                   />

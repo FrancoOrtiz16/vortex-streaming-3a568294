@@ -8,6 +8,7 @@ import { usePublicStoreStats } from '@/hooks/usePublicStoreStats';
 import { useCurrency } from '@/context/CurrencyContext';
 import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import PromoCountdownBadge from '@/components/shop/PromoCountdownBadge';
+import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
 import { isPromoSaving, promoDiscountPercent } from '@/lib/servicePricePromotions';
 
 const Stat = ({ value, label }: { value: string; label: string }) => (
@@ -197,7 +198,7 @@ const HeroSection = () => {
               Perfiles, combos y recargas con precio en dólares y su equivalente en bolívares del día. Pagas por tu canal de siempre, subes el comprobante y nosotros la verificación.
             </p>
 
-            <div className="cta-row mb-6 sm:mb-8">
+            <div className="cta-row items-center mb-6 sm:mb-8">
               <button
                 type="button"
                 onClick={() => handleNavScroll('catalogo')}
@@ -214,6 +215,9 @@ const HeroSection = () => {
               >
                 Cómo funciona
               </button>
+
+              {/* Opiniones verificadas, al lado de "Cómo funciona". */}
+              <TestimonialsSection />
             </div>
 
             <div className="proof">

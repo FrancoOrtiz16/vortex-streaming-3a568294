@@ -789,7 +789,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         <img
           src={selected.image}
           alt={selected.name}
-          className="w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] rounded-[20px] object-contain will-change-transform"
+          className="w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] object-contain will-change-transform"
           style={{
             transform: `scale(${scale})`,
             filter: `drop-shadow(0 12px 24px ${serviceStyles.accent}73)`,

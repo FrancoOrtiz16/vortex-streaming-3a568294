@@ -8,7 +8,6 @@ import CatalogVault from '@/components/catalog/CatalogVault';
 import Features from '@/components/Features';
 import CombosSection from '@/components/CombosSection';
 import HowItWorksSection from '@/components/HowItWorksSection';
-import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
 import FaqSection from '@/components/FaqSection';
 import Footer from '@/components/Footer';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
@@ -67,7 +66,6 @@ const ResellerDemoPage = () => {
             <CombosSection />
             <Features />
             <HowItWorksSection />
-            <TestimonialsSection />
             <FaqSection />
           </main>
 
