@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Trash2, ArrowLeft, ShoppingBag, Minus, Plus, Info, Clock, KeyRound } from 'lucide-react';
+import { Trash2, ArrowLeft, ShoppingBag, Info, Clock, KeyRound } from 'lucide-react';
 import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
 import Header from '@/components/Header';
@@ -10,16 +9,14 @@ import CheckoutDialog from '@/components/shop/CheckoutDialog';
 import { CheckoutErrorBoundary } from '@/components/shop/CheckoutErrorBoundary';
 import { toast } from 'sonner';
 import { useSEO } from '@/hooks/useSEO';
-import { getPlanBadge, useCartLineActions } from '@/hooks/shop/useCartLineActions';
+import { useCartLineActions } from '@/hooks/shop/useCartLineActions';
+import CartLineItem from '@/components/shop/CartLineItem';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 import { OwnerCreditOfferModal } from '@/components/shop/OwnerCreditOfferModal';
-import { PlanDurationSelector } from '@/components/shop/PlanDurationSelector';
-import ServiceLogo from '@/components/shop/ServiceLogo';
-import { getServiceStyles } from '@/lib/serviceStyles';
 
 const CartPage = () => {
-  const { items, count, subtotal, discountBreakdown, gamingCommission, total, removeItem, clear, ownerCreditPercentage, ownerCreditEffectivePercentage, ownerCreditHasBenefit, ownerCreditDecision, isCartReseller, hasBundlePromo, applyOwnerCredit, deferOwnerCredit } = useCart();
+  const { items, count, subtotal, discountBreakdown, gamingCommission, total, clear, ownerCreditPercentage, ownerCreditEffectivePercentage, ownerCreditHasBenefit, ownerCreditDecision, isCartReseller, hasBundlePromo, applyOwnerCredit, deferOwnerCredit } = useCart();
   const { formatMoney, rate, convertToVES } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const { decrement, increment, blocked: blockedStock, closeModal: closeStockLimitModal } = useCartLineActions();
@@ -120,105 +117,15 @@ const CartPage = () => {
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
               <div className="space-y-3">
-                {items.map((item, i) => {
-                  const lineTotal = item.product.price * item.quantity;
-                  const key = item.product.cart_key || item.product.id;
-                  return (
-                    <motion.div
-                      key={key}
-                      initial={{ opacity: 0, x: -20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: i * 0.05 }}
-                      className="glass rounded-xl p-4 flex flex-col gap-4 lg:flex-row lg:items-center"
-                    >
-                      <div className="flex items-center gap-4 flex-1 min-w-0">
-                        <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 overflow-hidden bg-secondary/60 border border-border p-1.5">
-                          <ServiceLogo
-                            src={item.product.image || '/logo192.png'}
-                            alt={item.product.name}
-                            accent={getServiceStyles(item.product.name).accent}
-                            className="w-full h-full object-contain"
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className="font-display font-semibold text-sm truncate">{item.product.name}</h3>
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                            {item.product.renewal ? (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-primary/10 text-primary border border-primary/20">
-                                Renovación
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-secondary/60 text-muted-foreground border border-border">
-                                {getPlanBadge(item.product.category, item.product.duration_days ?? 30)}
-                              </span>
-                            )}
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-secondary/60 text-muted-foreground border border-border flex items-center gap-1">
-                              <Clock className="w-2.5 h-2.5" />
-                              20-30 min
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-secondary/60 text-muted-foreground border border-border">
-                              {formatMoney(item.product.price, 'USD')} c/u
-                            </span>
-                          </div>
-                          {item.product.renewal && (
-                            <p className="text-[11px] text-primary mt-1">
-                              Renovando servicio: {item.product.unique_service_id || item.product.subscription_id}
-                            </p>
-                          )}
-                          {/* Recargas gaming no tienen duración, y el producto en
-                              oferta de una promoción de complemento se lleva
-                              con descuento solo en su plan. */}
-                          {(item.product.renewal || (item.product.product_type !== 'gaming_topup' && !item.product.bundle_promo_id)) && (
-                            <PlanDurationSelector
-                              product={item.product}
-                              formatPrice={(usd) => formatMoney(usd, 'USD')}
-                            />
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-4 justify-between lg:justify-end">
-                        {!item.product.renewal && (
-                          <div className="flex items-center rounded-lg border border-border overflow-hidden">
-                            <button
-                              onClick={() => decrement(item)}
-                              disabled={item.quantity <= 1}
-                              aria-label={`Quitar una unidad de ${item.product.name}`}
-                              className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-                            <span className="w-8 text-center text-xs font-semibold">{item.quantity}</span>
-                            <button
-                              onClick={() => increment(item)}
-                              aria-label={`Agregar una unidad de ${item.product.name}`}
-                              className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                          </div>
-                        )}
-
-                        <div className="text-right whitespace-nowrap">
-                          <div className="font-display font-bold gold-text text-sm">
-                            {formatMoney(lineTotal, 'USD')}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {formatMoney(convertToVES(lineTotal), 'VES')}
-                          </div>
-                        </div>
-
-                        <button
-                          onClick={() => removeItem(key)}
-                          aria-label={`Eliminar ${item.product.name} del carrito`}
-                          className="p-2 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </motion.div>
-                  );
-                })}
+                {items.map((item, i) => (
+                  <CartLineItem
+                    key={item.product.cart_key || item.product.id}
+                    item={item}
+                    index={i}
+                    onDecrement={() => decrement(item)}
+                    onIncrement={() => increment(item)}
+                  />
+                ))}
 
                 <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 flex items-start gap-2.5 text-xs text-muted-foreground">
                   <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
