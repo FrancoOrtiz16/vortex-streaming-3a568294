@@ -35,9 +35,11 @@ const getMethodRank = (method: PaymentMethod) => {
 interface Props {
   selectedId: string | null;
   onSelect: (method: PaymentMethod) => void;
+  /** Carrito lateral: una sola columna y filas un poco más bajas. */
+  compact?: boolean;
 }
 
-const PaymentMethods = ({ selectedId, onSelect }: Props) => {
+const PaymentMethods = ({ selectedId, onSelect, compact = false }: Props) => {
   const [methods, setMethods] = useState<PaymentMethod[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +117,7 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+    <div className={compact ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-1 sm:grid-cols-2 gap-2.5'}>
       {methods.map((m, i) => (
         <motion.button
           key={m.id}
@@ -123,7 +125,7 @@ const PaymentMethods = ({ selectedId, onSelect }: Props) => {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.05 }}
           onClick={() => onSelect(m)}
-          className={`rounded-xl border p-3 text-left transition-all duration-200 flex items-center gap-2.5 group ${
+          className={`rounded-xl border text-left transition-all duration-200 flex items-center gap-2.5 group ${compact ? 'px-3 py-2.5' : 'p-3'} ${
             selectedId === m.id
               ? 'bg-primary/10 border-primary'
               : 'bg-secondary/30 border-border hover:border-primary/40 hover:bg-secondary/50'

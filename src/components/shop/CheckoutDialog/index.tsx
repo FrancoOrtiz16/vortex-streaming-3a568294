@@ -40,9 +40,13 @@ import { openWhatsApp } from '@/lib/whatsappChooser';
 interface CheckoutDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** 'dialog' (por defecto): ventana flotante, como en /cart.
+   * 'inline': el mismo checkout dentro del carrito lateral (CartDrawer),
+   * sin ventana; el panel se encarga de la cabecera y de volver atrás. */
+  variant?: 'dialog' | 'inline';
 }
 
-const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
+const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDialogProps) => {
   const { user, isAdmin } = useAuth();
   const { items, count, streamingCount, total, discount, discountBreakdown, discountSettings, clear, removeItem, setQuantity, refreshPrices, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
@@ -390,6 +394,325 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
     { key: 'confirmacion', label: 'Confirmación' },
   ];
   const activeStepIndex = selectedMethod ? 1 : 0;
+  const inline = variant === 'inline';
+
+  const goToAuth = (register = false) => {
+    onOpenChange(false);
+    navigate('/auth', { state: register ? { from: '/cart', register: true } : { from: '/cart' } });
+  };
+
+  const loginView = (
+    <div className="py-8 px-6 flex flex-col items-center gap-4 text-center">
+      <svg className="w-12 h-12 text-primary" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+        <path d="M12 15a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" fill="currentColor" />
+        <path d="M7 10V8a5 5 0 1110 0v2h1a1 1 0 011 1v8a1 1 0 01-1 1H6a1 1 0 01-1-1v-8a1 1 0 011-1h1zm2 0h6V8a3 3 0 10-6 0v2z" fill="currentColor" />
+      </svg>
+      <h2 className="font-display text-lg">Inicia sesión para continuar</h2>
+      <p className="text-sm text-muted-foreground">Necesitas una cuenta para completar tu compra.</p>
+
+      <div className="w-full flex gap-3 mt-2">
+        <button
+          onClick={() => goToAuth()}
+          className="flex-1 py-3 rounded-xl font-semibold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+        >
+          Iniciar sesión
+        </button>
+        <button
+          onClick={() => goToAuth(true)}
+          className="flex-1 py-3 rounded-xl font-semibold text-sm border border-border text-foreground bg-transparent hover:bg-secondary/5 transition-colors"
+        >
+          Crear cuenta
+        </button>
+      </div>
+    </div>
+  );
+
+  const stepsBar = (
+    <div className="flex items-center">
+      {STEPS.map((step, idx) => {
+        const status = idx < activeStepIndex ? 'done' : idx === activeStepIndex ? 'active' : 'upcoming';
+        return (
+          <div key={step.key} className={`flex items-center ${idx < STEPS.length - 1 ? 'flex-1' : ''}`}>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div
+                className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                  status === 'done'
+                    ? 'bg-emerald-500 text-white'
+                    : status === 'active'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-secondary border border-border text-muted-foreground'
+                }`}
+              >
+                {status === 'done' ? <Check className="w-3 h-3" /> : idx + 1}
+              </div>
+              <span
+                className={`text-[10px] sm:text-xs font-medium whitespace-nowrap ${
+                  status === 'upcoming' ? 'text-muted-foreground' : 'text-foreground'
+                }`}
+              >
+                {step.label}
+              </span>
+            </div>
+            {idx < STEPS.length - 1 && (
+              <div className={`h-px flex-1 mx-2 ${status === 'done' ? 'bg-emerald-500/50' : 'bg-border'}`} />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  const receiptUpload = (
+    <div>
+      <p className={`font-medium mb-2 ${inline ? 'text-[11px] uppercase tracking-[0.12em] text-[#98a1b3]' : 'text-xs'}`}>Comprobante</p>
+      {receiptPreview ? (
+        <div className="relative">
+          <img src={receiptPreview} alt="Comprobante" className={`w-full object-cover rounded-xl ${inline ? 'h-32' : 'h-28'}`} />
+          {uploading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-background/60 rounded-xl">
+              <Loader2 className="w-5 h-5 animate-spin text-primary" />
+            </div>
+          )}
+          {receiptUrl && (
+            <div className="absolute top-2 right-2 bg-emerald-500 rounded-full p-1">
+              <CheckCircle className="w-3 h-3 text-white" />
+            </div>
+          )}
+          {inline && !uploading && (
+            // En el carrito lateral se puede cambiar la imagen sin volver a
+            // elegir el método de pago.
+            <label className="absolute bottom-2 right-2 cursor-pointer rounded-lg border border-white/15 bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur hover:bg-black/75">
+              Cambiar
+              <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+            </label>
+          )}
+        </div>
+      ) : (
+        <label
+          className={`flex flex-col items-center justify-center gap-2 rounded-xl border cursor-pointer transition-colors ${
+            inline
+              ? 'h-24 border-dashed border-[#283042] bg-white/[0.02] hover:border-[#1a8cff]/60 hover:bg-white/[0.04]'
+              : 'h-28 border-border bg-secondary/30 hover:bg-secondary/50'
+          }`}
+        >
+          <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+            <ImageIcon className="w-4 h-4 text-primary" />
+          </div>
+          <div className="text-center">
+            <p className="text-xs font-medium text-foreground">Toca para subir la captura</p>
+            <p className="text-[10px] text-muted-foreground mt-0.5">JPG o PNG, hasta 5 MB</p>
+          </div>
+          <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+        </label>
+      )}
+    </div>
+  );
+
+  const amountCard = (
+            <div className={`rounded-xl border ${inline ? 'border-[#1a8cff]/30 bg-[#1a8cff]/[0.06] p-3' : 'border-border bg-secondary/30 p-4'}`}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mb-1">
+                    Monto exacto a transferir
+                  </p>
+                  <p className={`font-display font-bold gold-text truncate ${inline ? 'text-xl' : 'text-2xl'}`}>{totalConvertedFormatted}</p>
+                  {isVES && (
+                    <p className="text-xs text-muted-foreground mt-1">Equivalente a ${total.toFixed(2)}</p>
+                  )}
+                </div>
+                <button
+                  onClick={handleCopyAmount}
+                  aria-label="Copiar monto"
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/40 hover:bg-secondary/70 px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  {inline ? 'Copiar' : 'Copiar monto'}
+                </button>
+              </div>
+            </div>
+  );
+
+  const detailsCard = selected ? (
+              <PaymentDetailsCard
+                methodName={selected.method_name}
+                methodType={selected.method_type}
+                accountInfo={selected.account_info}
+                instructions={selected.instructions}
+                onChangeMethod={handleChangeMethod}
+                compact={inline}
+              />
+  ) : null;
+
+  const content = (
+    <>
+      <BusinessHoursNotice />
+
+      {stepsBar}
+
+      {discountBreakdown.length > 0 && (
+        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-emerald-300/80">
+            Por qué pagas menos
+          </p>
+          {discountBreakdown.map((line) => (
+            <div key={line.key} className="flex items-start justify-between gap-3 text-xs text-emerald-200">
+              <span>{line.label}{line.alreadyInPrice ? ' (ya aplicado en el precio)' : ''}</span>
+              <span className="shrink-0 font-semibold">-{formatMoney(line.amount, 'USD')}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!selectedMethod ? (
+        <div className="space-y-4">
+          {inline && (
+            <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#98a1b3]">Elige cómo vas a pagar</p>
+          )}
+          <PaymentMethods
+            selectedId={pendingMethod?.id ?? null}
+            onSelect={(m) => setPendingMethod(m)}
+            compact={inline}
+          />
+
+          {!inline && (
+            <div className="rounded-xl border border-border bg-secondary/30 p-4">
+              <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mb-1">
+                Total a pagar
+              </p>
+              <p className="font-display font-bold text-2xl gold-text">{formatMoney(total, 'USD')}</p>
+              <p className="text-xs text-muted-foreground mt-1">{totalVesAlways} a la tasa de hoy</p>
+            </div>
+          )}
+        </div>
+      ) : (
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={selectedMethod.id}
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className={inline ? 'space-y-3' : 'space-y-4'}
+          >
+            {/* Carrito lateral: primero el monto exacto (lo que el cliente
+                copia) y después los datos y las instrucciones. En la ventana
+                de /cart se mantiene el orden de siempre. */}
+            {inline ? <>{amountCard}{detailsCard}</> : <>{detailsCard}{amountCard}</>}
+
+            {/* PayPal: cobra comisión por pagos internacionales, se explica el motivo */}
+            {isPayPal && paypalFee > 0 && (
+              <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="text-amber-200">Comisión PayPal ({PAYPAL_FEE_PERCENTAGE}% + ${PAYPAL_FEE_FIXED_USD.toFixed(2)})</span>
+                  <span className="font-semibold text-amber-200">+{formatMoney(paypalFee, 'USD')}</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  PayPal cobra esta comisión por procesar pagos internacionales de bienes y servicios.
+                  La sumamos al total del catálogo (${total.toFixed(2)}) para que el pedido llegue completo
+                  después de que PayPal descuente su parte.
+                </p>
+              </div>
+            )}
+
+            {/* Binance Pay: cuenta personal, verificación manual */}
+            {isBinancePay && (
+              <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 space-y-3">
+                <p className="text-sm font-semibold text-amber-200">Pagar con Binance Pay</p>
+                <p className="text-xs text-muted-foreground">
+                  Abre Binance, envía el monto en USDT al Pay ID indicado arriba y luego sube la captura
+                  del comprobante. Verificamos el pago y entregamos tus credenciales.
+                </p>
+                <a
+                  href={BINANCE_PAY_APP_URL}
+                  {...(isMobileOS() ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/20 transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Abrir Binance
+                </a>
+              </div>
+            )}
+
+            {receiptUpload}
+          </motion.div>
+        </AnimatePresence>
+      )}
+    </>
+  );
+
+  const actions = (
+    <>
+      <div className={`flex items-center justify-between text-sm ${inline ? 'mb-2.5' : 'pt-3 border-t border-border'}`}>
+        <span className="text-muted-foreground">{servicesLabel}</span>
+        <span className={`font-display font-bold ${inline ? 'text-lg gold-text' : ''}`}>
+          {selectedMethod ? totalConvertedFormatted : formatMoney(total, 'USD')}
+        </span>
+      </div>
+
+      {!selectedMethod ? (
+        <button
+          onClick={() => {
+            if (!pendingMethod) return;
+            setSelectedMethod(pendingMethod);
+            setCurrency(shouldUseVES(pendingMethod) ? 'VES' : 'USD');
+          }}
+          disabled={!pendingMethod}
+          className={`w-full rounded-xl font-semibold text-sm transition-colors ${inline ? 'h-11' : 'py-3'} ${
+            pendingMethod
+              ? 'gradient-neon text-primary-foreground hover:opacity-90'
+              : 'bg-muted text-muted-foreground cursor-not-allowed'
+          }`}
+        >
+          Continuar
+        </button>
+      ) : (
+        <button
+          onClick={handleConfirm}
+          disabled={!canSubmit}
+          className={`w-full rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${inline ? 'h-11' : 'py-3'} ${
+            canSubmit
+              ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+              : 'bg-muted text-muted-foreground cursor-not-allowed'
+          }`}
+        >
+          {submitting ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Check className="w-4 h-4" />
+          )}
+          {confirmLabel}
+        </button>
+      )}
+      {selectedMethod && !hasPhone && !phoneLoading && (
+        <div className="mt-2 text-xs text-amber-300 text-center">Necesitas agregar tu WhatsApp para poder confirmar el pago.</div>
+      )}
+    </>
+  );
+
+  const whatsappGate = (
+    <WhatsAppRequiredModal
+      open={showWhatsAppGate}
+      onOpenChange={setShowWhatsAppGate}
+      onSaved={(phone) => setProfilePhone(phone)}
+    />
+  );
+
+  // Carrito lateral: el pago se muestra dentro del panel (contenido con
+  // scroll y el botón fijo abajo), sin ventana flotante.
+  if (inline) {
+    return (
+      <>
+        <div className="flex-1 space-y-3 overflow-y-auto p-3">
+          {user ? content : loginView}
+        </div>
+        {user && (
+          <div className="border-t border-[#1c2230] px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-3">
+            {actions}
+          </div>
+        )}
+        {whatsappGate}
+      </>
+    );
+  }
 
   return (
     <>
@@ -400,31 +723,7 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
         style={{ background: '#0d0d1a', color: '#fff' }}
       >
         {/* If user is not logged in, show locked view and hide payment details */}
-        {!user ? (
-          <div className="py-8 px-6 flex flex-col items-center gap-4 text-center">
-            <svg className="w-12 h-12 text-primary" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
-              <path d="M12 15a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" fill="currentColor" />
-              <path d="M7 10V8a5 5 0 1110 0v2h1a1 1 0 011 1v8a1 1 0 01-1 1H6a1 1 0 01-1-1v-8a1 1 0 011-1h1zm2 0h6V8a3 3 0 10-6 0v2z" fill="currentColor" />
-            </svg>
-            <h2 className="font-display text-lg">Inicia sesión para continuar</h2>
-            <p className="text-sm text-muted-foreground">Necesitas una cuenta para completar tu compra.</p>
-
-            <div className="w-full flex gap-3 mt-2">
-              <button
-                onClick={() => { onOpenChange(false); navigate('/auth', { state: { from: '/cart' } }); }}
-                className="flex-1 py-3 rounded-xl font-semibold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
-              >
-                Iniciar sesión
-              </button>
-              <button
-                onClick={() => { onOpenChange(false); navigate('/auth', { state: { from: '/cart', register: true } }); }}
-                className="flex-1 py-3 rounded-xl font-semibold text-sm border border-border text-foreground bg-transparent hover:bg-secondary/5 transition-colors"
-              >
-                Crear cuenta
-              </button>
-            </div>
-          </div>
-        ) : (
+        {!user ? loginView : (
           <>
             <DialogHeader>
               <div className="flex items-center gap-3">
@@ -439,234 +738,13 @@ const CheckoutDialog = ({ open, onOpenChange }: CheckoutDialogProps) => {
                 </div>
               </div>
             </DialogHeader>
-
-            <BusinessHoursNotice />
-
-
-            <div className="flex items-center">
-              {STEPS.map((step, idx) => {
-                const status = idx < activeStepIndex ? 'done' : idx === activeStepIndex ? 'active' : 'upcoming';
-                return (
-                  <div key={step.key} className={`flex items-center ${idx < STEPS.length - 1 ? 'flex-1' : ''}`}>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <div
-                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
-                          status === 'done'
-                            ? 'bg-emerald-500 text-white'
-                            : status === 'active'
-                              ? 'bg-primary text-primary-foreground'
-                              : 'bg-secondary border border-border text-muted-foreground'
-                        }`}
-                      >
-                        {status === 'done' ? <Check className="w-3 h-3" /> : idx + 1}
-                      </div>
-                      <span
-                        className={`text-[10px] sm:text-xs font-medium whitespace-nowrap ${
-                          status === 'upcoming' ? 'text-muted-foreground' : 'text-foreground'
-                        }`}
-                      >
-                        {step.label}
-                      </span>
-                    </div>
-                    {idx < STEPS.length - 1 && (
-                      <div className={`h-px flex-1 mx-2 ${status === 'done' ? 'bg-emerald-500/50' : 'bg-border'}`} />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {discountBreakdown.length > 0 && (
-              <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-emerald-300/80">
-                  Por qué pagas menos
-                </p>
-                {discountBreakdown.map((line) => (
-                  <div key={line.key} className="flex items-start justify-between gap-3 text-xs text-emerald-200">
-                    <span>{line.label}{line.alreadyInPrice ? ' (ya aplicado en el precio)' : ''}</span>
-                    <span className="shrink-0 font-semibold">-{formatMoney(line.amount, 'USD')}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {!selectedMethod ? (
-              <div className="space-y-4">
-                <PaymentMethods
-                  selectedId={pendingMethod?.id ?? null}
-                  onSelect={(m) => setPendingMethod(m)}
-                />
-
-                <div className="rounded-xl border border-border bg-secondary/30 p-4">
-                  <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mb-1">
-                    Total a pagar
-                  </p>
-                  <p className="font-display font-bold text-2xl gold-text">{formatMoney(total, 'USD')}</p>
-                  <p className="text-xs text-muted-foreground mt-1">{totalVesAlways} a la tasa de hoy</p>
-                </div>
-              </div>
-            ) : (
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={selectedMethod.id}
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  className="space-y-4"
-                >
-                  {selected && (
-                    <PaymentDetailsCard
-                      methodName={selected.method_name}
-                      methodType={selected.method_type}
-                      accountInfo={selected.account_info}
-                      instructions={selected.instructions}
-                      onChangeMethod={handleChangeMethod}
-                    />
-                  )}
-
-                  <div className="rounded-xl border border-border bg-secondary/30 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mb-1">
-                          Monto exacto a transferir
-                        </p>
-                        <p className="font-display font-bold text-2xl gold-text truncate">{totalConvertedFormatted}</p>
-                        {isVES && (
-                          <p className="text-xs text-muted-foreground mt-1">Equivalente a ${total.toFixed(2)}</p>
-                        )}
-                      </div>
-                      <button
-                        onClick={handleCopyAmount}
-                        className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/40 hover:bg-secondary/70 px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        Copiar monto
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* PayPal: cobra comisión por pagos internacionales, se explica el motivo */}
-                  {isPayPal && paypalFee > 0 && (
-                    <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 space-y-1.5">
-                      <div className="flex items-center justify-between gap-3 text-xs">
-                        <span className="text-amber-200">Comisión PayPal ({PAYPAL_FEE_PERCENTAGE}% + ${PAYPAL_FEE_FIXED_USD.toFixed(2)})</span>
-                        <span className="font-semibold text-amber-200">+{formatMoney(paypalFee, 'USD')}</span>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground">
-                        PayPal cobra esta comisión por procesar pagos internacionales de bienes y servicios.
-                        La sumamos al total del catálogo (${total.toFixed(2)}) para que el pedido llegue completo
-                        después de que PayPal descuente su parte.
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Binance Pay: cuenta personal, verificación manual */}
-                  {isBinancePay && (
-                    <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 space-y-3">
-                      <p className="text-sm font-semibold text-amber-200">Pagar con Binance Pay</p>
-                      <p className="text-xs text-muted-foreground">
-                        Abre Binance, envía el monto en USDT al Pay ID indicado arriba y luego sube la captura
-                        del comprobante. Verificamos el pago y entregamos tus credenciales.
-                      </p>
-                      <a
-                        href={BINANCE_PAY_APP_URL}
-                        {...(isMobileOS() ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
-                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/20 transition-colors"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        Abrir Binance
-                      </a>
-                    </div>
-                  )}
-                  {(
-                  /* Receipt upload */
-                  <div>
-                    <p className="text-xs font-medium mb-2">Comprobante</p>
-                    {receiptPreview ? (
-                      <div className="relative">
-                        <img src={receiptPreview} alt="Comprobante" className="w-full h-28 object-cover rounded-xl" />
-                        {uploading && (
-                          <div className="absolute inset-0 flex items-center justify-center bg-background/60 rounded-xl">
-                            <Loader2 className="w-5 h-5 animate-spin text-primary" />
-                          </div>
-                        )}
-                        {receiptUrl && (
-                          <div className="absolute top-2 right-2 bg-emerald-500 rounded-full p-1">
-                            <CheckCircle className="w-3 h-3 text-white" />
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <label className="flex flex-col items-center justify-center gap-2 h-28 rounded-xl border border-border bg-secondary/30 hover:bg-secondary/50 cursor-pointer transition-colors">
-                        <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                          <ImageIcon className="w-4 h-4 text-primary" />
-                        </div>
-                        <div className="text-center">
-                          <p className="text-xs font-medium text-foreground">Toca para subir la captura</p>
-                          <p className="text-[10px] text-muted-foreground mt-0.5">JPG o PNG, hasta 5 MB</p>
-                        </div>
-                        <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
-                      </label>
-                    )}
-                  </div>
-                  )}
-                </motion.div>
-              </AnimatePresence>
-            )}
-
-            <div className="pt-3 border-t border-border flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">{servicesLabel}</span>
-              <span className="font-display font-bold">
-                {selectedMethod ? totalConvertedFormatted : formatMoney(total, 'USD')}
-              </span>
-            </div>
-
-            {!selectedMethod ? (
-              <button
-                onClick={() => {
-                  if (!pendingMethod) return;
-                  setSelectedMethod(pendingMethod);
-                  setCurrency(shouldUseVES(pendingMethod) ? 'VES' : 'USD');
-                }}
-                disabled={!pendingMethod}
-                className={`w-full py-3 rounded-xl font-semibold text-sm transition-colors ${
-                  pendingMethod
-                    ? 'gradient-neon text-primary-foreground hover:opacity-90'
-                    : 'bg-muted text-muted-foreground cursor-not-allowed'
-                }`}
-              >
-                Continuar
-              </button>
-            ) : (
-              <button
-                onClick={handleConfirm}
-                disabled={!canSubmit}
-                className={`w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
-                  canSubmit
-                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                    : 'bg-muted text-muted-foreground cursor-not-allowed'
-                }`}
-              >
-                {submitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Check className="w-4 h-4" />
-                )}
-                {confirmLabel}
-              </button>
-            )}
-            {selectedMethod && !hasPhone && !phoneLoading && (
-              <div className="mt-2 text-xs text-amber-300 text-center">Necesitas agregar tu WhatsApp para poder confirmar el pago.</div>
-            )}
+            {content}
+            {actions}
           </>
         )}
       </DialogContent>
     </Dialog>
-    <WhatsAppRequiredModal
-      open={showWhatsAppGate}
-      onOpenChange={setShowWhatsAppGate}
-      onSaved={(phone) => setProfilePhone(phone)}
-    />
+    {whatsappGate}
     </>
   );
 };

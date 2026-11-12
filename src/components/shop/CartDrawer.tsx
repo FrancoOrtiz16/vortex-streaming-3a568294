@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Link, useNavigate } from 'react-router-dom';
-import { ShoppingBag, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ShoppingBag, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
@@ -22,8 +22,9 @@ interface CartDrawerProps {
  * Carrito lateral para celular y tablet (lo abre "Carrito" en la barra
  * inferior). Angosto (deja ver la página detrás) y con las mismas líneas que
  * la página del carrito (CartLineItem, formato original). Todo se completa
- * aquí: código de descuento (PromoCodeBox), crédito acumulado y el mismo
- * checkout de /cart, que se abre encima. Solo se va a /cart con "Ver carrito
+ * aquí: código de descuento (PromoCodeBox), crédito acumulado y el pago
+ * (el mismo checkout de /cart, dentro del panel: método, datos e
+ * instrucciones, y comprobante). Solo se va a /cart con "Ver carrito
  * completo".
  */
 const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
@@ -41,10 +42,16 @@ const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
   const navigate = useNavigate();
   const rateLabel = rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  // El pago se hace aquí mismo: "Proceder al pago" abre el mismo checkout
-  // de /cart encima del carrito lateral, sin cambiar de página.
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const goToCheckout = () => setCheckoutOpen(true);
+  // El pago se hace dentro del mismo panel, sin ventanas flotantes:
+  // "Proceder al pago" cambia a la vista de pago (el mismo checkout de /cart,
+  // variant="inline") y la flecha vuelve al carrito. Al cerrar el panel se
+  // vuelve a empezar por el carrito.
+  const [view, setView] = useState<'cart' | 'checkout'>('cart');
+  const goToCheckout = () => setView('checkout');
+  useEffect(() => {
+    if (!open) setView('cart');
+  }, [open]);
+  const inCheckout = view === 'checkout' && items.length > 0;
 
   // Crédito acumulado sin decidir: se ofrece igual que en /cart.
   const showCreditModal = open && items.length > 0 && !isCartReseller && !hasBundlePromo && ownerCreditPercentage > 0 && ownerCreditDecision === 'pending';
@@ -58,14 +65,30 @@ const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
             aria-describedby={undefined}
             className="fixed inset-y-0 right-0 z-50 flex w-[min(360px,88vw)] flex-col border-l border-[#283042] bg-[#080b12] pt-[env(safe-area-inset-top,0px)] shadow-2xl outline-none duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right"
           >
-            <div className="flex items-center justify-between border-b border-[#1c2230] px-4 py-3">
-              <div>
-                <DialogPrimitive.Title className="font-display text-lg font-semibold text-white">Tu carrito</DialogPrimitive.Title>
-                {items.length > 0 && (
-                  <p className="text-xs text-[#647086]">
-                    {items.length} servicio{items.length !== 1 ? 's' : ''} · {count} unidad{count !== 1 ? 'es' : ''}
-                  </p>
+            <div className="flex items-center justify-between gap-2 border-b border-[#1c2230] px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {inCheckout && (
+                  <button
+                    type="button"
+                    onClick={() => setView('cart')}
+                    aria-label="Volver al carrito"
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#283042] text-[#98a1b3] outline-none transition hover:text-white focus-visible:ring-2 focus-visible:ring-[#1a8cff]"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </button>
                 )}
+                <div className="min-w-0">
+                  <DialogPrimitive.Title className="font-display text-lg font-semibold text-white">
+                    {inCheckout ? 'Pago' : 'Tu carrito'}
+                  </DialogPrimitive.Title>
+                  {items.length > 0 && (
+                    <p className="text-xs text-[#647086]">
+                      {inCheckout
+                        ? 'Paga por fuera y sube el comprobante'
+                        : `${items.length} servicio${items.length !== 1 ? 's' : ''} · ${count} unidad${count !== 1 ? 'es' : ''}`}
+                    </p>
+                  )}
+                </div>
               </div>
               <DialogPrimitive.Close
                 aria-label="Cerrar carrito"
@@ -75,7 +98,14 @@ const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
               </DialogPrimitive.Close>
             </div>
 
-            {items.length === 0 ? (
+            {inCheckout ? (
+              // Mismo checkout que /cart, dentro del panel. Se monta de cero
+              // cada vez que se entra a esta vista (ver el cleanup de
+              // CheckoutDialog).
+              <CheckoutErrorBoundary>
+                <CheckoutDialog variant="inline" open onOpenChange={(next) => { if (!next) setView('cart'); }} />
+              </CheckoutErrorBoundary>
+            ) : items.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
                 <ShoppingBag className="h-12 w-12 text-[#647086]" />
                 <p className="text-sm text-[#98a1b3]">Tu carrito está vacío.</p>
@@ -191,11 +221,6 @@ const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
         onApply={applyOwnerCredit}
         onDefer={deferOwnerCredit}
       />
-      {/* Mismo checkout que /cart (misma key para montarlo de cero en cada
-          apertura, ver el cleanup de CheckoutDialog). */}
-      <CheckoutErrorBoundary key={checkoutOpen ? 'checkout-open' : 'checkout-closed'}>
-        <CheckoutDialog open={checkoutOpen} onOpenChange={setCheckoutOpen} />
-      </CheckoutErrorBoundary>
     </>
   );
 };

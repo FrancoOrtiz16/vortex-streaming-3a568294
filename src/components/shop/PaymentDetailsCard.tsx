@@ -10,6 +10,8 @@ interface PaymentDetailsCardProps {
   instructions?: string | null;
   onCopy?: (value: string) => void;
   onChangeMethod?: () => void;
+  /** Carrito lateral: filas más compactas y "Copiar" solo con ícono. */
+  compact?: boolean;
 }
 
 const PaymentDetailsCard = ({
@@ -19,6 +21,7 @@ const PaymentDetailsCard = ({
   instructions,
   onCopy,
   onChangeMethod,
+  compact = false,
 }: PaymentDetailsCardProps) => {
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const details = parsePaymentDetails(accountInfo);
@@ -64,7 +67,7 @@ const PaymentDetailsCard = ({
         {details.map((detail, idx) => (
           <div
             key={`${detail.label}-${detail.value}`}
-            className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary/30 p-3"
+            className={`flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary/30 ${compact ? 'px-3 py-2' : 'p-3'}`}
           >
             <div className="flex-1 min-w-0">
               <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mb-0.5 truncate">
@@ -77,14 +80,15 @@ const PaymentDetailsCard = ({
 
             <button
               onClick={() => handleCopy(detail.value, idx)}
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/40 hover:bg-secondary/70 px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+              aria-label={`Copiar ${detail.label}`}
+              className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary/40 hover:bg-secondary/70 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors ${compact ? 'h-8 w-8' : 'px-2.5 py-1.5'}`}
             >
               {copiedIndex === idx ? (
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
-              Copiar
+              {!compact && 'Copiar'}
             </button>
           </div>
         ))}
