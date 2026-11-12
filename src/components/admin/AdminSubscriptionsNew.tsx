@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Zap, Download } from 'lucide-react';
+import { Loader2, Download, Plus, RefreshCw } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -13,7 +13,7 @@ import { ReceiptPreviewModal } from './ReceiptPreviewModal';
 import { SubscriptionKpiCards } from './SubscriptionKpiCards';
 import { SubscriptionFiltersBar } from './SubscriptionFiltersBar';
 import { approvePayment } from '@/services/orderService';
-import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+import { getDaysUntilExpiry, isFrozenSubscriptionStatus } from '@/lib/trafficLightUtils';
 import { calculateNextRenewal, PLAN_TYPE_TO_DAYS } from '@/lib/durationManager';
 import { useAuth } from '@/hooks/useAuth';
 import { calculateSubscriptionProfit, findProviderCostForSubscription } from '@/lib/subscriptionCostUtils';
@@ -52,6 +52,8 @@ export default function AdminSubscriptionsNew() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
   const [pendingRenewalScope, setPendingRenewalScope] = useState<'all' | 'renewals'>('all');
+  // Orden de la lista de clientes: por defecto, lo que vence antes arriba.
+  const [sortBy, setSortBy] = useState<'soon' | 'name' | 'count'>('soon');
   const MANUAL_MODAL_KEY = 'admin_manual_subscription_modal_open_v1';
   const [showManualModal, setShowManualModal] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -223,7 +225,7 @@ export default function AdminSubscriptionsNew() {
     // vez por usuario único vía .filter(), O(n·usuarios) — con la tabla de
     // suscripciones creciendo, cada tecla tipeada en el buscador se pone
     // más lento sin necesidad).
-    const groups = new Map<string, Omit<UserGroup, 'activeSubscriptionCount' | 'anyExpiringSoon' | 'initials'>>();
+    const groups = new Map<string, Omit<UserGroup, 'activeSubscriptionCount' | 'anyExpiringSoon' | 'initials' | 'soonestDays' | 'pendingCount'>>();
 
     filtered.forEach((row) => {
       const existing = groups.get(row.user_id);
@@ -239,9 +241,30 @@ export default function AdminSubscriptionsNew() {
       });
     });
 
-    return Array.from(groups.values()).map((group) => {
-      const subscriptions = [...group.subscriptions].sort((a, b) => (a.service_name || '').localeCompare(b.service_name || ''));
+    // Días al vencimiento de una suscripción que todavía cuenta (no
+    // expirada, cancelada ni congelada); null si no aplica.
+    const liveDays = (sub: ServiceRowData) => {
+      if (sub.status === 'expired' || sub.status === 'cancelled') return null;
+      if (isFrozenSubscriptionStatus(sub.status) || !sub.next_renewal) return null;
+      return getDaysUntilExpiry(sub.next_renewal);
+    };
+    const isPendingSub = (sub: ServiceRowData) => sub.status === 'pending_approval' || sub.status === 'procesando_credenciales';
+
+    const list = Array.from(groups.values()).map((group) => {
+      // Dentro de cada cliente: pagos por aprobar, luego lo que vence antes.
+      const subscriptions = [...group.subscriptions].sort((a, b) => {
+        const pa = isPendingSub(a) ? 0 : 1;
+        const pb = isPendingSub(b) ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        const da = liveDays(a) ?? 1e9;
+        const db = liveDays(b) ?? 1e9;
+        if (da !== db) return da - db;
+        return (a.service_name || '').localeCompare(b.service_name || '');
+      });
       const activeSubscriptionCount = subscriptions.filter((sub) => isActiveSubscription(sub.status)).length;
+      const dayValues = subscriptions.map(liveDays).filter((d): d is number => d !== null);
+      const soonestDays = dayValues.length > 0 ? Math.min(...dayValues) : null;
+      const pendingCount = subscriptions.filter(isPendingSub).length;
       const anyExpiringSoon = subscriptions.some((sub) => {
         if (sub.status === 'expired' || sub.status === 'cancelled') return false;
         if (!sub.next_renewal) return false;
@@ -254,9 +277,26 @@ export default function AdminSubscriptionsNew() {
         activeSubscriptionCount,
         anyExpiringSoon,
         initials: getInitials(group.display_name),
+        soonestDays,
+        pendingCount,
       };
-    }).sort((a, b) => a.display_name.localeCompare(b.display_name));
-  }, [filtered]);
+    });
+
+    return list.sort((a, b) => {
+      if (sortBy === 'name') return a.display_name.localeCompare(b.display_name);
+      if (sortBy === 'count') {
+        if (b.subscriptions.length !== a.subscriptions.length) return b.subscriptions.length - a.subscriptions.length;
+        return a.display_name.localeCompare(b.display_name);
+      }
+      // 'soon': primero quien tiene pagos por aprobar, después el vencimiento
+      // más cercano; sin fecha al final.
+      if ((b.pendingCount > 0 ? 1 : 0) !== (a.pendingCount > 0 ? 1 : 0)) return (b.pendingCount > 0 ? 1 : 0) - (a.pendingCount > 0 ? 1 : 0);
+      const da = a.soonestDays ?? 1e9;
+      const db = b.soonestDays ?? 1e9;
+      if (da !== db) return da - db;
+      return a.display_name.localeCompare(b.display_name);
+    });
+  }, [filtered, sortBy]);
 
   const toggleUserExpanded = (userId: string) => {
     setExpandedUsers((prev) => ({ ...prev, [userId]: !prev[userId] }));
@@ -382,43 +422,47 @@ export default function AdminSubscriptionsNew() {
 
   return (
     <div className="space-y-4 sm:space-y-5 md:space-y-6">
-      <div className="grid gap-4 xl:grid-cols-[1.75fr_1fr]">
+      {/* Cabecera: "Nueva suscripción" es la acción principal; sincronizar y
+          exportar quedan como secundarias. */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground mb-2">Admin</p>
-          <h1 className="font-display text-xl sm:text-2xl font-bold text-white">Gestión de suscripciones</h1>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5aaeff]">Día a día</p>
+          <h1 className="mt-1.5 font-display text-2xl font-bold text-white sm:text-[28px]">Suscripciones</h1>
+          <p className="mt-0.5 text-[13px] text-[#98a1b3]">Aprueba pagos, controla vencimientos y avisa a tus clientes.</p>
           {data.fetchError ? (
-            <div className="mt-3 rounded-3xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+            <div className="mt-3 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
               <strong>Error:</strong> {data.fetchError}
             </div>
           ) : null}
-          <p className="text-xs sm:text-sm text-slate-400 mt-2">
-            Sincronización automática de ventas + Creación manual + Semáforo de vencimiento
-          </p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="flex w-full gap-2 sm:w-auto">
           <button
-            type='button'
+            type="button"
             onClick={handleSyncOrders}
             disabled={syncing}
-            className="w-full inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-2xl bg-[linear-gradient(135deg,#3B82F6,#1a5fd6)] text-white text-xs sm:text-sm font-semibold disabled:opacity-50 transition"
             title="Sincronizar órdenes completadas con suscripciones"
+            className="inline-flex h-[38px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[11px] border border-[#283042] bg-white/[0.03] px-3 text-xs font-semibold text-white transition hover:bg-white/[0.07] disabled:opacity-50 sm:flex-none sm:px-3.5 sm:text-[13px]"
           >
-            {syncing ? (
-              <Loader2 className="w-3.5 sm:w-4 h-3.5 sm:h-4 animate-spin" />
-            ) : (
-              <Zap className="w-3.5 sm:w-4 h-3.5 sm:h-4" />
-            )}
-            {syncing ? 'Sincronizando...' : 'Sincronizar Órdenes'}
+            {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            {syncing ? 'Sincronizando…' : 'Sincronizar'}
           </button>
           <button
-            type='button'
+            type="button"
             onClick={handleExportExcel}
             disabled={exportingExcel || filtered.length === 0}
-            className="w-full inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-2xl bg-[linear-gradient(135deg,#22C55E,#158a44)] text-white text-xs sm:text-sm font-semibold disabled:opacity-50 transition"
             title="Exportar el listado actual a Excel"
+            className="inline-flex h-[38px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[11px] border border-[#283042] bg-white/[0.03] px-3 text-xs font-semibold text-white transition hover:bg-white/[0.07] disabled:opacity-50 sm:flex-none sm:px-3.5 sm:text-[13px]"
           >
-            {exportingExcel ? <Loader2 className="w-3.5 sm:w-4 h-3.5 sm:h-4 animate-spin" /> : <Download className="w-3.5 sm:w-4 h-3.5 sm:h-4" />}
-            {exportingExcel ? 'Exportando...' : 'Exportar Excel'}
+            {exportingExcel ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {exportingExcel ? 'Exportando…' : 'Excel'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowManualModal(true)}
+            className="inline-flex h-[38px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[11px] bg-[#1a8cff] px-3 text-xs font-semibold text-white transition hover:bg-[#3a9cff] sm:flex-none sm:px-3.5 sm:text-[13px]"
+          >
+            <Plus className="h-4 w-4" />
+            Nueva suscripción
           </button>
         </div>
       </div>
@@ -428,17 +472,9 @@ export default function AdminSubscriptionsNew() {
         pendingCount={pendingCount}
         dueSoonCount={dueSoonCount}
         uniqueServicesCount={uniqueServicesCount}
+        filter={filter}
+        onFilterChange={setFilter}
       />
-
-      <div className="flex justify-end mb-2">
-        <button
-          type="button"
-          onClick={() => setShowManualModal(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[linear-gradient(135deg,#3B82F6,#1a5fd6)] text-primary-foreground text-xs sm:text-sm font-semibold transition"
-        >
-          <span>+ Nueva suscripción manual</span>
-        </button>
-      </div>
 
       <SubscriptionFiltersBar
         search={search}
@@ -455,9 +491,11 @@ export default function AdminSubscriptionsNew() {
         waitingReplacementCount={waitingReplacementCount}
         onExpandAll={expandAllUsers}
         onCollapseAll={collapseAllUsers}
+        sortBy={sortBy}
+        onSortChange={setSortBy}
       />
 
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {groupedUsers.map((group) => (
           <UserSubscriptionGroupComponent
             key={group.user_id}
