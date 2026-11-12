@@ -38,22 +38,21 @@ export function ResellerPushButton() {
       title={
         status === 'blocked'
           ? 'Notificaciones bloqueadas en este navegador'
-          : 'Te avisamos aquí cuando ajustemos tus precios de reseller'
+          : isOn
+            ? 'Toca para desactivar los avisos en este dispositivo'
+            : 'Te avisamos aquí cuando ajustemos tus precios de reseller'
       }
-      className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-2 text-xs font-semibold transition disabled:opacity-50 ${
-        isOn
-          ? 'border-white/10 bg-white/5 text-white hover:bg-white/10'
-          : 'border-transparent bg-[linear-gradient(135deg,#3B82F6,#1a5fd6)] text-white hover:brightness-110'
-      }`}
+      className="inline-flex h-[38px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[11px] border border-[#283042] bg-white/[0.03] px-2.5 text-[13px] sm:px-3 font-semibold text-white transition hover:bg-white/[0.07] disabled:opacity-50 sm:flex-none"
     >
       {busy ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
       ) : isOn ? (
-        <BellOff className="h-3.5 w-3.5" aria-hidden="true" />
+        <BellRing className="h-4 w-4 text-emerald-400" aria-hidden="true" />
       ) : (
-        <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+        <BellOff className="h-4 w-4 text-[#5aaeff]" aria-hidden="true" />
       )}
-      {isOn ? 'Desactivar notificaciones' : 'Activar notificaciones'}
+      <span className="sm:hidden">Avisos</span>
+      <span className="hidden sm:inline">{isOn ? 'Avisos activos' : 'Activar avisos'}</span>
     </button>
   );
 }

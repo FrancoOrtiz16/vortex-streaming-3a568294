@@ -48,7 +48,7 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: 'Filtros, búsqueda y orden',
       description:
-        'Filtrá por estado (vence pronto, pendientes, expirados, cancelados), buscá por cliente/servicio/correo/teléfono, y ordená la lista como prefieras.',
+        'Filtrá por estado (vence pronto, sin precio, por confirmar, expiradas, canceladas), buscá por cliente/servicio/correo/teléfono, y ordená la lista como prefieras.',
     },
   },
   {
@@ -64,7 +64,7 @@ const DASHBOARD_STEPS: DriveStep[] = [
     popover: {
       title: 'Editar precio, cliente y avisar por WhatsApp',
       description:
-        'Del lado editable: "Tu precio" (con costo y ganancia en vivo), nombre, PIN y WhatsApp del cliente — tocá "Guardar cambios" para que quede. "Enviar mensaje" abre WhatsApp con la plantilla correcta ya redactada (credenciales, aviso de renovación, o aprobación). "Renovar servicio" la agrega al carrito con tu precio.',
+        'Del lado editable: "Tu precio" (con costo y ganancia en vivo), nombre, PIN y WhatsApp del cliente — tocá "Guardar cambios" para que quede. "Enviar mensaje" abre WhatsApp con la plantilla correcta ya redactada (credenciales, aviso de renovación, o aprobación). "Renovar" la agrega al carrito con tu precio.',
     },
   },
   {

@@ -143,7 +143,7 @@ export function ResellerGamingOrders({ userId }: Props) {
 
   if (loading) {
     return (
-      <div className="rounded-3xl border border-white/[0.07] bg-[#0b0d14] px-4 py-10 text-center">
+      <div className="rounded-[18px] border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12] px-4 py-10 text-center">
         <Loader2 className="h-5 w-5 animate-spin text-[#3B82F6] mx-auto" />
       </div>
     );
@@ -154,7 +154,7 @@ export function ResellerGamingOrders({ userId }: Props) {
   }
 
   return (
-    <section className="rounded-3xl border border-white/[0.07] bg-[#0b0d14] p-5 sm:p-6 space-y-4">
+    <section className="rounded-[18px] border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12] p-5 sm:p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-display text-lg font-bold text-white">Mis Recargas Gaming</h2>

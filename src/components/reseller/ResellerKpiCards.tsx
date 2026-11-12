@@ -1,4 +1,3 @@
-import { AlertTriangle, Clock, DollarSign, TrendingUp } from 'lucide-react';
 import { formatMoney } from './resellerUtils';
 
 interface ResellerKpiCardsProps {
@@ -8,11 +7,16 @@ interface ResellerKpiCardsProps {
   unpricedCount: number;
   dueSoonCount: number;
   pendingCount: number;
+  /** Lleva a la lista filtrada por las ventas que todavía no tienen precio. */
+  onShowUnpriced?: () => void;
 }
 
+export const RESELLER_CARD =
+  'rounded-[18px] border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12]';
+
 /**
- * Bento de 4 KPIs del panel de reseller.
- * Paleta alineada con las tarjetas de admin: oro / verde / rojo / azul.
+ * 4 cifras del panel de reseller, con el mismo estilo sobrio del panel de
+ * admin: el color va solo en el número que importa.
  */
 export function ResellerKpiCards({
   totalSold,
@@ -21,63 +25,51 @@ export function ResellerKpiCards({
   unpricedCount,
   dueSoonCount,
   pendingCount,
+  onShowUnpriced,
 }: ResellerKpiCardsProps) {
   const marginPercent = totalSold > 0 ? Math.round((totalProfit / totalSold) * 100) : 0;
+  const label = 'text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]';
+  const value = 'mt-1 font-display text-[21px] font-bold leading-tight tabular-nums sm:text-2xl';
+  const hint = 'mt-0.5 text-xs text-[#98a1b3]';
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-      {/* Total vendido */}
-      <div className="relative overflow-hidden rounded-3xl border border-[#F59E0B] bg-[linear-gradient(135deg,#332411,#3d2b12)] p-3 sm:p-4">
-        <div className="mb-2 flex items-start justify-between gap-2 sm:mb-3">
-          <p className="text-[10px] uppercase leading-tight tracking-[0.3em] text-[#f0c37a] sm:text-[11px]">
-            Total vendido
-          </p>
-          <DollarSign className="h-3.5 w-3.5 flex-shrink-0 text-[#F59E0B]/70" aria-hidden="true" />
-        </div>
-        <p className="text-xl font-bold text-[#FBBF24] sm:text-2xl">{formatMoney(totalSold)}</p>
-        <p className="mt-1 text-[10px] text-[#f0c37a]/70 sm:text-[11px]">
+    <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2.5 lg:grid-cols-4">
+      <div className={`${RESELLER_CARD} px-4 py-3.5`}>
+        <p className={label}>Total vendido</p>
+        <p className={`${value} text-white`}>{formatMoney(totalSold)}</p>
+        <p className={hint}>
           {pricedCount} {pricedCount === 1 ? 'venta con precio' : 'ventas con precio'}
         </p>
       </div>
 
-      {/* Ganancia */}
-      <div className="relative overflow-hidden rounded-3xl border border-[#22C55E] bg-[linear-gradient(135deg,#0f2a1a,#133620)] p-3 sm:p-4">
-        <div className="mb-2 flex items-start justify-between gap-2 sm:mb-3">
-          <p className="text-[10px] uppercase leading-tight tracking-[0.3em] text-[#86e0a8] sm:text-[11px]">
-            Tu ganancia
-          </p>
-          <TrendingUp className="h-3.5 w-3.5 flex-shrink-0 text-[#22C55E]/70" aria-hidden="true" />
-        </div>
-        <p className={`text-xl font-bold sm:text-2xl ${totalProfit < 0 ? 'text-[#F87171]' : 'text-[#4ADE80]'}`}>
+      <div className={`${RESELLER_CARD} border-emerald-400/30 bg-[radial-gradient(120%_80%_at_0_0,rgba(74,222,128,0.10),transparent_60%)] px-4 py-3.5`}>
+        <p className={label}>Tu ganancia</p>
+        <p className={`${value} ${totalProfit < 0 ? 'text-[#f87171]' : 'text-emerald-400'}`}>
           {totalProfit < 0 ? '-' : ''}{formatMoney(totalProfit)}
         </p>
-        <p className="mt-1 text-[10px] text-[#86e0a8]/70 sm:text-[11px]">
-          {unpricedCount > 0 ? `${unpricedCount} sin precio de venta` : `Margen ${marginPercent}%`}
-        </p>
+        {unpricedCount > 0 ? (
+          <button
+            type="button"
+            onClick={onShowUnpriced}
+            className="mt-0.5 text-left text-xs font-semibold text-[#f5b041] hover:underline"
+          >
+            {unpricedCount} sin precio →
+          </button>
+        ) : (
+          <p className={hint}>Margen {marginPercent}%</p>
+        )}
       </div>
 
-      {/* Por renovar */}
-      <div className="relative overflow-hidden rounded-3xl border border-[#EF4444] bg-[linear-gradient(135deg,#331013,#3d151a)] p-3 sm:p-4">
-        <div className="mb-2 flex items-start justify-between gap-2 sm:mb-3">
-          <p className="text-[10px] uppercase leading-tight tracking-[0.3em] text-[#f0a1a1] sm:text-[11px]">
-            Por renovar
-          </p>
-          <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0 text-[#EF4444]/70" aria-hidden="true" />
-        </div>
-        <p className="text-xl font-bold text-[#F87171] sm:text-2xl">{dueSoonCount}</p>
-        <p className="mt-1 text-[10px] text-[#f0a1a1]/70 sm:text-[11px]">En los próximos 7 días</p>
+      <div className={`${RESELLER_CARD} px-4 py-3.5`}>
+        <p className={label}>Por renovar</p>
+        <p className={`${value} ${dueSoonCount > 0 ? 'text-[#f5b041]' : 'text-white'}`}>{dueSoonCount}</p>
+        <p className={hint}>Próximos 7 días</p>
       </div>
 
-      {/* Pendientes */}
-      <div className="relative overflow-hidden rounded-3xl border border-[#3B82F6] bg-[linear-gradient(135deg,#0f1f3a,#14284a)] p-3 sm:p-4">
-        <div className="mb-2 flex items-start justify-between gap-2 sm:mb-3">
-          <p className="text-[10px] uppercase leading-tight tracking-[0.3em] text-[#7cb3ff] sm:text-[11px]">
-            Pendientes
-          </p>
-          <Clock className="h-3.5 w-3.5 flex-shrink-0 text-[#3B82F6]/70" aria-hidden="true" />
-        </div>
-        <p className="text-xl font-bold text-[#60A5FA] sm:text-2xl">{pendingCount}</p>
-        <p className="mt-1 text-[10px] text-[#7cb3ff]/70 sm:text-[11px]">Esperando confirmación</p>
+      <div className={`${RESELLER_CARD} px-4 py-3.5`}>
+        <p className={label}>Pendientes</p>
+        <p className={`${value} ${pendingCount > 0 ? 'text-[#5aaeff]' : 'text-white'}`}>{pendingCount}</p>
+        <p className={hint}>Esperando confirmación</p>
       </div>
     </div>
   );

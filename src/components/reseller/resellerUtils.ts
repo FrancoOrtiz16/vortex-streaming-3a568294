@@ -33,7 +33,7 @@ export type ComboCredentialItem = {
   profile_pin: string | null;
 };
 
-export type ResellerFilter = 'all' | 'dueSoon' | 'pending' | 'expired' | 'cancelled';
+export type ResellerFilter = 'all' | 'dueSoon' | 'unpriced' | 'pending' | 'expired' | 'cancelled';
 
 /** Estados que la plataforma considera una suscripción viva. */
 export const ACTIVE_STATUSES = new Set(['active', 'confirmed']);

@@ -13,10 +13,8 @@ import {
   formatDate,
   formatMoney,
   formatSignedMoney,
-  getAvatarColor,
   getInitials,
   getServiceAccent,
-  maskEmail,
   statusLabel,
   statusPillClasses,
   type ComboCredentialItem,
@@ -62,11 +60,32 @@ interface ResellerClientGroupProps {
   onCopy: (value: string, label: string) => void;
 }
 
-const READONLY_FIELD =
-  'flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2.5';
-const EDITABLE_INPUT =
-  'mt-1.5 w-full rounded-xl border border-white/10 bg-[#0b0f18] px-3 py-2 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-[#3B82F6]';
-const FIELD_LABEL = 'text-[11px] text-slate-400';
+// Columnas de la lista de clientes en computadora (la cabecera de la tabla
+// en ResellerDashboard usa las mismas).
+export const ROW_COLS = 'lg:grid-cols-[minmax(200px,1.4fr)_minmax(200px,1.6fr)_130px_110px_18px] lg:gap-x-3.5 lg:py-3';
+
+const SECTION_LABEL = 'mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]';
+const FIELD =
+  'flex h-[38px] items-center gap-2 rounded-[10px] border border-[#283042] bg-white/[0.03] pl-3 pr-1.5 text-[13px] focus-within:border-[#1a8cff]';
+const FIELD_NAME = 'w-[70px] flex-shrink-0 text-[11px] text-[#647086]';
+const FIELD_INPUT = 'min-w-0 flex-1 bg-transparent text-[13px] text-white outline-none placeholder:text-[#647086]';
+
+const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** "17 nov" (fecha en UTC, igual que formatDate). */
+function formatShortDate(value?: string | null) {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  return `${parsed.getUTCDate()} ${MONTHS[parsed.getUTCMonth()]}`;
+}
+
+function dueTone(days: number | null) {
+  if (days === null) return 'text-[#98a1b3]';
+  if (days < 0) return 'text-[#f87171]';
+  if (days <= 7) return 'text-[#f5b041]';
+  return 'text-white';
+}
 
 export function ResellerClientGroup({
   group,
@@ -88,450 +107,366 @@ export function ResellerClientGroup({
   onSendMessage,
   onCopy,
 }: ResellerClientGroupProps) {
-  const avatarColor = getAvatarColor(group.key);
+  // Resumen de la fila: servicios, el vencimiento más cercano (las
+  // suscripciones ya vienen ordenadas por días) y lo que le cobraste.
+  const serviceNames = Array.from(new Set(group.subscriptions.map((sub) => sub.service_name || 'Servicio')));
+  const nextSub = group.subscriptions.find((sub) => daysLeftFor(sub) !== null) ?? null;
+  const nextDays = nextSub ? daysLeftFor(nextSub) : null;
+  const pricedSubs = group.subscriptions.filter(
+    (sub) => sub.reseller_sale_price !== null && sub.status !== 'cancelled' && !sub.is_trial,
+  );
+  const priceTotal = pricedSubs.reduce((sum, sub) => sum + (sub.reseller_sale_price ?? 0), 0);
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-white/[0.07] bg-[#0b0d14]">
-      {/* Cabecera del cliente */}
+    <div className="border-t border-[#1c2230] first:border-t-0">
+      {/* Fila del cliente */}
       <button
         type="button"
         onClick={() => onToggleGroup(group.key)}
         aria-expanded={isOpen}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-white/[0.02] sm:px-5"
+        className={`grid w-full grid-cols-[minmax(0,1fr)_auto_18px] items-center gap-x-2.5 px-3.5 py-2.5 text-left transition hover:bg-white/[0.02] sm:px-4 ${ROW_COLS}`}
       >
         <div className="flex min-w-0 items-center gap-3">
           <span
-            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
-            style={{ backgroundColor: avatarColor }}
+            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border border-[#1a8cff]/25 bg-[#1a8cff]/[0.12] text-xs font-semibold text-[#5aaeff]"
             aria-hidden="true"
           >
             {getInitials(group.clientName)}
           </span>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-white">{group.clientName}</p>
-            <p className="truncate text-[11px] text-slate-400">
+            <p className="truncate text-xs text-[#647086]">
               {group.subscriptions.length} {group.subscriptions.length === 1 ? 'suscripción' : 'suscripciones'}
-              {group.clientPhone ? ` · ${group.clientPhone}` : ''}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-shrink-0 items-center gap-2">
-          {group.totalProfit !== 0 && (
-            <span
-              className={`hidden rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:inline-flex ${
-                group.totalProfit > 0
-                  ? 'border-[#22C55E]/30 bg-[#22C55E]/10 text-[#4ADE80]'
-                  : 'border-[#EF4444]/30 bg-[#EF4444]/10 text-[#F87171]'
-              }`}
-            >
-              {formatSignedMoney(group.totalProfit)}
+        <div className="hidden min-w-0 flex-wrap gap-1.5 lg:flex">
+          {serviceNames.slice(0, 3).map((name) => (
+            <span key={name} className="whitespace-nowrap rounded-full border border-[#283042] px-2 py-0.5 text-xs text-[#cbd5e1]">
+              {name}
             </span>
-          )}
-          {group.anyDueSoon && (
-            <span className="rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#FBBF24]">
-              Vence pronto
-            </span>
-          )}
-          <ChevronDown
-            className={`h-4 w-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-            aria-hidden="true"
-          />
+          ))}
+          {serviceNames.length > 3 && <span className="text-xs text-[#647086]">+{serviceNames.length - 3}</span>}
         </div>
+
+        <p className={`col-start-1 row-start-2 -mt-1 pl-12 text-[12.5px] text-[#98a1b3] lg:col-start-auto lg:row-start-auto lg:mt-0 lg:pl-0`}>
+          {nextSub ? (
+            <>
+              <b className={`font-semibold ${dueTone(nextDays)}`}>{daysLabel(nextDays)}</b>
+              {' · '}
+              {formatShortDate(nextSub.next_renewal)}
+            </>
+          ) : (
+            <span className="text-[#647086]">Sin fecha</span>
+          )}
+        </p>
+
+        <div className="col-start-2 row-span-2 row-start-1 text-right lg:col-start-auto lg:row-span-1 lg:row-start-auto">
+          {pricedSubs.length > 0 ? (
+            <>
+              <p className="text-sm font-bold tabular-nums text-white">{formatMoney(priceTotal)}</p>
+              {group.totalProfit !== 0 && (
+                <p className={`text-xs font-semibold tabular-nums ${group.totalProfit > 0 ? 'text-emerald-400' : 'text-[#f87171]'}`}>
+                  {formatSignedMoney(group.totalProfit)}
+                </p>
+              )}
+            </>
+          ) : (
+            <span className="inline-flex rounded-full border border-dashed border-[#f5b041]/45 px-2 py-px text-[11.5px] font-semibold text-[#f5b041]">
+              Sin precio
+            </span>
+          )}
+        </div>
+
+        <ChevronDown
+          className={`col-start-3 row-span-2 row-start-1 h-4 w-4 text-[#647086] transition-transform lg:col-start-auto lg:row-span-1 lg:row-start-auto ${isOpen ? 'rotate-180' : ''}`}
+          aria-hidden="true"
+        />
       </button>
 
       {/* Suscripciones del cliente */}
       {isOpen && (
-        <div className="border-t border-white/[0.07] bg-black/20 px-3 py-3 sm:px-4">
-          <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_110px_130px_120px_40px] gap-3 px-3 pb-2 text-[10px] uppercase tracking-[0.24em] text-slate-500 lg:grid">
-            <span>Servicio</span>
-            <span>Correo</span>
-            <span>Renovación</span>
-            <span>Estado</span>
-            <span className="text-right">Tu precio</span>
-            <span aria-hidden="true" />
-          </div>
+        <div className="space-y-2.5 border-t border-[#1c2230] bg-white/[0.015] px-3 pb-3 pt-2.5 sm:px-4 sm:pb-4">
+          {group.subscriptions.map((sub) => {
+            const rowOpen = openRowIds.includes(sub.id);
+            const days = daysLeftFor(sub);
+            const accent = getServiceAccent(sub.service_name);
+            const draft = drafts[sub.id];
+            const cost = costOf(sub);
+            const savedProfit = profitOf(sub);
+            const liveProfit = draftProfitOf(sub);
+            const saving = savingIds.includes(sub.id);
+            const renewing = renewingId === sub.id;
+            const credentialsUpdated = credentialUpdatedIds.includes(sub.id);
+            const comboItems = comboItemsBySubId[sub.id];
+            const isCombo = Boolean(comboItems && comboItems.length > 0);
 
-          <div className="space-y-2">
-            {group.subscriptions.map((sub) => {
-              const rowOpen = openRowIds.includes(sub.id);
-              const days = daysLeftFor(sub);
-              const accent = getServiceAccent(sub.service_name);
-              const draft = drafts[sub.id];
-              const cost = costOf(sub);
-              const savedProfit = profitOf(sub);
-              const liveProfit = draftProfitOf(sub);
-              const saving = savingIds.includes(sub.id);
-              const renewing = renewingId === sub.id;
-              const credentialsUpdated = credentialUpdatedIds.includes(sub.id);
-              const comboItems = comboItemsBySubId[sub.id];
-              const isCombo = Boolean(comboItems && comboItems.length > 0);
-
-              return (
-                <div
-                  key={sub.id}
-                  className={`overflow-hidden rounded-2xl border bg-[#0d1018] transition ${
-                    rowOpen ? 'border-[#3B82F6]/40' : 'border-white/[0.06]'
-                  } ${sub.status === 'cancelled' || sub.status === 'expired' ? 'opacity-75' : ''}`}
+            return (
+              <div
+                key={sub.id}
+                className={`overflow-hidden rounded-[14px] border bg-[#080b12] transition ${
+                  rowOpen ? 'border-[#1a8cff]/45' : 'border-[#283042]'
+                } ${sub.status === 'cancelled' || sub.status === 'expired' ? 'opacity-75' : ''}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onToggleRow(sub.id)}
+                  aria-expanded={rowOpen}
+                  className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-white/[0.02]"
                 >
-                  <button
-                    type="button"
-                    onClick={() => onToggleRow(sub.id)}
-                    aria-expanded={rowOpen}
-                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 text-left transition hover:bg-white/[0.02] lg:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_110px_130px_120px_40px]"
+                  <span
+                    className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-[10px] text-xs font-bold"
+                    style={{ backgroundColor: `${accent}22`, color: accent, boxShadow: `inset 0 0 0 1px ${accent}55` }}
+                    aria-hidden="true"
                   >
-                    {/* Servicio */}
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-xs font-bold"
-                        style={{ backgroundColor: `${accent}26`, color: accent, boxShadow: `inset 0 0 0 1px ${accent}40` }}
-                        aria-hidden="true"
-                      >
-                        {(sub.service_name || '?').charAt(0).toUpperCase()}
+                    {(sub.service_name || '?').charAt(0).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-white">{sub.service_name}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span className={`inline-flex rounded-full border px-2 py-px text-[11px] font-semibold ${daysPillClasses(days)}`}>
+                        {daysLabel(days)}
                       </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-white">{sub.service_name}</p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${daysPillClasses(days)}`}
-                          >
-                            {daysLabel(days)}
-                          </span>
-                          {credentialsUpdated && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#22C55E]/30 bg-[#22C55E]/12 px-2 py-0.5 text-[10px] font-semibold text-[#4ADE80]">
-                              <KeyRound className="h-2.5 w-2.5" aria-hidden="true" />
-                              Credenciales nuevas
-                            </span>
-                          )}
-                          {sub.is_trial && (
-                            <span className="inline-flex rounded-full border border-cyan-400/30 bg-cyan-500/12 px-2 py-0.5 text-[10px] font-semibold uppercase text-cyan-300">
-                              Prueba gratuita
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Correo */}
-                    <p className="hidden truncate font-mono text-xs text-slate-400 lg:block">
-                      {isCombo ? `${comboItems!.length} servicios` : maskEmail(sub.credential_email)}
-                    </p>
-
-                    {/* Renovación */}
-                    <p className="hidden text-xs text-slate-300 lg:block">{formatDate(sub.next_renewal)}</p>
-
-                    {/* Estado */}
-                    <div className="hidden lg:block">
-                      <span
-                        className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase ${statusPillClasses(sub.status)}`}
-                      >
+                      <span className={`inline-flex rounded-full border px-2 py-px text-[11px] font-semibold ${statusPillClasses(sub.status)}`}>
                         {statusLabel(sub.status)}
                       </span>
-                    </div>
-
-                    {/* Tu precio + ganancia */}
-                    <div className="text-right">
-                      {sub.reseller_sale_price !== null ? (
-                        <>
-                          <p className="text-sm font-bold text-white">{formatMoney(sub.reseller_sale_price)}</p>
-                          {savedProfit !== null && (
-                            <p
-                              className={`text-[10px] font-semibold ${
-                                savedProfit > 0 ? 'text-[#4ADE80]' : savedProfit < 0 ? 'text-[#F87171]' : 'text-slate-400'
-                              }`}
-                            >
-                              {formatSignedMoney(savedProfit)}
-                            </p>
-                          )}
-                        </>
-                      ) : (
-                        <span className="inline-flex rounded-full border border-dashed border-[#F59E0B]/40 px-2 py-0.5 text-[10px] font-semibold text-[#f0c37a]">
-                          Sin precio
+                      {credentialsUpdated && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/[0.08] px-2 py-px text-[11px] font-semibold text-emerald-400">
+                          <KeyRound className="h-2.5 w-2.5" aria-hidden="true" />
+                          Credenciales nuevas
+                        </span>
+                      )}
+                      {sub.is_trial && (
+                        <span className="inline-flex rounded-full border border-cyan-400/30 bg-cyan-500/[0.1] px-2 py-px text-[11px] font-semibold text-cyan-300">
+                          Prueba gratuita
                         </span>
                       )}
                     </div>
-
-                    <ChevronDown
-                      className={`hidden h-4 w-4 justify-self-end text-slate-400 transition-transform lg:block ${
-                        rowOpen ? 'rotate-180' : ''
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </button>
-
-                  {/* Detalle: credenciales + edición */}
-                  {rowOpen && draft && (
-                    <div className="border-t border-white/[0.07] bg-[#080a11] p-3 sm:p-4">
-                      <div className="grid gap-4 lg:grid-cols-2">
-                        {/* Solo lectura */}
-                        <div className="space-y-2.5">
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.35em] text-[#5FA0FF]">
-                            Solo lectura
+                  </div>
+                  <div className="flex-shrink-0 text-right">
+                    {sub.reseller_sale_price !== null ? (
+                      <>
+                        <p className="text-sm font-bold tabular-nums text-white">{formatMoney(sub.reseller_sale_price)}</p>
+                        {savedProfit !== null && (
+                          <p className={`text-xs font-semibold tabular-nums ${savedProfit > 0 ? 'text-emerald-400' : savedProfit < 0 ? 'text-[#f87171]' : 'text-[#647086]'}`}>
+                            {formatSignedMoney(savedProfit)}
                           </p>
+                        )}
+                      </>
+                    ) : (
+                      <span className="inline-flex rounded-full border border-dashed border-[#f5b041]/45 px-2 py-px text-[11.5px] font-semibold text-[#f5b041]">
+                        Sin precio
+                      </span>
+                    )}
+                  </div>
+                  <ChevronDown
+                    className={`h-4 w-4 flex-shrink-0 text-[#647086] transition-transform ${rowOpen ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
 
-                          {isCombo ? (
-                            <div className="space-y-2">
-                              <p className="text-[10px] uppercase tracking-[0.2em] text-slate-500">
-                                Combo · {comboItems!.length} servicios
-                              </p>
-                              {comboItems!.map((item) => (
-                                <div key={item.id} className="rounded-2xl border border-white/10 bg-white/[0.04] p-2.5">
-                                  <p className="mb-1.5 text-xs font-semibold text-white">{item.service_name}</p>
-                                  <div className="space-y-1.5">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <p className="min-w-0 break-all text-xs text-slate-300">
-                                        {item.credential_email || '—'}
-                                      </p>
-                                      <button
-                                        type="button"
-                                        onClick={() => onCopy(item.credential_email || '', `Correo de ${item.service_name}`)}
-                                        aria-label={`Copiar correo de ${item.service_name}`}
-                                        className="inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white transition hover:bg-white/10"
-                                      >
-                                        <Copy className="h-3 w-3" aria-hidden="true" />
-                                      </button>
-                                    </div>
-                                    <div className="flex items-center justify-between gap-2">
-                                      <p className="min-w-0 break-all text-xs text-slate-300">
-                                        {item.credential_password || '—'}
-                                      </p>
-                                      <button
-                                        type="button"
-                                        onClick={() => onCopy(item.credential_password || '', `Contraseña de ${item.service_name}`)}
-                                        aria-label={`Copiar contraseña de ${item.service_name}`}
-                                        className="inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white transition hover:bg-white/10"
-                                      >
-                                        <Copy className="h-3 w-3" aria-hidden="true" />
-                                      </button>
-                                    </div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <>
-                              <div className={READONLY_FIELD}>
-                                <div className="min-w-0">
-                                  <p className={FIELD_LABEL}>Email de acceso</p>
-                                  <p className="break-all text-sm text-white">{sub.credential_email || '—'}</p>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => onCopy(sub.credential_email || '', 'Email de acceso')}
-                                  aria-label="Copiar email de acceso"
-                                  className="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white transition hover:bg-white/10"
-                                >
-                                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
+                {/* Detalle: acceso, tu venta y datos del cliente */}
+                {rowOpen && draft && (
+                  <div className="border-t border-[#1c2230] p-3">
+                    <div className="grid gap-3 lg:grid-cols-3">
+                      {/* Acceso */}
+                      <div>
+                        <p className={SECTION_LABEL}>Acceso</p>
+                        {isCombo ? (
+                          <div className="space-y-2">
+                            <p className="text-xs text-[#647086]">Combo · {comboItems!.length} servicios</p>
+                            {comboItems!.map((item) => (
+                              <div key={item.id} className="rounded-[10px] border border-[#283042] p-2">
+                                <p className="mb-1 text-xs font-semibold text-white">{item.service_name}</p>
+                                <CopyField
+                                  label="Correo"
+                                  value={item.credential_email}
+                                  onCopy={() => onCopy(item.credential_email || '', `Correo de ${item.service_name}`)}
+                                />
+                                <CopyField
+                                  label="Clave"
+                                  value={item.credential_password}
+                                  onCopy={() => onCopy(item.credential_password || '', `Contraseña de ${item.service_name}`)}
+                                  last
+                                />
                               </div>
-
-                              <div className={READONLY_FIELD}>
-                                <div className="min-w-0">
-                                  <p className={FIELD_LABEL}>Contraseña</p>
-                                  <p className="break-all text-sm text-white">{sub.credential_password || '—'}</p>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => onCopy(sub.credential_password || '', 'Contraseña')}
-                                  aria-label="Copiar contraseña"
-                                  className="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white transition hover:bg-white/10"
-                                >
-                                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
-                              </div>
-                            </>
-                          )}
-
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
-                              <p className={FIELD_LABEL}>Próxima renovación</p>
-                              <p className="text-sm text-white">{formatDate(sub.next_renewal)}</p>
-                            </div>
-                            <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
-                              <p className={FIELD_LABEL}>Estado</p>
-                              <span
-                                className={`mt-1 inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase ${statusPillClasses(sub.status)}`}
-                              >
-                                {statusLabel(sub.status)}
-                              </span>
-                            </div>
+                            ))}
                           </div>
-                        </div>
-
-                        {/* Editable */}
-                        <div className="space-y-2.5">
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.35em] text-[#FFC966]">Editable</p>
-
-                          {/* Bloque: tu precio de venta */}
-                          <div className="rounded-2xl border border-[#F59E0B]/40 bg-[linear-gradient(135deg,#332411,#241a0d)] p-3">
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0 flex-1">
-                                <label
-                                  htmlFor={`sale-price-${sub.id}`}
-                                  className="text-[10px] font-semibold uppercase tracking-[0.3em] text-[#f0c37a]"
-                                >
-                                  Tu precio
-                                </label>
-                                <div className="relative mt-1.5">
-                                  <span
-                                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#FBBF24]"
-                                    aria-hidden="true"
-                                  >
-                                    $
-                                  </span>
-                                  <input
-                                    id={`sale-price-${sub.id}`}
-                                    type="text"
-                                    inputMode="decimal"
-                                    value={draft.salePrice}
-                                    onChange={(event) => onDraftChange(sub.id, 'salePrice', event.target.value)}
-                                    placeholder="0.00"
-                                    className="w-full rounded-xl border border-[#F59E0B]/30 bg-[#1a1206] py-2 pl-7 pr-3 text-sm font-semibold text-white outline-none transition placeholder:text-[#f0c37a]/40 focus:border-[#F59E0B]"
-                                  />
-                                </div>
-                                <p className="mt-1.5 text-[10px] leading-snug text-[#f0c37a]/70">
-                                  A cuánto se lo vendiste a {group.clientName}.
-                                </p>
-                              </div>
-
-                              <div className="flex-shrink-0 space-y-1.5 text-right">
-                                <div>
-                                  <p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">Costo</p>
-                                  <p className="text-sm font-semibold text-slate-200">
-                                    {cost !== null ? formatMoney(cost) : '—'}
-                                  </p>
-                                </div>
-                                <div>
-                                  <p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">Ganancia</p>
-                                  <p
-                                    className={`text-base font-bold ${
-                                      liveProfit === null
-                                        ? 'text-slate-500'
-                                        : liveProfit > 0
-                                          ? 'text-[#4ADE80]'
-                                          : liveProfit < 0
-                                            ? 'text-[#F87171]'
-                                            : 'text-slate-300'
-                                    }`}
-                                  >
-                                    {liveProfit === null ? '—' : formatSignedMoney(liveProfit)}
-                                  </p>
-                                </div>
-                              </div>
-                            </div>
-                            {cost === null && (
-                              <p className="mt-2 rounded-lg bg-black/30 px-2 py-1.5 text-[10px] text-[#f0c37a]/80">
-                                Sin costo de reseller registrado para este servicio: no se puede calcular la ganancia.
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="grid gap-2.5 sm:grid-cols-2">
-                            <div>
-                              <label htmlFor={`name-${sub.id}`} className={FIELD_LABEL}>
-                                Nombre del cliente
-                              </label>
-                              <input
-                                id={`name-${sub.id}`}
-                                value={draft.name}
-                                onChange={(event) => onDraftChange(sub.id, 'name', event.target.value)}
-                                className={EDITABLE_INPUT}
-                              />
-                            </div>
-                            <div>
-                              <label htmlFor={`pin-${sub.id}`} className={FIELD_LABEL}>
-                                PIN del perfil
-                              </label>
-                              <input
-                                id={`pin-${sub.id}`}
-                                value={draft.pin}
-                                onChange={(event) => onDraftChange(sub.id, 'pin', event.target.value)}
-                                className={EDITABLE_INPUT}
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <label htmlFor={`phone-${sub.id}`} className={FIELD_LABEL}>
-                              WhatsApp del cliente
-                            </label>
-                            <input
-                              id={`phone-${sub.id}`}
-                              value={draft.phone}
-                              onChange={(event) => onDraftChange(sub.id, 'phone', event.target.value)}
-                              placeholder="+584XXXXXXXXX"
-                              className={EDITABLE_INPUT}
+                        ) : (
+                          <>
+                            <CopyField
+                              label="Correo"
+                              value={sub.credential_email}
+                              onCopy={() => onCopy(sub.credential_email || '', 'Email de acceso')}
                             />
-                          </div>
+                            <CopyField
+                              label="Clave"
+                              value={sub.credential_password}
+                              onCopy={() => onCopy(sub.credential_password || '', 'Contraseña')}
+                            />
+                          </>
+                        )}
+                        <div className={`${FIELD} mt-1.5`}>
+                          <span className={FIELD_NAME}>Renueva</span>
+                          <span className="min-w-0 flex-1 truncate text-[#dbe2ee]">{formatDate(sub.next_renewal)}</span>
                         </div>
                       </div>
 
-                      {/* Acciones */}
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onSave(sub)}
-                          disabled={saving}
-                          className="inline-flex items-center gap-2 rounded-2xl bg-[linear-gradient(135deg,#3B82F6,#1a5fd6)] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
-                        >
-                          {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-                          {saving ? 'Guardando...' : 'Guardar cambios'}
-                        </button>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <button
-                              type="button"
-                              className="inline-flex items-center gap-2 rounded-2xl bg-[linear-gradient(135deg,#22C55E,#158a44)] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110"
+                      {/* Tu venta */}
+                      <div>
+                        <p className={SECTION_LABEL}>Tu venta</p>
+                        <div className="mb-1.5 grid grid-cols-[repeat(3,minmax(0,1fr))] gap-1.5">
+                          <div className="rounded-[10px] border border-[#1a8cff]/50 bg-[#1a8cff]/[0.06] px-2.5 py-1.5">
+                            <p className="text-[10.5px] text-[#647086]">Precio</p>
+                            <p className="font-display text-[15px] font-bold tabular-nums text-white">
+                              {draft.salePrice.trim() ? `$${draft.salePrice.trim()}` : '—'}
+                            </p>
+                          </div>
+                          <div className="rounded-[10px] border border-[#283042] px-2.5 py-1.5">
+                            <p className="text-[10.5px] text-[#647086]">Costo</p>
+                            <p className="font-display text-[15px] font-bold tabular-nums text-white">
+                              {cost !== null ? formatMoney(cost) : '—'}
+                            </p>
+                          </div>
+                          <div className="rounded-[10px] border border-[#283042] px-2.5 py-1.5">
+                            <p className="text-[10.5px] text-[#647086]">Ganancia</p>
+                            <p
+                              className={`font-display text-[15px] font-bold tabular-nums ${
+                                liveProfit === null ? 'text-[#647086]' : liveProfit > 0 ? 'text-emerald-400' : liveProfit < 0 ? 'text-[#f87171]' : 'text-white'
+                              }`}
                             >
-                              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                              Enviar mensaje
-                              <ChevronDown className="h-3 w-3" aria-hidden="true" />
-                            </button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent className="border-white/10 bg-[#0d1018] text-white">
-                            <DropdownMenuItem
-                              onClick={() => onSendMessage(sub, 'send_credentials')}
-                              className="cursor-pointer text-xs focus:bg-white/10 focus:text-white"
-                            >
-                              {TEMPLATE_LABELS.send_credentials}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => onSendMessage(sub, 'notify_renewal')}
-                              className="cursor-pointer text-xs focus:bg-white/10 focus:text-white"
-                            >
-                              {TEMPLATE_LABELS.notify_renewal}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => onSendMessage(sub, 'notify_renewal_approved')}
-                              className="cursor-pointer text-xs focus:bg-white/10 focus:text-white"
-                            >
-                              {TEMPLATE_LABELS.notify_renewal_approved}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                        <button
-                          type="button"
-                          onClick={() => onRenew(sub)}
-                          disabled={renewing}
-                          className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10 disabled:opacity-50"
-                        >
-                          {renewing ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                          ) : (
-                            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                          )}
-                          Añadir al carrito
-                          {cost !== null ? ` · ${formatMoney(cost)}` : ''}
-                        </button>
+                              {liveProfit === null ? '—' : formatSignedMoney(liveProfit)}
+                            </p>
+                          </div>
+                        </div>
+                        <label htmlFor={`sale-price-${sub.id}`} className={FIELD}>
+                          <span className={FIELD_NAME}>Tu precio $</span>
+                          <input
+                            id={`sale-price-${sub.id}`}
+                            type="text"
+                            inputMode="decimal"
+                            value={draft.salePrice}
+                            onChange={(event) => onDraftChange(sub.id, 'salePrice', event.target.value)}
+                            placeholder="0.00"
+                            className={FIELD_INPUT}
+                          />
+                        </label>
+                        <p className="mt-1 text-[11px] text-[#647086]">
+                          {cost === null
+                            ? 'Sin costo de reseller registrado para este servicio: no se puede calcular la ganancia.'
+                            : `A cuánto se lo vendiste a ${group.clientName}.`}
+                        </p>
+                      </div>
+
+                      {/* Cliente */}
+                      <div>
+                        <p className={SECTION_LABEL}>Cliente</p>
+                        <label htmlFor={`name-${sub.id}`} className={`${FIELD} mb-1.5`}>
+                          <span className={FIELD_NAME}>Nombre</span>
+                          <input
+                            id={`name-${sub.id}`}
+                            value={draft.name}
+                            onChange={(event) => onDraftChange(sub.id, 'name', event.target.value)}
+                            className={FIELD_INPUT}
+                          />
+                        </label>
+                        <label htmlFor={`pin-${sub.id}`} className={`${FIELD} mb-1.5`}>
+                          <span className={FIELD_NAME}>PIN</span>
+                          <input
+                            id={`pin-${sub.id}`}
+                            value={draft.pin}
+                            onChange={(event) => onDraftChange(sub.id, 'pin', event.target.value)}
+                            className={FIELD_INPUT}
+                          />
+                        </label>
+                        <label htmlFor={`phone-${sub.id}`} className={FIELD}>
+                          <span className={FIELD_NAME}>WhatsApp</span>
+                          <input
+                            id={`phone-${sub.id}`}
+                            value={draft.phone}
+                            onChange={(event) => onDraftChange(sub.id, 'phone', event.target.value)}
+                            placeholder="+584XXXXXXXXX"
+                            className={FIELD_INPUT}
+                          />
+                        </label>
                       </div>
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+
+                    {/* Acciones */}
+                    <div className="mt-3 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2 sm:flex sm:flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => onSave(sub)}
+                        disabled={saving}
+                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-[#2563eb] px-4 text-[13px] font-semibold text-white transition hover:bg-[#1d4ed8] disabled:opacity-50"
+                      >
+                        {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                        {saving ? 'Guardando...' : 'Guardar cambios'}
+                      </button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-[#16a34a] px-4 text-[13px] font-semibold text-white transition hover:bg-[#15803d]"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            Enviar mensaje
+                            <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent className="border-[#283042] bg-[#0f131b] text-white">
+                          {(['send_credentials', 'notify_renewal', 'notify_renewal_approved'] as const).map((type) => (
+                            <DropdownMenuItem
+                              key={type}
+                              onClick={() => onSendMessage(sub, type)}
+                              className="cursor-pointer text-xs focus:bg-white/10 focus:text-white"
+                            >
+                              {TEMPLATE_LABELS[type]}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                      <button
+                        type="button"
+                        onClick={() => onRenew(sub)}
+                        disabled={renewing}
+                        title="Añade la renovación a tu carrito"
+                        className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] border border-[#283042] bg-white/[0.03] px-4 text-[13px] font-semibold text-white transition hover:bg-white/[0.07] disabled:opacity-50"
+                      >
+                        {renewing ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        Renovar
+                        {cost !== null ? ` · ${formatMoney(cost)}` : ''}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
+    </div>
+  );
+}
+
+function CopyField({ label, value, onCopy, last }: { label: string; value?: string | null; onCopy: () => void; last?: boolean }) {
+  return (
+    <div className={`${FIELD} ${last ? '' : 'mb-1.5'}`}>
+      <span className={FIELD_NAME}>{label}</span>
+      <span className="min-w-0 flex-1 truncate text-[#dbe2ee]" title={value || undefined}>{value || '—'}</span>
+      <button
+        type="button"
+        onClick={onCopy}
+        aria-label={`Copiar ${label.toLowerCase()}`}
+        className="inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg text-[#98a1b3] transition hover:bg-white/[0.07] hover:text-white"
+      >
+        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
     </div>
   );
 }
