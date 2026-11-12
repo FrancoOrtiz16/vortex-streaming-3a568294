@@ -1,22 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Loader2 } from 'lucide-react';
+import { ChevronDown, Loader2, Search } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { approveGamingOrder, rejectGamingOrder, markGamingOrderDelivered, deleteGamingOrder } from '@/services/gamingOrderService';
 import { notifyGamingOrderByWhatsApp } from '@/lib/gamingOrderWhatsapp';
-import { FilterChip } from './FilterChip';
-import { GamingOrderCard, type GamingTopupOrder } from './GamingOrderCard';
+import { GamingOrderCard, timeAgo, type GamingTopupOrder } from './GamingOrderCard';
 import { ReceiptPreviewModal } from './ReceiptPreviewModal';
 import { DeliverGiftCardModal } from './DeliverGiftCardModal';
 import { resolveReceiptPublicUrl } from './receiptPreviewUtils';
 import { getPromoCodeTextsByIds } from '@/lib/promoCodes';
 
-const STATUS_TABS: { value: string; label: string }[] = [
-  { value: 'pending_approval', label: 'Pendientes' },
-  { value: 'processing', label: 'En proceso' },
-  { value: 'delivered', label: 'Entregados' },
-  { value: 'rejected', label: 'Rechazados' },
-];
+// 'work' = lista de trabajo (por aprobar + en proceso), la vista por defecto.
+type StatusFilter = 'work' | 'pending_approval' | 'processing' | 'delivered' | 'rejected';
+const WORK_STATUSES = ['pending_approval', 'processing'];
 
 interface OrderUserProfile {
   display_name: string | null;
@@ -29,6 +25,8 @@ interface OrderUserGroup {
   email: string | null;
   initials: string;
   orders: GamingTopupOrder[];
+  /** Fecha del pedido más reciente del cliente. */
+  lastAt: string;
 }
 
 const AVATAR_PALETTE = ['#2F6FED', '#8B5CF6', '#EF4444', '#F59E0B', '#22C55E'];
@@ -48,7 +46,8 @@ function getAvatarColor(seed: string) {
 export function GamingOrdersSection() {
   const [orders, setOrders] = useState<GamingTopupOrder[]>([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('pending_approval');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('work');
+  const [search, setSearch] = useState('');
   const [actingId, setActingId] = useState<string | null>(null);
 
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
@@ -125,16 +124,63 @@ export function GamingOrdersSection() {
     };
   }, []);
 
-  const filtered = useMemo(
-    () => orders.filter((o) => o.status === statusFilter),
-    [orders, statusFilter],
-  );
+  const clientLabelOf = (order: GamingTopupOrder) => {
+    const profile = profilesByUserId[order.user_id];
+    return profile?.display_name || profile?.email || order.email || `Cliente ${order.user_id.slice(0, 8)}`;
+  };
 
+  // Buscador: cliente, juego, ID de jugador, servidor, correo o código.
+  const matchesSearch = (order: GamingTopupOrder) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    const profile = profilesByUserId[order.user_id];
+    return [
+      order.product_name, order.player_id, order.server_id, order.email, order.order_code,
+      profile?.display_name, profile?.email,
+    ].some((v) => (v || '').toLowerCase().includes(q));
+  };
+
+  const counts = useMemo(() => {
+    const by = (st: string) => orders.filter((o) => o.status === st);
+    const pending = by('pending_approval');
+    const delivered = by('delivered');
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const oldestPending = pending.reduce<string | null>(
+      (min, o) => (!min || new Date(o.created_at).getTime() < new Date(min).getTime() ? o.created_at : min),
+      null,
+    );
+    return {
+      pending: pending.length,
+      processing: by('processing').length,
+      delivered: delivered.length,
+      deliveredThisMonth: delivered.filter((o) => new Date(o.delivered_at || o.created_at).getTime() >= monthStart).length,
+      rejected: by('rejected').length,
+      oldestPending,
+    };
+  }, [orders]);
+
+  // Lista de trabajo: sin agrupar, los más antiguos primero (los que más
+  // esperan arriba).
+  const workList = useMemo(() => {
+    const oldestFirst = (a: GamingTopupOrder, b: GamingTopupOrder) =>
+      new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    const list = orders.filter(matchesSearch);
+    return {
+      pending: list.filter((o) => o.status === 'pending_approval').sort(oldestFirst),
+      processing: list.filter((o) => o.status === 'processing').sort(oldestFirst),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, search, profilesByUserId]);
+
+  // Historial (entregados / rechazados): agrupado por cliente, el más
+  // reciente arriba.
   const groupedOrders = useMemo(() => {
+    if (statusFilter !== 'delivered' && statusFilter !== 'rejected') return [];
     const groups: OrderUserGroup[] = [];
     const indexByUserId = new Map<string, number>();
 
-    filtered.forEach((order) => {
+    orders.filter((o) => o.status === statusFilter && matchesSearch(o)).forEach((order) => {
       const existingIndex = indexByUserId.get(order.user_id);
       if (existingIndex !== undefined) {
         groups[existingIndex].orders.push(order);
@@ -142,7 +188,7 @@ export function GamingOrdersSection() {
       }
 
       const profile = profilesByUserId[order.user_id];
-      const displayName = profile?.display_name || profile?.email || order.email || `Cliente ${order.user_id.slice(0, 8)}`;
+      const displayName = clientLabelOf(order);
       indexByUserId.set(order.user_id, groups.length);
       groups.push({
         user_id: order.user_id,
@@ -150,11 +196,13 @@ export function GamingOrdersSection() {
         email: profile?.email ?? null,
         initials: getInitials(displayName),
         orders: [order],
+        lastAt: order.delivered_at || order.created_at,
       });
     });
 
     return groups;
-  }, [filtered, profilesByUserId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, statusFilter, search, profilesByUserId]);
 
   const toggleUserExpanded = (userId: string) => {
     setExpandedUsers((prev) => ({ ...prev, [userId]: !prev[userId] }));
@@ -324,86 +372,154 @@ export function GamingOrdersSection() {
     }
   };
 
+  const cardProps = {
+    promoCodeTextById,
+    actingId,
+    notifyingId,
+    onApprove: handleApprove,
+    onReject: handleReject,
+    onDeliver: handleDeliver,
+    onNotify: handleNotify,
+    onOpenReceipt: openReceiptModal,
+    onDelete: handleDelete,
+  };
+
+  const tiles: Array<{ value: StatusFilter; label: string; count: number; hint: string; tone?: string }> = [
+    {
+      value: 'pending_approval',
+      label: 'Por aprobar',
+      count: counts.pending,
+      hint: counts.oldestPending ? `El más antiguo ${timeAgo(counts.oldestPending)}` : 'Nada pendiente',
+      tone: counts.pending > 0 ? 'text-amber-400' : undefined,
+    },
+    { value: 'processing', label: 'En proceso', count: counts.processing, hint: counts.processing > 0 ? 'Falta recargar' : 'Nada pendiente', tone: counts.processing > 0 ? 'text-blue-300' : undefined },
+    { value: 'delivered', label: 'Entregados', count: counts.delivered, hint: `${counts.deliveredThisMonth} este mes` },
+    { value: 'rejected', label: 'Rechazados', count: counts.rejected, hint: counts.rejected > 0 ? 'Ver historial' : '—' },
+  ];
+
+  const workSection = (title: string, hint: string, list: GamingTopupOrder[]) => (
+    <section className="space-y-2.5">
+      <h2 className="flex items-center gap-2 font-display text-[15px] font-semibold text-white">
+        {title} <span className="font-sans text-xs font-medium text-[#647086]">· {hint}</span>
+      </h2>
+      {list.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-[#283042] px-4 py-5 text-center text-sm text-[#98a1b3]">Nada por aquí.</p>
+      ) : (
+        list.map((order) => <GamingOrderCard key={order.id} order={order} clientLabel={clientLabelOf(order)} {...cardProps} />)
+      )}
+    </section>
+  );
+
   return (
-    <div>
-      <div className="mb-6">
-        <h2 className="font-display font-bold text-xl">Pedidos Gaming</h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          Revisa el comprobante, recarga manualmente en la plataforma del proveedor y marca como entregado.
-        </p>
+    <div className="space-y-4 text-white">
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5aaeff]">Día a día</p>
+        <h1 className="mt-1.5 font-display text-2xl font-bold sm:text-[28px]">Pedidos gaming</h1>
+        <p className="mt-0.5 text-[13px] text-[#98a1b3]">Recargas y gift cards que compran tus clientes.</p>
+        <ol className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-[#98a1b3]">
+          {['Revisa el comprobante y aprueba', 'Recarga en el proveedor', 'Marca entregado y avisa'].map((step, i) => (
+            <li key={step} className="inline-flex items-center gap-1.5">
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-[#1a8cff]/15 font-display text-[11px] font-bold text-[#5aaeff]">{i + 1}</span>
+              {step}
+            </li>
+          ))}
+        </ol>
       </div>
 
-      <div className="flex flex-wrap gap-2 mb-6">
-        {STATUS_TABS.map((tab) => {
-          const count = orders.filter((o) => o.status === tab.value).length;
-          const active = statusFilter === tab.value;
+      {/* Cifras: tocar una filtra; tocarla de nuevo vuelve a la lista de trabajo. */}
+      <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2.5 lg:grid-cols-4">
+        {tiles.map((t) => {
+          const active = statusFilter === t.value;
           return (
-            <FilterChip key={tab.value} active={active} onClick={() => setStatusFilter(tab.value)}>
-              {tab.label} ({count})
-            </FilterChip>
+            <button
+              key={t.value}
+              type="button"
+              onClick={() => setStatusFilter(active ? 'work' : t.value)}
+              className={`rounded-2xl border bg-gradient-to-b from-[#0f131b] to-[#080b12] px-4 py-3 text-left transition hover:border-[#1a8cff]/50 ${
+                t.value === 'pending_approval' && t.count > 0 ? 'border-amber-400/35' : 'border-[#283042]'
+              } ${active ? 'ring-1 ring-inset ring-[#1a8cff]' : ''}`}
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]">{t.label}</p>
+              <p className={`mt-0.5 font-display text-[22px] font-bold leading-tight ${t.tone ?? 'text-white'}`}>{t.count}</p>
+              <p className="truncate text-[11px] text-[#98a1b3]">{t.hint}</p>
+            </button>
           );
         })}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2.5">
+        <label className="relative min-w-[220px] flex-1">
+          <span className="sr-only">Buscar pedido</span>
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#647086]" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar cliente, juego, ID de jugador o código…"
+            className="h-[38px] w-full rounded-full border border-[#283042] bg-white/[0.04] pl-10 pr-4 text-[13px] text-white outline-none placeholder:text-[#647086] focus:border-[#1a8cff]"
+          />
+        </label>
+        {statusFilter !== 'work' && (
+          <button
+            type="button"
+            onClick={() => setStatusFilter('work')}
+            className="inline-flex h-[38px] items-center rounded-full border border-[#283042] bg-white/[0.04] px-4 text-[13px] font-semibold text-white hover:bg-white/[0.08]"
+          >
+            ← Lista de trabajo
+          </button>
+        )}
+      </div>
+
       {loading ? (
         <div className="flex justify-center py-16">
-          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : statusFilter === 'work' || statusFilter === 'pending_approval' || statusFilter === 'processing' ? (
+        <div className="space-y-5">
+          {statusFilter !== 'processing' && workSection('Por aprobar', 'los más antiguos primero', workList.pending)}
+          {statusFilter !== 'pending_approval' && workSection('En proceso', 'aprobado, falta recargar', workList.processing)}
+          {statusFilter === 'work' && WORK_STATUSES.every((st) => counts[st === 'pending_approval' ? 'pending' : 'processing'] === 0) && (
+            <p className="text-center text-xs text-[#647086]">
+              Todo al día. Los pedidos ya entregados están en "Entregados".
+            </p>
+          )}
         </div>
       ) : groupedOrders.length === 0 ? (
-        <div className="rounded-3xl border border-border bg-secondary/40 p-8 text-center text-sm text-muted-foreground">
+        <div className="rounded-2xl border border-dashed border-[#283042] p-8 text-center text-sm text-[#98a1b3]">
           No hay pedidos en este estado.
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {groupedOrders.map((group) => {
             const isOpen = Boolean(expandedUsers[group.user_id]);
             return (
-              <div key={group.user_id} className="rounded-3xl border border-border bg-secondary/40">
+              <div key={group.user_id} className="overflow-hidden rounded-2xl border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12]">
                 <button
                   type="button"
                   onClick={() => toggleUserExpanded(group.user_id)}
-                  className="w-full flex flex-col gap-3 px-4 py-4 sm:px-5 sm:flex-row sm:items-center sm:justify-between text-left"
+                  aria-expanded={isOpen}
+                  className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition hover:bg-white/[0.02] sm:px-4"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="flex h-11 w-11 items-center justify-center rounded-full text-sm font-semibold text-white shrink-0"
-                      style={{ backgroundColor: getAvatarColor(`${group.user_id}${group.display_name}`) }}
-                    >
-                      {group.initials}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-white truncate">{group.display_name}</p>
-                      <p className="text-xs text-slate-400 truncate">{group.email || 'Correo no disponible'}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="rounded-full bg-white/5 px-3 py-1 text-xs text-slate-300">
-                      {group.orders.length} pedido{group.orders.length === 1 ? '' : 's'}
-                    </span>
-                    <span className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-white">
-                      {isOpen ? 'Ocultar' : 'Ver pedidos'}
-                      <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                    </span>
-                  </div>
+                  <span
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[13px] font-bold text-white"
+                    style={{ backgroundColor: getAvatarColor(`${group.user_id}${group.display_name}`) }}
+                  >
+                    {group.initials}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-white">{group.display_name}</span>
+                    <span className="block truncate text-xs text-[#647086]">Último: {timeAgo(group.lastAt)}</span>
+                  </span>
+                  <span className="whitespace-nowrap rounded-full bg-white/5 px-2.5 py-0.5 text-[11px] font-semibold text-[#98a1b3]">
+                    {group.orders.length} pedido{group.orders.length === 1 ? '' : 's'}
+                  </span>
+                  <ChevronDown className={`h-4 w-4 shrink-0 text-[#647086] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                 </button>
 
                 {isOpen && (
-                  <div className="space-y-3 px-4 pb-4 sm:px-5">
+                  <div className="space-y-2.5 border-t border-[#1c2230] p-3 sm:p-4">
                     {group.orders.map((order) => (
-                      <GamingOrderCard
-                        key={order.id}
-                        order={order}
-                        promoCodeTextById={promoCodeTextById}
-                        actingId={actingId}
-                        notifyingId={notifyingId}
-                        onApprove={handleApprove}
-                        onReject={handleReject}
-                        onDeliver={handleDeliver}
-                        onNotify={handleNotify}
-                        onOpenReceipt={openReceiptModal}
-                        onDelete={handleDelete}
-                      />
+                      <GamingOrderCard key={order.id} order={order} {...cardProps} />
                     ))}
                   </div>
                 )}
