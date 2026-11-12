@@ -1,26 +1,20 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle, XCircle, Shield, Trash2, Copy, CheckCircle2, Search, MoreVertical, X } from 'lucide-react';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { Trash2, Copy, CheckCircle2, Search, MoreVertical, X, ListChecks } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { MetricTile } from './MetricTile';
-import { FilterChip } from './FilterChip';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 
 type Profile = Tables<'profiles'>;
 
-function getServiceStatus(activeSubscriptionUserIds: Set<string>, userId: string): { label: string; className: string } {
-  if (activeSubscriptionUserIds.has(userId)) {
-    return { label: 'Activo', className: 'status-chip success' };
-  }
-
-  return { label: 'Sin servicio', className: 'status-chip neutral' };
-}
+// Filtros de la lista. "all" son clientes y resellers (sin administradores),
+// así el número coincide con la cifra "Registrados".
+type UserFilter = 'all' | 'clients' | 'resellers' | 'noService' | 'noWhatsapp' | 'banned' | 'admins';
 
 export function UsersSection() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -30,11 +24,12 @@ export function UsersSection() {
   const [allResellerUserIds, setAllResellerUserIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [serviceFilter, setServiceFilter] = useState<'all' | 'noService'>('all');
+  const [userFilter, setUserFilter] = useState<UserFilter>('all');
+  const navigate = useNavigate();
   const [currentPage, setCurrentPage] = useState(1);
   const channelsRef = useRef<RealtimeChannel[]>([]);
   const scrollKey = 'usersSectionScrollY';
-  const rowsPerPage = 15;
+  const rowsPerPage = 20;
 
   const AVATAR_COLORS = ['#2F6FED', '#8B5CF6', '#EF4444', '#F59E0B', '#22C55E'];
   const getAvatarColor = (seed: string) => {
@@ -359,16 +354,35 @@ export function UsersSection() {
     [nonAdminProfiles, allResellerUserIds, activeServiceUserIds],
   );
 
+  const resellerProfiles = useMemo(
+    () => nonAdminProfiles.filter((p) => allResellerUserIds.has(p.user_id)),
+    [nonAdminProfiles, allResellerUserIds],
+  );
+  const clientProfiles = useMemo(
+    () => nonAdminProfiles.filter((p) => !allResellerUserIds.has(p.user_id)),
+    [nonAdminProfiles, allResellerUserIds],
+  );
+  const bannedProfiles = useMemo(() => nonAdminProfiles.filter((p) => !p.is_active), [nonAdminProfiles]);
+  const adminProfiles = useMemo(() => profiles.filter((p) => adminUserIds.has(p.user_id)), [profiles, adminUserIds]);
+
   const filteredProfiles = useMemo(() => {
-    const base = serviceFilter === 'noService' ? noServiceProfiles : profiles;
+    const base =
+      userFilter === 'clients' ? clientProfiles
+      : userFilter === 'resellers' ? resellerProfiles
+      : userFilter === 'noService' ? noServiceProfiles
+      : userFilter === 'noWhatsapp' ? nonAdminProfiles.filter((p) => !p.phone || !p.phone.trim())
+      : userFilter === 'banned' ? bannedProfiles
+      : userFilter === 'admins' ? adminProfiles
+      : nonAdminProfiles;
     const query = searchQuery.trim().toLowerCase();
     if (!query) return base;
     return base.filter((profile) => {
       const name = profile.display_name?.toLowerCase() || '';
       const email = profile.email?.toLowerCase() || '';
-      return name.includes(query) || email.includes(query);
+      const phone = profile.phone?.toLowerCase() || '';
+      return name.includes(query) || email.includes(query) || phone.includes(query);
     });
-  }, [profiles, noServiceProfiles, serviceFilter, searchQuery]);
+  }, [userFilter, clientProfiles, resellerProfiles, noServiceProfiles, nonAdminProfiles, bannedProfiles, adminProfiles, searchQuery]);
 
   const currentProfiles = useMemo(
     () => filteredProfiles.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage),
@@ -402,8 +416,8 @@ export function UsersSection() {
     setCurrentPage(1);
   };
 
-  const handleServiceFilterChange = (value: 'all' | 'noService') => {
-    setServiceFilter(value);
+  const handleUserFilterChange = (value: UserFilter) => {
+    setUserFilter(value);
     setCurrentPage(1);
   };
 
@@ -592,352 +606,301 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
 
   if (loading) return <div className="text-muted-foreground text-sm">Cargando usuarios...</div>;
 
+  const roleChip = (userId: string) =>
+    hasAdminRole(userId) ? (
+      <span className="whitespace-nowrap rounded-full bg-amber-400/[0.12] px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">Admin</span>
+    ) : hasResellerRole(userId) ? (
+      <span className="whitespace-nowrap rounded-full bg-violet-400/[0.14] px-2.5 py-0.5 text-[11px] font-semibold text-violet-300">Reseller</span>
+    ) : (
+      <span className="whitespace-nowrap rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-[#98a1b3]">Cliente</span>
+    );
+  const serviceChip = (userId: string) =>
+    activeSubscriptionUserIds.has(userId) ? (
+      <span className="whitespace-nowrap rounded-full bg-emerald-400/[0.12] px-2.5 py-0.5 text-[11px] font-semibold text-emerald-400">Con servicio</span>
+    ) : (
+      <span className="whitespace-nowrap rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-[#647086]">Sin servicio</span>
+    );
+  const whatsappChip = (p: Profile) =>
+    p.phone && p.phone.trim() ? (
+      <span className="whitespace-nowrap rounded-full bg-emerald-400/[0.12] px-2.5 py-0.5 text-[11px] font-semibold text-emerald-400">WhatsApp ✓</span>
+    ) : (
+      <span className="whitespace-nowrap rounded-full bg-amber-400/[0.12] px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">Falta WhatsApp</span>
+    );
+  const accountChip = (p: Profile) =>
+    p.is_active ? (
+      <span className="whitespace-nowrap rounded-full bg-emerald-400/[0.12] px-2.5 py-0.5 text-[11px] font-semibold text-emerald-400">Cuenta activa</span>
+    ) : (
+      <span className="whitespace-nowrap rounded-full bg-rose-400/[0.12] px-2.5 py-0.5 text-[11px] font-semibold text-rose-400">Baneado</span>
+    );
+  const formatJoined = (iso: string) =>
+    new Date(iso).toLocaleDateString('es-VE', { day: 'numeric', month: 'short', year: 'numeric' }).replace('.', '');
+
+  const openPasswordModal = (p: Profile) => {
+    setPwdModalUser(p);
+    setPwdModalOpen(true);
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordError('');
+  };
+
+  const userIdentity = (p: Profile) => (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <div
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[12px] font-bold text-white"
+        style={{ background: getAvatarColor(p.user_id || p.display_name || p.email || '') }}
+      >
+        {getInitials(p.display_name || p.email || '')}
+      </div>
+      <div className="min-w-0">
+        <div className="truncate text-[13px] font-semibold text-white">{p.display_name || '—'}</div>
+        <div className="flex min-w-0 items-center gap-1.5 text-xs text-[#647086]">
+          <span className="truncate">{p.email || '—'}</span>
+          {p.email && (
+            <button
+              type="button"
+              onClick={() => handleCopyEmail(p.id, p.email)}
+              className="shrink-0 transition hover:text-white"
+              title="Copiar correo"
+              aria-label={`Copiar correo ${p.email}`}
+            >
+              {copiedEmailId === p.id ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  // Acciones siempre visibles (antes solo aparecían al pasar el cursor).
+  const userActions = (p: Profile, wide = false) => (
+    <div className={`flex items-center gap-1.5 ${wide ? '' : 'justify-end'}`}>
+      <button
+        type="button"
+        onClick={() => navigate(`/admin-access/subscriptions?q=${encodeURIComponent(p.email || p.display_name || '')}`)}
+        className={`inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] border border-[#283042] bg-white/[0.03] px-3 text-xs font-semibold text-white transition hover:bg-white/[0.08] ${wide ? 'flex-1' : ''}`}
+        title="Ver sus suscripciones"
+      >
+        <ListChecks className="h-3.5 w-3.5" /> Ver servicios
+      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] border border-[#283042] bg-white/[0.03] text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
+            aria-label="Más acciones"
+            title="Más acciones"
+          >
+            <MoreVertical className="h-4 w-4" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => openPasswordModal(p)}>🔐 Cambiar contraseña</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => toggleResellerRole(p)}>
+            {hasResellerRole(p.user_id) ? 'Quitar reseller' : 'Hacer reseller'}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => toggleActive(p)}>
+            {p.is_active ? '🚫 Banear usuario' : '✅ Desbanear usuario'}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <button
+        type="button"
+        onClick={() => deleteUserFromWeb(p)}
+        disabled={deletingUserId === p.id}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] border border-[#283042] text-[#647086] transition hover:border-rose-400/45 hover:text-rose-400 disabled:opacity-50"
+        aria-label="Eliminar usuario de la web"
+        title="Eliminar usuario"
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </div>
+  );
+
+  const kpiTiles: Array<{ label: string; value: number; hint: string; target: UserFilter; tone?: string }> = [
+    { label: 'Registrados', value: nonAdminProfiles.length, hint: 'Clientes y resellers', target: 'all' },
+    { label: 'Resellers', value: resellerProfiles.length, hint: 'Con precio especial', target: 'resellers', tone: 'text-violet-300' },
+    {
+      label: 'Con servicio activo',
+      value: activeServiceUserCount,
+      hint: nonAdminProfiles.length > 0 ? `${Math.round((activeServiceUserCount / nonAdminProfiles.length) * 100)}% de la base` : '—',
+      target: 'all',
+      tone: 'text-emerald-400',
+    },
+    {
+      label: 'Sin WhatsApp',
+      value: usersWithoutWhatsapp,
+      hint: usersWithoutWhatsapp > 0 ? 'No se les puede entregar' : 'Todos tienen número',
+      target: 'noWhatsapp',
+      tone: usersWithoutWhatsapp > 0 ? 'text-amber-400' : undefined,
+    },
+  ];
+
+  const chips: Array<{ value: UserFilter; label: string; count: number }> = [
+    { value: 'all', label: 'Todos', count: nonAdminProfiles.length },
+    { value: 'clients', label: 'Clientes', count: clientProfiles.length },
+    { value: 'resellers', label: 'Resellers', count: resellerProfiles.length },
+    { value: 'noService', label: 'Sin servicio', count: noServiceProfiles.length },
+    { value: 'noWhatsapp', label: 'Sin WhatsApp', count: usersWithoutWhatsapp },
+    { value: 'banned', label: 'Baneados', count: bannedProfiles.length },
+    ...(adminProfiles.length > 0 ? [{ value: 'admins' as UserFilter, label: 'Administradores', count: adminProfiles.length }] : []),
+  ];
+
+  const firstShown = totalResults === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1;
+  const lastShown = Math.min(currentPage * rowsPerPage, totalResults);
+
   return (
-    <div>
-      <div className="flex items-center gap-3 mb-6">
-        <Shield className="w-5 h-5 text-primary" />
-        <h2 className="font-display font-bold text-xl">Usuarios</h2>
+    <div className="space-y-4 text-white">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="font-display font-bold text-xl">Usuarios</h2>
+          <p>Clientes y resellers registrados, su estado y sus servicios.</p>
+        </div>
+        <button
+          type="button"
+          onClick={handleCopyNoServiceList}
+          disabled={noServiceProfiles.length === 0}
+          className="admin-btn w-full disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+          title="Copia nombre y WhatsApp de todos los clientes sin servicio activo"
+        >
+          <Copy className="h-3.5 w-3.5" />
+          Copiar clientes sin servicio
+        </button>
       </div>
 
-      <div className="kpis">
-        <MetricTile label="Usuarios registrados" value={nonAdminProfiles.length} />
-        <MetricTile label="Revendedores activos" value={resellerActiveCount} color="var(--admin-purple)" />
-        <MetricTile
-          label="Con servicio activo"
-          value={activeServiceUserCount}
-          color="var(--admin-green)"
-          hint={nonAdminProfiles.length > 0 ? `${Math.round((activeServiceUserCount / nonAdminProfiles.length) * 100)}% de la base` : undefined}
-        />
-        <MetricTile label="Sin WhatsApp" value={usersWithoutWhatsapp} color="var(--admin-amber)" critical={usersWithoutWhatsapp > 0} hint="No se les puede entregar" />
+      {/* Cifras: tocar una aplica su filtro. */}
+      <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2.5 lg:grid-cols-4">
+        {kpiTiles.map((t, i) => {
+          const active = userFilter === t.target && (t.target !== 'all' || i === 0);
+          return (
+            <button
+              key={t.label}
+              type="button"
+              onClick={() => handleUserFilterChange(t.target)}
+              className={`rounded-2xl border bg-gradient-to-b from-[#0f131b] to-[#080b12] px-4 py-3 text-left transition hover:border-[#1a8cff]/50 ${
+                t.target === 'noWhatsapp' && t.value > 0 ? 'border-amber-400/35' : 'border-[#283042]'
+              } ${active ? 'ring-1 ring-inset ring-[#1a8cff]' : ''}`}
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]">{t.label}</p>
+              <p className={`mt-0.5 font-display text-[22px] font-bold leading-tight ${t.tone ?? 'text-white'}`}>{t.value}</p>
+              <p className="truncate text-[11px] text-[#98a1b3]">{t.hint}</p>
+            </button>
+          );
+        })}
       </div>
 
-      <div className="glass rounded-xl overflow-hidden">
-        <div className="admin-table-card">
-          <div className="card-header">
-            <div>
-              <p className="font-medium text-white">Usuarios</p>
-              <p className="text-xs text-muted-foreground">Gestiona usuarios, estado y servicios.</p>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap justify-end">
-              <FilterChip active={serviceFilter === 'all'} onClick={() => handleServiceFilterChange('all')}>
-                Todos ({profiles.length})
-              </FilterChip>
-              <FilterChip active={serviceFilter === 'noService'} onClick={() => handleServiceFilterChange('noService')}>
-                Sin servicio activo ({noServiceProfiles.length})
-              </FilterChip>
+      <div className="space-y-2.5">
+        <label className="relative block">
+          <span className="sr-only">Buscar usuario</span>
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#647086]" />
+          <input
+            type="search"
+            placeholder="Buscar por nombre, correo o teléfono…"
+            value={searchQuery}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            className="h-[38px] w-full rounded-full border border-[#283042] bg-white/[0.04] pl-10 pr-4 text-[13px] text-white outline-none placeholder:text-[#647086] focus:border-[#1a8cff]"
+          />
+        </label>
+        <div className="-mx-[13px] flex gap-1.5 overflow-x-auto px-[13px] [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
+          {chips.map((chip) => {
+            const active = userFilter === chip.value;
+            return (
               <button
+                key={chip.value}
                 type="button"
-                onClick={handleCopyNoServiceList}
-                disabled={noServiceProfiles.length === 0}
-                className="admin-btn disabled:opacity-40 disabled:cursor-not-allowed"
-                title="Copia nombre y WhatsApp de todos los clientes sin servicio activo"
+                onClick={() => handleUserFilterChange(chip.value)}
+                className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold transition ${
+                  active ? 'border-[#2563eb] bg-[#2563eb] text-white' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                }`}
               >
-                <Copy className="w-3.5 h-3.5 inline-block mr-1.5" />
-                Copiar sin servicio
+                {chip.label}
+                <span className={`text-[11px] ${active ? 'text-white/80' : 'text-[#647086]'}`}>{chip.count}</span>
               </button>
-              <div className="relative w-full max-w-sm">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder="Buscar por usuario o email..."
-                  value={searchQuery}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-secondary/60 border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors"
-                />
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-2xl border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12]">
+        {/* Celular: una tarjeta por usuario */}
+        <div className="md:hidden">
+          {currentProfiles.map((p) => (
+            <div key={p.id} className="border-t border-[#1c2230] px-3.5 py-3 first:border-t-0">
+              {userIdentity(p)}
+              <div className="my-2.5 flex flex-wrap gap-1.5">
+                {roleChip(p.user_id)}
+                {serviceChip(p.user_id)}
+                {whatsappChip(p)}
+                {accountChip(p)}
+                <span className="whitespace-nowrap rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-[#647086]">{formatJoined(p.created_at)}</span>
               </div>
+              {userActions(p, true)}
             </div>
-          </div>
+          ))}
+          {currentProfiles.length === 0 && (
+            <div className="px-4 py-8 text-center text-sm text-[#98a1b3]">No hay usuarios con este filtro.</div>
+          )}
+        </div>
 
-          <div className="search-row flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-xs sm:text-sm">Mostrando {currentProfiles.length} de {totalResults} usuarios</span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={currentPage === 1}
-                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                className="admin-btn"
-              >‹ Anterior</button>
-              <button
-                type="button"
-                disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                className="admin-btn"
-              >Siguiente ›</button>
-            </div>
-          </div>
-
-          <div className="md:hidden">
-            <Accordion type="multiple" className="space-y-2">
-              {currentProfiles.map((p) => {
-                const svcStatus = getServiceStatus(activeSubscriptionUserIds, p.user_id);
-                const hasPhone = Boolean(p.phone && p.phone.trim());
-                return (
-                  <AccordionItem key={p.id} value={p.id}>
-                    <AccordionTrigger className="w-full rounded-xl border border-white/10 bg-[#0d0d14] px-3">
-                      <div className="flex items-center gap-3 flex-1 min-w-0 text-left">
-                        <div
-                          className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-semibold shrink-0"
-                          style={{ background: getAvatarColor(p.user_id || p.display_name || p.email || '') }}
-                        >
-                          {getInitials(p.display_name || p.email || '')}
-                        </div>
-                        <div className="min-w-0 flex-1 text-left">
-                          <div className="font-medium text-sm truncate text-left">{p.display_name || '—'}</div>
-                          <div className="text-xs text-muted-foreground truncate text-left">{p.email || '—'}</div>
-                        </div>
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${p.is_active ? 'bg-emerald-400' : 'bg-red-400'}`} />
-                      </div>
-                    </AccordionTrigger>
-                    <AccordionContent>
-                      <div className="space-y-3 rounded-xl border border-white/10 bg-[#07070f] p-3">
-                        <div className="grid gap-3">
-                          <div>
-                                            <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Email</div>
-                            <div className="mt-1 flex flex-wrap items-center gap-2">
-                              <span className="text-sm truncate max-w-[120px] block">{p.email || '—'}</span>
-                            </div>
-                          </div>
-                          <div>
-                            <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Rol</div>
-                            <div className="mt-1">
-                              {hasAdminRole(p.user_id) ? (
-                                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-200">
-                                  ADMIN
-                                </span>
-                              ) : hasResellerRole(p.user_id) ? (
-                                <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200">
-                                  RESELLER
-                                </span>
-                              ) : (
-                                <span className="text-muted-foreground">Cliente</span>
-                              )}
-                            </div>
-                          </div>
-                          <div>
-                            <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Servicio</div>
-                            <div className="mt-1">
-                              <span className={svcStatus.className}>{svcStatus.label}</span>
-                            </div>
-                          </div>
-                          <div>
-                            <div className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Estado</div>
-                            <div className="mt-1">
-                              <span className={`status-chip ${p.is_active ? 'success' : 'danger'}`}>
-                                {p.is_active ? 'Activo' : 'Baneado'}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPwdModalUser(p);
-                              setPwdModalOpen(true);
-                              setNewPassword('');
-                              setConfirmPassword('');
-                              setPasswordError('');
-                            }}
-                            className="inline-flex items-center justify-center rounded-md border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white hover:bg-white/10 transition"
-                          >
-                            Cambiar contraseña
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleResellerRole(p)}
-                            className="inline-flex items-center justify-center rounded-md border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white hover:bg-white/10 transition"
-                          >
-                            {hasResellerRole(p.user_id) ? 'Quitar reseller' : 'Hacer reseller'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleActive(p)}
-                            className={`inline-flex items-center justify-center rounded-md border px-3 py-2 text-xs font-medium transition ${
-                              p.is_active ? 'border-white/10 bg-white/5 text-white hover:bg-white/10' : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
-                            }`}
-                          >
-                            {p.is_active ? 'Banear' : 'Desbanear'}
-                          </button>
-                          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium ${hasPhone ? 'bg-emerald-500/10 text-emerald-200 border border-emerald-400/15' : 'bg-red-500/10 text-red-200 border border-red-400/15'}`}>
-                            <span className={`h-2 w-2 rounded-full ${hasPhone ? 'bg-emerald-400' : 'bg-red-400'}`} />
-                            WhatsApp
-                            <span className="ml-1">{hasPhone ? 'Activo' : 'Sin número'}</span>
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          {p.email && (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyEmail(p.id, p.email)}
-                              className="inline-flex items-center justify-center rounded-md border border-white/10 bg-transparent px-3 py-2 text-sm text-muted-foreground hover:bg-white/5 transition"
-                              title="Copiar correo"
-                              aria-label={`Copiar correo ${p.email}`}
-                            >
-                              {copiedEmailId === p.id ? (
-                                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                              ) : (
-                                <Copy className="w-4 h-4" />
-                              )}
-                              <span className="ml-2">Copiar email</span>
-                            </button>
-                          )}
-                          <button
-                            onClick={() => deleteUserFromWeb(p)}
-                            disabled={deletingUserId === p.id}
-                            className="icon-btn danger"
-                            aria-label="Eliminar usuario de la web"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-                );
-              })}
-            </Accordion>
-            {currentProfiles.length === 0 && (
-              <div className="px-4 py-8 text-center text-muted-foreground">No hay usuarios registrados</div>
-            )}
-          </div>
-
-          <div className="hidden md:block overflow-x-auto min-w-0">
-            <table className="w-full min-w-full text-sm table-auto">
-              <thead>
+        {/* Computadora: tabla */}
+        <div className="hidden min-w-0 overflow-x-auto md:block">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-[#0b0e15] text-left text-[11px] uppercase tracking-[0.12em] text-[#647086]">
+                <th className="px-4 py-2.5 font-semibold">Usuario</th>
+                <th className="px-4 py-2.5 font-semibold">Rol</th>
+                <th className="px-4 py-2.5 font-semibold">Registro</th>
+                <th className="px-4 py-2.5 font-semibold">Servicio</th>
+                <th className="px-4 py-2.5 font-semibold">WhatsApp</th>
+                <th className="px-4 py-2.5 font-semibold">Estado</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {currentProfiles.map((p, i) => (
+                <motion.tr
+                  key={p.id}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: i * 0.02 }}
+                  className="border-t border-[#1c2230]"
+                >
+                  <td className="max-w-[260px] px-4 py-2.5">{userIdentity(p)}</td>
+                  <td className="px-4 py-2.5">{roleChip(p.user_id)}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-xs text-[#98a1b3]">{formatJoined(p.created_at)}</td>
+                  <td className="px-4 py-2.5">{serviceChip(p.user_id)}</td>
+                  <td className="px-4 py-2.5">{whatsappChip(p)}</td>
+                  <td className="px-4 py-2.5">{accountChip(p)}</td>
+                  <td className="px-4 py-2.5">{userActions(p)}</td>
+                </motion.tr>
+              ))}
+              {currentProfiles.length === 0 && (
                 <tr>
-                  <th className="text-left">Usuario</th>
-                  <th className="text-left">Rol</th>
-                  <th className="hidden md:table-cell text-left">Registro</th>
-                  <th className="text-center">Servicio</th>
-                  <th className="text-center">Estado</th>
-                  <th className="hidden md:table-cell text-center">WA</th>
-                  <th className="text-center">Acciones</th>
+                  <td colSpan={7} className="px-4 py-8 text-center text-sm text-[#98a1b3]">No hay usuarios con este filtro.</td>
                 </tr>
-              </thead>
-              <tbody>
-                {currentProfiles.map((p, i) => {
-                  const svcStatus = getServiceStatus(activeSubscriptionUserIds, p.user_id);
-                  return (
-                    <motion.tr
-                      key={p.id}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ delay: i * 0.03 }}
-                    >
-                      <td data-l="Usuario" className="tname">
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-semibold shrink-0"
-                            style={{ background: getAvatarColor(p.user_id || p.display_name || p.email || '') }}
-                          >
-                            {getInitials(p.display_name || p.email || '')}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="truncate">{p.display_name || '—'}</div>
-                            <div className="flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
-                              <span className="truncate max-w-[140px]">{p.email || '—'}</span>
-                              {p.email && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopyEmail(p.id, p.email)}
-                                  className="inline-flex items-center justify-center hover:text-white transition"
-                                  title="Copiar correo"
-                                  aria-label={`Copiar correo ${p.email}`}
-                                >
-                                  {copiedEmailId === p.id ? (
-                                    <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                                  ) : (
-                                    <Copy className="w-3 h-3" />
-                                  )}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td data-l="Rol" className="text-left">
-                        {hasAdminRole(p.user_id) ? (
-                          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-200">
-                            ADMIN
-                          </span>
-                        ) : hasResellerRole(p.user_id) ? (
-                          <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200">
-                            RESELLER
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">Cliente</span>
-                        )}
-                      </td>
-                      <td data-l="Registro" className="hidden md:table-cell text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</td>
-                      <td data-l="Servicio" className="text-center">
-                        <span className={svcStatus.className}>{svcStatus.label}</span>
-                      </td>
-                      <td data-l="Estado" className="text-center">
-                        <span className={`status-chip ${p.is_active ? 'success' : 'danger'}`}>
-                          {p.is_active ? 'Activo' : 'Baneado'}
-                        </span>
-                      </td>
-                      <td data-l="WhatsApp" className="hidden md:table-cell text-center">
-                        {p.phone ? (
-                          <CheckCircle className="w-5 h-5" style={{ color: '#4ade80' }} />
-                        ) : (
-                          <XCircle className="w-5 h-5" style={{ color: 'rgba(255,255,255,0.25)' }} />
-                        )}
-                      </td>
-                      <td data-l="" className="text-center">
-                        <div className="acts inline-flex items-center justify-center gap-2">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <button
-                                type="button"
-                                className="icon-btn"
-                                aria-label="Abrir acciones de usuario"
-                              >
-                                <MoreVertical className="w-4 h-4" />
-                              </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onSelect={() => {
-                                  setPwdModalUser(p);
-                                  setPwdModalOpen(true);
-                                  setNewPassword('');
-                                  setConfirmPassword('');
-                                  setPasswordError('');
-                                }}
-                              >
-                                🔐 Cambiar contraseña
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => toggleResellerRole(p)}>
-                                {hasResellerRole(p.user_id) ? 'Quitar Reseller' : 'Hacer Reseller'}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => toggleActive(p)}>
-                                {p.is_active ? '🚫 Banear usuario' : '✅ Desbanear usuario'}
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                          <button
-                            onClick={() => deleteUserFromWeb(p)}
-                            disabled={deletingUserId === p.id}
-                            className="icon-btn danger"
-                            aria-label="Eliminar usuario de la web"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </motion.tr>
-                  );
-                })}
-                {currentProfiles.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">No hay usuarios registrados</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1c2230] px-4 py-2.5 text-xs text-[#647086]">
+          <span>{totalResults === 0 ? 'Sin resultados' : `Mostrando ${firstShown}–${lastShown} de ${totalResults}`}</span>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+              className="admin-btn disabled:opacity-40"
+            >
+              ‹ Anterior
+            </button>
+            <button
+              type="button"
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+              className="admin-btn disabled:opacity-40"
+            >
+              Siguiente ›
+            </button>
           </div>
         </div>
       </div>
