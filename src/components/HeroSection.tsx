@@ -55,6 +55,7 @@ const RightProduct = ({
   image,
   promo,
   priceBefore,
+  className,
 }: {
   accentColor?: string;
   title: string;
@@ -71,8 +72,9 @@ const RightProduct = ({
   promo?: ReactNode;
   /** Precio regular tachado durante una rebaja. */
   priceBefore?: string;
+  className?: string;
 }) => (
-  <div className="frow transform transition-all duration-300 hover:-translate-y-1 hover:shadow-panel" style={{ borderColor: 'rgba(255,255,255,0.04)' }}>
+  <div className={`frow transform transition-all duration-300 hover:-translate-y-1 hover:shadow-panel ${className ?? ''}`} style={{ borderColor: 'rgba(255,255,255,0.04)' }}>
     <div
       className="w-[52px] h-[52px] rounded-xl flex items-center justify-center shrink-0 overflow-hidden"
       style={{
@@ -227,18 +229,27 @@ const HeroSection = () => {
             </div>
           </div>
 
-          {/* Right panel (destacados) */}
+          {/* Destacados. En computadora, panel a la derecha de la portada.
+              En celular, una fila que se desliza de lado (se asoma el
+              siguiente) para no alargar la página con tres filas. */}
           <div className="md:col-span-5">
-            <div className="feat glass p-6" style={{ borderRadius: 20 }}>
-              <div className="feat-hd mb-4">
+            <div className="feat glass p-4 md:p-6" style={{ borderRadius: 20 }}>
+              <div className="feat-hd mb-1 md:mb-4">
                 <div>
                   <small className="block text-xs font-semibold uppercase tracking-[0.16em] text-[#5aaeff]">Destacados de hoy</small>
-                  <div className="text-sm mut">Lo que más se está vendiendo</div>
+                  <div className="hidden text-sm mut md:block">Lo que más se está vendiendo</div>
                 </div>
-                <div className="mut text-xs">{timeLabel}</div>
+                <div className="hidden mut text-xs md:block">{timeLabel}</div>
+                <button
+                  type="button"
+                  onClick={() => handleNavScroll('catalogo')}
+                  className="text-xs font-semibold text-[#98a1b3] md:hidden"
+                >
+                  Ver todo →
+                </button>
               </div>
 
-              <div className="flex flex-col gap-3">
+              <div className="-mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-col md:gap-3 md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
                 {loading && (
                   <div className="mut">Cargando destacados...</div>
                 )}
@@ -267,6 +278,7 @@ const HeroSection = () => {
                   return (
                     <RightProduct
                       key={p.id}
+                      className="min-w-[82%] snap-start md:min-w-0"
                       accentColor={styles.accent}
                       priceColor={priceColor}
                       letter={letter}
@@ -298,7 +310,7 @@ const HeroSection = () => {
                 })}
               </div>
 
-              <div className="mt-4 text-sm text-right">
+              <div className="mt-4 hidden text-sm text-right md:block">
                 <button
                   type="button"
                   onClick={() => handleNavScroll('catalogo')}
