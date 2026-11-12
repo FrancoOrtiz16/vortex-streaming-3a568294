@@ -28,7 +28,7 @@ import { useResponsive } from '@/hooks/useResponsive';
 import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
 import { toast } from 'sonner';
 import { getDurationDaysFromLabel } from '@/lib/durationVariants';
-import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import { catalogCardBackground, getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import { supabase } from '@/integrations/supabase/client';
 import { useComboEmailRequirementMap, useComboPasswordRequirementMap } from '@/hooks/useComboEmailRequirement';
@@ -758,11 +758,12 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     <motion.div
       {...cardAnimationProps}
       layout={false}
-      className="group relative h-full rounded-2xl overflow-hidden flex flex-col min-w-0 w-full max-w-[320px] mx-auto md:max-w-none transition-[transform,box-shadow] duration-300 hover:-translate-y-1"
+      className="group relative h-full rounded-[18px] overflow-hidden flex flex-col min-w-0 w-full max-w-[320px] mx-auto md:max-w-none transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-22px_var(--card-glow)]"
       style={{
-        background: serviceStyles.background,
+        background: catalogCardBackground(serviceStyles),
         border: `1px solid ${serviceStyles.border}`,
         willChange: willChangeProps.style.willChange,
+        ['--card-glow' as string]: `${serviceStyles.accent}b3`,
       }}
     >
       {selected.badge && (
@@ -772,21 +773,22 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
       )}
 
       {cardFullyOutOfStock && (
-        <span className="absolute left-2 top-2 z-10 rounded-full bg-slate-600/90 px-2 py-0.5 sm:py-1 text-[0.5625rem] sm:text-[0.625rem] font-semibold uppercase tracking-wide sm:tracking-[0.18em] text-slate-100 sm:left-3 sm:top-3">
+        <span className="absolute left-2 top-2 z-10 rounded-full bg-rose-500/85 px-2 py-0.5 sm:py-1 text-[0.5625rem] sm:text-[0.625rem] font-bold uppercase tracking-wide sm:tracking-[0.12em] text-white sm:left-3 sm:top-3">
           Agotado
         </span>
       )}
 
-      <div className="relative flex items-center justify-center h-24 sm:h-32 md:h-40 p-3 sm:p-4 md:p-6 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent to-transparent" />
+      {/* Logo grande con un resplandor del color del servicio. */}
+      <div className="relative flex items-center justify-center h-28 sm:h-32 md:h-36 px-3 pt-7 pb-2 sm:px-4 sm:pt-8 overflow-hidden">
         <img
           src={selected.image}
           alt={selected.name}
           className="w-full h-auto object-contain will-change-transform"
           style={{
-            maxHeight: 'clamp(5rem, 12vw, 9rem)',
-            maxWidth: '100%',
+            maxHeight: 'clamp(4.5rem, 10vw, 6.75rem)',
+            maxWidth: '78%',
             transform: `scale(${scale})`,
+            filter: `drop-shadow(0 12px 24px ${serviceStyles.accent}73)`,
           }}
           loading="lazy"
         />
@@ -829,8 +831,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                   // flex-wrap + whitespace-nowrap: en tarjetas angostas el precio
                   // baja entero a su propio renglón en vez de partir "1 / Pantalla"
                   // o "Desde / $2.50" palabra por palabra.
-                  className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 rounded-lg border px-2.5 py-1.5 text-left"
-                  style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(255,255,255,0.03)' }}
+                  className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 rounded-full border px-3 py-1.5 text-left"
+                  style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(4,6,11,0.55)' }}
                 >
                   <span className="whitespace-nowrap text-[0.6875rem] sm:text-xs text-white/85">{type}</span>
                   {typeOutOfStock ? (
@@ -855,7 +857,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
               data-tour="duration-select"
               value={selected.id}
               onChange={handleVariantChange}
-              className="w-full appearance-none rounded-xl sm:rounded-2xl border border-primary/20 bg-primary/10 px-2.5 sm:px-3 py-1.5 sm:py-2 pr-7 sm:pr-8 text-[0.6875rem] sm:text-sm font-medium text-white outline-none transition-all duration-300 focus:border-primary focus:ring-2 focus:ring-primary/20 text-center"
+              className="w-full appearance-none rounded-full border bg-[rgba(4,6,11,0.55)] px-2.5 sm:px-3 py-1.5 sm:py-2 pr-7 sm:pr-8 text-[0.6875rem] sm:text-sm font-semibold text-white outline-none transition-all duration-300 focus:ring-2 focus:ring-primary/20 text-center [text-align-last:center]"
+              style={{ borderColor: serviceStyles.border }}
             >
               {variants!.map(v => (
                 <option key={v.id} value={v.id} className="bg-[#040617] text-white">
@@ -871,8 +874,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
           // Misma forma y alto que el selector de duración, para que las
           // tarjetas de un solo plan queden alineadas con las de varios.
           <div
-            className="mb-2 sm:mb-4 mx-auto w-full max-w-[260px] flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl border px-2.5 sm:px-3 py-1.5 sm:py-2 text-[0.6875rem] sm:text-sm font-medium text-white/85"
-            style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(255,255,255,0.04)' }}
+            className="mb-2 sm:mb-4 mx-auto w-full max-w-[260px] flex items-center justify-center gap-1.5 rounded-full border px-2.5 sm:px-3 py-1.5 sm:py-2 text-[0.6875rem] sm:text-sm font-semibold text-white/90"
+            style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(4,6,11,0.55)' }}
           >
             <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 shrink-0" />
             <span className="truncate">{selected.plan_type}</span>
@@ -903,7 +906,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
             <span className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.5)]">
               Desde
             </span>
-            <span className="font-display font-bold text-xl sm:text-2xl" style={priceGlowStyle(serviceStyles.accent)}>
+            <span className="font-display font-bold text-2xl sm:text-[1.875rem] leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
               {formatPrice(cheapestPrice!)}
             </span>
             <span className="text-[0.625rem] sm:text-xs text-[hsl(var(--foreground)/0.5)]">
@@ -911,7 +914,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
             </span>
           </div>
         ) : (
-          <div className="font-display font-bold text-2xl sm:text-2.5xl md:text-3xl mb-2 sm:mb-4">
+          <div className="font-display font-bold text-2xl sm:text-[1.875rem] leading-tight mb-2 sm:mb-4">
             {/* Junto al precio y no en una esquina: en móvil (tarjetas de
                 ~170 px) chocaba con el distintivo del producto. */}
             {promoBadge && !cardFullyOutOfStock && (
@@ -1248,17 +1251,22 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
         <button
           onClick={allHaveAccountType ? handleOpenPlanModal : handleAdd}
           disabled={cardFullyOutOfStock}
-          className="mt-auto w-full flex h-9 sm:h-10 md:h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-[rgba(255,255,255,0.25)] bg-[rgba(255,255,255,0.12)] text-[0.6875rem] sm:text-xs md:text-sm font-semibold text-white transition-all duration-300 will-change-transform hover:bg-[rgba(255,255,255,0.2)] hover:border-[rgba(255,255,255,0.4)] hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[rgba(255,255,255,0.12)] disabled:hover:border-[rgba(255,255,255,0.25)]"
+          className={`mt-auto w-full flex h-9 sm:h-10 md:h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl border text-[0.6875rem] sm:text-xs md:text-sm font-semibold transition-all duration-300 will-change-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
+            cardFullyOutOfStock
+              ? 'border-[rgba(148,163,184,0.25)] bg-[rgba(100,116,139,0.15)] text-[#cbd5e1]'
+              // Colores por variables CSS (no inline) para que el hover pueda
+              // pintar el botón con el color del servicio.
+              : 'border-[color:var(--btn-border)] bg-[rgba(4,6,11,0.55)] text-white hover:border-[color:var(--btn-fill)] hover:bg-[var(--btn-fill)] hover:text-[#04060b]'
+          }`}
           style={{
-            backgroundColor: cardFullyOutOfStock ? 'rgba(100,116,139,0.15)' : 'rgba(255,255,255,0.08)',
-            borderColor: cardFullyOutOfStock ? 'rgba(148,163,184,0.25)' : serviceStyles.border,
-            color: cardFullyOutOfStock ? '#cbd5e1' : '#ffffff',
+            ['--btn-border' as string]: serviceStyles.border,
+            ['--btn-fill' as string]: serviceStyles.accent,
             backdropFilter: 'blur(4px)',
           }}
         >
-          <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[rgba(255,255,255,0.7)]" />
+          <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-80" />
           <span className="hidden sm:inline">
-            {cardFullyOutOfStock ? 'Agotado' : (allHaveAccountType ? 'Ver planes disponibles' : 'Añadir al Carrito')}
+            {cardFullyOutOfStock ? 'Agotado' : (allHaveAccountType ? 'Ver planes disponibles' : 'Añadir al carrito')}
           </span>
           <span className="sm:hidden">
             {cardFullyOutOfStock ? 'Agotado' : (allHaveAccountType ? 'Ver planes' : 'Añadir')}

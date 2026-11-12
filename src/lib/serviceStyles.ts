@@ -80,6 +80,13 @@ const ensureReadableAccent = (hex: string) => {
   return hslToHex(h, targetS, targetL);
 };
 
+/** Fondo de las tarjetas del catálogo (ProductCard y GamingTopupGrid): el
+ * degradado del servicio con un brillo de su color de acento que baja desde
+ * arriba. `accent` siempre es hex de 6 dígitos (ver ensureReadableAccent),
+ * por eso se le puede concatenar el alfa. */
+export const catalogCardBackground = (styles: ServiceStyles) =>
+  `radial-gradient(130% 60% at 50% 0%, ${styles.accent}59, transparent 70%), ${styles.background}`;
+
 // Glow "fosforescente" para el precio: un halo sutil del color de acento
 // justo detrás de la letra, sin difuminar los dígitos, para que resalte
 // incluso sobre tarjetas muy oscuras sin verse borroso.

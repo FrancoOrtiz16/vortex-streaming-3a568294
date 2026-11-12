@@ -7,6 +7,8 @@ import CatalogVault from '@/components/catalog/CatalogVault';
 import Features from '@/components/Features';
 import CombosSection from '@/components/CombosSection';
 import HowItWorksSection from '@/components/HowItWorksSection';
+import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
+import FaqSection from '@/components/FaqSection';
 import Footer from '@/components/Footer';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
 import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
@@ -24,11 +26,19 @@ const Index = () => {
   useEffect(() => {
     const scrollTo = (location.state as any)?.scrollTo as string | undefined;
     if (!scrollTo) return;
-    // small delay to allow the page to render
-    const t = setTimeout(() => {
+    // El catálogo se carga en diferido (lazy + datos): si la sección todavía
+    // no existe se reintenta unos instantes antes de rendirse.
+    let tries = 0;
+    let t: ReturnType<typeof setTimeout>;
+    const attempt = () => {
       const el = document.getElementById(scrollTo);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 150);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (++tries < 20) t = setTimeout(attempt, 150);
+    };
+    t = setTimeout(attempt, 150);
 
     return () => clearTimeout(t);
   }, [location]);
@@ -46,11 +56,16 @@ const Index = () => {
         </Suspense>
 
         <main className="relative flex-1">
+          {/* Orden del diseño aprobado: portada, catálogo (con accesos por
+              categoría), combos, beneficios, cómo funciona, testimonios y
+              preguntas frecuentes. */}
           <HeroSection />
-          <Features />
-          <CombosSection />
-          <HowItWorksSection />
           <CatalogVault />
+          <CombosSection />
+          <Features />
+          <HowItWorksSection />
+          <TestimonialsSection />
+          <FaqSection />
         </main>
 
         <Suspense fallback={null}>

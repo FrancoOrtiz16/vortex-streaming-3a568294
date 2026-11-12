@@ -12,9 +12,8 @@ import { useMyActiveSubscriptions } from '@/hooks/shop/useMyActiveSubscriptions'
 import ProductCard, { ActiveSubscriptionMatch } from './ProductCard';
 import GamingTopupGrid from './GamingTopupGrid';
 import { AdminPreviewBar } from '../AdminPreviewBar';
-import { LayoutGrid, AlertCircle, Search, ChevronDown, Gamepad2, MessageCircle } from 'lucide-react';
+import { LayoutGrid, AlertCircle, Search, ChevronDown, Gamepad2, MessageCircle, Tv, Music, PenTool, Layers, Gift, type LucideIcon } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
 
 /** Pestaña virtual: las recargas gaming viven en gaming_products, no en `services`/`categories`. */
 const GAMING_TOPUPS_TAB = '__gaming_topups__';
@@ -102,6 +101,19 @@ const normalizeServiceName = (value: string) =>
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase();
+
+/** Ícono de cada categoría para los accesos rápidos (por nombre, porque las
+ * categorías vienen de la base y no traen ícono propio). */
+const categoryIcon = (label: string): LucideIcon => {
+  const key = normalizeServiceName(label);
+  if (key.includes('gift')) return Gift;
+  if (key.includes('gaming') || key.includes('juego') || key.includes('recarga')) return Gamepad2;
+  if (key.includes('musica') || key.includes('audio')) return Music;
+  if (key.includes('combo')) return Layers;
+  if (key.includes('diseno') || key.includes('productiv')) return PenTool;
+  if (key.includes('stream')) return Tv;
+  return LayoutGrid;
+};
 
 const CategoryDivider: React.FC<{ label: string; color: string; count?: number }> = ({ label, color, count }) => {
   return (
@@ -492,6 +504,27 @@ const StandaloneCatalog: React.FC = () => {
   const gamingTopupProducts = useMemo(() => gamingProducts.filter((p) => p.category !== 'gift_card'), [gamingProducts]);
   const giftCardProducts = useMemo(() => gamingProducts.filter((p) => p.category === 'gift_card'), [gamingProducts]);
 
+  // Cantidad de tarjetas por pestaña (misma agrupación por group_name que el
+  // catálogo; las recargas se agrupan por juego como en GamingTopupGrid).
+  const tabCounts = useMemo(() => {
+    const cardsIn = (list: Product[]) => new Set(list.map((p) => p.group_name || p.id)).size;
+    const gamesIn = (list: typeof gamingProducts) => new Set(list.map((p) => p.game_name)).size;
+    const counts: Record<string, number> = {
+      [GAMING_TOPUPS_TAB]: gamesIn(gamingTopupProducts),
+      [GIFT_CARDS_TAB]: gamesIn(giftCardProducts),
+    };
+    categories.forEach((c) => {
+      counts[c.name] = cardsIn(products.filter((p) => p.category === c.name));
+    });
+    counts.all = cardsIn(products) + counts[GAMING_TOPUPS_TAB] + counts[GIFT_CARDS_TAB];
+    return counts;
+  }, [products, categories, gamingTopupProducts, giftCardProducts]);
+
+  const selectCategory = (value: string) => {
+    setCategory(value);
+    document.getElementById('catalogo-listado')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const ProductCardSkeleton = () => (
     <div className="rounded-2xl p-4 border border-border bg-secondary/50 overflow-hidden">
       <div className="h-40 bg-muted rounded-xl mb-4 animate-pulse" />
@@ -619,93 +652,115 @@ const StandaloneCatalog: React.FC = () => {
         </div>
       )}
 
-      <section id="catalogo" className="py-16 bg-transparent">
+      <section id="catalogo" className="py-10 sm:py-14 bg-transparent">
         <div className="mx-auto max-w-[1480px] px-4">
-          <div className="mb-10 rounded-[32px] border border-white/10 bg-gradient-to-br from-slate-950 via-[#090a11] to-[#11131d] px-6 py-6 shadow-[0_35px_65px_-28px_rgba(0,0,0,0.45)] sm:px-8 sm:py-8">
-            <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
-              <div className="max-w-5xl">
-                {/* En celular el espaciado ancho partía "CATÁLOGO EN TIEMPO REAL"
-                    letra por letra en varias líneas, y la fecha completa se cortaba
-                    a mitad: ahora cada pieza queda entera y la fecha solo aparece
-                    desde tablet (el "hace X" ya dice lo mismo). */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-slate-400 mb-3">
-                  <span className="whitespace-nowrap uppercase tracking-[0.2em] sm:tracking-[0.36em]">Catálogo en tiempo real</span>
-                  <span className="inline-flex h-2 w-2 rounded-full bg-blue-500" />
-                  <span className="whitespace-nowrap">
-                    {lastUpdated ? `Actualizado ${formatRelativeTime(lastUpdated)}` : 'Actualizando...'}
-                    {lastUpdated && (
-                      <span className="hidden sm:inline">
-                        {` — ${lastUpdated.toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' })}`}
-                      </span>
-                    )}
-                  </span>
-                </div>
-                <h2 className="font-display text-3xl font-bold text-white sm:text-5xl lg:text-6xl leading-tight">
-                  Streaming, música <span className="text-[#5db8ff] drop-shadow-[0_0_18px_rgba(93,184,255,0.45)]">Y Combos</span>
-                </h2>
-
-                <p className="mt-4 text-sm text-slate-300">
-                  {isGamingTopupsTab
-                    ? gamingTopupProducts.length
-                    : isGiftCardsTab
-                      ? giftCardProducts.length
-                      : filtered.length + (category === 'all' ? gamingProducts.length : 0)} productos disponibles · stock verificado hoy
-                </p>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-                <label className="relative block">
-                  <span className="sr-only">Buscar servicio</span>
-                  <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Buscar servicio..."
-                    className="w-full rounded-full border border-white/10 bg-white/5 py-3 pl-11 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </label>
-
-                <label className="relative inline-flex w-full sm:w-auto sm:min-w-[10rem]">
-                  <span className="sr-only">Filtrar productos destacados</span>
-                  <select
-                    value={sortOption}
-                    onChange={(e) => setSortOption(e.target.value)}
-                    className="w-full rounded-full border border-white/10 bg-white/5 px-5 py-3 pr-10 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 appearance-none"
-                    aria-label="Filtro de catálogo por precio"
-                  >
-                    <option value="">Sin filtro</option>
-                    <option value="Destacados">Destacados</option>
-                    <option value="Menor precio">Menor precio</option>
-                    <option value="Mayor precio">Mayor precio</option>
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* En celular las pestañas se deslizan en una sola fila en vez de
-              apilarse en 2-3 renglones que empujaban el catálogo hacia abajo. */}
-          <div className="mb-6 sm:mb-8 -mx-4 px-4 sm:mx-0 sm:px-0 flex sm:flex-wrap items-center gap-2 sm:gap-3 pb-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {filters.map(f => {
-              const active = category === f.value;
-              const activeBackground = f.value === 'all' ? '#2563eb' : f.color;
+          {/* Accesos rápidos por categoría: llevan directo a esa pestaña. */}
+          <div className="mb-10 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
+            {filters.filter((f) => f.value !== 'all').map((f) => {
+              const Icon = categoryIcon(f.label);
               return (
                 <button
-                  key={f.value}
+                  key={`tile-${f.value}`}
                   type="button"
-                  onClick={() => setCategory(f.value)}
-                  className={`shrink-0 rounded-full px-4 py-2.5 sm:py-3 text-sm font-semibold transition-all whitespace-nowrap ${
-                    active
-                      ? 'text-white shadow-[0_0_20px_rgba(59,130,246,0.22)]'
-                      : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
-                  }`}
-                  style={active ? { backgroundColor: activeBackground, borderColor: activeBackground } : undefined}
+                  onClick={() => selectCategory(f.value)}
+                  className="flex min-w-0 flex-col items-start gap-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left transition-colors hover:border-blue-500 hover:bg-white/[0.06]"
                 >
-                  {f.label}
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-white/[0.06]" style={{ color: f.color }}>
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="w-full truncate text-sm font-semibold text-white">{f.label}</span>
+                  <span className="text-xs text-slate-500">
+                    {tabCounts[f.value] ?? 0} {(tabCounts[f.value] ?? 0) === 1 ? 'producto' : 'productos'}
+                  </span>
                 </button>
               );
             })}
+          </div>
+
+          <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div className="min-w-0">
+              {/* En celular el espaciado ancho partía "CATÁLOGO EN TIEMPO REAL"
+                  letra por letra en varias líneas, y la fecha completa se cortaba
+                  a mitad: ahora cada pieza queda entera y la fecha solo aparece
+                  desde tablet (el "hace X" ya dice lo mismo). */}
+              <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+                <span className="whitespace-nowrap font-semibold uppercase tracking-[0.16em] text-[#5aaeff]">Catálogo en tiempo real</span>
+                <span className="inline-flex h-1.5 w-1.5 rounded-full bg-blue-500" />
+                <span className="whitespace-nowrap">
+                  {lastUpdated ? `Actualizado ${formatRelativeTime(lastUpdated)}` : 'Actualizando...'}
+                  {lastUpdated && (
+                    <span className="hidden sm:inline">
+                      {` — ${lastUpdated.toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' })}`}
+                    </span>
+                  )}
+                </span>
+              </div>
+              <h2 className="font-display text-3xl font-bold leading-tight text-white sm:text-4xl">
+                Streaming, música, gaming y combos
+              </h2>
+            </div>
+            <p className="max-w-md text-sm text-slate-400">
+              {isGamingTopupsTab
+                ? gamingTopupProducts.length
+                : isGiftCardsTab
+                  ? giftCardProducts.length
+                  : filtered.length + (category === 'all' ? gamingProducts.length : 0)} productos disponibles · stock verificado hoy. Precios en USD y su equivalente en Bs.
+            </p>
+          </div>
+
+          {/* Barra de herramientas: búsqueda, pestañas con contador y orden. En
+              celular las pestañas se deslizan en una sola fila en vez de
+              apilarse en 2-3 renglones que empujaban el catálogo hacia abajo. */}
+          <div id="catalogo-listado" className="mb-6 sm:mb-8 flex scroll-mt-28 flex-col gap-3 border-b border-white/10 pb-3 lg:flex-row lg:items-center">
+            <label className="relative block lg:w-64 lg:shrink-0">
+              <span className="sr-only">Buscar servicio</span>
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Buscar servicio..."
+                className="w-full rounded-full border border-white/10 bg-white/5 py-2.5 pl-11 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+            </label>
+
+            <div className="-mx-4 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0 lg:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {filters.map(f => {
+                const active = category === f.value;
+                const activeBackground = f.value === 'all' ? '#2563eb' : f.color;
+                return (
+                  <button
+                    key={f.value}
+                    type="button"
+                    onClick={() => setCategory(f.value)}
+                    className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-all whitespace-nowrap ${
+                      active
+                        ? 'text-white shadow-[0_0_20px_rgba(59,130,246,0.22)]'
+                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                    }`}
+                    style={active ? { backgroundColor: activeBackground, borderColor: activeBackground } : undefined}
+                  >
+                    {f.label}
+                    <span className={`text-[11px] font-semibold ${active ? 'text-white/80' : 'text-slate-500'}`}>{tabCounts[f.value] ?? 0}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <label className="relative inline-flex w-full shrink-0 lg:w-auto lg:min-w-[10rem]">
+              <span className="sr-only">Filtrar productos destacados</span>
+              <select
+                value={sortOption}
+                onChange={(e) => setSortOption(e.target.value)}
+                className="w-full appearance-none rounded-full border border-white/10 bg-white/5 px-5 py-2.5 pr-10 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                aria-label="Filtro de catálogo por precio"
+              >
+                <option value="">Sin filtro</option>
+                <option value="Destacados">Destacados</option>
+                <option value="Menor precio">Menor precio</option>
+                <option value="Mayor precio">Mayor precio</option>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
+            </label>
           </div>
 
           {isGamingTopupsTab ? (
@@ -818,7 +873,6 @@ const StandaloneCatalog: React.FC = () => {
         </div>
       </section>
 
-      <TestimonialsSection />
     </>
   );
 };

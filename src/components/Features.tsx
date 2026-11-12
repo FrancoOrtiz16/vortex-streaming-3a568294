@@ -24,17 +24,12 @@ const ITEMS = [
 ];
 
 const FeatureCard = ({ title, desc, Icon }: { title: string; desc: string; Icon: any }) => (
-  <div className="p-6 rounded-2xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.03)]">
-    <div className="flex items-start gap-4">
-      <div className="w-10 h-10 rounded-md flex items-center justify-center bg-[rgba(106,165,250,0.12)] text-[#6BA5FA]">
-        <Icon className="w-5 h-5" />
-      </div>
-
-      <div>
-        <div className="font-semibold text-sm">{title}</div>
-        <div className="text-muted-foreground text-sm mt-1 max-w-[240px]">{desc}</div>
-      </div>
+  <div className="p-6 bg-[#0b0e15]">
+    <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-[rgba(26,140,255,0.12)] text-[#5aaeff] mb-3">
+      <Icon className="w-5 h-5" />
     </div>
+    <div className="font-semibold text-sm text-white">{title}</div>
+    <div className="text-muted-foreground text-sm mt-1">{desc}</div>
   </div>
 );
 
@@ -42,10 +37,12 @@ const Features = () => {
   return (
     <section className="py-12" aria-labelledby="features-heading">
       <div className="container mx-auto px-4">
-        <h2 id="features-heading" className="sr-only">
-          Beneficios de Vortex Streaming
+        <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5aaeff]">Beneficios de Vortex</div>
+        <h2 id="features-heading" className="mt-3 mb-6 font-display text-3xl md:text-4xl font-bold leading-tight text-white">
+          Compras con respaldo
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Un solo panel dividido en 4 celdas (gap-px sobre fondo de borde). */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10">
           {ITEMS.map((it) => (
             <FeatureCard key={it.title} title={it.title} desc={it.desc} Icon={it.icon} />
           ))}

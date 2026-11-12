@@ -29,6 +29,13 @@ const Header = () => {
     navigate('/', { state: { scrollTo: targetId } });
   };
 
+  // Atajos a una pestaña del catálogo: StandaloneCatalog lee `?cat=` y la
+  // home hace scroll a la barra del catálogo (state.scrollTo, ver Index).
+  // '__gaming_topups__' es la pestaña virtual de recargas de StandaloneCatalog.
+  const goToCategory = (cat: string) => {
+    navigate(`/?cat=${encodeURIComponent(cat)}`, { state: { scrollTo: 'catalogo-listado' } });
+  };
+
   return (
     <header className="hdr">
         <div className="hdr-in">
@@ -43,10 +50,9 @@ const Header = () => {
         </div>
 
         <nav className="nav hidden md:flex" aria-label="Main navigation">
-          <Link to="/">
-            <button className="on">Inicio</button>
-          </Link>
-          <button onClick={() => handleNavScroll('catalogo')}>Catálogo</button>
+          <button onClick={() => goToCategory('Streaming')}>Streaming</button>
+          <button onClick={() => goToCategory('__gaming_topups__')}>Gaming</button>
+          <button onClick={() => handleNavScroll('combos')}>Combos</button>
           <button onClick={() => handleNavScroll('how-it-works')}>
             Cómo funciona
           </button>

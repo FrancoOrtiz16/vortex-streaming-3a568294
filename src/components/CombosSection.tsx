@@ -199,7 +199,7 @@ const CombosSection = () => {
   }
 
   return (
-    <section className="py-12">
+    <section id="combos" className="py-12 scroll-mt-24">
       <div className="container mx-auto px-4">
         <div className="flex flex-col gap-6 lg:gap-8 lg:flex-row lg:items-end justify-between mb-8">
           <div>

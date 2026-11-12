@@ -8,6 +8,8 @@ import CatalogVault from '@/components/catalog/CatalogVault';
 import Features from '@/components/Features';
 import CombosSection from '@/components/CombosSection';
 import HowItWorksSection from '@/components/HowItWorksSection';
+import { TestimonialsSection } from '@/components/shop/TestimonialsSection';
+import FaqSection from '@/components/FaqSection';
 import Footer from '@/components/Footer';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
 import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
@@ -60,10 +62,12 @@ const ResellerDemoPage = () => {
 
           <main className="relative flex-1">
             <HeroSection />
-            <Features />
-            <CombosSection />
-            <HowItWorksSection />
             <CatalogVault />
+            <CombosSection />
+            <Features />
+            <HowItWorksSection />
+            <TestimonialsSection />
+            <FaqSection />
           </main>
 
           <Suspense fallback={null}>

@@ -1,45 +1,70 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { TermsDialog } from '@/components/TermsDialog';
 
+const linkClass = 'hover:text-white transition-colors';
+
+/** Enlace a una sección de la home: Index hace el scroll al montar (state.scrollTo). */
+const HomeSectionLink = ({ to, children }: { to: string; children: ReactNode }) => (
+  <Link to="/" state={{ scrollTo: to }} className={linkClass}>
+    {children}
+  </Link>
+);
+
 const Footer = () => (
-  <footer className="border-t border-border py-8 mt-12">
-    <div className="container mx-auto px-4 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
-      <div className="flex items-center gap-2">
-        <img
-          src="/apple-touch-icon.png"
-          alt="Vortex Streaming"
-          className="w-6 h-6 rounded-md object-cover"
-        />
-        <span className="font-display font-bold italic text-[17px] leading-[26px]">
-          <span className="neon-text">Vortex</span> <span className="gold-text">Streaming</span>
-        </span>
-      </div>
-      <div className="flex flex-col items-center md:items-end gap-1">
-        <nav aria-label="Catálogo" className="flex gap-4 text-xs">
-          <Link to="/streaming" className="hover:text-primary transition-colors underline underline-offset-2">
-            Cuentas de streaming
+  <footer className="border-t border-border bg-[#080b12] pt-12 pb-8 mt-12">
+    <div className="container mx-auto px-4">
+      <div className="grid grid-cols-2 gap-8 md:grid-cols-[1.6fr_1fr_1fr_1fr] text-sm text-muted-foreground">
+        <div className="col-span-2 md:col-span-1">
+          <Link to="/" className="inline-flex items-center gap-2">
+            <img
+              src="/apple-touch-icon.png"
+              alt="Vortex Streaming"
+              className="w-8 h-8 rounded-lg object-cover"
+            />
+            <span className="font-display font-bold italic text-[17px] leading-[26px]">
+              <span className="text-foreground">VORTEX</span> <span className="neon-text">STREAMING</span>
+            </span>
           </Link>
-          <Link to="/gaming" className="hover:text-primary transition-colors underline underline-offset-2">
-            Recargas de juegos
-          </Link>
-        </nav>
-        <p>© 2026 Vortex Streaming. Todos los derechos reservados.</p>
-        <div className="flex items-center gap-3">
-          <Link
-            to="/hazte-reseller"
-            className="text-xs text-muted-foreground hover:text-primary transition-colors underline underline-offset-2"
-          >
-            Precios para Resellers
-          </Link>
-          <TermsDialog>
-            <button
-              type="button"
-              className="text-xs text-muted-foreground hover:text-primary transition-colors underline underline-offset-2"
-            >
-              Términos y Condiciones
-            </button>
-          </TermsDialog>
+          <p className="mt-3 max-w-xs">
+            Catálogo digital y recargas en Venezuela, con pago en bolívares o dólares.
+          </p>
         </div>
+
+        <nav aria-label="Tienda">
+          <h4 className="mb-3 text-sm font-semibold text-foreground">Tienda</h4>
+          <ul className="grid gap-2">
+            <li><Link to="/streaming" className={linkClass}>Cuentas de streaming</Link></li>
+            <li><Link to="/gaming" className={linkClass}>Recargas de juegos</Link></li>
+            <li><HomeSectionLink to="combos">Combos</HomeSectionLink></li>
+          </ul>
+        </nav>
+
+        <nav aria-label="Ayuda">
+          <h4 className="mb-3 text-sm font-semibold text-foreground">Ayuda</h4>
+          <ul className="grid gap-2">
+            <li><HomeSectionLink to="how-it-works">Cómo funciona</HomeSectionLink></li>
+            <li><HomeSectionLink to="ayuda">Preguntas frecuentes</HomeSectionLink></li>
+          </ul>
+        </nav>
+
+        <nav aria-label="Vortex">
+          <h4 className="mb-3 text-sm font-semibold text-foreground">Vortex</h4>
+          <ul className="grid gap-2">
+            <li><Link to="/hazte-reseller" className={linkClass}>Precios para Resellers</Link></li>
+            <li>
+              <TermsDialog>
+                <button type="button" className={linkClass}>
+                  Términos y Condiciones
+                </button>
+              </TermsDialog>
+            </li>
+          </ul>
+        </nav>
+      </div>
+
+      <div className="mt-10 border-t border-border pt-5 text-xs text-muted-foreground">
+        © 2026 Vortex Streaming. Todos los derechos reservados.
       </div>
     </div>
   </footer>

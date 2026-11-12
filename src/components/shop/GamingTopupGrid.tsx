@@ -4,7 +4,7 @@ import { Gamepad2, Loader2, ShoppingCart, Wallet } from 'lucide-react';
 import { useGamingProducts, type GamingProduct } from '@/hooks/useGamingProducts';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
 import { useCurrency } from '@/context/CurrencyContext';
-import { getGamingGroupStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import { catalogCardBackground, getGamingGroupStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import GamingTopupDialog from './GamingTopupDialog';
 
@@ -75,20 +75,20 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3, delay: Math.min(index * 0.05, 0.3) }}
-              className="group relative h-full rounded-2xl overflow-hidden flex flex-col min-w-0 w-full max-w-[320px] mx-auto md:max-w-none transition-transform duration-300 hover:-translate-y-1"
-              style={{ background: serviceStyles.background, border: `1px solid ${serviceStyles.border}` }}
+              className="group relative h-full rounded-[18px] overflow-hidden flex flex-col min-w-0 w-full max-w-[320px] mx-auto md:max-w-none transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-22px_var(--card-glow)]"
+              style={{ background: catalogCardBackground(serviceStyles), border: `1px solid ${serviceStyles.border}`, ['--card-glow' as string]: `${serviceStyles.accent}b3` }}
             >
               <span className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[0.625rem] sm:text-[10px] font-bold uppercase tracking-wider gradient-neon text-primary-foreground">
                 Nuevo
               </span>
 
-              <div className="relative flex items-center justify-center h-24 sm:h-32 md:h-40 p-3 sm:p-4 md:p-6 overflow-hidden">
+              <div className="relative flex items-center justify-center h-28 sm:h-32 md:h-36 px-3 pt-7 pb-2 sm:px-4 sm:pt-8 overflow-hidden">
                 {logo ? (
                   <img
                     src={logo}
                     alt={group.gameName}
                     className="w-full h-auto object-contain"
-                    style={{ maxHeight: 'clamp(5rem, 12vw, 9rem)', maxWidth: '100%', transform: `scale(${logoScale})` }}
+                    style={{ maxHeight: 'clamp(4.5rem, 10vw, 6.75rem)', maxWidth: '78%', transform: `scale(${logoScale})`, filter: `drop-shadow(0 12px 24px ${serviceStyles.accent}73)` }}
                     loading="lazy"
                   />
                 ) : (
@@ -107,8 +107,8 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
                 </p>
 
                 <div
-                  className="mb-2 sm:mb-4 mx-auto w-full max-w-[260px] flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl border px-2.5 sm:px-3 py-1.5 sm:py-2 text-[0.6875rem] sm:text-sm font-medium text-white/85"
-                  style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(255,255,255,0.04)' }}
+                  className="mb-2 sm:mb-4 mx-auto w-full max-w-[260px] flex items-center justify-center gap-1.5 rounded-full border px-2.5 sm:px-3 py-1.5 sm:py-2 text-[0.6875rem] sm:text-sm font-semibold text-white/90"
+                  style={{ borderColor: serviceStyles.border, backgroundColor: 'rgba(4,6,11,0.55)' }}
                 >
                   <Wallet className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 shrink-0" />
                   <span className="truncate">
@@ -120,7 +120,7 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
                   <span className="text-[0.625rem] sm:text-xs uppercase tracking-widest text-[hsl(var(--foreground)/0.5)]">
                     Desde
                   </span>
-                  <span className="font-display font-bold text-xl sm:text-2xl" style={priceGlowStyle(serviceStyles.accent)}>
+                  <span className="font-display font-bold text-2xl sm:text-[1.875rem] leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
                     {formatPrice(cheapest)}
                   </span>
                   <span className="text-[0.625rem] sm:text-xs text-[hsl(var(--foreground)/0.5)]">
@@ -130,10 +130,10 @@ const GamingTopupGrid = ({ category = 'topup' }: GamingTopupGridProps) => {
 
                 <button
                   onClick={() => setSelectedGroup(group)}
-                  className="mt-auto w-full flex h-9 sm:h-10 md:h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl border text-[0.6875rem] sm:text-xs md:text-sm font-semibold text-white transition-all duration-300 hover:bg-[rgba(255,255,255,0.2)] hover:border-[rgba(255,255,255,0.4)] hover:opacity-90 active:scale-95"
-                  style={{ backdropFilter: 'blur(4px)', backgroundColor: 'rgba(255,255,255,0.08)', borderColor: serviceStyles.border }}
+                  className="mt-auto w-full flex h-9 sm:h-10 md:h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-[color:var(--btn-border)] bg-[rgba(4,6,11,0.55)] text-[0.6875rem] sm:text-xs md:text-sm font-semibold text-white transition-all duration-300 hover:border-[color:var(--btn-fill)] hover:bg-[var(--btn-fill)] hover:text-[#04060b] active:scale-95"
+                  style={{ backdropFilter: 'blur(4px)', ['--btn-border' as string]: serviceStyles.border, ['--btn-fill' as string]: serviceStyles.accent }}
                 >
-                  <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[rgba(255,255,255,0.7)]" />
+                  <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-80" />
                   <span className="hidden sm:inline">Ver recargas disponibles</span>
                   <span className="sm:hidden">Ver recargas</span>
                 </button>

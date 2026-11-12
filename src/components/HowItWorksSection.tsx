@@ -1,4 +1,4 @@
-import { RotateCcw } from 'lucide-react';
+import { Check, RotateCcw } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -19,6 +19,9 @@ const STEPS = [
     number: '03',
   },
 ];
+
+// Los mismos canales que se mencionan en el paso 2.
+const PAYMENT_METHODS = ['Pago Móvil', 'Transferencia en Bs.', 'Binance', 'Zelle'];
 
 const HowItWorksSection = () => {
   const { user } = useAuth();
@@ -76,15 +79,22 @@ const HowItWorksSection = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {STEPS.map((item) => (
-            <div key={item.number} className="rounded-[32px] border border-[rgba(255,255,255,0.08)] bg-[#090a12] p-6 shadow-[0_20px_60px_rgba(0,0,0,0.25)]">
-              <div className="flex items-center gap-4 mb-6">
-                <div className="min-w-[56px] min-h-[56px] rounded-3xl bg-[#0f172a] flex items-center justify-center text-lg font-bold text-[#7dd3fc]">
-                  {item.number}
-                </div>
-                <h3 className="text-lg font-semibold text-white">{item.title}</h3>
+            <div key={item.number} className="rounded-2xl border border-white/10 bg-[#0b0e15] p-6">
+              <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl border border-[rgba(26,140,255,0.3)] bg-[rgba(26,140,255,0.12)] font-display text-[15px] font-bold text-[#5aaeff]">
+                {item.number}
               </div>
-              <p className="text-sm text-[#cbd5e1] leading-6">{item.desc}</p>
+              <h3 className="mb-1.5 font-display text-lg font-semibold text-white">{item.title}</h3>
+              <p className="text-sm text-[#98a1b3] leading-6">{item.desc}</p>
             </div>
+          ))}
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2" aria-label="Métodos de pago">
+          {PAYMENT_METHODS.map((m) => (
+            <span key={m} className="inline-flex h-9 items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3.5 text-[13px] text-[#98a1b3]">
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+              {m}
+            </span>
           ))}
         </div>
       </div>
