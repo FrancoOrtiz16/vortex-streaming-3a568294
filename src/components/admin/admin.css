@@ -406,9 +406,19 @@
      to composite the overlay in time. */
   [data-sidebar="sidebar"][data-mobile="true"] {
     z-index: 60 !important;
-    background: transparent !important;
+    width: min(300px, 86vw) !important;
+    background: var(--admin-chrome) !important;
+    border-right: 0.5px solid var(--admin-border);
     box-shadow: 8px 0 32px rgba(0, 0, 0, 0.6);
   }
+  /* Menú en celular: filas más altas y letra más grande, fáciles de tocar. */
+  [data-mobile="true"] .admin-sidebar { width: 100% !important; }
+  [data-mobile="true"] .admin-sidebar .groups { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.12) transparent; }
+  [data-mobile="true"] .admin-sidebar .logo { padding: 14px 14px 12px; }
+  [data-mobile="true"] .admin-sidebar .group-label { font-size: 11px; padding: 8px 12px 6px; }
+  [data-mobile="true"] .admin-sidebar .nav-item { padding: 10px 12px; font-size: 14px; gap: 10px; }
+  [data-mobile="true"] .admin-sidebar .nav-item svg { width: 18px; height: 18px; }
+  [data-mobile="true"] .admin-sidebar .group-sep { margin: 8px 10px; }
 
   /* Lock body scroll while the mobile sidebar is open so the
      underlying content cannot scroll independently of the overlay. */
@@ -447,3 +457,22 @@
 /* Enlace "Ver tienda" de la cabecera */
 .admin-store-link { align-items:center; gap:6px; height:30px; padding:0 11px; border-radius:999px; border:1px solid var(--admin-border); color: rgba(255,255,255,0.75); font-size:12px; font-weight:600; text-decoration:none }
 .admin-store-link:hover { color:#fff; background: rgba(255,255,255,0.05) }
+
+/* Contenedor del menú lateral (computadora y celular) */
+.admin-sidebar.admin-sidebar-shell { width: 100% !important; height: 100%; min-height: 0; }
+.admin-sidebar .sidebar-close {
+  margin-left: auto; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
+  border: 0.5px solid var(--admin-border); color: rgba(255,255,255,0.6); background: transparent;
+}
+.admin-sidebar .sidebar-close:hover { color: #fff; background: rgba(255,255,255,0.05); }
+.admin-sidebar .footer-user .role { font-size: 11px; color: rgba(255,255,255,0.35); }
+.admin-sidebar .footer-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 2px 6px 4px; }
+.admin-sidebar .footer-actions.col { grid-template-columns: 1fr; }
+.admin-sidebar .footer-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border-radius: 9px;
+  border: 0.5px solid var(--admin-border); background: rgba(255,255,255,0.03); color: rgba(255,255,255,0.75);
+  font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.admin-sidebar .footer-btn:hover { background: rgba(255,255,255,0.07); color: #fff; }
+.admin-sidebar .footer-btn.danger { color: #fb7185; border-color: rgba(251,113,133,0.35); }
+.admin-sidebar .footer-btn.danger:hover { background: rgba(251,113,133,0.1); }

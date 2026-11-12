@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, Warehouse, Layers, Activity, ShoppingCart, Store, Ticket, Hash, Trophy, Home, Trash2, ExternalLink, type LucideIcon } from 'lucide-react';
+import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, Warehouse, Layers, Activity, ShoppingCart, Store, Ticket, Hash, Trophy, Home, Trash2, ExternalLink, X, type LucideIcon } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -121,6 +121,10 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
 
   return (
     <Sidebar collapsible="icon" className="admin-sidebar">
+      {/* Contenedor con la clase del panel: en celular el menú se abre en un
+          panel aparte (Sheet) y sin esto el pie quedaba sin fondo ni estilos,
+          flotando sobre la página. */}
+      <div className="admin-sidebar admin-sidebar-shell">
       <SidebarContent className="admin-sidebar">
         <div className="logo">
           <div className="logo-icon">
@@ -131,6 +135,11 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
               <div className="title">Vortex</div>
               <div className="label">Admin</div>
             </div>
+          )}
+          {isMobile && (
+            <button type="button" onClick={() => setOpenMobile(false)} className="sidebar-close" aria-label="Cerrar menú">
+              <X className="w-4 h-4" />
+            </button>
           )}
         </div>
 
@@ -171,19 +180,27 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
       </SidebarContent>
 
       <SidebarFooter className="footer">
-        <a href="/" className="nav-item" title="Ver la tienda">
-          <ExternalLink className="w-4 h-4 shrink-0" />
-          {!collapsed && <span className="flex-1 min-w-0 truncate">Ver la tienda</span>}
-        </a>
         <div className="footer-user">
           <div className="avatar">{initials}</div>
-          {!collapsed && <div className="username">{userName}</div>}
+          {!collapsed && (
+            <div className="min-w-0">
+              <div className="username">{userName}</div>
+              <div className="role">Administrador</div>
+            </div>
+          )}
         </div>
-        <button type="button" onClick={onSignOut} className="nav-item footer-logout">
-          <LogOut className="w-4 h-4 shrink-0" />
-          {!collapsed && <span className="flex-1 min-w-0 truncate">Cerrar sesión</span>}
-        </button>
+        <div className={collapsed ? 'footer-actions col' : 'footer-actions'}>
+          <a href="/" className="footer-btn" title="Ver la tienda">
+            <ExternalLink className="w-4 h-4 shrink-0" />
+            {!collapsed && <span>Ver tienda</span>}
+          </a>
+          <button type="button" onClick={onSignOut} className="footer-btn danger" title="Cerrar sesión">
+            <LogOut className="w-4 h-4 shrink-0" />
+            {!collapsed && <span>Cerrar sesión</span>}
+          </button>
+        </div>
       </SidebarFooter>
+      </div>
     </Sidebar>
   );
 }
