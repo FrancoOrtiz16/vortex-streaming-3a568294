@@ -14,6 +14,9 @@ import { setPurchasePlan, setRenewalPlan, type CartProduct } from '@/store/cartS
 interface PlanDurationSelectorProps {
   product: CartProduct;
   formatPrice: (usd: number) => string;
+  /** Carrito lateral: etiqueta y selector en una sola fila que ocupa el
+   * ancho disponible, con un selector más bajo. */
+  compact?: boolean;
 }
 
 /**
@@ -24,7 +27,7 @@ interface PlanDurationSelectorProps {
  * tiempos mayores al plan: es el mismo plan con días por adelantado. No se
  * muestra si la base todavía no admite elegir el tiempo.
  */
-export function PlanDurationSelector({ product, formatPrice }: PlanDurationSelectorProps) {
+export function PlanDurationSelector({ product, formatPrice, compact = false }: PlanDurationSelectorProps) {
   const { isReseller, loading: priceLoading, getPrice } = useResellerPrice();
   const [options, setOptions] = useState<RenewalPlanOption[]>([]);
   const isRenewal = Boolean(product.renewal);
@@ -86,10 +89,15 @@ export function PlanDurationSelector({ product, formatPrice }: PlanDurationSelec
   };
 
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-      <span className="text-[11px] text-muted-foreground">{isRenewal ? 'Renovar por:' : 'Comprar por:'}</span>
+    <div className={compact ? 'mt-2 flex items-center gap-2' : 'mt-2 flex flex-wrap items-center gap-2'}>
+      <span className="shrink-0 text-[11px] text-muted-foreground">{isRenewal ? 'Renovar por:' : 'Comprar por:'}</span>
       <Select value={selectedDays ? String(selectedDays) : undefined} onValueChange={handleChange}>
-        <SelectTrigger aria-label={isRenewal ? 'Tiempo de renovación' : 'Tiempo de compra'} className="h-8 w-auto min-w-[180px] rounded-lg text-xs">
+        <SelectTrigger
+          aria-label={isRenewal ? 'Tiempo de renovación' : 'Tiempo de compra'}
+          className={compact
+            ? 'h-7 min-w-0 flex-1 rounded-md border-white/10 bg-white/[0.04] px-2.5 py-0 text-xs focus:ring-1 focus:ring-[#1a8cff]/60 focus:ring-offset-0'
+            : 'h-8 w-auto min-w-[180px] rounded-lg text-xs'}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

@@ -46,7 +46,7 @@ const CartLineItem = ({ item, index, onDecrement, onIncrement, compact = false }
             className="w-full h-full object-contain"
           />
         </div>
-        <div className="min-w-0">
+        <div className={`min-w-0 ${compact ? 'flex-1' : ''}`}>
           <h3 className="font-display font-semibold text-sm truncate">{item.product.name}</h3>
           <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
             {item.product.renewal ? (
@@ -78,12 +78,19 @@ const CartLineItem = ({ item, index, onDecrement, onIncrement, compact = false }
             <PlanDurationSelector
               product={item.product}
               formatPrice={(usd) => formatMoney(usd, 'USD')}
+              compact={compact}
             />
           )}
         </div>
       </div>
 
-      <div className={`flex items-center gap-4 justify-between ${compact ? '' : 'lg:justify-end'}`}>
+      {/* Panel lateral: cantidad a la izquierda y, a la derecha, el precio
+          junto al botón de eliminar, separados del bloque de arriba por una
+          línea fina. */}
+      <div className={compact
+        ? 'flex items-center gap-2 border-t border-white/[0.06] pt-2.5'
+        : 'flex items-center gap-4 justify-between lg:justify-end'}
+      >
         {!item.product.renewal && (
           <div className="flex items-center rounded-lg border border-border overflow-hidden">
             <button
@@ -107,7 +114,7 @@ const CartLineItem = ({ item, index, onDecrement, onIncrement, compact = false }
           </div>
         )}
 
-        <div className="text-right whitespace-nowrap">
+        <div className={`text-right whitespace-nowrap ${compact ? 'ml-auto leading-tight' : ''}`}>
           <div className="font-display font-bold gold-text text-sm">
             {formatMoney(lineTotal, 'USD')}
           </div>
@@ -120,7 +127,7 @@ const CartLineItem = ({ item, index, onDecrement, onIncrement, compact = false }
           type="button"
           onClick={() => removeItem(key)}
           aria-label={`Eliminar ${item.product.name} del carrito`}
-          className="p-2 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+          className={`rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors ${compact ? '-mr-1 p-1.5' : 'p-2'}`}
         >
           <Trash2 className="w-4 h-4" />
         </button>
