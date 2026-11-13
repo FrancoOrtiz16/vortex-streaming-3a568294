@@ -1884,6 +1884,7 @@ export type Database = {
           is_featured: boolean
           is_renewable: boolean
           is_upcoming: boolean
+          manual_out_of_stock: boolean
           name: string
           owner_id: string
           plan_badge: string | null
@@ -1916,6 +1917,7 @@ export type Database = {
           is_featured?: boolean
           is_renewable?: boolean
           is_upcoming?: boolean
+          manual_out_of_stock?: boolean
           name: string
           owner_id?: string
           plan_badge?: string | null
@@ -1948,6 +1950,7 @@ export type Database = {
           is_featured?: boolean
           is_renewable?: boolean
           is_upcoming?: boolean
+          manual_out_of_stock?: boolean
           name?: string
           owner_id?: string
           plan_badge?: string | null
