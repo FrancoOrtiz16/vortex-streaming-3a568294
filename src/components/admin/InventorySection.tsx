@@ -716,41 +716,24 @@ export function InventorySection() {
 
       {isComboCategory && (
         <DrawerSection icon={Boxes} title="Combo">
-          <DrawerField label="" full>
-            <div className="flex flex-wrap gap-2">
+          {/* "Destacado" y "Próximamente" alimentaban la sección de combos de
+              la home, que ya no existe. Solo queda la forma de quitar la
+              marca de "Próximamente" a un combo que la tenga de antes, porque
+              mientras la tenga no se muestra ni se puede comprar. */}
+          {editing?.is_upcoming && (
+            <DrawerField label="" full>
               <button
                 type="button"
-                onClick={() => setEditing(prev => prev ? { ...prev, is_featured: !prev.is_featured, is_upcoming: false } : null)}
-                className="inline-flex items-center justify-center rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition-colors"
-              >
-                {editing?.is_featured ? 'Quitar de destacados' : 'Colocar en destacados'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditing(prev => {
-                  if (!prev) return null;
-                  const nextIsUpcoming = !prev.is_upcoming;
-                  return {
-                    ...prev,
-                    is_upcoming: nextIsUpcoming,
-                    is_featured: false,
-                    // Un combo "Próximamente" no debe poder comprarse todavía;
-                    // al quitarlo de "próximo" el admin decide manualmente
-                    // cuándo marcarlo como disponible otra vez.
-                    is_available: nextIsUpcoming ? false : prev.is_available,
-                  };
-                })}
+                onClick={() => setEditing(prev => (prev ? { ...prev, is_upcoming: false } : null))}
                 className="inline-flex items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors"
               >
-                {editing?.is_upcoming ? 'Quitar como próximo' : 'Próximamente'}
+                Quitar de "Próximamente"
               </button>
-            </div>
-            {editing?.is_upcoming && (
               <p className="mt-2 text-[10px] text-amber-300/80">
-                Este combo se muestra solo en la sección "Próximamente" y no puede comprarse mientras esté marcado así.
+                Este combo está marcado como "Próximamente": no aparece en la tienda ni se puede comprar. Después de quitarlo y guardar, hazlo visible desde la lista si quieres venderlo.
               </p>
-            )}
-          </DrawerField>
+            </DrawerField>
+          )}
           <DrawerField label="Servicios del combo" full>
             <ComboServiceManager
               comboServiceId={editing?.id}
