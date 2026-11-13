@@ -9,6 +9,10 @@
 //   `services` / `gaming_products`) y el precio anterior y el nuevo.
 // - { kind: 'rate', previousRate } → aviso a todos los resellers con la tasa
 //   anterior y la actual (la actual se lee de app_settings.usd_ves_rate).
+//   Lo pide el admin al guardar la tasa a mano, o update-usdt-rate (tasa
+//   automática) con el secreto x-push-trigger-secret. Después de avisar se
+//   guarda la tasa avisada en app_settings.usd_ves_rate_notified, para que
+//   la tasa automática compare siempre contra lo último que vieron.
 // - { resellerIds } (formato viejo) → aviso genérico de "tus precios
 //   cambiaron" a esos resellers; si se omite, a todos.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.58.0';
@@ -166,27 +170,43 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   try {
+    // Llamada interna de update-usdt-rate: solo puede pedir el aviso de tasa.
+    const providedSecret = req.headers.get('x-push-trigger-secret');
+    let internalCall = false;
+    if (providedSecret) {
+      const { data: secretRow } = await admin
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'push_trigger_secret')
+        .maybeSingle();
+      const accepted = [Deno.env.get('PUSH_TRIGGER_SECRET'), secretRow?.value].filter(Boolean);
+      internalCall = accepted.includes(providedSecret);
+    }
+
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) return json({ error: 'No autenticado' }, 401);
+    if (!internalCall && !authHeader) return json({ error: 'No autenticado' }, 401);
 
     const userClient = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_ANON_KEY')!,
-      { global: { headers: { Authorization: authHeader } } },
+      { global: { headers: { Authorization: authHeader ?? '' } } },
     );
-    const { data: userData, error: userError } = await userClient.auth.getUser();
-    if (userError || !userData?.user) return json({ error: 'No autenticado' }, 401);
+    if (!internalCall) {
+      const { data: userData, error: userError } = await userClient.auth.getUser();
+      if (userError || !userData?.user) return json({ error: 'No autenticado' }, 401);
 
-    const { data: callerRole } = await admin
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', userData.user.id)
-      .eq('role', 'admin')
-      .maybeSingle();
-    if (!callerRole) return json({ error: 'Solo un administrador puede enviar este aviso' }, 403);
+      const { data: callerRole } = await admin
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', userData.user.id)
+        .eq('role', 'admin')
+        .maybeSingle();
+      if (!callerRole) return json({ error: 'Solo un administrador puede enviar este aviso' }, 403);
+    }
 
     const payload = await req.json().catch(() => ({}));
     const kind = typeof payload?.kind === 'string' ? payload.kind : null;
+    if (internalCall && kind !== 'rate') return json({ error: 'No autorizado' }, 403);
 
     // user_id -> mensaje a mandarle. Se arma distinto según el tipo de aviso.
     const messages = new Map<string, PushMessage>();
@@ -198,6 +218,12 @@ Deno.serve(async (req: Request) => {
       if (previousRate !== null && round2(previousRate) === round2(currentRate)) {
         return json({ sent: 0, reason: 'la tasa no cambió' });
       }
+      await admin
+        .from('app_settings')
+        .upsert(
+          { key: 'usd_ves_rate_notified', value: round2(currentRate).toFixed(2), updated_at: new Date().toISOString() },
+          { onConflict: 'key' },
+        );
       const message = buildRateMessage(previousRate, currentRate);
       for (const id of await resellerIdsAmong(null)) messages.set(id, message);
     } else if ((kind === 'streaming' || kind === 'gaming') && Array.isArray(payload?.changes)) {

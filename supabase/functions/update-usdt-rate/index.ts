@@ -21,6 +21,12 @@
 //   usd_ves_rate_updated_at  fecha ISO de la última lectura correcta
 //   usd_ves_rate_last_error  último error (vacío si la última corrida salió bien)
 //
+// Aviso a resellers: si la tasa sube o baja al menos usd_ves_rate_notify_min
+// Bs (1 por defecto) respecto de la última tasa que se les avisó
+// (usd_ves_rate_notified), se les manda el push de "Tasa del día
+// actualizada" con send-reseller-price-push. Los movimientos de céntimos
+// entre corridas no avisan; se van sumando hasta llegar al mínimo.
+//
 // Protección: si el precio nuevo se aleja más de un 15% de la tasa actual, la
 // corrida automática NO lo aplica (puede ser un dato malo de la fuente) y lo
 // deja anotado en usd_ves_rate_last_error; "Actualizar ahora" del admin sí lo
@@ -31,6 +37,7 @@ import { corsHeadersFor } from '../_shared/cors.ts';
 declare const Deno: any;
 
 const DEFAULT_OFFSET = 10;
+const DEFAULT_NOTIFY_MIN = 1;
 const MAX_AUTO_JUMP = 0.15;
 
 const admin = createClient(
@@ -128,7 +135,14 @@ Deno.serve(async (req: Request) => {
     const caller = await whoCalls(req);
     if (!caller) return json({ error: 'No autorizado' }, 401);
 
-    const settings = await readSettings(['usd_ves_rate', 'usd_ves_rate_auto', 'usd_ves_rate_offset']);
+    const settings = await readSettings([
+      'usd_ves_rate',
+      'usd_ves_rate_auto',
+      'usd_ves_rate_offset',
+      'usd_ves_rate_notified',
+      'usd_ves_rate_notify_min',
+      'push_trigger_secret',
+    ]);
     const autoOn = (settings.usd_ves_rate_auto ?? 'true').toLowerCase() !== 'false';
     if (caller === 'cron' && !autoOn) return json({ skipped: 'auto apagado' });
 
@@ -174,9 +188,39 @@ Deno.serve(async (req: Request) => {
     // las pestañas abiertas de la tienda (CurrencyContext).
     const changed = !Number.isFinite(currentRate) || Math.abs(nextRate - currentRate) >= 0.01;
     if (changed) values.usd_ves_rate = nextRate.toFixed(2);
+
+    // Base del aviso: la última tasa avisada; si nunca se avisó, la que había.
+    const notifiedRaw = parseFloat(settings.usd_ves_rate_notified ?? '');
+    const notifiedRate = Number.isFinite(notifiedRaw) && notifiedRaw > 0
+      ? notifiedRaw
+      : Number.isFinite(currentRate) && currentRate > 0 ? currentRate : null;
+    if (notifiedRate === null) values.usd_ves_rate_notified = nextRate.toFixed(2);
     await writeSettings(values);
 
-    return json({ ok: true, source, market, offset, rate: nextRate, previousRate: Number.isFinite(currentRate) ? currentRate : null, changed });
+    const minRaw = parseFloat(settings.usd_ves_rate_notify_min ?? '');
+    const notifyMin = Number.isFinite(minRaw) && minRaw >= 0 ? minRaw : DEFAULT_NOTIFY_MIN;
+    let notified: unknown = null;
+    if (notifiedRate !== null && Math.abs(nextRate - notifiedRate) >= Math.max(notifyMin, 0.01)) {
+      const secret = Deno.env.get('PUSH_TRIGGER_SECRET') || settings.push_trigger_secret;
+      const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+      try {
+        const res = await fetchWithTimeout(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-reseller-price-push`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${serviceKey}`,
+            apikey: serviceKey,
+            'x-push-trigger-secret': secret ?? '',
+          },
+          body: JSON.stringify({ kind: 'rate', previousRate: notifiedRate }),
+        }, 20000);
+        notified = await res.json().catch(() => ({ status: res.status }));
+      } catch (error) {
+        notified = { error: (error as Error).message };
+      }
+    }
+
+    return json({ ok: true, source, market, offset, rate: nextRate, previousRate: Number.isFinite(currentRate) ? currentRate : null, changed, notified });
   } catch (error) {
     return json({ error: (error as Error).message }, 500);
   }

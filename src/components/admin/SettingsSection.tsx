@@ -157,7 +157,7 @@ export function SettingsSection() {
     setRefreshingRate(true);
     const { data, error } = await supabase.functions.invoke('update-usdt-rate', { body: {} });
     setRefreshingRate(false);
-    const result = (data ?? {}) as { rate?: number; market?: number; source?: string; error?: string };
+    const result = (data ?? {}) as { rate?: number; market?: number; source?: string; error?: string; notified?: { sent?: number } | null };
     if (error || result.error || typeof result.rate !== 'number') {
       toast.error(result.error || 'No se pudo leer la tasa del USDT');
       return;
@@ -170,6 +170,8 @@ export function SettingsSection() {
     setRateUpdatedAt(new Date().toISOString());
     setRateError('');
     toast.success(`Tasa actualizada: ${next} Bs.`);
+    const sent = Number(result.notified?.sent ?? 0);
+    if (sent > 0) toast.success(`Aviso de tasa enviado a ${sent} dispositivo${sent === 1 ? '' : 's'} de resellers`);
   };
 
   const handleToggleRateAuto = async (next: boolean) => {
@@ -469,7 +471,7 @@ export function SettingsSection() {
               <h3 className="font-display font-semibold text-sm text-white">Tasa USD → Bolívares</h3>
               <p className="text-xs text-white/50 leading-relaxed mt-1">
                 {rateAuto
-                  ? 'Automática: USDT de Binance más tu recargo, cada 15 minutos.'
+                  ? 'Automática: USDT de Binance más tu recargo, cada 15 minutos. Avisa a los resellers cuando sube o baja 1 Bs o más.'
                   : 'Manual: la tasa que escribas para Pago Móvil y transferencias.'}
               </p>
             </div>
