@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Loader2, DollarSign, MessageCircle, Tag, Bell, Send, ScrollText, Users, User, Wrench, Clock } from 'lucide-react';
+import { Settings, Save, Loader2, DollarSign, RefreshCw, MessageCircle, Tag, Bell, Send, ScrollText, Users, User, Wrench, Clock } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
@@ -15,6 +15,17 @@ export function SettingsSection() {
   const [whatsapp, setWhatsApp] = useState('');
   const [loading, setLoading] = useState(true);
   const [savingRate, setSavingRate] = useState(false);
+  // Tasa automática: USDT de Binance P2P + recargo (Edge Function
+  // update-usdt-rate, la corre pg_cron cada 15 minutos).
+  const [rateAuto, setRateAuto] = useState(true);
+  const [savingRateAuto, setSavingRateAuto] = useState(false);
+  const [rateOffset, setRateOffset] = useState('10');
+  const [savingOffset, setSavingOffset] = useState(false);
+  const [rateMarket, setRateMarket] = useState('');
+  const [rateSource, setRateSource] = useState('');
+  const [rateUpdatedAt, setRateUpdatedAt] = useState('');
+  const [rateError, setRateError] = useState('');
+  const [refreshingRate, setRefreshingRate] = useState(false);
   const [savingWhatsapp, setSavingWhatsapp] = useState(false);
   const [discountMinItems, setDiscountMinItems] = useState('2');
   const [discountPercentage, setDiscountPercentage] = useState('10');
@@ -44,7 +55,7 @@ export function SettingsSection() {
       const { data, error } = await supabase
         .from('app_settings' as any)
         .select('key,value')
-        .in('key', ['usd_ves_rate', 'admin_whatsapp', 'discount_active', 'discount_min_items', 'discount_percentage', 'discount_enabled', 'terms_and_conditions', 'maintenance_mode', 'business_hours_enabled', 'business_hours_open', 'business_hours_close']);
+        .in('key', ['usd_ves_rate', 'usd_ves_rate_auto', 'usd_ves_rate_offset', 'usdt_ves_market', 'usd_ves_rate_source', 'usd_ves_rate_updated_at', 'usd_ves_rate_last_error', 'admin_whatsapp', 'discount_active', 'discount_min_items', 'discount_percentage', 'discount_enabled', 'terms_and_conditions', 'maintenance_mode', 'business_hours_enabled', 'business_hours_open', 'business_hours_close']);
 
       const rows = (data as any[] | null) || [];
       if (!error && rows.length) {
@@ -52,6 +63,13 @@ export function SettingsSection() {
         const whatsappRow = rows.find((row: any) => row.key === 'admin_whatsapp');
         setRate(rateRow?.value ?? '0');
         setSavedRate(rateRow?.value ?? '');
+        const valueOf = (key: string) => rows.find((row: any) => row.key === key)?.value ?? '';
+        setRateAuto(String(valueOf('usd_ves_rate_auto') || 'true').toLowerCase() !== 'false');
+        setRateOffset(valueOf('usd_ves_rate_offset') || '10');
+        setRateMarket(valueOf('usdt_ves_market'));
+        setRateSource(valueOf('usd_ves_rate_source'));
+        setRateUpdatedAt(valueOf('usd_ves_rate_updated_at'));
+        setRateError(valueOf('usd_ves_rate_last_error'));
         setWhatsApp(whatsappRow?.value ?? '');
         const discountMinRow = rows.find((row: any) => row.key === 'discount_min_items');
         const discountPctRow  = rows.find((row: any) => row.key === 'discount_percentage');
@@ -132,6 +150,56 @@ export function SettingsSection() {
     }
     const sent = Number((data as { sent?: number } | null)?.sent ?? 0);
     if (sent > 0) toast.success(`Aviso de tasa enviado a ${sent} dispositivo${sent === 1 ? '' : 's'} de resellers`);
+  };
+
+  // Pide a la Edge Function el USDT de ahora y guarda la tasa con el recargo.
+  const handleRefreshRate = async () => {
+    setRefreshingRate(true);
+    const { data, error } = await supabase.functions.invoke('update-usdt-rate', { body: {} });
+    setRefreshingRate(false);
+    const result = (data ?? {}) as { rate?: number; market?: number; source?: string; error?: string };
+    if (error || result.error || typeof result.rate !== 'number') {
+      toast.error(result.error || 'No se pudo leer la tasa del USDT');
+      return;
+    }
+    const next = result.rate.toFixed(2);
+    setRate(next);
+    setSavedRate(next);
+    setRateMarket(String(result.market ?? ''));
+    setRateSource(result.source ?? '');
+    setRateUpdatedAt(new Date().toISOString());
+    setRateError('');
+    toast.success(`Tasa actualizada: ${next} Bs.`);
+  };
+
+  const handleToggleRateAuto = async (next: boolean) => {
+    setSavingRateAuto(true);
+    const error = await updateSetting('usd_ves_rate_auto', next ? 'true' : 'false');
+    setSavingRateAuto(false);
+    if (error) {
+      toast.error('No se pudo cambiar el modo de la tasa');
+      return;
+    }
+    setRateAuto(next);
+    toast.success(next ? 'Tasa automática encendida' : 'Tasa automática apagada: ahora la escribes tú');
+    if (next) void handleRefreshRate();
+  };
+
+  const handleSaveOffset = async () => {
+    const value = parseFloat(rateOffset);
+    if (!Number.isFinite(value) || value < 0) {
+      toast.error('Escribe un recargo válido en Bs.');
+      return;
+    }
+    setSavingOffset(true);
+    const error = await updateSetting('usd_ves_rate_offset', String(value));
+    setSavingOffset(false);
+    if (error) {
+      toast.error('No se pudo guardar el recargo');
+      return;
+    }
+    toast.success(`Recargo guardado: +${value} Bs.`);
+    if (rateAuto) void handleRefreshRate();
   };
 
   const handleSaveWhatsapp = async () => {
@@ -397,39 +465,102 @@ export function SettingsSection() {
             <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#1a6fff] shrink-0">
               <DollarSign className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <h3 className="font-display font-semibold text-sm text-white">Tasa USD → Bolívares</h3>
               <p className="text-xs text-white/50 leading-relaxed mt-1">
-                Actualiza la tasa para Pago Móvil y transferencias.
+                {rateAuto
+                  ? 'Automática: USDT de Binance más tu recargo, cada 15 minutos.'
+                  : 'Manual: la tasa que escribas para Pago Móvil y transferencias.'}
               </p>
             </div>
+            <Switch
+              checked={rateAuto}
+              disabled={savingRateAuto}
+              onCheckedChange={(next) => void handleToggleRateAuto(next)}
+              aria-label="Tasa automática"
+            />
           </div>
 
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs font-medium text-white/60 mb-2 block">1 USD =</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  step="0.01"
-                  value={rate}
-                  onChange={e => setRate(e.target.value)}
-                  placeholder="0.00"
-                  className="flex-1 bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
-                />
-                <span className="text-xs font-medium text-white/60 w-10">Bs.</span>
+          {rateAuto ? (
+            <div className="space-y-3">
+              <div className="rounded-lg border border-[rgba(255,255,255,0.1)] bg-[#080810] px-3 py-2.5">
+                <p className="text-[11px] text-white/50">1 USD =</p>
+                <p className="font-display text-2xl font-bold text-white tabular-nums">
+                  {(parseFloat(rate) || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs.
+                </p>
+                <p className="mt-0.5 text-[11px] text-white/50">
+                  {rateMarket
+                    ? `USDT ${rateSource === 'dolarapi' ? '(paralelo)' : 'Binance'} ${(parseFloat(rateMarket) || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} + ${rateOffset} Bs`
+                    : 'Todavía no se ha leído el USDT'}
+                  {rateUpdatedAt ? ` · ${new Date(rateUpdatedAt).toLocaleString('es-VE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}
+                </p>
               </div>
+              {rateError && (
+                <p className="rounded-lg border border-amber-400/30 bg-amber-400/[0.06] px-3 py-2 text-[11px] leading-relaxed text-amber-300">
+                  {rateError}
+                </p>
+              )}
+              <div>
+                <label className="text-xs font-medium text-white/60 mb-2 block">Recargo sobre el USDT</label>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-white/60">+</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={rateOffset}
+                    onChange={(e) => setRateOffset(e.target.value)}
+                    className="min-w-0 flex-1 bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
+                  />
+                  <span className="text-xs font-medium text-white/60">Bs.</span>
+                  <button
+                    type="button"
+                    onClick={handleSaveOffset}
+                    disabled={savingOffset}
+                    aria-label="Guardar recargo"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[rgba(255,255,255,0.1)] text-white hover:bg-white/5 disabled:opacity-50"
+                  >
+                    {savingOffset ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleRefreshRate}
+                disabled={refreshingRate}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                {refreshingRate ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                Actualizar ahora
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleSaveRate}
-              disabled={savingRate}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
-            >
-              {savingRate ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              Guardar
-            </button>
-          </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-medium text-white/60 mb-2 block">1 USD =</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={rate}
+                    onChange={e => setRate(e.target.value)}
+                    placeholder="0.00"
+                    className="flex-1 bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
+                  />
+                  <span className="text-xs font-medium text-white/60 w-10">Bs.</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveRate}
+                disabled={savingRate}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                {savingRate ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                Guardar
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="admin-card">

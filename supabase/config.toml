@@ -13,3 +13,9 @@ verify_jwt = false
 # su propia clave (PROFIT_API_KEY, header Authorization: Bearer).
 [functions.profit-api]
 verify_jwt = false
+
+# La llama pg_cron (job `update-usdt-rate`) sin JWT de usuario — la función
+# valida el secreto x-push-trigger-secret, o la sesión de un admin para
+# "Actualizar ahora" (ver su index.ts).
+[functions.update-usdt-rate]
+verify_jwt = false
