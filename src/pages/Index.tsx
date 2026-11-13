@@ -4,7 +4,6 @@ import { useSEO } from '@/hooks/useSEO';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
 import CatalogVault from '@/components/catalog/CatalogVault';
-import CombosSection from '@/components/CombosSection';
 import HowItWorksSection from '@/components/HowItWorksSection';
 import Footer from '@/components/Footer';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
@@ -53,11 +52,10 @@ const Index = () => {
         </Suspense>
 
         <main className="relative flex-1">
-          {/* Portada (con opiniones), catálogo, combos y "Cómo funciona",
+          {/* Portada (con opiniones), catálogo y "Cómo funciona",
               que reúne pasos, beneficios y preguntas frecuentes en pestañas. */}
           <HeroSection />
           <CatalogVault />
-          <CombosSection />
           <HowItWorksSection />
         </main>
 

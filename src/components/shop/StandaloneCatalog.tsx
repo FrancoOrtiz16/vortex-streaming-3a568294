@@ -156,10 +156,8 @@ const StandaloneCatalog: React.FC = () => {
   const [nameError, setNameError] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [shouldAskName, setShouldAskName] = useState(false);
-  // Antes esta pantalla pedía getUserSubscriptions(user.id) por su cuenta;
-  // ahora lee del store compartido (ver useMyActiveSubscriptions.ts) — la
-  // home renderiza esta pantalla junto con CombosSection, que necesita lo
-  // mismo, y antes cada una disparaba su propia consulta idéntica.
+  // Lee las suscripciones activas del store compartido (ver
+  // useMyActiveSubscriptions.ts) en vez de pedirlas por su cuenta.
   const myActiveSubscriptions = useMyActiveSubscriptions();
   const activeSubsByServiceName = useMemo(() => {
     const map = new Map<string, ActiveSubscriptionMatch>();

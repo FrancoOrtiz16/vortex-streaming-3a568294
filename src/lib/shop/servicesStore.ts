@@ -13,8 +13,7 @@ import { syncServicePromotions } from '@/lib/servicePricePromotions';
  * Dos variantes, no una: 'public' (is_available=true, is_upcoming=false,
  * lo que necesita cualquier visitante anónimo navegando el catálogo) y
  * 'full' (sin filtrar, solo para quien de verdad necesita ver también lo
- * no disponible — CombosSection calcula el ahorro contra el precio de
- * catálogo de los componentes del combo aunque estén agotados, y el admin
+ * no disponible — el admin
  * necesita ver/editar todo el inventario). Filtrar 'public' en la propia
  * consulta (no solo en el cliente) evita mandarle a cada visitante anónimo
  * de más el detalle de servicios no publicados/agotados en la respuesta

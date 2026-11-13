@@ -53,7 +53,6 @@ const Header = () => {
         <nav className="nav hidden md:flex" aria-label="Main navigation">
           <button onClick={() => goToCategory('Streaming')}>Streaming</button>
           <button onClick={() => goToCategory('__gaming_topups__')}>Gaming</button>
-          <button onClick={() => handleNavScroll('combos')}>Combos</button>
           <button onClick={() => handleNavScroll('how-it-works')}>
             Cómo funciona
           </button>

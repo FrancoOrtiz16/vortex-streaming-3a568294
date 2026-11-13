@@ -36,7 +36,6 @@ const Footer = () => (
           <ul className="grid gap-2">
             <li><Link to="/streaming" className={linkClass}>Cuentas de streaming</Link></li>
             <li><Link to="/gaming" className={linkClass}>Recargas de juegos</Link></li>
-            <li><HomeSectionLink to="combos">Combos</HomeSectionLink></li>
           </ul>
         </nav>
 

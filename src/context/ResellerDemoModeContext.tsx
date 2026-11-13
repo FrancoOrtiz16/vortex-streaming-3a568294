@@ -3,7 +3,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 const ResellerDemoModeContext = createContext(false);
 
 /**
- * Envuelve la tienda real (Header, CombosSection, StandaloneCatalog, etc.)
+ * Envuelve la tienda real (Header, StandaloneCatalog, etc.)
  * para forzar que useResellerPrice() muestre precios y badges de reseller
  * sin necesitar sesión — usado por la página pública /hazte-reseller.
  */

@@ -5,7 +5,6 @@ import { ResellerDemoModeProvider } from '@/context/ResellerDemoModeContext';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
 import CatalogVault from '@/components/catalog/CatalogVault';
-import CombosSection from '@/components/CombosSection';
 import HowItWorksSection from '@/components/HowItWorksSection';
 import Footer from '@/components/Footer';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
@@ -16,7 +15,7 @@ import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
  * nuevos resellers: es la MISMA tienda que ve un cliente particular
  * (Header, combos, catálogo con ProductCard, etc.), pero envuelta en
  * ResellerDemoModeProvider para que useResellerPrice() — usado por
- * StandaloneCatalog, ProductCard, CombosSection y HeroSection — muestre los
+ * StandaloneCatalog, ProductCard y HeroSection — muestre los
  * precios y el badge "PRECIO RESELLER" sin necesitar una sesión real.
  *
  * Si deciden registrarse desde el banner, el registro es el mismo de
@@ -60,7 +59,6 @@ const ResellerDemoPage = () => {
           <main className="relative flex-1">
             <HeroSection />
             <CatalogVault />
-            <CombosSection />
             <HowItWorksSection />
           </main>
 

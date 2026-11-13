@@ -2,9 +2,9 @@ import { getUserSubscriptions } from '@/integrations/supabase/subscriptions-help
 
 /**
  * Fuente única para "las suscripciones del usuario logueado" — antes
- * StandaloneCatalog y CombosSection llamaban a getUserSubscriptions(user.id)
+ * StandaloneCatalog y la sección de combos de la home (ya retirada) llamaban a getUserSubscriptions(user.id)
  * cada uno por su cuenta, ambos montados a la vez en la home (Index.tsx
- * renderiza <CombosSection /> y <CatalogVault />/<StandaloneCatalog />
+ * renderizaba ambas
  * juntos), así que cada visita de un usuario logueado disparaba la misma
  * consulta dos veces. Es un cache de una sola entrada (un usuario logueado
  * por pestaña a la vez), no una lista por id.

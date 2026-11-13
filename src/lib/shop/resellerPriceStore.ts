@@ -6,7 +6,7 @@ import { mergeResellerPriceRows, type ResellerPriceOverrideRow } from '@/lib/res
  * logueado — antes `useResellerPrice()` disparaba su propio
  * `Promise.all` contra `reseller_price_defaults`/`reseller_prices` en
  * CADA instancia (una por cada `ProductCard`/`ServiceCard` renderizado,
- * más `HeroSection`/`CombosSection`/`StandaloneCatalog`). Con un catálogo
+ * más `HeroSection`/`StandaloneCatalog`). Con un catálogo
  * de 20-40 productos, un reseller logueado disparaba decenas de consultas
  * idénticas a las mismas dos tablas en el mismo instante. Cache de una
  * sola entrada (un usuario logueado por pestaña a la vez), mismo patrón
