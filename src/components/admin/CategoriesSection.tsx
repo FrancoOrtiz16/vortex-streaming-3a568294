@@ -187,8 +187,36 @@ export function CategoriesSection() {
       <AdminDrawer
         open={!!editing}
         onOpenChange={(next) => { if (!next) handleCancel(); }}
-        title={editing?.id ? 'Editar categoría' : 'Nueva categoría'}
-        context={editing?.name || undefined}
+        title={editing?.id ? (
+          <div className="flex items-center gap-3">
+            <span
+              className="grid h-[46px] w-[46px] shrink-0 place-items-center rounded-[13px] border border-[#283042] font-display text-[15px] font-bold text-white"
+              style={{ backgroundColor: editing.color || '#64748b' }}
+            >
+              {(editing.name.trim()[0] ?? '?').toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <div className="truncate">{editing.name || 'Sin nombre'}</div>
+              <p className="truncate font-sans text-[12.5px] font-normal text-[#98a1b3]">Categoría</p>
+            </div>
+          </div>
+        ) : 'Nueva categoría'}
+        context={editing?.id ? (() => {
+          const usageCount = categoryUsage.get(editing.id) ?? 0;
+          const chipClass = 'inline-flex h-[26px] items-center gap-1.5 rounded-full border px-2.5 text-xs';
+          return (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className={`${chipClass} font-semibold ${usageCount > 0 ? 'border-emerald-400/30 bg-emerald-400/[0.07] text-emerald-400' : 'border-[#283042] text-[#98a1b3]'}`}>
+                {usageCount} servicio{usageCount === 1 ? '' : 's'}
+              </span>
+              <span className={`${chipClass} border-[#283042] text-[#cbd5e1]`}>Orden {editing.sort_order ?? 0}</span>
+              <span className={`${chipClass} border-[#283042] font-mono text-[11.5px] text-[#cbd5e1]`}>
+                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: editing.color }} />
+                {editing.color}
+              </span>
+            </div>
+          );
+        })() : 'Ponle nombre y color.'}
         footer={
           <>
             <button type="button" onClick={handleSave} disabled={saving} className="admin-btn primary">
@@ -199,7 +227,7 @@ export function CategoriesSection() {
         }
       >
         {editing && (
-          <DrawerSection icon={Tag} title="Datos de la categoría">
+          <DrawerSection icon={Tag} title="Categoría">
             <DrawerField label="Nombre" full>
               <input
                 value={editing.name}
@@ -209,12 +237,16 @@ export function CategoriesSection() {
               />
             </DrawerField>
             <DrawerField label="Color">
-              <input
-                type="color"
-                value={editing.color}
-                onChange={(event) => setEditing((prev) => prev ? { ...prev, color: event.target.value } : null)}
-                className="w-full h-10 rounded-xl border border-border bg-secondary p-0"
-              />
+              <div className="flex min-w-0 items-center gap-2">
+                <input
+                  type="color"
+                  aria-label="Color de la categoría"
+                  value={editing.color}
+                  onChange={(event) => setEditing((prev) => prev ? { ...prev, color: event.target.value } : null)}
+                  className="w-14 shrink-0"
+                />
+                <span className="min-w-0 truncate font-mono text-xs text-[#98a1b3]">{editing.color}</span>
+              </div>
             </DrawerField>
             <DrawerField label="Orden">
               <input
@@ -224,6 +256,7 @@ export function CategoriesSection() {
                 className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
             </DrawerField>
+            <p className="full -mt-1 text-xs text-[#647086]">Menor número = aparece primero.</p>
           </DrawerSection>
         )}
       </AdminDrawer>

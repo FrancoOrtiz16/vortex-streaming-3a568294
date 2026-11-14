@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Package, ChevronDown, Phone, Link2, Copy, ExternalLink, RefreshCw, MessageCircle } from 'lucide-react';
+import { Plus, Pencil, Trash2, Package, ChevronDown, Phone, Link2, Copy, ExternalLink, RefreshCw, MessageCircle, DollarSign } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
@@ -509,9 +509,49 @@ export function ProviderCatalogSection() {
       <AdminDrawer
         open={!!portalFor}
         onOpenChange={(next) => { if (!next) setPortalFor(null); }}
-        title="Enlace del proveedor"
-        context={portalFor ? `Proveedor: ${portalFor}` : undefined}
-        footer={<button type="button" onClick={() => setPortalFor(null)} className="admin-btn">Cerrar</button>}
+        title={
+          <div className="flex items-center gap-3">
+            <span className="grid h-[46px] w-[46px] shrink-0 place-items-center rounded-[13px] border border-[#1a8cff]/30 bg-[#1a8cff]/[0.1] text-[#5aaeff]">
+              <Link2 className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate">{portalFor ?? 'Proveedor'}</div>
+              <p className="truncate font-sans text-[12.5px] font-normal text-[#98a1b3]">Enlace del proveedor</p>
+            </div>
+          </div>
+        }
+        context={portalFor ? (() => {
+          const portal = portalOf(portalFor);
+          const group = providerGroups.find((g) => g.name === portalFor);
+          const chip = 'inline-flex h-[26px] items-center gap-1.5 rounded-full border px-2.5 text-xs';
+          return (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {portal ? (
+                <span className={`${chip} font-semibold ${portal.is_active ? 'border-emerald-400/30 bg-emerald-400/[0.07] text-emerald-300' : 'border-red-400/30 bg-red-400/[0.07] text-red-300'}`}>
+                  ● {portal.is_active ? 'Activo' : 'Desactivado'}
+                </span>
+              ) : (
+                <span className={`${chip} border-[#283042] text-[#98a1b3]`}>Sin enlace</span>
+              )}
+              {portal && (
+                <span className={`${chip} border-[#283042] text-[#cbd5e1]`}>
+                  {portal.last_used_at ? `Último uso ${formatShortDate(portal.last_used_at)}` : 'Sin usar'}
+                </span>
+              )}
+              {group && (
+                <span className={`${chip} border-[#283042] text-[#cbd5e1]`}>
+                  <Package className="h-3 w-3" /> {group.items.length} producto{group.items.length === 1 ? '' : 's'}
+                </span>
+              )}
+              {group?.contactPhone && (
+                <span className={`${chip} border-[#283042] text-[#cbd5e1]`}>
+                  <Phone className="h-3 w-3" /> {group.contactPhone}
+                </span>
+              )}
+            </div>
+          );
+        })() : undefined}
+        footer={<button type="button" onClick={() => setPortalFor(null)} className="admin-btn flex-1">Cerrar</button>}
       >
         {portalFor && (() => {
           const portal = portalOf(portalFor);
@@ -519,81 +559,95 @@ export function ProviderCatalogSection() {
           if (!portal) {
             return (
               <DrawerSection icon={Link2} title="Portal de proveedor">
-                <p className="text-xs text-muted-foreground">
-                  Crea un enlace privado para que {portalFor} te proponga productos nuevos, cambios de precio, promociones por tiempo limitado y combos. Te llegará una notificación con cada envío y nada se aplica sin tu aprobación.
+                <p className="full text-xs text-[#647086]">
+                  Un enlace privado para que {portalFor} te proponga productos, precios, promociones y combos. Nada se aplica sin tu aprobación.
                 </p>
-                <button
-                  type="button"
-                  disabled={portalBusy}
-                  onClick={() => void runPortalAction(
-                    () => supabase.from('provider_portals' as never).insert({ provider_name: portalFor } as never),
-                    'Enlace creado',
-                  )}
-                  className="admin-btn primary mt-3 inline-flex items-center gap-1.5"
-                >
-                  <Link2 className="w-3.5 h-3.5" /> Crear enlace
-                </button>
+                <div className="full">
+                  <button
+                    type="button"
+                    disabled={portalBusy}
+                    onClick={() => void runPortalAction(
+                      () => supabase.from('provider_portals' as never).insert({ provider_name: portalFor } as never),
+                      'Enlace creado',
+                    )}
+                    className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[11px] bg-[#2563eb] px-4 text-[13px] font-semibold text-white transition hover:bg-[#1d4ed8] disabled:opacity-60"
+                  >
+                    <Link2 className="h-3.5 w-3.5" /> Crear enlace
+                  </button>
+                </div>
               </DrawerSection>
             );
           }
           const url = providerPortalUrl(portal.token);
+          const actionBtn = 'inline-flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-[10px] border px-2 text-[12.5px] font-semibold transition';
           return (
-            <DrawerSection icon={Link2} title="Portal de proveedor">
-              <div className={`rounded-lg border px-3 py-2 text-xs ${portal.is_active ? 'border-border' : 'border-red-400/30 opacity-60'}`}>
-                <p className="break-all font-mono text-[11px] text-foreground">{url}</p>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {portal.is_active ? 'Activo' : 'Desactivado'}
-                  {portal.last_used_at ? ` · último uso ${formatShortDate(portal.last_used_at)}` : ' · todavía sin usar'}
+            <>
+              <DrawerSection icon={Link2} title="Enlace" aside={portal.is_active ? undefined : 'Desactivado'}>
+                <div className="full">
+                  <div className={`relative rounded-[11px] border border-[#283042] bg-white/[0.03] py-2.5 pl-3 pr-11 ${portal.is_active ? '' : 'opacity-60'}`}>
+                    <p className="break-all font-mono text-[11.5px] leading-relaxed text-[#cbd5e1]">{url}</p>
+                    <button
+                      type="button"
+                      onClick={() => void copyPortalLink(portal.token)}
+                      aria-label="Copiar enlace"
+                      className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-lg text-[#98a1b3] hover:bg-white/[0.07] hover:text-white"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <div className={`full grid gap-1.5 ${phone ? 'grid-cols-[repeat(3,minmax(0,1fr))]' : 'grid-cols-[repeat(2,minmax(0,1fr))]'}`}>
+                  <button type="button" onClick={() => void copyPortalLink(portal.token)} className={`${actionBtn} border-[#2563eb] bg-[#2563eb] text-white hover:bg-[#1d4ed8]`}>
+                    <Copy className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Copiar</span>
+                  </button>
+                  <a href={url} target="_blank" rel="noreferrer" className={`${actionBtn} border-[#283042] text-[#cbd5e1] hover:bg-white/[0.05]`}>
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Abrir</span>
+                  </a>
+                  {phone && (
+                    <button
+                      type="button"
+                      onClick={() => openWhatsApp(`whatsapp://send?phone=${phone.replace(/\D/g, '')}&text=${encodeURIComponent(`Hola, este es tu enlace para cargar productos y precios en Vortex Streaming: ${url}`)}`)}
+                      className={`${actionBtn} border-emerald-400/25 bg-emerald-400/[0.07] text-emerald-300 hover:bg-emerald-400/[0.12]`}
+                    >
+                      <MessageCircle className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">WhatsApp</span>
+                    </button>
+                  )}
+                </div>
+                <p className="full text-xs text-[#647086]">
+                  Quien tenga el enlace puede enviarte propuestas (no ve tus notas, clientes ni otros proveedores).
                 </p>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" onClick={() => void copyPortalLink(portal.token)} className="admin-btn primary inline-flex items-center gap-1.5">
-                  <Copy className="w-3.5 h-3.5" /> Copiar
-                </button>
-                <a href={url} target="_blank" rel="noreferrer" className="admin-btn inline-flex items-center gap-1.5">
-                  <ExternalLink className="w-3.5 h-3.5" /> Abrir
-                </a>
-                {phone && (
+              </DrawerSection>
+              <DrawerSection icon={RefreshCw} title="Seguridad">
+                <div className="full grid grid-cols-[repeat(2,minmax(0,1fr))] gap-1.5">
                   <button
                     type="button"
-                    onClick={() => openWhatsApp(`whatsapp://send?phone=${phone.replace(/\D/g, '')}&text=${encodeURIComponent(`Hola, este es tu enlace para cargar productos y precios en Vortex Streaming: ${url}`)}`)}
-                    className="admin-btn inline-flex items-center gap-1.5"
+                    disabled={portalBusy}
+                    onClick={() => {
+                      if (!confirm('El enlace anterior dejará de funcionar. ¿Generar uno nuevo?')) return;
+                      void runPortalAction(
+                        () => supabase.from('provider_portals' as never).update({ token: newPortalToken(), is_active: true } as never).eq('id', portal.id),
+                        'Enlace nuevo generado',
+                      );
+                    }}
+                    className={`${actionBtn} border-[#283042] text-[#cbd5e1] hover:bg-white/[0.05] disabled:opacity-60`}
                   >
-                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                    <RefreshCw className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Generar nuevo</span>
                   </button>
-                )}
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2 border-t border-border/60 pt-3">
-                <button
-                  type="button"
-                  disabled={portalBusy}
-                  onClick={() => {
-                    if (!confirm('El enlace anterior dejará de funcionar. ¿Generar uno nuevo?')) return;
-                    void runPortalAction(
-                      () => supabase.from('provider_portals' as never).update({ token: newPortalToken(), is_active: true } as never).eq('id', portal.id),
-                      'Enlace nuevo generado',
-                    );
-                  }}
-                  className="admin-btn inline-flex items-center gap-1.5"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" /> Generar nuevo
-                </button>
-                <button
-                  type="button"
-                  disabled={portalBusy}
-                  onClick={() => void runPortalAction(
-                    () => supabase.from('provider_portals' as never).update({ is_active: !portal.is_active } as never).eq('id', portal.id),
-                    portal.is_active ? 'Enlace desactivado' : 'Enlace activado',
-                  )}
-                  className={`admin-btn ${portal.is_active ? 'border-red-400/30 text-red-300' : ''}`}
-                >
-                  {portal.is_active ? 'Desactivar' : 'Activar'}
-                </button>
-              </div>
-              <p className="mt-2 text-[11px] text-muted-foreground">
-                Quien tenga el enlace puede enviarte propuestas (nunca ve tus notas, tus clientes ni a otros proveedores). Si se filtra, genera uno nuevo.
-              </p>
-            </DrawerSection>
+                  <button
+                    type="button"
+                    disabled={portalBusy}
+                    onClick={() => void runPortalAction(
+                      () => supabase.from('provider_portals' as never).update({ is_active: !portal.is_active } as never).eq('id', portal.id),
+                      portal.is_active ? 'Enlace desactivado' : 'Enlace activado',
+                    )}
+                    className={`${actionBtn} disabled:opacity-60 ${portal.is_active ? 'border-red-400/30 text-red-300 hover:bg-red-400/[0.07]' : 'border-emerald-400/30 text-emerald-300 hover:bg-emerald-400/[0.07]'}`}
+                  >
+                    <span className="truncate">{portal.is_active ? 'Desactivar' : 'Activar'}</span>
+                  </button>
+                </div>
+                <p className="full text-xs text-[#647086]">Si el enlace se filtra, genera uno nuevo: el anterior deja de funcionar.</p>
+              </DrawerSection>
+            </>
           );
         })()}
       </AdminDrawer>
@@ -601,8 +655,36 @@ export function ProviderCatalogSection() {
       <AdminDrawer
         open={!!editingProvider}
         onOpenChange={(next) => { if (!next) closeProviderForm(); }}
-        title={editingProvider?.id ? 'Editar proveedor' : 'Nuevo proveedor'}
-        context={editingProvider?.name ? `Proveedor: ${editingProvider.name}` : undefined}
+        title={editingProvider?.id ? (
+          <div className="flex items-center gap-3">
+            <span className="grid h-[46px] w-[46px] shrink-0 place-items-center rounded-[13px] border border-[#1a8cff]/30 bg-[#1a8cff]/[0.1] text-[#5aaeff]">
+              <Package className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate">{editingProvider.product_name || 'Editar producto'}</div>
+              <p className="truncate font-sans text-[12.5px] font-normal text-[#98a1b3]">{editingProvider.name || 'Editar proveedor'}</p>
+            </div>
+          </div>
+        ) : 'Nuevo proveedor'}
+        context={editingProvider ? (editingProvider.id ? (() => {
+          const chip = 'inline-flex h-[26px] items-center gap-1.5 rounded-full border px-2.5 text-xs';
+          const linked = serviceOptions.find((svc) => svc.id === editingProvider.service_id);
+          return (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className={`${chip} border-[#283042] font-semibold text-white`}>{formatMoney(editingProvider.cost_per_account)}</span>
+              <span className={`${chip} border-[#283042] text-[#cbd5e1]`}>
+                {editingProvider.profiles_per_account} perfil{editingProvider.profiles_per_account === 1 ? '' : 'es'}
+              </span>
+              {linked ? (
+                <span className={`${chip} max-w-full border-[#1a8cff]/30 bg-[#1a8cff]/[0.07] text-[#5aaeff]`}>
+                  <Link2 className="h-3 w-3 shrink-0" /> <span className="truncate">{linked.name}</span>
+                </span>
+              ) : (
+                <span className={`${chip} border-amber-400/30 bg-amber-400/[0.07] text-amber-300`}>Sin vincular</span>
+              )}
+            </div>
+          );
+        })() : (editingProvider.name ? `Proveedor: ${editingProvider.name}` : 'Lo que te cobra un proveedor por un producto')) : undefined}
         footer={
           <>
             <button type="button" onClick={handleSaveProvider} disabled={savingProvider} className="admin-btn primary">
@@ -612,85 +694,91 @@ export function ProviderCatalogSection() {
           </>
         }
       >
-        {editingProvider && (
-          <DrawerSection icon={Package} title="Datos del producto">
-            <DrawerField label="Producto del proveedor" full>
-              <input
-                value={editingProvider.product_name}
-                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, product_name: e.target.value }))}
-                placeholder="Nombre tal como lo vende el proveedor"
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                No tiene que coincidir con un servicio de tu catálogo: el proveedor vende sus propios productos.
-              </p>
-            </DrawerField>
-            <DrawerField label="A quién le pagas (proveedor)" full>
-              <input
-                value={editingProvider.name}
-                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, name: e.target.value }))}
-                placeholder="Mikrostore, cuenta directa, Adrianny..."
-                list="provider-catalog-name-options"
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              />
-              <datalist id="provider-catalog-name-options">
-                {providerNames.map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
-              <p className="text-xs text-muted-foreground mt-1">
-                Elegí un proveedor existente de la lista para agrupar este producto con sus otros productos.
-              </p>
-            </DrawerField>
-            <DrawerField label="Teléfono de contacto (solo para vos)" full>
-              <input
-                value={editingProvider.contact_phone}
-                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, contact_phone: e.target.value }))}
-                placeholder="Ej. +58 412 1234567"
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                Nunca se muestra fuera de esta sección — es solo para que tengas a mano cómo contactar a este proveedor.
-              </p>
-            </DrawerField>
-            <DrawerField label="Vincular a un servicio de mi catálogo (opcional)" full>
-              <select
-                value={editingProvider.service_id ?? ''}
-                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, service_id: e.target.value || null }))}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              >
-                <option value="">Sin vincular</option>
-                {serviceOptions.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.name}
-                  </option>
-                ))}
-              </select>
-              <p className="text-xs text-muted-foreground mt-1">
-                Solo para heredar la duración y el tipo de cuenta cuando sí corresponde a algo de tu catálogo.
-              </p>
-            </DrawerField>
-            <DrawerField label="Costo/cuenta ($)">
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={editingProvider.cost_per_account}
-                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, cost_per_account: parseFloat(e.target.value) || 0 }))}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              />
-            </DrawerField>
-            <DrawerField label="Perfiles/cuenta">
-              <input
-                type="number"
-                min="1"
-                value={editingProvider.profiles_per_account}
-                onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, profiles_per_account: Math.max(1, parseInt(e.target.value, 10) || 1) }))}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              />
-            </DrawerField>
-          </DrawerSection>
-        )}
+        {editingProvider && (() => {
+          const linked = serviceOptions.find((svc) => svc.id === editingProvider.service_id);
+          const perProfile = editingProvider.cost_per_account / Math.max(1, editingProvider.profiles_per_account);
+          return (
+            <>
+              <DrawerSection icon={Package} title="Producto">
+                <DrawerField label="Producto del proveedor" full>
+                  <input
+                    value={editingProvider.product_name}
+                    onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, product_name: e.target.value }))}
+                    placeholder="Nombre tal como lo vende el proveedor"
+                  />
+                  <p className="mt-1 text-xs text-[#647086]">No tiene que coincidir con tu catálogo.</p>
+                </DrawerField>
+                <DrawerField label="Vincular a mi catálogo (opcional)" full>
+                  <select
+                    value={editingProvider.service_id ?? ''}
+                    onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, service_id: e.target.value || null }))}
+                  >
+                    <option value="">Sin vincular</option>
+                    {serviceOptions.map((service) => (
+                      <option key={service.id} value={service.id}>
+                        {service.name}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 truncate text-xs text-[#647086]">
+                    {linked
+                      ? `${getAccountTypeLabel(linked)} · ${getDurationLabel(linked.duration_days)}`
+                      : 'Hereda la duración y el tipo de cuenta del servicio.'}
+                  </p>
+                </DrawerField>
+              </DrawerSection>
+
+              <DrawerSection icon={DollarSign} title="Costo">
+                <DrawerField label="Costo/cuenta ($)">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editingProvider.cost_per_account}
+                    onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, cost_per_account: parseFloat(e.target.value) || 0 }))}
+                  />
+                </DrawerField>
+                <DrawerField label="Perfiles/cuenta">
+                  <input
+                    type="number"
+                    min="1"
+                    value={editingProvider.profiles_per_account}
+                    onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, profiles_per_account: Math.max(1, parseInt(e.target.value, 10) || 1) }))}
+                  />
+                </DrawerField>
+                <p className="full -mt-1 text-xs text-[#98a1b3]">
+                  {formatMoney(perProfile)} por perfil
+                  {editingProvider.profiles_per_account > 1 && <span className="text-[#647086]"> · {formatMoney(editingProvider.cost_per_account)} la cuenta</span>}
+                </p>
+              </DrawerSection>
+
+              <DrawerSection icon={Phone} title="Proveedor">
+                <DrawerField label="A quién le pagas" full>
+                  <input
+                    value={editingProvider.name}
+                    onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, name: e.target.value }))}
+                    placeholder="Mikrostore, cuenta directa, Adrianny..."
+                    list="provider-catalog-name-options"
+                  />
+                  <datalist id="provider-catalog-name-options">
+                    {providerNames.map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
+                  <p className="mt-1 text-xs text-[#647086]">Elige uno existente para agrupar sus productos.</p>
+                </DrawerField>
+                <DrawerField label="Teléfono de contacto" full>
+                  <input
+                    value={editingProvider.contact_phone}
+                    onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, contact_phone: e.target.value }))}
+                    placeholder="Ej. +58 412 1234567"
+                  />
+                  <p className="mt-1 text-xs text-[#647086]">Solo tú lo ves. Se copia a los demás productos de este proveedor.</p>
+                </DrawerField>
+              </DrawerSection>
+            </>
+          );
+        })()}
       </AdminDrawer>
     </div>
   );

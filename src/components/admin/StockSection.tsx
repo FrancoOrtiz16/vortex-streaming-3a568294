@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send, KeyRound, Users, Search, ChevronDown } from 'lucide-react';
+import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send, KeyRound, Users, Search, ChevronDown, CalendarClock, FileText } from 'lucide-react';
+import { getServiceStyles } from '@/lib/serviceStyles';
 import { Switch } from '@/components/ui/switch';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import {
@@ -113,6 +114,8 @@ export function StockSection() {
   const [serviceFilter, setServiceFilter] = useState('');
   const [accountFilter, setAccountFilter] = useState<'all' | 'available' | 'exhausted' | 'expiring' | 'expired'>('all');
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  // Solo visual: despliega cupos extra / ID del proveedor / notas en el panel.
+  const [stockMoreOpen, setStockMoreOpen] = useState(false);
 
   const fetchAccounts = async () => {
     setLoading(true);
@@ -639,8 +642,47 @@ export function StockSection() {
       <AdminDrawer
         open={formOpen}
         onOpenChange={(next) => { if (!next) closeForm(); }}
-        title={editing?.id ? 'Editar cuenta' : 'Nueva cuenta'}
-        context={editing?.service_name || undefined}
+        title={editing?.id ? (() => {
+          const style = getServiceStyles(editing.service_name);
+          return (
+            <div className="flex items-center gap-3">
+              <span
+                className="grid h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-[13px] border font-display text-[13px] font-bold"
+                style={{ background: style.background, borderColor: style.border, color: style.accent }}
+              >
+                {editing.service_name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || <KeyRound className="h-5 w-5" />}
+              </span>
+              <div className="min-w-0">
+                <div className="truncate">{editing.service_name || 'Editar cuenta'}</div>
+                <p className="truncate font-sans text-[12.5px] font-normal text-[#98a1b3]">{editing.credential_email || 'Cuenta de proveedor'}</p>
+              </div>
+            </div>
+          );
+        })() : 'Nueva cuenta'}
+        context={editing ? (editing.id ? (() => {
+          const chip = 'inline-flex h-[26px] items-center gap-1.5 rounded-full border px-2.5 text-xs';
+          const acc = accounts.find((a) => a.id === editing.id);
+          const display = acc ? getAccountStockDisplay(acc, stock[acc.credential_email]) : null;
+          return (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {display && (
+                <span className={`${chip} font-semibold ${display.isExhausted ? 'border-red-400/30 bg-red-400/[0.07] text-red-300' : 'border-emerald-400/30 bg-emerald-400/[0.07] text-emerald-300'}`}>
+                  {display.isExhausted ? 'Agotada' : `${display.profilesAvailable} libre${display.profilesAvailable === 1 ? '' : 's'}`}
+                  <span className="font-normal text-[#98a1b3]">· {display.profilesUsed}/{display.totalProfiles}</span>
+                </span>
+              )}
+              {display && display.expiryDisplay !== '—' && (
+                <span className={`${chip} border-[#283042] text-[#cbd5e1]`}>Vence {display.expiryDisplay}</span>
+              )}
+              {editing.force_available && (
+                <span className={`${chip} border-[#1a8cff]/30 bg-[#1a8cff]/[0.07] text-[#5aaeff]`}>Forzado</span>
+              )}
+              {display?.extraTargetService && (
+                <span className={`${chip} border-[#283042] text-[#cbd5e1]`}>Cupo extra {display.extraUsed}/2</span>
+              )}
+            </div>
+          );
+        })() : (editing.service_name || 'Cuenta de proveedor para repartir perfiles')) : undefined}
         footer={
           <>
             <button type="button" onClick={handleSave} disabled={saving} className="admin-btn primary">
@@ -650,157 +692,198 @@ export function StockSection() {
           </>
         }
       >
-        {editing && (
-          <DrawerSection icon={KeyRound} title="Datos de la cuenta">
-            <DrawerField label="Servicio">
-              <select
-                value={editing.service_name}
-                onChange={(e) => setEditing((p) => p && ({ ...p, service_name: e.target.value }))}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              >
-                <option value="" disabled>Selecciona un servicio</option>
-                {editing.service_name && !serviceOptions.includes(editing.service_name) && (
-                  <option value={editing.service_name}>{editing.service_name}</option>
-                )}
-                {serviceOptions.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </DrawerField>
+        {editing && (() => {
+          const passwordVisible = showPasswordId === editing.id;
+          const copyEmail = (value: string) => {
+            if (!value) return;
+            void navigator.clipboard.writeText(value).then(
+              () => toast.success('Correo copiado'),
+              () => toast.error('No se pudo copiar'),
+            );
+          };
+          const acc = editing.id ? accounts.find((a) => a.id === editing.id) : undefined;
+          const display = acc ? getAccountStockDisplay(acc, stock[acc.credential_email]) : null;
+          const showExtra = stockMoreOpen || !!editing.extra_profile_target_service;
+          const showOther = stockMoreOpen || !!editing.provider_id || !!editing.notes;
+          const hidden = [!showExtra && 'cupos extra', !showOther && 'ID del proveedor, notas'].filter(Boolean).join(', ');
+          return (
+            <>
+              <DrawerSection icon={KeyRound} title="Acceso">
+                <DrawerField label="Servicio" full>
+                  <select
+                    value={editing.service_name}
+                    onChange={(e) => setEditing((p) => p && ({ ...p, service_name: e.target.value }))}
+                  >
+                    <option value="" disabled>Selecciona un servicio</option>
+                    {editing.service_name && !serviceOptions.includes(editing.service_name) && (
+                      <option value={editing.service_name}>{editing.service_name}</option>
+                    )}
+                    {serviceOptions.map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </DrawerField>
 
-            <DrawerField label="Correo de la cuenta">
-              <input
-                type="email"
-                value={editing.credential_email}
-                onChange={(e) => setEditing((p) => p && ({ ...p, credential_email: e.target.value }))}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-            </DrawerField>
+                <DrawerField label="Correo de la cuenta" full>
+                  <div className="relative">
+                    <input
+                      type="email"
+                      value={editing.credential_email}
+                      onChange={(e) => setEditing((p) => p && ({ ...p, credential_email: e.target.value }))}
+                      placeholder="email@servicio.com"
+                      autoComplete="off"
+                      className="!pr-10"
+                    />
+                    <button type="button" onClick={() => copyEmail(editing.credential_email)} aria-label="Copiar correo" className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-[#98a1b3] hover:bg-white/[0.07] hover:text-white">
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </DrawerField>
 
-            <DrawerField label="Contraseña de la cuenta">
-              <div className="flex items-center gap-2">
-                <input
-                  type={showPasswordId === editing.id ? 'text' : 'password'}
-                  value={editing.credential_password}
-                  onChange={(e) => setEditing((p) => p && ({ ...p, credential_password: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPasswordId((s) => (s === editing.id ? null : editing.id))}
-                  className="icon-btn"
-                >
-                  {showPasswordId === editing.id ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </DrawerField>
+                <DrawerField label="Contraseña de la cuenta" full>
+                  <div className="relative">
+                    <input
+                      value={editing.credential_password}
+                      onChange={(e) => setEditing((p) => p && ({ ...p, credential_password: e.target.value }))}
+                      placeholder="Contraseña"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className={`!pr-[68px] ${passwordVisible ? '' : '[-webkit-text-security:disc]'}`}
+                    />
+                    <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowPasswordId((s) => (s === editing.id ? null : editing.id))}
+                        aria-label={passwordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                        className="grid h-7 w-7 place-items-center rounded-lg text-[#98a1b3] hover:bg-white/[0.07] hover:text-white"
+                      >
+                        {passwordVisible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                      <button type="button" onClick={() => void handleCopy(editing.credential_password)} aria-label="Copiar contraseña" className="grid h-7 w-7 place-items-center rounded-lg text-[#98a1b3] hover:bg-white/[0.07] hover:text-white">
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </DrawerField>
+              </DrawerSection>
 
-            <DrawerField label="ID del proveedor (opcional)">
-              <input
-                value={editing.provider_id}
-                onChange={(e) => setEditing((p) => p && ({ ...p, provider_id: e.target.value }))}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-            </DrawerField>
-
-            <DrawerField label="Fecha de vencimiento">
-              <input
-                type="date"
-                value={editing.expiry_date ?? ''}
-                onChange={(e) => setEditing((p) => p && ({ ...p, expiry_date: e.target.value || null }))}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-            </DrawerField>
-
-            <DrawerField label="Perfiles totales">
-              <input
-                type="number"
-                min="1"
-                value={editing.total_profiles || 1}
-                onChange={(e) => setEditing((p) => p && ({ ...p, total_profiles: parseInt(e.target.value) || 1 }))}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-            </DrawerField>
-
-            <DrawerField label="Forzar disponible" full>
-              <div className="flex items-start justify-between gap-4 rounded-xl border border-border bg-secondary/40 px-3 py-3">
-                <p className="text-xs text-muted-foreground">
-                  Ignora el cupo calculado y muestra este servicio como disponible en la tienda y en los combos.
-                  Activalo cuando puedas conseguir más cupo a demanda con tu proveedor; desactivalo cuando no.
-                </p>
-                <Switch
-                  checked={editing.force_available}
-                  onCheckedChange={(checked) => setEditing((p) => p && ({ ...p, force_available: checked }))}
-                  aria-label="Forzar disponible"
-                />
-              </div>
-            </DrawerField>
-
-            <DrawerField label="Notas (opcional)" full>
-              <textarea
-                rows={3}
-                value={editing.notes}
-                onChange={(e) => setEditing((p) => p && ({ ...p, notes: e.target.value }))}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary resize-none"
-              />
-            </DrawerField>
-          </DrawerSection>
-        )}
-
-        {editing && (
-          <DrawerSection icon={Users} title="Cupos extra de perfil (2 fijos)">
-            <DrawerField label="¿A qué servicio del catálogo aplican estos 2 cupos?" full>
-              <select
-                value={editing.extra_profile_target_service}
-                onChange={(e) => { setExtraProfileTouched(true); setEditing((p) => p && ({ ...p, extra_profile_target_service: e.target.value })); }}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              >
-                <option value="">No presta cupo extra a otro servicio</option>
-                {editing.extra_profile_target_service && !serviceOptions.includes(editing.extra_profile_target_service) && (
-                  <option value={editing.extra_profile_target_service}>{editing.extra_profile_target_service}</option>
-                )}
-                {serviceOptions.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-              <p className="text-xs text-muted-foreground mt-1">
-                Esta cuenta presta 2 cupos fijos más al servicio elegido (puede ser un producto distinto al suyo
-                propio, ej. la cuenta de "Netflix Perfil" de elizabeth le presta cupo a "Perfil Extra") — no afecta
-                su propio cupo ("Perfiles totales"), es capacidad aparte. Cuenta también lo vendido dentro de combos.
-              </p>
-            </DrawerField>
-
-            {editing.extra_profile_target_service && (
-              <>
-                <DrawerField label="Cupo extra 1 — correo del cliente">
+              <DrawerSection icon={CalendarClock} title="Perfiles y vigencia">
+                <DrawerField label="Perfiles totales">
                   <input
-                    type="email"
-                    placeholder="cliente1@correo.com"
-                    value={editing.extra_profile_email_1}
-                    onChange={(e) => { setExtraProfileTouched(true); setEditing((p) => p && ({ ...p, extra_profile_email_1: e.target.value })); }}
-                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                    type="number"
+                    min="1"
+                    value={editing.total_profiles || 1}
+                    onChange={(e) => setEditing((p) => p && ({ ...p, total_profiles: parseInt(e.target.value) || 1 }))}
                   />
                 </DrawerField>
-                <DrawerField label="Cupo extra 2 — correo del cliente">
+
+                <DrawerField label="Fecha de vencimiento">
                   <input
-                    type="email"
-                    placeholder="cliente2@correo.com"
-                    value={editing.extra_profile_email_2}
-                    onChange={(e) => { setExtraProfileTouched(true); setEditing((p) => p && ({ ...p, extra_profile_email_2: e.target.value })); }}
-                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                    type="date"
+                    value={editing.expiry_date ?? ''}
+                    onChange={(e) => setEditing((p) => p && ({ ...p, expiry_date: e.target.value || null }))}
                   />
                 </DrawerField>
-                <DrawerField label="" full>
-                  <p className="text-[11px] text-muted-foreground -mt-2">
-                    Podés escribirlos vos a mano acá, o se llenan solos con el correo que puso el cliente en el
-                    checkout apenas se le asigna esta cuenta desde una suscripción de "{editing.extra_profile_target_service}"
-                    (incluye compras dentro de combos). Cuando los 2 cupos tengan correo, ese servicio se marca sin stock.
+
+                {display && (
+                  <p className="full -mt-1 text-xs text-[#98a1b3]">
+                    {display.profilesUsed} en uso · {Math.max(0, (editing.total_profiles || 1) - display.profilesUsed)} libres con {editing.total_profiles || 1} perfiles
                   </p>
-                </DrawerField>
-              </>
-            )}
-          </DrawerSection>
-        )}
+                )}
+
+                <div className="full flex items-center gap-3 rounded-[11px] border border-[#283042] px-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-semibold text-white">Forzar disponible</p>
+                    <p className="text-xs text-[#647086]">Se muestra disponible en tienda y combos aunque no quede cupo. Úsalo si consigues más a demanda.</p>
+                  </div>
+                  <Switch
+                    checked={editing.force_available}
+                    onCheckedChange={(checked) => setEditing((p) => p && ({ ...p, force_available: checked }))}
+                    aria-label="Forzar disponible"
+                    className="shrink-0"
+                  />
+                </div>
+              </DrawerSection>
+
+              {showExtra && (
+                <DrawerSection
+                  icon={Users}
+                  title="Cupos extra de perfil"
+                  aside={editing.extra_profile_target_service
+                    ? `${(editing.extra_profile_email_1 ? 1 : 0) + (editing.extra_profile_email_2 ? 1 : 0)}/2 ocupados`
+                    : '2 fijos'}
+                >
+                  <DrawerField label="Servicio al que presta los 2 cupos" full>
+                    <select
+                      value={editing.extra_profile_target_service}
+                      onChange={(e) => { setStockMoreOpen(true); setExtraProfileTouched(true); setEditing((p) => p && ({ ...p, extra_profile_target_service: e.target.value })); }}
+                    >
+                      <option value="">No presta cupo extra a otro servicio</option>
+                      {editing.extra_profile_target_service && !serviceOptions.includes(editing.extra_profile_target_service) && (
+                        <option value={editing.extra_profile_target_service}>{editing.extra_profile_target_service}</option>
+                      )}
+                      {serviceOptions.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-xs text-[#647086]">
+                      Puede ser otro producto (ej. "Perfil Extra"). No resta de Perfiles totales; cuenta también ventas en combos.
+                    </p>
+                  </DrawerField>
+
+                  {editing.extra_profile_target_service && (
+                    <>
+                      <DrawerField label="Cupo 1 · correo del cliente">
+                        <input
+                          type="email"
+                          placeholder="cliente1@correo.com"
+                          value={editing.extra_profile_email_1}
+                          onChange={(e) => { setExtraProfileTouched(true); setEditing((p) => p && ({ ...p, extra_profile_email_1: e.target.value })); }}
+                        />
+                      </DrawerField>
+                      <DrawerField label="Cupo 2 · correo del cliente">
+                        <input
+                          type="email"
+                          placeholder="cliente2@correo.com"
+                          value={editing.extra_profile_email_2}
+                          onChange={(e) => { setExtraProfileTouched(true); setEditing((p) => p && ({ ...p, extra_profile_email_2: e.target.value })); }}
+                        />
+                      </DrawerField>
+                      <p className="full -mt-1 text-xs text-[#647086]">
+                        Se llenan solos al asignar esta cuenta a una suscripción de "{editing.extra_profile_target_service}" (también en combos). Con los 2 llenos, ese servicio queda sin stock.
+                      </p>
+                    </>
+                  )}
+                </DrawerSection>
+              )}
+
+              {showOther && (
+                <DrawerSection icon={FileText} title="Otros datos">
+                  <DrawerField label="ID del proveedor (opcional)" full>
+                    <input
+                      value={editing.provider_id}
+                      onChange={(e) => { setStockMoreOpen(true); setEditing((p) => p && ({ ...p, provider_id: e.target.value })); }}
+                    />
+                  </DrawerField>
+                  <DrawerField label="Notas (opcional)" full>
+                    <textarea
+                      rows={3}
+                      value={editing.notes}
+                      onChange={(e) => { setStockMoreOpen(true); setEditing((p) => p && ({ ...p, notes: e.target.value })); }}
+                      className="resize-none"
+                    />
+                  </DrawerField>
+                </DrawerSection>
+              )}
+
+              {hidden && (
+                <button type="button" onClick={() => setStockMoreOpen(true)} className="self-start text-xs font-semibold text-[#5aaeff] hover:underline">
+                  Más opciones <span className="font-medium text-[#647086]">({hidden})</span>
+                </button>
+              )}
+            </>
+          );
+        })()}
       </AdminDrawer>
 
       <div className="mb-5 flex gap-2 overflow-x-auto" role="tablist" aria-label="Secciones de stock">

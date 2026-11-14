@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus, Pencil, Trash2, Ticket } from 'lucide-react';
+import { Plus, Pencil, Trash2, Ticket, Copy, Percent, Loader2, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
@@ -281,6 +281,19 @@ export function PromoCodesSection() {
   const activeCodes = codes.filter((c) => c.is_active).length;
   const totalUses = codes.reduce((sum, c) => sum + (c.uses_count ?? 0), 0);
 
+  // Encabezado del drawer: el código tal como está guardado (no el borrador).
+  const savedCode = editing?.id ? codes.find((c) => c.id === editing.id) ?? null : null;
+  const chipClass = 'inline-flex h-[26px] items-center gap-1.5 rounded-full border px-2.5 text-xs';
+  const usesLowered = Boolean(savedCode && usesCountTouched && (editing?.uses_count ?? 0) < savedCode.uses_count);
+
+  const copyValue = (value: string, label: string) => {
+    if (!value) return;
+    void navigator.clipboard.writeText(value).then(
+      () => toast.success(`${label} copiado`),
+      () => toast.error('No se pudo copiar'),
+    );
+  };
+
   return (
     <div>
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
@@ -335,7 +348,48 @@ export function PromoCodesSection() {
       <AdminDrawer
         open={!!editing}
         onOpenChange={(next) => { if (!next) handleCancel(); }}
-        title={editing?.id ? 'Editar código' : 'Nuevo código'}
+        title={
+          editing?.id ? (
+            <div className="flex items-center gap-3">
+              <span className="grid h-[46px] w-[46px] shrink-0 place-items-center rounded-[13px] border border-[#1a8cff]/30 bg-[#1a8cff]/[0.1] text-[#5aaeff]">
+                <Ticket className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <div className="truncate font-mono">{editing.code}</div>
+                <p className="truncate font-sans text-[12.5px] font-normal text-[#98a1b3]">
+                  {ownerNames[editing.owner_user_id ?? ''] ?? 'Código de referido'}
+                </p>
+              </div>
+            </div>
+          ) : (
+            'Nuevo código'
+          )
+        }
+        context={
+          savedCode ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className={`${chipClass} font-semibold ${savedCode.is_active ? 'border-emerald-400/30 bg-emerald-400/[0.07] text-emerald-400' : 'border-[#283042] text-[#98a1b3]'}`}>
+                ● {savedCode.is_active ? 'Activo' : 'Inactivo'}
+              </span>
+              <span className={`${chipClass} ${savedCode.max_uses > 0 && savedCode.uses_count >= savedCode.max_uses ? 'border-amber-400/30 bg-amber-400/[0.07] text-amber-300' : 'border-[#283042] text-[#cbd5e1]'}`}>
+                {savedCode.uses_count}/{savedCode.max_uses} usos
+              </span>
+              <span className={`${chipClass} border-[#283042] text-[#cbd5e1]`}>
+                {savedCode.reward_percentage}% al titular
+              </span>
+              <button
+                type="button"
+                onClick={() => copyValue(savedCode.code, 'Código')}
+                title="Copiar código"
+                className={`${chipClass} border-[#283042] font-mono text-[11.5px] text-[#cbd5e1] hover:bg-white/[0.06]`}
+              >
+                {savedCode.code} <Copy className="h-3 w-3" />
+              </button>
+            </div>
+          ) : (
+            'Descuento para quien lo usa, crédito para su dueño.'
+          )
+        }
         footer={
           <>
             <button type="button" onClick={handleSave} disabled={saving} className="admin-btn primary">
@@ -346,56 +400,97 @@ export function PromoCodesSection() {
         }
       >
         {editing && (
-          <DrawerSection icon={Ticket} title="Datos del código">
+          <>
+          <DrawerSection icon={Ticket} title="Código">
             <DrawerField label="Código" full>
-              <input
-                value={editing.code ?? ''}
-                disabled={!isCreatingNew}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, code: e.target.value.toUpperCase() } : null)}
-                placeholder="Ej. JUAN30"
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors disabled:opacity-60"
-              />
+              <div className="relative">
+                <input
+                  value={editing.code ?? ''}
+                  disabled={!isCreatingNew}
+                  onChange={(e) => setEditing((prev) => prev ? { ...prev, code: e.target.value.toUpperCase() } : null)}
+                  placeholder="Ej. JUAN30"
+                  className="!pr-10 font-mono uppercase"
+                />
+                <button
+                  type="button"
+                  onClick={() => copyValue(editing.code ?? '', 'Código')}
+                  aria-label="Copiar código"
+                  className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-[#98a1b3] hover:bg-white/[0.07] hover:text-white"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {!isCreatingNew && <p className="mt-1 text-xs text-[#647086]">El código y el titular no se pueden cambiar.</p>}
             </DrawerField>
 
             <DrawerField label="Titular" full>
               {isCreatingNew ? (
-                <div className="space-y-1.5">
+                <>
                   <input
                     value={ownerEmailInput}
                     onChange={(e) => setOwnerEmailInput(e.target.value)}
                     placeholder="Correo del usuario dueño del código"
-                    className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
+                    autoComplete="off"
                   />
                   {ownerEmailStatus === 'searching' && (
-                    <p className="text-xs text-muted-foreground">Buscando usuario...</p>
-                  )}
-                  {ownerEmailStatus === 'invalid' && (
-                    <p className="text-xs text-red-400">Formato de correo no válido</p>
-                  )}
-                  {ownerEmailStatus === 'not_found' && (
-                    <p className="text-xs text-red-400">Usuario no encontrado</p>
-                  )}
-                  {ownerEmailStatus === 'found' && resolvedOwner && (
-                    <p className="text-xs text-emerald-400">
-                      ✓ {resolvedOwner.display_name || resolvedOwner.email}
+                    <p className="mt-1 flex items-center gap-1 text-xs text-[#647086]">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Buscando usuario...
                     </p>
                   )}
-                </div>
+                  {ownerEmailStatus === 'invalid' && (
+                    <p className="mt-1 text-xs text-red-400">Formato de correo no válido</p>
+                  )}
+                  {ownerEmailStatus === 'not_found' && (
+                    <p className="mt-1 text-xs text-red-400">Usuario no encontrado</p>
+                  )}
+                  {ownerEmailStatus === 'found' && resolvedOwner && (
+                    <p className="mt-1 flex min-w-0 items-center gap-1 text-xs text-emerald-400">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{resolvedOwner.display_name || resolvedOwner.email}</span>
+                    </p>
+                  )}
+                </>
               ) : (
-                <p className="text-sm px-3 py-2 rounded-xl bg-secondary/50 border border-border">
-                  {ownerNames[editing.owner_user_id ?? ''] ?? editing.owner_user_id}
-                </p>
+                <div className="flex h-10 min-w-0 items-center rounded-[11px] border border-[#283042] bg-white/[0.02] px-3 text-sm text-[#cbd5e1]">
+                  <span className="truncate">{ownerNames[editing.owner_user_id ?? ''] ?? editing.owner_user_id}</span>
+                </div>
               )}
             </DrawerField>
 
-            <DrawerField label="Recompensa para el titular (%)">
+            <div className="full">
+              <label>Estado</label>
+              <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-1.5">
+                {[
+                  { value: true, label: 'Activo', on: 'border-emerald-400/45 bg-emerald-400/[0.1] text-emerald-400' },
+                  { value: false, label: 'Inactivo', on: 'border-red-400/45 bg-red-400/[0.1] text-red-300' },
+                ].map((opt) => {
+                  const selected = (editing.is_active ?? true) === opt.value;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setEditing((prev) => prev ? { ...prev, is_active: opt.value } : null)}
+                      className={`h-9 rounded-[10px] border px-1 text-[12.5px] font-semibold transition ${
+                        selected ? opt.on : 'border-[#283042] text-[#cbd5e1] hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </DrawerSection>
+
+          <DrawerSection icon={Percent} title="Recompensa y usos">
+            <DrawerField label="Recompensa al titular (%)">
               <input
                 type="number"
                 min={0}
                 max={100}
                 value={editing.reward_percentage ?? 0}
                 onChange={(e) => setEditing((prev) => prev ? { ...prev, reward_percentage: parseFloat(e.target.value) || 0 } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
             </DrawerField>
 
@@ -405,12 +500,11 @@ export function PromoCodesSection() {
                 min={1}
                 value={editing.max_uses ?? 1}
                 onChange={(e) => setEditing((prev) => prev ? { ...prev, max_uses: parseInt(e.target.value, 10) || 1 } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
               />
             </DrawerField>
 
             {!isCreatingNew && (
-              <DrawerField label="Usos ya utilizados">
+              <DrawerField label="Usos ya utilizados" full>
                 <input
                   type="number"
                   min={0}
@@ -419,27 +513,18 @@ export function PromoCodesSection() {
                     setUsesCountTouched(true);
                     setEditing((prev) => prev ? { ...prev, uses_count: Math.max(0, parseInt(e.target.value, 10) || 0) } : null);
                   }}
-                  className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                 />
-                <p className="text-xs text-muted-foreground mt-1">
-                  El número que pongas manda: al bajarlo se liberan los canjes más
-                  recientes, así esos clientes pueden volver a usar el código.
-                </p>
+                {usesLowered ? (
+                  <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                    Al guardar se liberan los {(savedCode?.uses_count ?? 0) - (editing.uses_count ?? 0)} canjes más recientes: esos clientes podrán volver a usar el código.
+                  </div>
+                ) : (
+                  <p className="mt-1 text-xs text-[#647086]">El número que pongas manda: al bajarlo se liberan los canjes más recientes.</p>
+                )}
               </DrawerField>
             )}
-
-            <DrawerField label="Activo">
-              <label className="flex items-center gap-2 text-sm h-[38px]">
-                <input
-                  type="checkbox"
-                  checked={editing.is_active ?? true}
-                  onChange={(e) => setEditing((prev) => prev ? { ...prev, is_active: e.target.checked } : null)}
-                  className="rounded border-border"
-                />
-                <span className="text-xs text-muted-foreground">Código activo</span>
-              </label>
-            </DrawerField>
           </DrawerSection>
+          </>
         )}
       </AdminDrawer>
 

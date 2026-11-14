@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Gamepad2, ChevronDown, Search, Image, IdCard, Eye } from 'lucide-react';
+import { Plus, Pencil, Trash2, Gamepad2, ChevronDown, Search, Image, IdCard } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
@@ -11,6 +11,7 @@ import { FilterChip } from './FilterChip';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 import { computeBasePriceChanges, sendResellerPriceChangePush } from '@/lib/resellerPriceChangeNotice';
 import { getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
+import ServiceLogo from '@/components/shop/ServiceLogo';
 
 type GamingProduct = Tables<'gaming_products'>;
 
@@ -54,6 +55,39 @@ const CATEGORY_TABS: { value: 'all' | 'topup' | 'gift_card'; label: string }[] =
   { value: 'gift_card', label: 'Gift Card' },
 ];
 
+const chipClass = 'inline-flex h-[26px] items-center gap-1.5 rounded-full border px-2.5 text-xs';
+
+const segmentClass = (selected: boolean, tone: 'green' | 'blue' = 'blue') =>
+  `h-9 min-w-0 truncate rounded-[10px] border px-1 text-[12.5px] font-semibold transition ${
+    selected
+      ? tone === 'green'
+        ? 'border-emerald-400/45 bg-emerald-400/[0.1] text-emerald-400'
+        : 'border-[#1a8cff]/50 bg-[#1a8cff]/[0.1] text-[#5aaeff]'
+      : 'border-[#283042] text-[#cbd5e1] hover:bg-white/[0.05]'
+  }`;
+
+const gameInitials = (name: string) =>
+  (name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || 'G';
+
+/** Fila con interruptor (label + pista corta + switch a la derecha). */
+const switchRow = (label: string, hint: string, checked: boolean, onToggle: () => void) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    onClick={onToggle}
+    className="full flex w-full min-w-0 items-center gap-3 rounded-xl border border-[#1c2230] px-3 py-2.5 text-left transition hover:bg-white/[0.03]"
+  >
+    <span className="min-w-0 flex-1">
+      <span className="block text-[13px] font-semibold text-white">{label}</span>
+      <span className="block text-xs text-[#647086]">{hint}</span>
+    </span>
+    <span className={`relative h-5 w-9 shrink-0 rounded-full transition ${checked ? 'bg-[#2563eb]' : 'bg-[#283042]'}`}>
+      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${checked ? 'left-[18px]' : 'left-0.5'}`} />
+    </span>
+  </button>
+);
+
 export function GamingInventorySection() {
   const [products, setProducts] = useState<GamingProduct[]>([]);
   const [editing, setEditing] = useState<GamingProduct | null>(null);
@@ -62,6 +96,8 @@ export function GamingInventorySection() {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'topup' | 'gift_card'>('all');
   const [expandedGames, setExpandedGames] = useState<Set<string>>(new Set());
+  // Opciones avanzadas del drawer (insignia, color, tamaño): solo visual.
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
 
   const fetchProducts = async () => {
     const { data, error } = await supabase
@@ -347,8 +383,39 @@ export function GamingInventorySection() {
       <AdminDrawer
         open={!!editing}
         onOpenChange={(next) => { if (!next) handleCancel(); }}
-        title={editing?.id ? 'Editar denominación' : 'Nueva denominación'}
-        context={editing?.game_name ? `${editing.game_name}${editing.package_name ? ` — ${editing.package_name}` : ''}` : undefined}
+        title={editing?.id ? (() => {
+          const headerStyle = getServiceStyles(editing.game_name || '', editing.color, editing.secondary_color);
+          return (
+            <div className="flex items-center gap-3">
+              <span
+                className="grid h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-[13px] border font-display text-[13px] font-bold"
+                style={{ background: headerStyle.background, borderColor: headerStyle.border, color: headerStyle.accent }}
+              >
+                {editing.image_url ? (
+                  <ServiceLogo src={editing.image_url} alt="" accent={headerStyle.accent} className="max-h-[70%] max-w-[78%] object-contain" />
+                ) : (
+                  gameInitials(editing.game_name)
+                )}
+              </span>
+              <div className="min-w-0">
+                <div className="truncate">{editing.game_name || 'Sin juego'}</div>
+                <p className="truncate font-sans text-[12.5px] font-normal text-[#98a1b3]">{editing.package_name || 'Sin paquete'}</p>
+              </div>
+            </div>
+          );
+        })() : 'Nueva denominación'}
+        context={editing?.id ? (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <span className={`${chipClass} font-semibold ${hasPriceLoaded(editing) ? 'border-[#283042] text-white' : 'border-amber-400/30 bg-amber-400/[0.07] text-amber-300'}`}>
+              {hasPriceLoaded(editing) ? formatPrice(Number(editing.price)) : 'Sin precio'}
+            </span>
+            <span className={`${chipClass} border-[#283042] text-[#cbd5e1]`}>{editing.category === 'gift_card' ? 'Gift Card' : 'Recarga'}</span>
+            <span className={`${chipClass} font-semibold ${editing.is_available ? 'border-emerald-400/30 bg-emerald-400/[0.07] text-emerald-400' : 'border-[#283042] text-[#98a1b3]'}`}>
+              ● {editing.is_available ? 'Visible' : 'Oculto'}
+            </span>
+            {editing.badge && <span className={`${chipClass} border-[#1a8cff]/40 bg-[#1a8cff]/[0.08] text-[#5aaeff]`}>{editing.badge}</span>}
+          </div>
+        ) : 'Completa juego, paquete y precio.'}
         footer={
           <>
             <button type="button" onClick={handleSave} disabled={saving} className="admin-btn primary">
@@ -360,7 +427,7 @@ export function GamingInventorySection() {
       >
         {editing && (
           <>
-            <DrawerSection icon={Gamepad2} title="Datos del producto">
+            <DrawerSection icon={Gamepad2} title="Producto">
               <DrawerField label="Juego">
                 <input
                   value={editing.game_name}
@@ -396,218 +463,239 @@ export function GamingInventorySection() {
                   className={inputClass}
                 />
               </DrawerField>
-              <DrawerField label="Categoría" full>
-                <div className="grid grid-cols-2 gap-2">
+              <div className="full">
+                <label>Tipo</label>
+                <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-1.5">
                   <button
                     type="button"
                     onClick={() => setEditing((prev) => prev ? { ...prev, category: 'topup' } : null)}
-                    className={`px-3 py-2 rounded-xl text-sm font-semibold border transition-colors ${
-                      (editing.category ?? 'topup') === 'topup'
-                        ? 'bg-primary text-primary-foreground border-primary'
-                        : 'bg-secondary/30 border-border text-muted-foreground hover:bg-secondary/50'
-                    }`}
+                    aria-pressed={(editing.category ?? 'topup') === 'topup'}
+                    className={segmentClass((editing.category ?? 'topup') === 'topup')}
                   >
                     Recarga
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditing((prev) => prev ? { ...prev, category: 'gift_card' } : null)}
-                    className={`px-3 py-2 rounded-xl text-sm font-semibold border transition-colors ${
-                      editing.category === 'gift_card'
-                        ? 'bg-primary text-primary-foreground border-primary'
-                        : 'bg-secondary/30 border-border text-muted-foreground hover:bg-secondary/50'
-                    }`}
+                    aria-pressed={editing.category === 'gift_card'}
+                    className={segmentClass(editing.category === 'gift_card')}
                   >
                     Gift Card
                   </button>
                 </div>
-                <span className="text-[11px] text-muted-foreground block mt-1">
-                  Las gift cards aparecen en la tienda en su propia pestaña "Gift Cards", separada de las recargas.
-                </span>
-              </DrawerField>
+                <p className="mt-1 text-xs text-[#647086]">Las gift cards salen en su propia pestaña de la tienda.</p>
+              </div>
+              <div className="full">
+                <label>En la tienda</label>
+                <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setEditing((prev) => prev ? { ...prev, is_available: true } : null)}
+                    aria-pressed={editing.is_available ?? true}
+                    className={segmentClass(editing.is_available ?? true, 'green')}
+                  >
+                    Visible
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditing((prev) => prev ? { ...prev, is_available: false } : null)}
+                    aria-pressed={!(editing.is_available ?? true)}
+                    className={segmentClass(!(editing.is_available ?? true))}
+                  >
+                    Oculto
+                  </button>
+                </div>
+              </div>
+            </DrawerSection>
+
+            <DrawerSection icon={IdCard} title="Datos del cliente" aside="Para todo el juego">
+              {switchRow(
+                'Player ID / UID',
+                'El cliente escribe su ID de jugador.',
+                editing.requires_player_id ?? true,
+                () => setEditing((prev) => prev ? { ...prev, requires_player_id: !(prev.requires_player_id ?? true) } : null),
+              )}
+              {(editing.requires_player_id ?? true) && (
+                <DrawerField label="Etiqueta del campo" full>
+                  <input
+                    value={editing.player_id_label}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, player_id_label: e.target.value } : null)}
+                    className={inputClass}
+                    placeholder="Etiqueta a mostrar"
+                  />
+                </DrawerField>
+              )}
+              {switchRow(
+                'ID de servidor / zona',
+                'Para juegos con servidor o zona.',
+                editing.requires_server_id ?? false,
+                () => setEditing((prev) => prev ? { ...prev, requires_server_id: !(prev.requires_server_id ?? false) } : null),
+              )}
+              {editing.requires_server_id && (
+                <DrawerField label="Etiqueta del campo" full>
+                  <input
+                    value={editing.server_id_label}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, server_id_label: e.target.value } : null)}
+                    className={inputClass}
+                    placeholder="Ej. Zone ID"
+                  />
+                </DrawerField>
+              )}
+              {switchRow(
+                'Correo electrónico',
+                'El cliente deja su correo.',
+                editing.requires_email ?? false,
+                () => setEditing((prev) => prev ? { ...prev, requires_email: !(prev.requires_email ?? false) } : null),
+              )}
+              <p className="full text-xs text-[#647086]">
+                {editing.category === 'gift_card'
+                  ? editing.requires_email
+                    ? 'Se le pedirá el correo antes de comprar la gift card.'
+                    : 'Sin datos: se le avisa que la gift card le llega por WhatsApp.'
+                  : 'Se aplica a todas las denominaciones del juego. Activa al menos uno.'}
+              </p>
             </DrawerSection>
 
             <DrawerSection icon={Image} title="Apariencia en la tienda">
-              <DrawerField label="URL del logo del juego" full>
-                <input
-                  value={editing.image_url ?? ''}
-                  onChange={(e) => setEditing((prev) => prev ? { ...prev, image_url: e.target.value || null } : null)}
-                  className={inputClass}
-                  placeholder="https://..."
-                />
-                <span className="text-[11px] text-muted-foreground block mt-1">
-                  Usa el mismo logo en todas las denominaciones de {editing.game_name || 'este juego'}.
-                </span>
-              </DrawerField>
-              <DrawerField label="Tamaño del logo (%)" full>
-                <div className="px-1">
-                  <Slider
-                    value={[editing.image_scale ?? 100]}
-                    onValueChange={(value) => {
-                      const newScale = value[0];
-                      setEditing((prev) => (prev ? { ...prev, image_scale: newScale } : null));
-                      if (editing.id) {
-                        void updateImageScale(editing.id, newScale);
-                      }
-                    }}
-                    min={50}
-                    max={200}
-                    step={5}
-                    className="w-full"
-                  />
-                  <div className="flex justify-between text-xs text-muted-foreground mt-1">
-                    <span>50%</span>
-                    <span className="font-medium">{editing.image_scale ?? 100}%</span>
-                    <span>200%</span>
-                  </div>
-                </div>
-                <span className="text-[11px] text-muted-foreground block mt-1">
-                  Agranda o achica el logo tal como se ve en la tienda (tarjeta y diálogo de recarga).
-                </span>
-              </DrawerField>
-              <DrawerField label="Insignia (opcional)" full>
-                <input
-                  value={editing.badge ?? ''}
-                  onChange={(e) => setEditing((prev) => prev ? { ...prev, badge: e.target.value || null } : null)}
-                  className={inputClass}
-                  placeholder="Ej. Popular"
-                />
-              </DrawerField>
-              <DrawerField label="Color de la tarjeta" full>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="color"
-                    aria-label="Color de la tarjeta"
-                    value={editing.color || DEFAULT_COLOR}
-                    onChange={(e) => setEditing((prev) => prev ? { ...prev, color: e.target.value } : null)}
-                    className="h-11 w-16 cursor-pointer rounded-xl border border-border bg-secondary p-0"
-                  />
-                  {editing.color && (
-                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(editing.secondary_color)}
-                        onChange={(e) => setEditing((prev) => prev ? { ...prev, secondary_color: e.target.checked ? DEFAULT_SECONDARY_COLOR : null } : null)}
-                      />
-                      Degradado con un 2º color
-                    </label>
-                  )}
-                  {editing.color && editing.secondary_color && (
-                    <input
-                      type="color"
-                      aria-label="Segundo color de la tarjeta"
-                      value={editing.secondary_color}
-                      onChange={(e) => setEditing((prev) => prev ? { ...prev, secondary_color: e.target.value } : null)}
-                      className="h-11 w-16 cursor-pointer rounded-xl border border-border bg-secondary p-0"
-                    />
-                  )}
-                  {editing.color && (
-                    <button
-                      type="button"
-                      onClick={() => setEditing((prev) => prev ? { ...prev, color: null, secondary_color: null } : null)}
-                      className="rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      Usar automático
-                    </button>
-                  )}
-                </div>
-                {(() => {
-                  // Misma función que usa la tienda, para que la vista previa
-                  // sea exactamente la tarjeta que se va a ver.
-                  const preview = getServiceStyles(editing.game_name || '', editing.color, editing.secondary_color);
-                  return (
-                    <div
-                      className="mt-2 flex items-center justify-between rounded-xl px-4 py-3"
-                      style={{ background: preview.background, border: `1px solid ${preview.border}` }}
-                    >
-                      <span className="text-sm font-semibold text-white">{editing.game_name || 'Vista previa'}</span>
-                      <span className="font-display text-lg font-bold" style={priceGlowStyle(preview.accent)}>
-                        {formatPrice(Number(editing.price) || 0)}
+              <DrawerField label="URL del logo" full>
+                <div className="flex min-w-0 items-center gap-2">
+                  {(() => {
+                    const tileStyle = getServiceStyles(editing.game_name || '', editing.color, editing.secondary_color);
+                    return (
+                      <span
+                        className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-[11px] border font-display text-[11px] font-bold"
+                        style={{ background: tileStyle.background, borderColor: tileStyle.border, color: tileStyle.accent }}
+                      >
+                        {editing.image_url ? (
+                          <ServiceLogo src={editing.image_url} alt="" accent={tileStyle.accent} className="max-h-[70%] max-w-[78%] object-contain" />
+                        ) : (
+                          gameInitials(editing.game_name)
+                        )}
                       </span>
-                    </div>
-                  );
-                })()}
-                <span className="mt-1 block text-[10px] text-muted-foreground">
-                  {editing.color
-                    ? 'Se aplica a todas las denominaciones de este juego o gift card.'
-                    : 'Sin color elegido: se usa el estilo automático por nombre del juego.'}
-                </span>
-              </DrawerField>
-            </DrawerSection>
-
-            <DrawerSection icon={IdCard} title="Datos que debe ingresar el cliente">
-              <DrawerField label="" full>
-                <div className="space-y-2.5">
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-border bg-secondary/30 p-3">
-                    <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={editing.requires_player_id ?? true}
-                        onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_player_id: e.target.checked } : null)}
-                        className="rounded border-border shrink-0"
-                      />
-                      <span className="text-sm font-medium">Player ID / UID</span>
-                    </label>
-                    <input
-                      value={editing.player_id_label}
-                      onChange={(e) => setEditing((prev) => prev ? { ...prev, player_id_label: e.target.value } : null)}
-                      disabled={!editing.requires_player_id}
-                      className={`${inputClass} sm:w-48 shrink-0`}
-                      placeholder="Etiqueta a mostrar"
-                    />
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-border bg-secondary/30 p-3">
-                    <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={editing.requires_server_id ?? false}
-                        onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_server_id: e.target.checked } : null)}
-                        className="rounded border-border shrink-0"
-                      />
-                      <span className="text-sm font-medium">ID de servidor / zona</span>
-                    </label>
-                    <input
-                      value={editing.server_id_label}
-                      onChange={(e) => setEditing((prev) => prev ? { ...prev, server_id_label: e.target.value } : null)}
-                      disabled={!editing.requires_server_id}
-                      className={`${inputClass} sm:w-48 shrink-0`}
-                      placeholder="Ej. Zone ID"
-                    />
-                  </div>
-
-                  <label className="flex items-center gap-2.5 rounded-xl border border-border bg-secondary/30 p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={editing.requires_email ?? false}
-                      onChange={(e) => setEditing((prev) => prev ? { ...prev, requires_email: e.target.checked } : null)}
-                      className="rounded border-border shrink-0"
-                    />
-                    <span className="text-sm font-medium">Correo electrónico</span>
-                  </label>
-                  {editing.category === 'gift_card' && (
-                    <span className="text-[11px] text-muted-foreground block">
-                      {editing.requires_email
-                        ? 'Se le pedirá el correo al cliente antes de comprar esta gift card.'
-                        : 'Si no pides ningún dato, en la tienda se le avisa al cliente que los datos de la gift card le llegan por WhatsApp.'}
-                    </span>
-                  )}
-                </div>
-              </DrawerField>
-            </DrawerSection>
-
-            <DrawerSection icon={Eye} title="Visibilidad">
-              <DrawerField label="" full>
-                <label className="flex items-center gap-2.5 rounded-xl border border-border bg-secondary/30 p-3 cursor-pointer w-fit">
+                    );
+                  })()}
                   <input
-                    type="checkbox"
-                    checked={editing.is_available ?? true}
-                    onChange={(e) => setEditing((prev) => prev ? { ...prev, is_available: e.target.checked } : null)}
-                    className="rounded border-border shrink-0"
+                    value={editing.image_url ?? ''}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, image_url: e.target.value || null } : null)}
+                    className={`${inputClass} min-w-0 flex-1`}
+                    placeholder="https://..."
                   />
-                  <span className="text-sm font-medium">Disponible en la tienda</span>
-                </label>
+                </div>
+                <p className="mt-1 text-xs text-[#647086]">Usa el mismo logo en todas las denominaciones de {editing.game_name || 'este juego'}.</p>
               </DrawerField>
+
+              <div className="full">
+                <button
+                  type="button"
+                  onClick={() => setShowMoreOptions((v) => !v)}
+                  aria-expanded={showMoreOptions}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#5aaeff] hover:underline"
+                >
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showMoreOptions ? 'rotate-180' : ''}`} />
+                  {showMoreOptions ? 'Menos opciones' : 'Más opciones'}
+                  <span className="font-medium text-[#647086]">(insignia, color, tamaño del logo)</span>
+                </button>
+              </div>
+
+              {showMoreOptions && (
+                <>
+                  <DrawerField label="Insignia" full>
+                    <input
+                      value={editing.badge ?? ''}
+                      onChange={(e) => setEditing((prev) => prev ? { ...prev, badge: e.target.value || null } : null)}
+                      className={inputClass}
+                      placeholder="Ej. Popular"
+                    />
+                  </DrawerField>
+                  <div className="full">
+                    <label>Color de la tarjeta</label>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <input
+                        type="color"
+                        aria-label="Color de la tarjeta"
+                        value={editing.color || DEFAULT_COLOR}
+                        onChange={(e) => setEditing((prev) => prev ? { ...prev, color: e.target.value } : null)}
+                        className="w-14 shrink-0"
+                      />
+                      {editing.color && editing.secondary_color && (
+                        <input
+                          type="color"
+                          aria-label="Segundo color de la tarjeta"
+                          value={editing.secondary_color}
+                          onChange={(e) => setEditing((prev) => prev ? { ...prev, secondary_color: e.target.value } : null)}
+                          className="w-14 shrink-0"
+                        />
+                      )}
+                      {editing.color && (
+                        <button
+                          type="button"
+                          aria-pressed={Boolean(editing.secondary_color)}
+                          onClick={() => setEditing((prev) => prev ? { ...prev, secondary_color: prev.secondary_color ? null : DEFAULT_SECONDARY_COLOR } : null)}
+                          className={`h-9 rounded-[10px] border px-2.5 text-[12.5px] font-semibold transition ${
+                            editing.secondary_color
+                              ? 'border-[#1a8cff]/50 bg-[#1a8cff]/[0.1] text-[#5aaeff]'
+                              : 'border-[#283042] text-[#cbd5e1] hover:bg-white/[0.05]'
+                          }`}
+                        >
+                          Degradado
+                        </button>
+                      )}
+                      {editing.color && (
+                        <button
+                          type="button"
+                          onClick={() => setEditing((prev) => prev ? { ...prev, color: null, secondary_color: null } : null)}
+                          className="h-9 rounded-[10px] border border-[#283042] px-2.5 text-[12.5px] font-semibold text-[#cbd5e1] transition hover:bg-white/[0.05]"
+                        >
+                          Automático
+                        </button>
+                      )}
+                    </div>
+                    {(() => {
+                      // Misma función que usa la tienda, para que la vista previa
+                      // sea exactamente la tarjeta que se va a ver.
+                      const preview = getServiceStyles(editing.game_name || '', editing.color, editing.secondary_color);
+                      return (
+                        <div
+                          className="mt-2 flex min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5"
+                          style={{ background: preview.background, border: `1px solid ${preview.border}` }}
+                        >
+                          <span className="min-w-0 truncate text-[13px] font-semibold text-white">{editing.game_name || 'Vista previa'}</span>
+                          <span className="shrink-0 font-display text-base font-bold" style={priceGlowStyle(preview.accent)}>
+                            {formatPrice(Number(editing.price) || 0)}
+                          </span>
+                        </div>
+                      );
+                    })()}
+                    <p className="mt-1 text-xs text-[#647086]">
+                      {editing.color
+                        ? 'Se aplica a todas las denominaciones del juego.'
+                        : 'Sin color: estilo automático por nombre del juego.'}
+                    </p>
+                  </div>
+                  <DrawerField label={`Tamaño del logo · ${editing.image_scale ?? 100}%`} full>
+                    <div className="px-1 pt-1">
+                      <Slider
+                        value={[editing.image_scale ?? 100]}
+                        onValueChange={(value) => {
+                          const newScale = value[0];
+                          setEditing((prev) => (prev ? { ...prev, image_scale: newScale } : null));
+                          if (editing.id) {
+                            void updateImageScale(editing.id, newScale);
+                          }
+                        }}
+                        min={50}
+                        max={200}
+                        step={5}
+                        className="w-full"
+                      />
+                      <div className="mt-1.5 flex justify-between text-xs text-[#647086]">
+                        <span>50%</span>
+                        <span>200%</span>
+                      </div>
+                    </div>
+                  </DrawerField>
+                </>
+              )}
             </DrawerSection>
           </>
         )}

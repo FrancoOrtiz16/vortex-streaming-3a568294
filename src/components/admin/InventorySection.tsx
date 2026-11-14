@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Plus, Pencil, Trash2, Loader2, Search, Tag, Image, Layers, Boxes } from 'lucide-react';
+import { Plus, Pencil, Trash2, Loader2, Search, Tag, Image, Layers, Boxes, Palette, ShoppingCart, ChevronDown } from 'lucide-react';
 import { getServiceStyles } from '@/lib/serviceStyles';
 import ServiceLogo from '@/components/shop/ServiceLogo';
 import { supabase } from '@/integrations/supabase/client';
@@ -406,12 +406,99 @@ export function InventorySection() {
 
   const inputClass = "w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors";
 
-  const renderEditDrawer = () => (
+  // Opciones avanzadas del drawer (variantes, estilo, checkout): solo visual.
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
+
+  const chipClass = 'inline-flex h-[26px] items-center gap-1.5 rounded-full border px-2.5 text-xs';
+  const segmentClass = (selected: boolean, tone: 'green' | 'blue' = 'blue') =>
+    `h-9 min-w-0 truncate rounded-[10px] border px-1 text-[12.5px] font-semibold transition ${
+      selected
+        ? tone === 'green'
+          ? 'border-emerald-400/45 bg-emerald-400/[0.1] text-emerald-400'
+          : 'border-[#1a8cff]/50 bg-[#1a8cff]/[0.1] text-[#5aaeff]'
+        : 'border-[#283042] text-[#cbd5e1] hover:bg-white/[0.05]'
+    }`;
+
+  /** Fila con interruptor (label + pista corta + switch a la derecha). */
+  const switchRow = (label: string, hint: string, checked: boolean, onToggle: () => void, tone: 'blue' | 'green' = 'blue') => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={onToggle}
+      className="full flex w-full min-w-0 items-center gap-3 rounded-xl border border-[#1c2230] px-3 py-2.5 text-left transition hover:bg-white/[0.03]"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-semibold text-white">{label}</span>
+        <span className="block text-xs text-[#647086]">{hint}</span>
+      </span>
+      <span className={`relative h-5 w-9 shrink-0 rounded-full transition ${checked ? (tone === 'green' ? 'bg-emerald-500' : 'bg-[#2563eb]') : 'bg-[#283042]'}`}>
+        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${checked ? 'left-[18px]' : 'left-0.5'}`} />
+      </span>
+    </button>
+  );
+
+  const renderEditDrawer = () => {
+    const isPromo = editing?.promo_regular_price != null;
+    const editingStyle = getServiceStyles(editing?.name || '', editing?.color, isComboCategory ? editing?.secondary_color : null);
+    const editingInitials = (editing?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
+    const currentPlan = editing?.plan_type || '1 Mes';
+    const planIsListed = PLAN_DURATION_OPTIONS.some((option) => option.label === currentPlan);
+    const colorPreview = isComboCategory
+      ? `linear-gradient(135deg, ${editing?.color || DEFAULT_COLOR}, ${editing?.secondary_color || DEFAULT_SECONDARY_COLOR})`
+      : (editing?.color || DEFAULT_COLOR);
+    const advancedCount = [
+      editing?.group_name, editing?.account_type, editing?.tier_name, editing?.plan_badge,
+      editing?.screen_count != null ? 'x' : null, editing?.quality_label, editing?.badge, editing?.color,
+      editing?.requires_email ? 'x' : null, editing?.requires_password ? 'x' : null, editing?.is_renewable === false ? 'x' : null,
+    ].filter(Boolean).length;
+
+    const drawerTitle = editing?.id ? (
+      <div className="flex items-center gap-3">
+        <span
+          className="grid h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-[13px] border font-display text-[13px] font-bold"
+          style={{ background: editingStyle.background, borderColor: editingStyle.border, color: editingStyle.accent }}
+        >
+          {editing.image_url ? (
+            <ServiceLogo src={editing.image_url} alt="" accent={editingStyle.accent} className="max-h-[70%] max-w-[78%] object-contain" />
+          ) : (
+            editingInitials
+          )}
+        </span>
+        <div className="min-w-0">
+          <div className="truncate">{editing.name || 'Sin nombre'}</div>
+          <p className="truncate font-sans text-[12.5px] font-normal text-[#98a1b3]">
+            {[categoryLabel(editing.category), editing.group_name && editing.group_name !== editing.name ? editing.group_name : null].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+      </div>
+    ) : 'Nuevo servicio';
+
+    const drawerContext = editing?.id ? (
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <span className={`${chipClass} border-[#283042] font-semibold text-white`}>${Number(editing.price || 0).toFixed(2)}</span>
+        <span className={`${chipClass} border-[#283042] text-[#cbd5e1]`}>{currentPlan}</span>
+        <span className={`${chipClass} font-semibold ${editing.is_available ? 'border-emerald-400/30 bg-emerald-400/[0.07] text-emerald-400' : 'border-[#283042] text-[#98a1b3]'}`}>
+          ● {editing.is_available ? 'Visible' : 'Oculto'}
+        </span>
+        {isPromo && (
+          <span className={`${chipClass} border-amber-400/30 bg-amber-400/[0.07] text-amber-300`}>En promoción</span>
+        )}
+        {editing.is_upcoming && (
+          <span className={`${chipClass} border-amber-400/30 bg-amber-400/[0.07] text-amber-300`}>Próximamente</span>
+        )}
+        {editing.id && outOfStockIds.has(editing.id) && (
+          <span className={`${chipClass} border-red-400/30 bg-red-400/[0.07] text-red-300`}>Agotado</span>
+        )}
+      </div>
+    ) : 'Completa nombre, precio y plan.';
+
+    return (
     <AdminDrawer
       open={!!editing}
       onOpenChange={(next) => { if (!next) setEditing(null); }}
-      title={editing?.id ? 'Editar Servicio' : 'Nuevo Servicio'}
-      context={editing?.name || undefined}
+      title={drawerTitle}
+      context={drawerContext}
       footer={
         <>
           <button type="button" onClick={handleSave} disabled={saving} className="admin-btn primary">
@@ -421,29 +508,24 @@ export function InventorySection() {
         </>
       }
     >
-      <DrawerSection icon={Tag} title="Información básica">
-        <DrawerField label="Nombre">
+      <DrawerSection icon={Tag} title="Plan y precio">
+        <DrawerField label="Nombre" full>
           <input
             value={editing?.name ?? ''}
             onChange={e => setEditing(prev => prev ? { ...prev, name: e.target.value } : null)}
             className={inputClass}
+            placeholder="Ej: Netflix 1 pantalla"
           />
         </DrawerField>
-        <DrawerField label="Precio">
+        <DrawerField label="Precio (USD)">
           <input
             type="number"
             step="0.01"
             value={editing?.price ?? 0}
             onChange={e => setEditing(prev => prev ? { ...prev, price: parseFloat(e.target.value) || 0 } : null)}
-            disabled={editing?.promo_regular_price != null}
+            disabled={isPromo}
             className={inputClass}
           />
-          {editing?.promo_regular_price != null && (
-            <p className="mt-1 text-xs text-amber-300">
-              En promoción: el precio regular es ${editing.promo_regular_price.toFixed(2)} y vuelve solo al terminar.
-              Para cambiarlo, cancelá la promoción en Promociones.
-            </p>
-          )}
         </DrawerField>
         <DrawerField label="Categoría">
           <select
@@ -458,118 +540,76 @@ export function InventorySection() {
             ))}
           </select>
           {categoriesLoading && (
-            <p className="text-[10px] text-muted-foreground mt-1">Cargando categorías...</p>
+            <p className="mt-1 text-xs text-[#647086]">Cargando categorías...</p>
           )}
         </DrawerField>
-        <DrawerField label="Tipo de Plan">
-          <select
-            value={editing?.plan_type || '1 Mes'}
-            onChange={e => setEditing(prev => prev ? { ...prev, plan_type: e.target.value } : null)}
-            className={inputClass}
-          >
+        {isPromo && (
+          <div className="full rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+            En promoción: el precio no se puede cambiar. Vuelve solo a ${editing?.promo_regular_price?.toFixed(2)} al terminar; para cambiarlo antes, cancela la promoción en Promociones.
+          </div>
+        )}
+        <div className="full">
+          <label>Duración del plan</label>
+          <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-1.5">
             {PLAN_DURATION_OPTIONS.map(option => (
-              <option key={option.days} value={option.label}>{option.label}</option>
+              <button
+                key={option.days}
+                type="button"
+                onClick={() => setEditing(prev => prev ? { ...prev, plan_type: option.label } : null)}
+                aria-pressed={currentPlan === option.label}
+                className={segmentClass(currentPlan === option.label)}
+              >
+                {option.label}
+              </button>
             ))}
-          </select>
-          <p className="text-[10px] text-muted-foreground mt-1">Esta duración se usa para calcular la vigencia del servicio; el precio sigue siendo manual.</p>
-        </DrawerField>
-        <DrawerField label="Disponibilidad" full>
-          <label className="flex items-center gap-2 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={editing?.is_available ?? false}
-              onChange={e => setEditing(prev => prev ? { ...prev, is_available: e.target.checked } : null)}
-              className="rounded"
-            />
-            <span className="text-muted-foreground">Disponible</span>
-          </label>
-        </DrawerField>
+          </div>
+          <p className="mt-1 text-xs text-[#647086]">
+            {planIsListed ? 'Define la vigencia; el precio es manual.' : `Plan actual: ${currentPlan} (elige una duración para cambiarlo).`}
+          </p>
+        </div>
+        <div className="full">
+          <label>En la tienda</label>
+          <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-1.5">
+            <button
+              type="button"
+              onClick={() => setEditing(prev => prev ? { ...prev, is_available: true } : null)}
+              aria-pressed={Boolean(editing?.is_available)}
+              className={segmentClass(Boolean(editing?.is_available), 'green')}
+            >
+              Visible
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(prev => prev ? { ...prev, is_available: false } : null)}
+              aria-pressed={!editing?.is_available}
+              className={segmentClass(!editing?.is_available)}
+            >
+              Oculto
+            </button>
+          </div>
+        </div>
       </DrawerSection>
 
-      <DrawerSection icon={Image} title="Presentación">
-        <DrawerField label="URL de Imagen">
-          <input
-            value={editing?.image_url ?? ''}
-            onChange={e => setEditing(prev => prev ? { ...prev, image_url: e.target.value } : null)}
-            className={inputClass}
-            placeholder="https://..."
-          />
-        </DrawerField>
-        <DrawerField label="Badge (opcional)">
-          <input
-            value={editing?.badge ?? ''}
-            onChange={e => setEditing(prev => prev ? { ...prev, badge: e.target.value || null } : null)}
-            className={inputClass}
-            placeholder="Popular, Nuevo, Oferta..."
-          />
-        </DrawerField>
-        <DrawerField label={isComboCategory ? 'Color 1' : 'Color'}>
-          <input
-            type="color"
-            value={editing?.color || DEFAULT_COLOR}
-            onChange={e => setEditing(prev => prev ? { ...prev, color: e.target.value } : null)}
-            className="w-full h-12 rounded-xl border border-border bg-secondary p-0"
-          />
-        </DrawerField>
-        {isComboCategory && (
-          <DrawerField label="Color 2 (combo)">
+      <DrawerSection icon={Image} title="Imagen y descripción">
+        <DrawerField label="URL de imagen" full>
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-[11px] border font-display text-[11px] font-bold"
+              style={{ background: editingStyle.background, borderColor: editingStyle.border, color: editingStyle.accent }}
+            >
+              {editing?.image_url ? (
+                <ServiceLogo src={editing.image_url} alt="" accent={editingStyle.accent} className="max-h-[70%] max-w-[78%] object-contain" />
+              ) : (
+                editingInitials
+              )}
+            </span>
             <input
-              type="color"
-              value={editing?.secondary_color || DEFAULT_SECONDARY_COLOR}
-              onChange={e => setEditing(prev => prev ? { ...prev, secondary_color: e.target.value } : null)}
-              className="w-full h-12 rounded-xl border border-border bg-secondary p-0"
+              value={editing?.image_url ?? ''}
+              onChange={e => setEditing(prev => prev ? { ...prev, image_url: e.target.value } : null)}
+              className={`${inputClass} min-w-0 flex-1`}
+              placeholder="https://..."
             />
-          </DrawerField>
-        )}
-        <DrawerField label="Vista previa del color" full>
-          <div
-            className="h-14 rounded-xl border border-border"
-            style={{
-              background: isComboCategory
-                ? `linear-gradient(135deg, ${editing?.color || DEFAULT_COLOR}, ${editing?.secondary_color || DEFAULT_SECONDARY_COLOR})`
-                : (editing?.color || DEFAULT_COLOR),
-            }}
-          />
-          <p className="text-[10px] text-muted-foreground mt-1">
-            {isComboCategory
-              ? 'Los dos colores del combo se combinan en degradado en la tienda y en el inventario.'
-              : 'Si no elegís un color, se usa el estilo automático por nombre de servicio.'}
-          </p>
-        </DrawerField>
-        <DrawerField label="Escala de Imagen (%)" full>
-          <div className="px-3">
-            <Slider
-              value={[editing?.image_scale ?? 100]}
-              onValueChange={(value) => {
-                const newScale = value[0];
-                setEditing(prev => prev ? { ...prev, image_scale: newScale } : null);
-                if (editing?.id) {
-                  updateImageScale(editing.id, newScale);
-                }
-              }}
-              min={50}
-              max={150}
-              step={5}
-              className="w-full"
-            />
-            <div className="flex justify-between text-xs text-muted-foreground mt-1">
-              <span>50%</span>
-              <span className="font-medium">{editing?.image_scale ?? 100}%</span>
-              <span>150%</span>
-            </div>
           </div>
-          <p className="text-[10px] text-muted-foreground mt-1">Ajusta el tamaño de la imagen en la tienda</p>
-        </DrawerField>
-        <DrawerField label="Orden de Prioridad">
-          <input
-            type="number"
-            step="0.1"
-            value={editing?.sort_order ?? 0}
-            onChange={e => setEditing(prev => prev ? { ...prev, sort_order: parseFloat(e.target.value) || 0 } : null)}
-            className={inputClass}
-            placeholder="0.1 = después del 0, antes del 1"
-          />
-          <p className="text-[10px] text-muted-foreground mt-1">Menor número = aparece primero en el catálogo. Acepta decimales (ej. 0.1) para insertar entre dos posiciones existentes.</p>
         </DrawerField>
         <DrawerField label="Descripción" full>
           <textarea
@@ -579,121 +619,16 @@ export function InventorySection() {
             className={`${inputClass} resize-none`}
           />
         </DrawerField>
-      </DrawerSection>
-
-      <DrawerSection icon={Layers} title="Variantes">
-        <DrawerField label="Grupo (variantes)">
-          <input
-            value={editing?.group_name ?? ''}
-            onChange={e => setEditing(prev => prev ? { ...prev, group_name: e.target.value || null } : null)}
-            className={inputClass}
-            placeholder="Ej: Netflix (deja vacío si no agrupa)"
-          />
-          <p className="text-[10px] text-muted-foreground mt-1">Productos con el mismo grupo se muestran como variantes</p>
-        </DrawerField>
-        <DrawerField label="Tipo de cuenta (opcional)">
-          <input
-            value={editing?.account_type ?? ''}
-            onChange={e => setEditing(prev => prev ? { ...prev, account_type: e.target.value || null } : null)}
-            className={inputClass}
-            placeholder="Ej: 1 pantalla, Cuenta completa, Perfil extra"
-          />
-          <p className="text-[10px] text-muted-foreground mt-1">Solo si este servicio debe verse como tarjeta plegable con varios tipos de cuenta.</p>
-        </DrawerField>
-        <DrawerField label="Nivel de plan (opcional)">
-          <input
-            value={editing?.tier_name ?? ''}
-            onChange={e => setEditing(prev => prev ? { ...prev, tier_name: e.target.value || null } : null)}
-            className={inputClass}
-            placeholder="Ej: Básico, Estándar, Premium"
-          />
-          <p className="text-[10px] text-muted-foreground mt-1">Solo si el precio de este tipo de cuenta varía por nivel en vez de por duración.</p>
-        </DrawerField>
-        <DrawerField label="Etiqueta destacada (opcional)">
-          <input
-            value={editing?.plan_badge ?? ''}
-            onChange={e => setEditing(prev => prev ? { ...prev, plan_badge: e.target.value || null } : null)}
-            className={inputClass}
-            placeholder="Ej: Más barato, Más elegido"
-          />
-          <p className="text-[10px] text-muted-foreground mt-1">Aparece junto al nombre o duración de este plan.</p>
-        </DrawerField>
-        <DrawerField label="Cantidad de pantallas (opcional)">
+        <DrawerField label="Orden en el catálogo" full>
           <input
             type="number"
-            min="0"
-            step="1"
-            value={editing?.screen_count ?? ''}
-            onChange={e => setEditing(prev => prev ? {
-              ...prev,
-              screen_count: e.target.value === '' ? null : Math.max(0, Math.floor(Number(e.target.value))),
-            } : null)}
+            step="0.1"
+            value={editing?.sort_order ?? 0}
+            onChange={e => setEditing(prev => prev ? { ...prev, sort_order: parseFloat(e.target.value) || 0 } : null)}
             className={inputClass}
-            placeholder="Ej: 1"
+            placeholder="0.1 = después del 0, antes del 1"
           />
-          <p className="text-[10px] text-muted-foreground mt-1">Dejalo vacío si no querés mostrar pantallas.</p>
-        </DrawerField>
-        <DrawerField label="Calidad (opcional)">
-          <input
-            value={editing?.quality_label ?? ''}
-            onChange={e => setEditing(prev => prev ? { ...prev, quality_label: e.target.value || null } : null)}
-            className={inputClass}
-            placeholder="Ej: Full HD, 4K + HDR"
-          />
-          <p className="text-[10px] text-muted-foreground mt-1">Dejala vacía si este plan no necesita indicar calidad.</p>
-        </DrawerField>
-        <DrawerField label="" full>
-          <button
-            type="button"
-            onClick={() => setEditing(prev => prev ? { ...prev, requires_email: !prev.requires_email } : null)}
-            className={`inline-flex items-center justify-center rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
-              editing?.requires_email
-                ? 'border-blue-400/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20'
-                : 'border-border text-muted-foreground hover:bg-secondary'
-            }`}
-          >
-            {editing?.requires_email ? 'Quitar solicitud de correo al cliente' : 'Solicitar correo al cliente'}
-          </button>
-          <p className="text-[10px] text-muted-foreground mt-1">
-            Activalo si este producto se entrega por invitación a un correo específico (ej. Cuenta Completa, Perfil
-            Extra, Canva) en vez de compartir un usuario/contraseña ya existente. El checkout le va a pedir el correo
-            al cliente antes de agregarlo al carrito.
-          </p>
-        </DrawerField>
-        <DrawerField label="" full>
-          <button
-            type="button"
-            onClick={() => setEditing(prev => prev ? { ...prev, requires_password: !prev.requires_password } : null)}
-            className={`inline-flex items-center justify-center rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
-              editing?.requires_password
-                ? 'border-blue-400/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20'
-                : 'border-border text-muted-foreground hover:bg-secondary'
-            }`}
-          >
-            {editing?.requires_password ? 'Quitar solicitud de contraseña al cliente' : 'Solicitar contraseña al cliente'}
-          </button>
-          <p className="text-[10px] text-muted-foreground mt-1">
-            Activalo si además del correo necesitás que el cliente escriba su propia contraseña (ej. para configurar
-            el acceso con credenciales que él mismo define). El checkout va a pedirle confirmar ambos datos antes de
-            agregarlo al carrito. La contraseña se guarda cifrada, nunca en texto plano.
-          </p>
-        </DrawerField>
-        <DrawerField label="" full>
-          <button
-            type="button"
-            onClick={() => setEditing(prev => prev ? { ...prev, is_renewable: !(prev.is_renewable ?? true) } : null)}
-            className={`inline-flex items-center justify-center rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
-              editing?.is_renewable === false
-                ? 'border-red-400/40 bg-red-500/10 text-red-300 hover:bg-red-500/20'
-                : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-            }`}
-          >
-            {editing?.is_renewable === false ? 'No renovable' : 'Renovable'}
-          </button>
-          <p className="text-[10px] text-muted-foreground mt-1">
-            Si lo marcás como "No renovable", antes de comprarlo el cliente verá un aviso donde confirma que el
-            servicio se garantiza solo durante el tiempo contratado y que, al vencer, no podrá renovarlo.
-          </p>
+          <p className="mt-1 text-xs text-[#647086]">Menor número = primero. Usa decimales (0.1) para meterlo entre dos.</p>
         </DrawerField>
       </DrawerSection>
 
@@ -704,18 +639,18 @@ export function InventorySection() {
               marca de "Próximamente" a un combo que la tenga de antes, porque
               mientras la tenga no se muestra ni se puede comprar. */}
           {editing?.is_upcoming && (
-            <DrawerField label="" full>
+            <div className="full flex min-w-0 items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2">
+              <p className="min-w-0 flex-1 text-xs text-amber-300">
+                Marcado como "Próximamente": no se muestra ni se puede comprar. Quítalo, guarda y hazlo visible.
+              </p>
               <button
                 type="button"
                 onClick={() => setEditing(prev => (prev ? { ...prev, is_upcoming: false } : null))}
-                className="inline-flex items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors"
+                className="h-8 shrink-0 rounded-[10px] border border-amber-400/40 px-2.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
               >
                 Quitar de "Próximamente"
               </button>
-              <p className="mt-2 text-[10px] text-amber-300/80">
-                Este combo está marcado como "Próximamente": no aparece en la tienda ni se puede comprar. Después de quitarlo y guardar, hazlo visible desde la lista si quieres venderlo.
-              </p>
-            </DrawerField>
+            </div>
           )}
           <DrawerField label="Servicios del combo" full>
             <ComboServiceManager
@@ -726,8 +661,175 @@ export function InventorySection() {
           </DrawerField>
         </DrawerSection>
       )}
+
+      <button
+        type="button"
+        onClick={() => setShowMoreOptions((v) => !v)}
+        aria-expanded={showMoreOptions}
+        className="inline-flex items-center gap-1 self-start text-xs font-semibold text-[#5aaeff] hover:underline"
+      >
+        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showMoreOptions ? 'rotate-180' : ''}`} />
+        {showMoreOptions ? 'Menos opciones' : 'Más opciones'}
+        <span className="font-medium text-[#647086]">
+          (variantes, estilo, checkout{advancedCount > 0 ? ` · ${advancedCount} en uso` : ''})
+        </span>
+      </button>
+
+      {showMoreOptions && (
+        <>
+          <DrawerSection icon={Layers} title="Variantes" aside="Opcional">
+            <DrawerField label="Grupo" full>
+              <input
+                value={editing?.group_name ?? ''}
+                onChange={e => setEditing(prev => prev ? { ...prev, group_name: e.target.value || null } : null)}
+                className={inputClass}
+                placeholder="Ej: Netflix (vacío si no agrupa)"
+              />
+              <p className="mt-1 text-xs text-[#647086]">Mismo grupo = se muestran como variantes de un producto.</p>
+            </DrawerField>
+            <DrawerField label="Tipo de cuenta">
+              <input
+                value={editing?.account_type ?? ''}
+                onChange={e => setEditing(prev => prev ? { ...prev, account_type: e.target.value || null } : null)}
+                className={inputClass}
+                placeholder="Ej: Perfil extra"
+              />
+            </DrawerField>
+            <DrawerField label="Nivel de plan">
+              <input
+                value={editing?.tier_name ?? ''}
+                onChange={e => setEditing(prev => prev ? { ...prev, tier_name: e.target.value || null } : null)}
+                className={inputClass}
+                placeholder="Ej: Premium"
+              />
+            </DrawerField>
+            <p className="full -mt-1 text-xs text-[#647086]">
+              Tipo de cuenta: para tarjetas plegables con varios tipos. Nivel: si el precio varía por nivel y no por duración.
+            </p>
+            <DrawerField label="Etiqueta del plan">
+              <input
+                value={editing?.plan_badge ?? ''}
+                onChange={e => setEditing(prev => prev ? { ...prev, plan_badge: e.target.value || null } : null)}
+                className={inputClass}
+                placeholder="Ej: Más elegido"
+              />
+            </DrawerField>
+            <DrawerField label="Pantallas">
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={editing?.screen_count ?? ''}
+                onChange={e => setEditing(prev => prev ? {
+                  ...prev,
+                  screen_count: e.target.value === '' ? null : Math.max(0, Math.floor(Number(e.target.value))),
+                } : null)}
+                className={inputClass}
+                placeholder="Vacío = no mostrar"
+              />
+            </DrawerField>
+            <DrawerField label="Calidad" full>
+              <input
+                value={editing?.quality_label ?? ''}
+                onChange={e => setEditing(prev => prev ? { ...prev, quality_label: e.target.value || null } : null)}
+                className={inputClass}
+                placeholder="Ej: Full HD, 4K + HDR (vacío = no mostrar)"
+              />
+            </DrawerField>
+          </DrawerSection>
+
+          <DrawerSection icon={Palette} title="Estilo en la tienda">
+            <DrawerField label="Insignia">
+              <input
+                value={editing?.badge ?? ''}
+                onChange={e => setEditing(prev => prev ? { ...prev, badge: e.target.value || null } : null)}
+                className={inputClass}
+                placeholder="Popular, Nuevo..."
+              />
+            </DrawerField>
+            <div className={isComboCategory ? 'full' : ''}>
+              <label>{isComboCategory ? 'Colores del combo' : 'Color'}</label>
+              <div className="flex min-w-0 items-center gap-2">
+                <input
+                  type="color"
+                  aria-label={isComboCategory ? 'Color 1' : 'Color'}
+                  value={editing?.color || DEFAULT_COLOR}
+                  onChange={e => setEditing(prev => prev ? { ...prev, color: e.target.value } : null)}
+                  className="w-14 shrink-0"
+                />
+                {isComboCategory && (
+                  <input
+                    type="color"
+                    aria-label="Color 2 (combo)"
+                    value={editing?.secondary_color || DEFAULT_SECONDARY_COLOR}
+                    onChange={e => setEditing(prev => prev ? { ...prev, secondary_color: e.target.value } : null)}
+                    className="w-14 shrink-0"
+                  />
+                )}
+                <span
+                  className="h-10 min-w-0 flex-1 rounded-[11px] border border-[#283042]"
+                  style={{ background: colorPreview }}
+                  aria-label="Vista previa del color"
+                />
+              </div>
+            </div>
+            <p className="full -mt-1 text-xs text-[#647086]">
+              {isComboCategory
+                ? 'Los dos colores se combinan en degradado.'
+                : 'Sin color elegido se usa el estilo automático por nombre.'}
+            </p>
+            <DrawerField label={`Escala de imagen · ${editing?.image_scale ?? 100}%`} full>
+              <div className="px-1 pt-1">
+                <Slider
+                  value={[editing?.image_scale ?? 100]}
+                  onValueChange={(value) => {
+                    const newScale = value[0];
+                    setEditing(prev => prev ? { ...prev, image_scale: newScale } : null);
+                    if (editing?.id) {
+                      updateImageScale(editing.id, newScale);
+                    }
+                  }}
+                  min={50}
+                  max={150}
+                  step={5}
+                  className="w-full"
+                />
+                <div className="mt-1.5 flex justify-between text-xs text-[#647086]">
+                  <span>50%</span>
+                  <span>150%</span>
+                </div>
+              </div>
+            </DrawerField>
+          </DrawerSection>
+
+          <DrawerSection icon={ShoppingCart} title="Checkout">
+            {switchRow(
+              'Pedir correo al cliente',
+              'Para entregas por invitación a su correo (Cuenta completa, Canva...).',
+              Boolean(editing?.requires_email),
+              () => setEditing(prev => prev ? { ...prev, requires_email: !prev.requires_email } : null),
+            )}
+            {switchRow(
+              'Pedir contraseña al cliente',
+              'Si necesitas que defina su propia contraseña. Se guarda cifrada.',
+              Boolean(editing?.requires_password),
+              () => setEditing(prev => prev ? { ...prev, requires_password: !prev.requires_password } : null),
+            )}
+            {switchRow(
+              'Renovable',
+              editing?.is_renewable === false
+                ? 'No renovable: el cliente confirma que al vencer no podrá renovarlo.'
+                : 'El cliente puede renovarlo al vencer.',
+              editing?.is_renewable !== false,
+              () => setEditing(prev => prev ? { ...prev, is_renewable: !(prev.is_renewable ?? true) } : null),
+              'green',
+            )}
+          </DrawerSection>
+        </>
+      )}
     </AdminDrawer>
-  );
+    );
+  };
 
   const updateImageScale = async (id: string, scale: number) => {
     const { error } = await supabase

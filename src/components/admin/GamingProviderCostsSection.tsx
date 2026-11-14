@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Pencil, Trash2, Gamepad2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Gamepad2, FileText } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
@@ -30,6 +30,8 @@ export function GamingProviderCostsSection() {
   const [saving, setSaving] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<'all' | 'purchase' | 'generic'>('all');
   const originalCostRef = useRef<Record<string, number>>({});
+  // Solo visual: despliega el campo de notas en el panel.
+  const [notesOpen, setNotesOpen] = useState(false);
 
   const fetchData = async () => {
     const [
@@ -256,7 +258,44 @@ export function GamingProviderCostsSection() {
       <AdminDrawer
         open={!!editing}
         onOpenChange={(next) => { if (!next) handleCancel(); }}
-        title={editing?.id ? 'Editar costo' : 'Nuevo costo'}
+        title={editing?.id ? (() => {
+          const product = productById.get(editing.gaming_product_id);
+          return (
+            <div className="flex items-center gap-3">
+              <span className="grid h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-[13px] border border-[#1a8cff]/30 bg-[#1a8cff]/[0.1] text-[#5aaeff]">
+                {product?.image_url ? (
+                  <img src={product.image_url} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <Gamepad2 className="h-5 w-5" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <div className="truncate">{product?.game_name ?? 'Editar costo'}</div>
+                <p className="truncate font-sans text-[12.5px] font-normal text-[#98a1b3]">{product?.package_name ?? 'Producto eliminado'}</p>
+              </div>
+            </div>
+          );
+        })() : 'Nuevo costo'}
+        context={editing ? (editing.id ? (() => {
+          const chip = 'inline-flex h-[26px] items-center gap-1.5 rounded-full border px-2.5 text-xs';
+          const order = editing.linked_order_id ? orderById.get(editing.linked_order_id) : undefined;
+          return (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className={`${chip} font-semibold ${editing.is_active ? 'border-emerald-400/30 bg-emerald-400/[0.07] text-emerald-300' : 'border-[#283042] text-[#98a1b3]'}`}>
+                ● {editing.is_active ? 'Activo' : 'Inactivo'}
+              </span>
+              <span className={`${chip} border-[#283042] font-mono text-[11.5px] text-[#cbd5e1]`}>
+                {order?.order_code ?? (editing.linked_order_id ? 'Pedido eliminado' : 'Genérico')}
+              </span>
+              {order && order.quantity > 1 && (
+                <span className={`${chip} border-[#283042] text-[#cbd5e1]`}>{order.quantity} unidades</span>
+              )}
+              {editing.linked_order_id && Number(editing.cost_per_unit) === 0 && (
+                <span className={`${chip} border-amber-400/30 bg-amber-400/[0.07] text-amber-300`}>Sin costo cargado</span>
+              )}
+            </div>
+          );
+        })() : 'Costo genérico por unidad de un producto') : undefined}
         footer={
           <>
             <button type="button" onClick={() => handleSave()} disabled={saving} className="admin-btn primary">
@@ -266,49 +305,75 @@ export function GamingProviderCostsSection() {
           </>
         }
       >
-        {editing && (
-          <DrawerSection icon={Gamepad2} title="Datos del costo">
-            <DrawerField label="Producto" full>
-              <select
-                value={editing.gaming_product_id}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, gaming_product_id: e.target.value } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              >
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>{p.game_name} - {p.package_name}</option>
-                ))}
-              </select>
-            </DrawerField>
-            <DrawerField label="Costo por unidad (USD)">
-              <input
-                type="number"
-                step="0.01"
-                value={editing.cost_per_unit}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, cost_per_unit: parseFloat(e.target.value) || 0 } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-              />
-            </DrawerField>
-            <DrawerField label="Activo">
-              <label className="flex items-center gap-2 text-sm h-[38px]">
-                <input
-                  type="checkbox"
-                  checked={editing.is_active ?? true}
-                  onChange={(e) => setEditing((prev) => prev ? { ...prev, is_active: e.target.checked } : null)}
-                  className="rounded border-border"
-                />
-                <span className="text-xs text-muted-foreground">Costo activo</span>
-              </label>
-            </DrawerField>
-            <DrawerField label="Notas (opcional)" full>
-              <input
-                value={editing.notes ?? ''}
-                onChange={(e) => setEditing((prev) => prev ? { ...prev, notes: e.target.value || null } : null)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
-                placeholder="Ej. Proveedor: MidasBuy"
-              />
-            </DrawerField>
-          </DrawerSection>
-        )}
+        {editing && (() => {
+          const product = productById.get(editing.gaming_product_id);
+          const order = editing.linked_order_id ? orderById.get(editing.linked_order_id) : undefined;
+          const salePrice = order ? (order.custom_price ?? order.unit_price) * order.quantity : product ? Number(product.price) : null;
+          const profit = salePrice !== null
+            ? salePrice - Number(editing.cost_per_unit) * (order ? order.quantity : 1)
+            : null;
+          const showNotes = notesOpen || !!editing.notes;
+          return (
+            <>
+              <DrawerSection icon={Gamepad2} title="Costo">
+                <DrawerField label="Producto" full>
+                  <select
+                    value={editing.gaming_product_id}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, gaming_product_id: e.target.value } : null)}
+                  >
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>{p.game_name} - {p.package_name}</option>
+                    ))}
+                  </select>
+                </DrawerField>
+                <DrawerField label="Costo por unidad (USD)" full>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={editing.cost_per_unit}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, cost_per_unit: parseFloat(e.target.value) || 0 } : null)}
+                  />
+                  {salePrice !== null && profit !== null && (
+                    <p className="mt-1 text-xs text-[#98a1b3]">
+                      Venta <span className="font-semibold text-white">{formatUsd(salePrice)}</span>
+                      {order && order.quantity > 1 && <span className="text-[#647086]"> ({order.quantity} u.)</span>}
+                      {' · '}Ganancia{' '}
+                      <span className={`font-semibold ${profit > 0 ? 'text-emerald-400' : profit < 0 ? 'text-red-400' : 'text-[#cbd5e1]'}`}>{formatUsd(profit)}</span>
+                    </p>
+                  )}
+                </DrawerField>
+                <label className="full !mb-0 flex cursor-pointer items-center gap-3 rounded-[11px] border border-[#283042] px-3 py-2.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-semibold text-white">Costo activo</span>
+                    <span className="block text-xs text-[#647086]">Cuenta en el costo total.</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={editing.is_active ?? true}
+                    onChange={(e) => setEditing((prev) => prev ? { ...prev, is_active: e.target.checked } : null)}
+                    className="h-4 w-4 shrink-0 cursor-pointer"
+                  />
+                </label>
+              </DrawerSection>
+
+              {showNotes ? (
+                <DrawerSection icon={FileText} title="Notas">
+                  <DrawerField label="" full>
+                    <input
+                      value={editing.notes ?? ''}
+                      onChange={(e) => { setNotesOpen(true); setEditing((prev) => prev ? { ...prev, notes: e.target.value || null } : null); }}
+                      placeholder="Ej. Proveedor: MidasBuy"
+                    />
+                  </DrawerField>
+                </DrawerSection>
+              ) : (
+                <button type="button" onClick={() => setNotesOpen(true)} className="self-start text-xs font-semibold text-[#5aaeff] hover:underline">
+                  Más opciones <span className="font-medium text-[#647086]">(notas)</span>
+                </button>
+              )}
+            </>
+          );
+        })()}
       </AdminDrawer>
 
       <div className="admin-table-card">
