@@ -96,7 +96,7 @@ export function ResellerPricingSection() {
         ((categoriesRes.data ?? []) as Array<{ id: string; name: string; sort_order: number | null }>).forEach((category) => {
           nextSort[category.name] = category.sort_order ?? 0;
           nextNames[category.id] = category.name;
-          nextNames[category.name] = category.name;
+          nextNames[category.name.trim().toLowerCase()] = category.name;
         });
         setCategorySort(nextSort);
         setCategoryNames(nextNames);
@@ -152,9 +152,13 @@ export function ResellerPricingSection() {
       return [service.name, service.group_name, service.category, service.account_type, service.plan_type]
         .some((v) => (v || '').toLowerCase().includes(query));
     });
+    // La categoría puede venir como id o como nombre, y con distinta
+    // mayúscula ("streaming" / "Streaming"): se unifica en un solo grupo.
     const groups = new Map<string, typeof visible>();
     visible.forEach((item) => {
-      const label = categoryNames[item.service.category] || item.service.category || 'Sin categoría';
+      const raw = (item.service.category || '').trim();
+      const label = categoryNames[raw] || categoryNames[raw.toLowerCase()]
+        || (raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : 'Sin categoría');
       const list = groups.get(label) ?? [];
       list.push(item);
       groups.set(label, list);
@@ -484,7 +488,7 @@ export function ResellerPricingSection() {
             {!loading &&
               groupedRows.map((group) => [
                 <tr key={`group-${group.label}`} className="pricing-group">
-                  <td colSpan={5} data-l="" className="!bg-white/[0.02] !py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#98a1b3]">
+                  <td colSpan={5} data-l="" className="!bg-white/[0.02] !py-2 !justify-start !text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-[#98a1b3]">
                     {group.label} <span className="ml-1 font-medium normal-case tracking-normal text-[#647086]">· {group.items.length}</span>
                   </td>
                 </tr>,

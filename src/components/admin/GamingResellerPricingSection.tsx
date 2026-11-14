@@ -406,7 +406,7 @@ export function GamingResellerPricingSection() {
             {!loading &&
               groupedRows.map((group) => [
                 <tr key={`group-${group.label}`} className="pricing-group">
-                  <td colSpan={5} data-l="" className="!bg-white/[0.02] !py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#98a1b3]">
+                  <td colSpan={5} data-l="" className="!bg-white/[0.02] !py-2 !justify-start !text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-[#98a1b3]">
                     {group.label} <span className="ml-1 font-medium normal-case tracking-normal text-[#647086]">· {group.items.length}</span>
                   </td>
                 </tr>,
