@@ -1109,6 +1109,32 @@ export function EditSubscriptionModal({
     toast.success('Fecha recalculada según el plan (' + durationDays + ' días)');
   };
 
+  // Combos: el correo/contraseña que pidió el cliente entra en cada servicio
+  // que lo requiere (solo si está vacío). Tiene que ir antes del return de
+  // abajo: los hooks no pueden quedar después de un return condicional.
+  useEffect(() => {
+    if (!isCombo || comboLoading) return;
+    const requestedEmail = subscription?.requested_email?.trim() || '';
+    if (!requestedEmail && !requestedPasswordDecrypted) return;
+    setComboItems((prev) => {
+      let changed = false;
+      const next = prev.map((ci) => {
+        const svc = catalogServices.find((s) => s.name === ci.service_name);
+        let item = ci;
+        if (svc?.requires_email && requestedEmail && !item.credential_email) {
+          item = { ...item, credential_email: requestedEmail };
+          changed = true;
+        }
+        if (svc?.requires_password && requestedPasswordDecrypted && !item.credential_password) {
+          item = { ...item, credential_password: requestedPasswordDecrypted };
+          changed = true;
+        }
+        return item;
+      });
+      return changed ? next : prev;
+    });
+  }, [isCombo, comboLoading, catalogServices, requestedPasswordDecrypted, subscription?.requested_email]);
+
   if (!isOpen || !subscription) return null;
 
   const getDurationLabel = (days: number | null): string => {
@@ -1151,28 +1177,6 @@ export function EditSubscriptionModal({
   // esta asignación ocupa uno de esos 2 cupos extra — se llena solo con el
   // correo que puso el cliente en el checkout (sea suscripción suelta o
   // dentro de un combo), sin que el admin tenga que ir a tipearlo aparte.
-  useEffect(() => {
-    if (!isCombo || comboLoading) return;
-    const requestedEmail = subscription?.requested_email?.trim() || '';
-    if (!requestedEmail && !requestedPasswordDecrypted) return;
-    setComboItems((prev) => {
-      let changed = false;
-      const next = prev.map((ci) => {
-        const svc = catalogServices.find((s) => s.name === ci.service_name);
-        let item = ci;
-        if (svc?.requires_email && requestedEmail && !item.credential_email) {
-          item = { ...item, credential_email: requestedEmail };
-          changed = true;
-        }
-        if (svc?.requires_password && requestedPasswordDecrypted && !item.credential_password) {
-          item = { ...item, credential_password: requestedPasswordDecrypted };
-          changed = true;
-        }
-        return item;
-      });
-      return changed ? next : prev;
-    });
-  }, [isCombo, comboLoading, catalogServices, requestedPasswordDecrypted, subscription?.requested_email]);
 
   const maybeFillExtraProfileSlot = async (acc: typeof providerAccountsPool[number] & { isOverflow?: boolean }) => {
     if (!acc.isOverflow) return;
