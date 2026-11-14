@@ -294,6 +294,9 @@
 }
 .admin-drawer input:disabled, .admin-drawer input[readonly] { color: #98a1b3; background-color: rgba(255,255,255,.02); }
 .admin-drawer input[type="checkbox"], .admin-drawer input[type="radio"] { accent-color: var(--admin-blue); }
+.admin-drawer input[type="color"] { height: 40px; padding: 4px; border-radius: 11px; border: 1px solid var(--admin-border2); background-color: rgba(255,255,255,.03); cursor: pointer; }
+.admin-drawer input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.admin-drawer input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 8px; }
 
 /* Native select/option popups otherwise follow the OS light theme even
    inside our dark UI, showing a white dropdown list. color-scheme nudges
