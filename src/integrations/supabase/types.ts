@@ -1503,6 +1503,7 @@ export type Database = {
       provider_submissions: {
         Row: {
           admin_note: string | null
+          available_qty: number | null
           combo_items: string | null
           cost: number
           created_at: string
@@ -1524,6 +1525,7 @@ export type Database = {
         }
         Insert: {
           admin_note?: string | null
+          available_qty?: number | null
           combo_items?: string | null
           cost: number
           created_at?: string
@@ -1545,6 +1547,7 @@ export type Database = {
         }
         Update: {
           admin_note?: string | null
+          available_qty?: number | null
           combo_items?: string | null
           cost?: number
           created_at?: string
@@ -1583,6 +1586,7 @@ export type Database = {
       }
       providers: {
         Row: {
+          available_qty: number | null
           contact_phone: string | null
           cost_per_account: number
           created_at: string
@@ -1597,9 +1601,11 @@ export type Database = {
           promo_ends_at: string | null
           promo_starts_at: string | null
           service_id: string | null
+          stock_updated_at: string | null
           updated_at: string
         }
         Insert: {
+          available_qty?: number | null
           contact_phone?: string | null
           cost_per_account?: number
           created_at?: string
@@ -1614,9 +1620,11 @@ export type Database = {
           promo_ends_at?: string | null
           promo_starts_at?: string | null
           service_id?: string | null
+          stock_updated_at?: string | null
           updated_at?: string
         }
         Update: {
+          available_qty?: number | null
           contact_phone?: string | null
           cost_per_account?: number
           created_at?: string
@@ -1631,6 +1639,7 @@ export type Database = {
           promo_ends_at?: string | null
           promo_starts_at?: string | null
           service_id?: string | null
+          stock_updated_at?: string | null
           updated_at?: string
         }
         Relationships: [
