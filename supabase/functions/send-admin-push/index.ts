@@ -161,6 +161,42 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
     };
   }
 
+  // Envío nuevo desde el portal de proveedores (ver
+  // 20261114000000_provider_portal.sql): producto, cambio de precio,
+  // promoción o combo, siempre pendiente de aprobación.
+  if (type === 'provider_submission' && id) {
+    const { data } = await admin
+      .from('provider_submissions')
+      .select('kind, provider_name, product_name, cost, previous_cost, promo_ends_at')
+      .eq('id', id)
+      .maybeSingle();
+    if (!data) return null;
+    const money = (n: unknown) => `$${(Number(n) || 0).toFixed(2)}`;
+    const prev = data.previous_cost === null ? null : Number(data.previous_cost);
+    const cost = Number(data.cost) || 0;
+    let title = `🆕 ${data.provider_name}: producto nuevo`;
+    let body = `${data.product_name} — ${money(cost)}`;
+    if (data.kind === 'combo') {
+      title = `📦 ${data.provider_name}: combo nuevo`;
+    } else if (data.kind === 'price_change') {
+      const up = prev !== null && cost > prev;
+      title = `${up ? '📈' : '📉'} ${data.provider_name}: ${up ? 'aumento' : 'baja'} de precio`;
+      body = `${data.product_name}: ${prev !== null ? money(prev) + ' → ' : ''}${money(cost)}`;
+    } else if (data.kind === 'promo') {
+      const until = data.promo_ends_at
+        ? new Date(data.promo_ends_at).toLocaleDateString('es-VE', { day: 'numeric', month: 'short', timeZone: 'America/Caracas' })
+        : '';
+      title = `🏷️ ${data.provider_name}: promoción`;
+      body = `${data.product_name}: ${prev !== null ? money(prev) + ' → ' : ''}${money(cost)}${until ? ` hasta el ${until}` : ''}`;
+    }
+    return {
+      title,
+      body: `${body}\nEsperando tu aprobación`,
+      url: '/admin-access/providers',
+      tag: `provider-submission-${id}`,
+    };
+  }
+
   // El bot de WhatsApp se pausó solo (ver _whatsapp_bot_pause en
   // 20261005000000_whatsapp_bot.sql): el motivo se lee de app_settings.
   if (type === 'whatsapp_bot') {

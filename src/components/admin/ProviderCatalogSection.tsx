@@ -1,10 +1,34 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Package, ChevronDown, Phone } from 'lucide-react';
+import { Plus, Pencil, Trash2, Package, ChevronDown, Phone, Link2, Copy, ExternalLink, RefreshCw, MessageCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
+import { ProviderSubmissionsPanel } from './ProviderSubmissionsPanel';
+import { formatShortDate, formatUsd, isPromoActive, providerPortalUrl } from '@/lib/providerPortal';
+import { openWhatsApp } from '@/lib/whatsappChooser';
+
+interface ProviderPortalRow {
+  id: string;
+  provider_name: string;
+  token: string;
+  is_active: boolean;
+  last_used_at: string | null;
+}
+
+interface ProviderPromo {
+  promo_cost: number | null;
+  promo_starts_at: string | null;
+  promo_ends_at: string | null;
+}
+
+/** Token nuevo de 64 caracteres hex (mismo largo que el que crea la base). */
+function newPortalToken() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 interface ServiceInfo {
   id: string;
@@ -93,6 +117,52 @@ export function ProviderCatalogSection() {
   const [editingProvider, setEditingProvider] = useState<ProviderForm | null>(null);
   const [expandedProviders, setExpandedProviders] = useState<Set<string>>(new Set());
   const [savingProvider, setSavingProvider] = useState(false);
+  // Enlaces del portal de proveedores (uno por proveedor) y promociones
+  // aprobadas. Ambas cosas existen solo después de correr el SQL
+  // 20261114000000_provider_portal.sql: si no, se ignoran sin romper la vista.
+  const [portals, setPortals] = useState<ProviderPortalRow[]>([]);
+  const [promos, setPromos] = useState<Record<string, ProviderPromo>>({});
+  const [portalFor, setPortalFor] = useState<string | null>(null);
+  const [portalBusy, setPortalBusy] = useState(false);
+
+  const fetchPortals = async () => {
+    const [portalRes, promoRes] = await Promise.all([
+      supabase.from('provider_portals' as never).select('id, provider_name, token, is_active, last_used_at'),
+      supabase.from('providers').select('id, promo_cost, promo_starts_at, promo_ends_at' as never).not('promo_ends_at' as never, 'is', null),
+    ]);
+    if (!portalRes.error) setPortals((portalRes.data as unknown as ProviderPortalRow[]) ?? []);
+    if (!promoRes.error) {
+      const map: Record<string, ProviderPromo> = {};
+      ((promoRes.data as unknown as Array<ProviderPromo & { id: string }>) ?? []).forEach((row) => {
+        map[row.id] = row;
+      });
+      setPromos(map);
+    }
+  };
+
+  const portalOf = (name: string) =>
+    portals.find((portal) => portal.provider_name.trim().toLowerCase() === name.trim().toLowerCase()) ?? null;
+
+  const runPortalAction = async (action: () => PromiseLike<{ error: unknown }>, success: string) => {
+    setPortalBusy(true);
+    const { error } = await action();
+    setPortalBusy(false);
+    if (error) {
+      toast.error('No se pudo guardar el enlace. ¿Ya corriste el SQL del portal de proveedores?');
+      return;
+    }
+    toast.success(success);
+    await fetchPortals();
+  };
+
+  const copyPortalLink = async (token: string) => {
+    try {
+      await navigator.clipboard.writeText(providerPortalUrl(token));
+      toast.success('Enlace copiado');
+    } catch {
+      toast.error('No se pudo copiar. Selecciónalo y cópialo a mano.');
+    }
+  };
 
   const fetchServiceNames = async () => {
     const { data, error } = await supabase
@@ -137,11 +207,13 @@ export function ProviderCatalogSection() {
   useEffect(() => {
     fetchServiceNames();
     fetchProviders();
+    void fetchPortals();
   }, []);
 
   useRealtimeRefresh('admin-provider-catalog', ['providers', 'services'], () => {
     void fetchServiceNames();
     void fetchProviders();
+    void fetchPortals();
   });
 
   const openNewProviderForm = (prefillName?: string) =>
@@ -277,7 +349,7 @@ export function ProviderCatalogSection() {
         <div>
           <h2 className="font-display font-bold text-xl">Proveedores</h2>
           <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
-            Lo que te cobra cada proveedor por producto. Si cambias un precio aquí, se actualiza solo en todos los costos vinculados.
+            Lo que te cobra cada proveedor por producto. Si cambias un precio aquí, se actualiza solo en todos los costos vinculados. Con "Enlace", cada proveedor puede proponerte productos, precios, promociones y combos; nada se aplica sin tu aprobación.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -291,6 +363,8 @@ export function ProviderCatalogSection() {
           </button>
         </div>
       </div>
+
+      <ProviderSubmissionsPanel services={serviceOptions.map((svc) => ({ id: svc.id, name: svc.name }))} />
 
       <div className="space-y-3">
         {loading && <p className="text-xs text-muted-foreground">Cargando...</p>}
@@ -325,14 +399,28 @@ export function ProviderCatalogSection() {
                   </div>
                 </div>
               </button>
-              <button
-                type="button"
-                onClick={() => openNewProviderForm(group.name)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-dashed border-border text-[11px] text-muted-foreground hover:bg-secondary transition-colors shrink-0"
-              >
-                <Plus className="w-3 h-3" />
-                Agregar producto
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPortalFor(group.name)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] transition-colors ${
+                    portalOf(group.name)?.is_active
+                      ? 'border-primary/40 text-primary hover:bg-primary/10'
+                      : 'border-border text-muted-foreground hover:bg-secondary'
+                  }`}
+                >
+                  <Link2 className="w-3 h-3" />
+                  Enlace
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openNewProviderForm(group.name)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-dashed border-border text-[11px] text-muted-foreground hover:bg-secondary transition-colors"
+                >
+                  <Plus className="w-3 h-3" />
+                  Agregar producto
+                </button>
+              </div>
             </div>
             {isExpanded && (
             <div className="border-t border-border/60">
@@ -354,6 +442,11 @@ export function ProviderCatalogSection() {
                     <div className="col-span-2 md:col-span-1 min-w-0">
                       <div className="text-sm font-medium text-foreground truncate">{provider.product_name}</div>
                       {provider.notes && <div className="text-[11px] text-muted-foreground truncate">{provider.notes}</div>}
+                      {promos[provider.id] && isPromoActive(promos[provider.id].promo_ends_at, promos[provider.id].promo_starts_at) && (
+                        <span className="mt-1 inline-flex rounded-full border border-emerald-400/30 bg-emerald-400/[0.08] px-2 py-px text-[10px] font-semibold text-emerald-400">
+                          Promo {formatUsd(promos[provider.id].promo_cost)} hasta {formatShortDate(promos[provider.id].promo_ends_at)}
+                        </span>
+                      )}
                     </div>
                     <div className="col-span-2 md:col-span-1 min-w-0">
                       {service ? (
@@ -397,6 +490,98 @@ export function ProviderCatalogSection() {
           );
         })}
       </div>
+
+      <AdminDrawer
+        open={!!portalFor}
+        onOpenChange={(next) => { if (!next) setPortalFor(null); }}
+        title="Enlace del proveedor"
+        context={portalFor ? `Proveedor: ${portalFor}` : undefined}
+        footer={<button type="button" onClick={() => setPortalFor(null)} className="admin-btn">Cerrar</button>}
+      >
+        {portalFor && (() => {
+          const portal = portalOf(portalFor);
+          const phone = providerGroups.find((g) => g.name === portalFor)?.contactPhone ?? null;
+          if (!portal) {
+            return (
+              <DrawerSection icon={Link2} title="Portal de proveedor">
+                <p className="text-xs text-muted-foreground">
+                  Crea un enlace privado para que {portalFor} te proponga productos nuevos, cambios de precio, promociones por tiempo limitado y combos. Te llegará una notificación con cada envío y nada se aplica sin tu aprobación.
+                </p>
+                <button
+                  type="button"
+                  disabled={portalBusy}
+                  onClick={() => void runPortalAction(
+                    () => supabase.from('provider_portals' as never).insert({ provider_name: portalFor } as never),
+                    'Enlace creado',
+                  )}
+                  className="admin-btn primary mt-3 inline-flex items-center gap-1.5"
+                >
+                  <Link2 className="w-3.5 h-3.5" /> Crear enlace
+                </button>
+              </DrawerSection>
+            );
+          }
+          const url = providerPortalUrl(portal.token);
+          return (
+            <DrawerSection icon={Link2} title="Portal de proveedor">
+              <div className={`rounded-lg border px-3 py-2 text-xs ${portal.is_active ? 'border-border' : 'border-red-400/30 opacity-60'}`}>
+                <p className="break-all font-mono text-[11px] text-foreground">{url}</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {portal.is_active ? 'Activo' : 'Desactivado'}
+                  {portal.last_used_at ? ` · último uso ${formatShortDate(portal.last_used_at)}` : ' · todavía sin usar'}
+                </p>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" onClick={() => void copyPortalLink(portal.token)} className="admin-btn primary inline-flex items-center gap-1.5">
+                  <Copy className="w-3.5 h-3.5" /> Copiar
+                </button>
+                <a href={url} target="_blank" rel="noreferrer" className="admin-btn inline-flex items-center gap-1.5">
+                  <ExternalLink className="w-3.5 h-3.5" /> Abrir
+                </a>
+                {phone && (
+                  <button
+                    type="button"
+                    onClick={() => openWhatsApp(`whatsapp://send?phone=${phone.replace(/\D/g, '')}&text=${encodeURIComponent(`Hola, este es tu enlace para cargar productos y precios en Vortex Streaming: ${url}`)}`)}
+                    className="admin-btn inline-flex items-center gap-1.5"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                  </button>
+                )}
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-border/60 pt-3">
+                <button
+                  type="button"
+                  disabled={portalBusy}
+                  onClick={() => {
+                    if (!confirm('El enlace anterior dejará de funcionar. ¿Generar uno nuevo?')) return;
+                    void runPortalAction(
+                      () => supabase.from('provider_portals' as never).update({ token: newPortalToken(), is_active: true } as never).eq('id', portal.id),
+                      'Enlace nuevo generado',
+                    );
+                  }}
+                  className="admin-btn inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Generar nuevo
+                </button>
+                <button
+                  type="button"
+                  disabled={portalBusy}
+                  onClick={() => void runPortalAction(
+                    () => supabase.from('provider_portals' as never).update({ is_active: !portal.is_active } as never).eq('id', portal.id),
+                    portal.is_active ? 'Enlace desactivado' : 'Enlace activado',
+                  )}
+                  className={`admin-btn ${portal.is_active ? 'border-red-400/30 text-red-300' : ''}`}
+                >
+                  {portal.is_active ? 'Desactivar' : 'Activar'}
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                Quien tenga el enlace puede enviarte propuestas (nunca ve tus notas, tus clientes ni a otros proveedores). Si se filtra, genera uno nuevo.
+              </p>
+            </DrawerSection>
+          );
+        })()}
+      </AdminDrawer>
 
       <AdminDrawer
         open={!!editingProvider}

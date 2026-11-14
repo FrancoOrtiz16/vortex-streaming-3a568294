@@ -9,6 +9,7 @@ export interface AdminPendingCounts {
   pendingReviews: number;
   inactiveProviderCosts: number;
   abandonedCarts: number;
+  providerSubmissionsPending: number;
   loading: boolean;
 }
 
@@ -19,6 +20,7 @@ const EMPTY_COUNTS: Omit<AdminPendingCounts, 'loading'> = {
   pendingReviews: 0,
   inactiveProviderCosts: 0,
   abandonedCarts: 0,
+  providerSubmissionsPending: 0,
 };
 
 // Store módulo-level compartido (mismo patrón que cartStore.ts): AdminAccess,
@@ -70,6 +72,20 @@ async function fetchCounts() {
       return days >= 0 && days <= 7;
     }).length;
 
+    // Envíos del portal de proveedores por aprobar. Va aparte y sin lanzar
+    // error: la tabla no existe hasta que se corre su SQL, y eso no debe
+    // dejar en cero el resto de los contadores.
+    let providerSubmissionsPending = 0;
+    try {
+      const { count, error } = await supabase
+        .from('provider_submissions' as never)
+        .select('id', { count: 'exact', head: true })
+        .eq('status' as never, 'pending' as never);
+      if (!error) providerSubmissionsPending = count || 0;
+    } catch {
+      providerSubmissionsPending = 0;
+    }
+
     const abandonedCarts = ((cartRows as unknown as Array<{ converted: boolean }> | null) || []).filter(
       (r) => !r.converted,
     ).length;
@@ -81,6 +97,7 @@ async function fetchCounts() {
       pendingReviews: reviewsCount || 0,
       inactiveProviderCosts: inactiveCostsCount || 0,
       abandonedCarts,
+      providerSubmissionsPending,
       loading: false,
     };
   } catch (err) {
@@ -104,6 +121,7 @@ function subscribe(listener: () => void) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gaming_topup_orders' }, fetchCounts)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_costs' }, fetchCounts)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cart_snapshots' }, fetchCounts)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_submissions' }, fetchCounts)
       .subscribe();
   }
 

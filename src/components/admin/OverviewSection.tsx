@@ -13,6 +13,7 @@ import {
   Plus,
   Settings,
   ShoppingCart,
+  Store,
   Warehouse,
   type LucideIcon,
 } from 'lucide-react';
@@ -99,6 +100,7 @@ export function OverviewSection() {
     { label: 'Pagos por aprobar', hint: 'Revisa comprobantes y entrega credenciales', short: 'Pagos', count: c.paymentsToApprove, to: '/admin-access/subscriptions?filtro=pagos', action: 'Revisar', icon: CreditCard, tone: 'warn' },
     { label: 'Recargas gaming pendientes', hint: 'Procesa y marca como entregadas', short: 'Recargas gaming', count: c.gamingOrdersPending, to: '/admin-access/gaming-orders', action: 'Procesar', icon: Gamepad2, tone: 'warn' },
     { label: 'Contactar renovaciones', hint: `${c.subscriptionsDueSoon} suscripcion${c.subscriptionsDueSoon === 1 ? '' : 'es'} vencen en 7 días`, short: 'Renovaciones', count: c.subscriptionsDueSoon, to: '/admin-access/subscriptions?filtro=vence', action: 'Ver lista', icon: CalendarClock, tone: 'warn' },
+    { label: 'Envíos de proveedores', hint: 'Productos, precios, promociones o combos por aprobar', short: 'Proveedores', count: c.providerSubmissionsPending, to: '/admin-access/providers', action: 'Revisar', icon: Store, tone: 'warn' },
     { label: 'Comentarios por moderar', hint: 'Aprueba o rechaza reseñas', short: 'Comentarios', count: c.pendingReviews, to: '/admin-access/reviews', action: 'Moderar', icon: MessageSquareText, tone: 'info' },
     { label: 'Carritos abandonados', hint: 'Clientes que no terminaron su compra', short: 'Carritos', count: c.abandonedCarts, to: '/admin-access/abandoned-carts', action: 'Revisar', icon: ShoppingCart, tone: 'info' },
     { label: 'Costos de proveedor inactivos', hint: 'Revisa si deben reactivarse', short: 'Costos de proveedor', count: c.inactiveProviderCosts, to: '/admin-access/provider-costs', action: 'Revisar', icon: DollarSign, tone: 'info' },

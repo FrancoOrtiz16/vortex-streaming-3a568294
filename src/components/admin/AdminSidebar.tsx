@@ -58,7 +58,7 @@ export const sidebarSections: Array<{ label: string; items: SidebarNavItem[] }> 
       { title: 'Categorías', url: '/admin-access/categories', icon: Tag },
       { title: 'Stock', url: '/admin-access/stock', icon: Warehouse },
       { title: 'Stock de combos', url: '/admin-access/combo-stock', icon: Layers },
-      { title: 'Proveedores', url: '/admin-access/providers', icon: Store },
+      { title: 'Proveedores', url: '/admin-access/providers', icon: Store, badgeKey: 'providerSubmissionsPending', badgeRequiresAction: true },
       { title: 'Costos de proveedor', url: '/admin-access/provider-costs', icon: DollarSign, badgeKey: 'inactiveProviderCosts' },
       { title: 'Precios de resellers', url: '/admin-access/reseller-pricing', icon: BadgePercent },
     ],
