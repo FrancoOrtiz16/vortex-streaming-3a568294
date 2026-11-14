@@ -41,11 +41,13 @@ export function AdminDrawer({ open, onOpenChange, title, context, footer, childr
 
 interface DrawerSectionProps {
   icon?: LucideIcon;
-  title: string;
+  title: ReactNode;
+  /** Dato corto a la derecha del título (ej. un teléfono o un contador). */
+  aside?: ReactNode;
   children: ReactNode;
 }
 
-export function DrawerSection({ icon: Icon, title, children }: DrawerSectionProps) {
+export function DrawerSection({ icon: Icon, title, aside, children }: DrawerSectionProps) {
   return (
     <div className="fs">
       <div className="fs-head">
@@ -55,16 +57,17 @@ export function DrawerSection({ icon: Icon, title, children }: DrawerSectionProp
           </span>
         )}
         <span>{title}</span>
+        {aside && <span className="ml-auto truncate pl-2 font-sans text-xs font-medium text-[#647086]">{aside}</span>}
       </div>
       <div className="fs-grid">{children}</div>
     </div>
   );
 }
 
-export function DrawerField({ label, full, children }: { label: string; full?: boolean; children: ReactNode }) {
+export function DrawerField({ label, full, children }: { label: ReactNode; full?: boolean; children: ReactNode }) {
   return (
     <div className={full ? 'full' : undefined}>
-      <label>{label}</label>
+      {label ? <label>{label}</label> : null}
       {children}
     </div>
   );

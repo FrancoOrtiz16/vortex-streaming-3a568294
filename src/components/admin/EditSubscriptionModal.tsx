@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Lock, CalendarClock, Send, AlertTriangle, Loader2 } from 'lucide-react';
+import { Lock, CalendarClock, Send, AlertTriangle, Loader2, Copy, Eye, EyeOff, RotateCw, Layers } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-import { formatUTCDate, formatUTCDateLong } from '@/lib/trafficLightUtils';
+import { formatUTCDate, formatUTCDateLong, getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+import { getServiceStyles } from '@/lib/serviceStyles';
+import ServiceLogo from '@/components/shop/ServiceLogo';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import type { ServiceRowData } from '@/types/serviceRowData';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
@@ -47,6 +49,26 @@ function getChangedComboItemIds(current: ComboItemForm[], original: ComboItemFor
     })
     .map((item) => item.id);
 }
+
+// Estados de una suscripción: los tres primeros son los de todos los días y se
+// muestran siempre; el resto aparece con "Más estados".
+const STATUS_OPTIONS: Array<{ value: string; label: string; on: string }> = [
+  { value: 'active', label: 'Activo', on: 'border-emerald-400/45 bg-emerald-400/[0.1] text-emerald-400' },
+  { value: 'pending_approval', label: 'Pago pendiente', on: 'border-amber-400/45 bg-amber-400/[0.1] text-amber-300' },
+  { value: 'procesando_credenciales', label: 'Procesando', on: 'border-[#1a8cff]/50 bg-[#1a8cff]/[0.1] text-[#5aaeff]' },
+  { value: 'esperando_reposicion', label: 'Reposición', on: 'border-amber-400/45 bg-amber-400/[0.1] text-amber-300' },
+  { value: 'expired', label: 'Expirado', on: 'border-red-400/45 bg-red-400/[0.1] text-red-300' },
+  { value: 'cancelled', label: 'Cancelado', on: 'border-red-400/45 bg-red-400/[0.1] text-red-300' },
+];
+const MAIN_STATUSES = ['active', 'pending_approval', 'procesando_credenciales'];
+const STATUS_DOT: Record<string, string> = {
+  active: 'text-emerald-400 border-emerald-400/30 bg-emerald-400/[0.07]',
+  pending_approval: 'text-amber-300 border-amber-400/30 bg-amber-400/[0.07]',
+  procesando_credenciales: 'text-[#5aaeff] border-[#1a8cff]/30 bg-[#1a8cff]/[0.07]',
+  esperando_reposicion: 'text-amber-300 border-amber-400/30 bg-amber-400/[0.07]',
+  expired: 'text-red-300 border-red-400/30 bg-red-400/[0.07]',
+  cancelled: 'text-red-300 border-red-400/30 bg-red-400/[0.07]',
+};
 
 export function EditSubscriptionModal({
   isOpen,
@@ -115,6 +137,12 @@ export function EditSubscriptionModal({
   // server-side vía get_subscription_requested_password — nunca se guarda
   // en texto plano ni se selecciona directo de `subscriptions`.
   const [requestedPasswordDecrypted, setRequestedPasswordDecrypted] = useState<string | null>(null);
+  // Vista del panel: contraseña visible, estados extra, pestaña del combo y
+  // edición del teléfono de aviso.
+  const [showPassword, setShowPassword] = useState(false);
+  const [moreStatuses, setMoreStatuses] = useState(false);
+  const [comboTab, setComboTab] = useState(0);
+  const [editPhone, setEditPhone] = useState(false);
   const [providerAccountsPool, setProviderAccountsPool] = useState<Array<{
     id: string;
     service_name: string;
@@ -152,6 +180,10 @@ export function EditSubscriptionModal({
       });
 
       setRequestedPasswordDecrypted(null);
+      setShowPassword(false);
+      setMoreStatuses(false);
+      setComboTab(0);
+      setEditPhone(false);
       supabase
         .rpc('get_subscription_requested_password', { _subscription_id: subscription.id })
         .then(({ data, error }) => {
@@ -1192,11 +1224,23 @@ export function EditSubscriptionModal({
 
     if (matches.length === 0) return null;
 
+    const withRoom = matches.filter((acc) =>
+      acc.isOverflow ? freeExtraSlots(acc) > 0 : acc.profiles_available > 0 || acc.force_available).length;
+
     return (
-      <DrawerField label="Elegir cuenta de proveedor (opcional)">
+      <div className="full flex items-center gap-2.5 rounded-xl border border-dashed border-[#283042] px-3 py-2.5">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-semibold text-white">Usar una cuenta de proveedor</p>
+          <p className="text-xs text-[#647086]">
+            {withRoom > 0
+              ? `${withRoom} cuenta${withRoom === 1 ? '' : 's'} con perfiles libres`
+              : `${matches.length} cuenta${matches.length === 1 ? '' : 's'}, sin perfiles libres`}
+          </p>
+        </div>
         <select
-          className={inputClass}
+          className="!h-[34px] !w-[104px] shrink-0 cursor-pointer !px-2.5 !text-[12.5px] font-semibold"
           defaultValue=""
+          aria-label="Elegir cuenta de proveedor"
           onChange={(e) => {
             const acc = matches.find((m) => m.id === e.target.value);
             if (acc) {
@@ -1206,9 +1250,7 @@ export function EditSubscriptionModal({
             e.target.value = '';
           }}
         >
-          <option value="" disabled>
-            — Elegir de {matches.length} cuenta{matches.length !== 1 ? 's' : ''} —
-          </option>
+          <option value="" disabled>Elegir</option>
           {matches.map((acc) => (
             <option key={acc.id} value={acc.id}>
               {acc.credential_email} —{' '}
@@ -1220,10 +1262,7 @@ export function EditSubscriptionModal({
             </option>
           ))}
         </select>
-        <p className="text-[10px] text-muted-foreground mt-1">
-          Completa el email y la contraseña de abajo con los datos reales de esa cuenta.
-        </p>
-      </DrawerField>
+      </div>
     );
   };
 
@@ -1241,16 +1280,58 @@ export function EditSubscriptionModal({
     const cheapest = [...matches].sort((a, b) => a.cost_per_account - b.cost_per_account)[0];
 
     return (
-      <div className="col-span-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3 py-2 flex items-start gap-2">
-        <span className="text-sm leading-none">💡</span>
-        <p className="text-xs text-emerald-100/90 leading-relaxed">
-          Más económico para comprar: <span className="font-semibold">{cheapest.name}</span> — {cheapest.product_name} a{' '}
-          <span className="font-semibold">${cheapest.cost_per_account.toFixed(2)}</span>
-          {cheapest.contact_phone && <span className="text-emerald-200/70"> · {cheapest.contact_phone}</span>}
-        </p>
-      </div>
+      <p className="full text-xs leading-relaxed text-[#647086]">
+        💡 Más barato para comprar: <span className="font-semibold text-emerald-400">{cheapest.name}</span> — {cheapest.product_name} a{' '}
+        <span className="font-semibold text-white">${cheapest.cost_per_account.toFixed(2)}</span>
+        {cheapest.contact_phone && <span> · {cheapest.contact_phone}</span>}
+      </p>
     );
   };
+
+  const copyValue = (value: string, label: string) => {
+    if (!value) return;
+    void navigator.clipboard.writeText(value).then(
+      () => toast.success(`${label} copiado`),
+      () => toast.error('No se pudo copiar'),
+    );
+  };
+
+  const clientTag = (
+    <span className="rounded-full border border-amber-400/30 bg-amber-400/[0.1] px-1.5 py-px text-[10.5px] font-semibold text-amber-300">del cliente</span>
+  );
+
+  /** Correo con botón de copiar. */
+  const emailInput = (value: string, onChange: (v: string) => void) => (
+    <div className="relative">
+      <input className={`${inputClass} !pr-10`} value={value} onChange={(e) => onChange(e.target.value)} placeholder="email@servicio.com" autoComplete="off" />
+      <button type="button" onClick={() => copyValue(value, 'Correo')} aria-label="Copiar correo" className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-[#98a1b3] hover:bg-white/[0.07] hover:text-white">
+        <Copy className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+
+  /** Contraseña oculta por defecto (sin type=password, para que el navegador
+   * no la autocomplete con la del admin), con mostrar/ocultar y copiar. */
+  const passwordInput = (value: string, onChange: (v: string) => void) => (
+    <div className="relative">
+      <input
+        className={`${inputClass} !pr-[68px] ${showPassword ? '' : '[-webkit-text-security:disc]'}`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Contraseña"
+        autoComplete="off"
+        spellCheck={false}
+      />
+      <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 gap-0.5">
+        <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} className="grid h-7 w-7 place-items-center rounded-lg text-[#98a1b3] hover:bg-white/[0.07] hover:text-white">
+          {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+        </button>
+        <button type="button" onClick={() => copyValue(value, 'Contraseña')} aria-label="Copiar contraseña" className="grid h-7 w-7 place-items-center rounded-lg text-[#98a1b3] hover:bg-white/[0.07] hover:text-white">
+          <Copy className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
 
   const credIssueNotice = credIssue ? (
     <div className="col-span-2 rounded-xl border border-red-500/40 bg-red-500/10 p-4">
@@ -1270,16 +1351,49 @@ export function EditSubscriptionModal({
     </div>
   ) : null;
 
+  const showAllStatuses = moreStatuses || !MAIN_STATUSES.includes(form.status);
   const vigenciaFields = (
     <>
-      <div>
-        <label className={labelClass}>Proxima renovacion</label>
+      <div className="full">
+        <label className={labelClass}>Estado</label>
+        <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-1.5">
+          {(showAllStatuses ? STATUS_OPTIONS : STATUS_OPTIONS.filter((o) => MAIN_STATUSES.includes(o.value))).map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setForm((f) => ({ ...f, status: opt.value }))}
+              aria-pressed={form.status === opt.value}
+              className={`h-9 rounded-[10px] border px-1 text-[12.5px] font-semibold transition ${
+                form.status === opt.value ? opt.on : 'border-[#283042] text-[#cbd5e1] hover:bg-white/[0.05]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        {!showAllStatuses && (
+          <button type="button" onClick={() => setMoreStatuses(true)} className="mt-2 text-xs font-semibold text-[#5aaeff] hover:underline">
+            Más estados <span className="font-medium text-[#647086]">(reposición, expirado, cancelado)</span>
+          </button>
+        )}
+        {(form.status === 'cancelled' || form.status === 'expired') && (
+          <button
+            type="button"
+            onClick={handleNotifyCancellation}
+            className="mt-3 w-full rounded-xl border border-emerald-400/25 bg-emerald-400/[0.07] px-4 py-2 text-[13px] font-semibold text-emerald-300 hover:bg-emerald-400/[0.12] transition"
+          >
+            {form.status === 'expired' ? '📲 Notificar vencimiento al cliente' : '📲 Notificar cancelación al cliente'}
+          </button>
+        )}
+      </div>
+      <div className={!isCombo && !loadingSiblings && planSiblings.length > 0 ? '' : 'full'}>
+        <label className={labelClass}>Próxima renovación</label>
         {(form.status === 'pending_approval' || form.status === 'procesando_credenciales') ? (
           subscription.renewal_requested_at || subscription.last_renewal ? (
             <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
               🔄 Renovación pendiente · vence el {formatUTCDate(subscription.next_renewal || '')}.
-              Aprobala con el botón <strong>Aprobar Renovación</strong> para sumarle los días del plan
-              a los que aún le quedan. Si cambiás el estado a mano desde acá, la fecha no se extiende.
+              Apruébala con el botón <strong>Aprobar Renovación</strong> para sumarle los días del plan
+              a los que aún le quedan. Si cambias el estado a mano desde acá, la fecha no se extiende.
             </div>
           ) : (
             <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
@@ -1288,58 +1402,104 @@ export function EditSubscriptionModal({
           )
         ) : form.status === 'esperando_reposicion' ? (
           <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200">
-            ⏸ Esperando Reposición · fecha de vencimiento en pausa
+            ⏸ Esperando reposición · fecha de vencimiento en pausa
           </div>
         ) : (
-          <div className="flex gap-2 min-w-0">
-            <input type="date" className={`${inputClass} flex-1 min-w-0`} value={form.next_renewal}
+          <div className="relative">
+            <input type="date" className={`${inputClass} !pr-10`} value={form.next_renewal}
               onChange={e => setForm(f => ({...f, next_renewal: e.target.value}))} />
-            <button type="button" onClick={handleAutoCalculate}
-              className="shrink-0 px-2.5 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] text-primary hover:bg-primary/25 transition whitespace-nowrap">
-              Recalcular
+            <button type="button" onClick={handleAutoCalculate} title="Recalcular según el plan" aria-label="Recalcular fecha"
+              className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-[#5aaeff] hover:bg-[#1a8cff]/15">
+              <RotateCw className="h-3.5 w-3.5" />
             </button>
           </div>
         )}
       </div>
-      <div>
-        <label className={labelClass}>Estado</label>
-        <select className={inputClass} value={form.status}
-          onChange={e => setForm(f => ({...f, status: e.target.value}))}>
-          <option value="active">Activo</option>
-          <option value="pending_approval">Pago Pendiente</option>
-          <option value="procesando_credenciales">Procesando</option>
-          <option value="esperando_reposicion">Esperando Reposición</option>
-          <option value="expired">Expirado</option>
-          <option value="cancelled">Cancelado</option>
-        </select>
-        {form.status === 'esperando_reposicion' && (
-          <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
-            ⏸ Esperando Reposición
-          </span>
-        )}
-        {(form.status === 'cancelled' || form.status === 'expired') && (
-          <button
-            type="button"
-            onClick={handleNotifyCancellation}
-            className="mt-3 w-full rounded-2xl bg-green-500/10 border border-green-500/20 px-4 py-2 text-sm font-semibold text-green-100 hover:bg-green-500/15 transition"
+      {!isCombo && !loadingSiblings && planSiblings.length > 0 && (
+        <div>
+          <label className={labelClass}>{planAxisIsTier ? 'Nivel del plan' : 'Plan'}</label>
+          <select
+            className={inputClass}
+            value=""
+            disabled={changingPlanId !== null}
+            onChange={(e) => {
+              const chosen = planSiblings.find(s => s.id === e.target.value);
+              if (chosen) handleChangePlan(chosen.id, chosen.name, Number(chosen.price) || 0);
+            }}
           >
-            {form.status === 'expired' ? '📲 Notificar vencimiento al cliente' : '📲 Notificar cancelación al cliente'}
-          </button>
-        )}
-      </div>
+            <option value="" disabled>
+              {changingPlanId ? 'Aplicando...' : `${durationLabel || 'Actual'} · cambiar`}
+            </option>
+            {planSiblings.map((s) => (
+              <option key={s.id} value={s.id}>
+                {(planAxisIsTier ? s.tier_name : s.plan_type)} — ${Number(s.price).toFixed(2)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
     </>
+  );
+
+  // Encabezado: servicio con su logo, cliente y plan; debajo estado, vencimiento e ID.
+  const catalogMatch = catalogServices.find((svc) => svc.id === subscription.service_id)
+    ?? catalogServices.find((svc) => svc.name === subscription.service_name);
+  const serviceStyle = getServiceStyles(subscription.service_name);
+  const clientLabel = clientDisplayName || subscription.client_label || '';
+  const daysLeft = subscription.next_renewal ? getDaysUntilExpiry(subscription.next_renewal) : null;
+  const renewalDate = subscription.next_renewal
+    ? new Date(subscription.next_renewal).toLocaleDateString('es-VE', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+    : '';
+  const savedStatus = STATUS_OPTIONS.find((o) => o.value === subscription.status);
+  const serviceId = `VORTEX-${subscription.id.slice(0, 8).toUpperCase()}`;
+  const chipClass = 'inline-flex h-[26px] items-center gap-1.5 rounded-full border px-2.5 text-xs';
+
+  const drawerTitle = (
+    <div className="flex items-center gap-3">
+      <span
+        className="grid h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-[13px] border font-display text-[13px] font-bold"
+        style={{ background: serviceStyle.background, borderColor: serviceStyle.border, color: serviceStyle.accent }}
+      >
+        {catalogMatch?.image_url ? (
+          <ServiceLogo src={catalogMatch.image_url} alt="" accent={serviceStyle.accent} className="max-h-[70%] max-w-[78%] object-contain" />
+        ) : (
+          subscription.service_name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')
+        )}
+      </span>
+      <div className="min-w-0">
+        <div className="truncate">{subscription.service_name}</div>
+        <p className="truncate font-sans text-[12.5px] font-normal text-[#98a1b3]">
+          {[clientLabel, durationLabel].filter(Boolean).join(' · ') || 'Editar suscripción'}
+        </p>
+      </div>
+    </div>
+  );
+
+  const drawerContext = (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {savedStatus && (
+        <span className={`${chipClass} font-semibold ${STATUS_DOT[savedStatus.value] ?? 'border-[#283042] text-[#cbd5e1]'}`}>● {savedStatus.label}</span>
+      )}
+      {daysLeft !== null && daysLeft > -999 && subscription.status !== 'esperando_reposicion' && (
+        <span className={`${chipClass} ${daysLeft < 0 ? 'border-red-400/30 bg-red-400/[0.07] text-red-300' : daysLeft <= 7 ? 'border-amber-400/30 bg-amber-400/[0.07] text-amber-300' : 'border-[#283042] text-[#cbd5e1]'}`}>
+          {daysLeft < 0 ? `Venció hace ${Math.abs(daysLeft)} d` : daysLeft === 0 ? 'Vence hoy' : `Vence en ${daysLeft} día${daysLeft === 1 ? '' : 's'}`}
+          {renewalDate && <span className="text-[#98a1b3]">· {renewalDate}</span>}
+        </span>
+      )}
+      {isAdmin && (
+        <button type="button" onClick={() => copyValue(serviceId, 'ID')} className={`${chipClass} border-[#283042] font-mono text-[11.5px] text-[#cbd5e1] hover:bg-white/[0.06]`} title="Copiar ID">
+          {serviceId} <Copy className="h-3 w-3" />
+        </button>
+      )}
+    </div>
   );
 
   return (
     <AdminDrawer
       open={isOpen}
       onOpenChange={(next) => { if (!next) onClose(); }}
-      title="Editar suscripción"
-      context={
-        isAdmin && durationLabel
-          ? `${subscription.service_name} — ${durationLabel}`
-          : `${subscription.service_name} — ${subscription.client_label || subscription.user_id}`
-      }
+      title={drawerTitle}
+      context={drawerContext}
       footer={
         <>
           <button type="button" onClick={handleSave} disabled={saving} className="admin-btn primary">
@@ -1357,70 +1517,67 @@ export function EditSubscriptionModal({
       ) : isCombo ? (
         <>
           {credIssueNotice}
-          {comboItems.map((item, idx) => {
+          {comboItems.length > 0 && (() => {
+            const idx = Math.min(comboTab, comboItems.length - 1);
+            const item = comboItems[idx];
             const catalogService = catalogServices.find((s) => s.name === item.service_name);
             const itemRequiresClientEmail = Boolean(catalogService?.requires_email);
             const itemRequiresClientPassword = Boolean(catalogService?.requires_password);
+            const updateItem = (patch: Partial<typeof item>) =>
+              setComboItems(prev => prev.map((ci, i) => (i === idx ? { ...ci, ...patch } : ci)));
             return (
-            <DrawerSection key={item.id} icon={Lock} title={`Credenciales — ${item.service_name}`}>
+            <DrawerSection icon={Layers} title="Acceso por servicio" aside={`${comboItems.length} servicios`}>
+              <div className="full -mt-1 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {comboItems.map((ci, i) => (
+                  <button
+                    key={ci.id}
+                    type="button"
+                    onClick={() => setComboTab(i)}
+                    className={`h-8 shrink-0 rounded-full border px-3 text-[12.5px] font-semibold transition ${
+                      i === idx ? 'border-[#2563eb] bg-[#2563eb] text-white' : 'border-[#283042] text-[#cbd5e1] hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    {ci.service_name}
+                  </button>
+                ))}
+              </div>
               {itemRequiresClientEmail && !subscription?.requested_email && (
-                <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                <div className="full rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
                   <strong>{item.service_name}</strong> requiere el correo del cliente y todavía no se registró ninguno.
                 </div>
               )}
               {itemRequiresClientPassword && !requestedPasswordDecrypted && (
-                <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                <div className="full rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
                   <strong>{item.service_name}</strong> requiere la contraseña del cliente y todavía no se registró ninguna.
                 </div>
               )}
-              {renderCheapestProviderHint(item.service_name)}
               {renderProviderAccountPicker(item.service_name, (email, password) => {
-                setComboItems(prev => prev.map((ci, i) =>
-                  i === idx ? { ...ci, credential_email: email, credential_password: password } : ci));
+                updateItem({ credential_email: email, credential_password: password });
               })}
-              <DrawerField label="Email de acceso">
-                <input className={inputClass} placeholder="email@servicio.com"
-                  value={item.credential_email}
-                  onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                    i === idx ? { ...ci, credential_email: e.target.value } : ci))} />
+              <DrawerField full label={<>Email de acceso {itemRequiresClientEmail && subscription?.requested_email && item.credential_email.trim() === subscription.requested_email.trim() && clientTag}</>}>
+                {emailInput(item.credential_email, (v) => updateItem({ credential_email: v }))}
               </DrawerField>
-              <DrawerField label="Contraseña">
-                <input className={inputClass} placeholder="••••••••"
-                  value={item.credential_password}
-                  onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                    i === idx ? { ...ci, credential_password: e.target.value } : ci))} />
+              <DrawerField full label={<>Contraseña {itemRequiresClientPassword && requestedPasswordDecrypted && item.credential_password === requestedPasswordDecrypted && clientTag}</>}>
+                {passwordInput(item.credential_password, (v) => updateItem({ credential_password: v }))}
               </DrawerField>
               <DrawerField label="Nombre del perfil">
-                <input className={inputClass} placeholder="Perfil 1"
-                  value={item.profile_name}
-                  onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                    i === idx ? { ...ci, profile_name: e.target.value } : ci))} />
+                <input className={inputClass} placeholder="Perfil 1" value={item.profile_name} onChange={e => updateItem({ profile_name: e.target.value })} />
               </DrawerField>
-              <DrawerField label="PIN del perfil">
-                <input className={inputClass} placeholder="1234"
-                  value={item.profile_pin}
-                  onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                    i === idx ? { ...ci, profile_pin: e.target.value } : ci))} />
+              <DrawerField label="PIN">
+                <input className={inputClass} placeholder="1234" value={item.profile_pin} onChange={e => updateItem({ profile_pin: e.target.value })} />
               </DrawerField>
-              <DrawerField label="Estado de este servicio">
-                <select className={inputClass}
-                  value={item.status}
-                  onChange={e => setComboItems(prev => prev.map((ci, i) =>
-                    i === idx ? { ...ci, status: e.target.value } : ci))}>
-                  <option value="active">Activo</option>
-                  <option value="pending_approval">Pago Pendiente</option>
-                  <option value="procesando_credenciales">Procesando</option>
-                  <option value="esperando_reposicion">Esperando Reposición</option>
-                  <option value="expired">Expirado</option>
-                  <option value="cancelled">Cancelado</option>
+              <DrawerField full label="Estado de este servicio">
+                <select className={inputClass} value={item.status} onChange={e => updateItem({ status: e.target.value })}>
+                  {STATUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
                 </select>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Solo afecta a {item.service_name}, no al resto del combo.
-                </p>
+                <p className="mt-1 text-xs text-[#647086]">Solo afecta a {item.service_name}, no al resto del combo.</p>
               </DrawerField>
+              {renderCheapestProviderHint(item.service_name)}
             </DrawerSection>
             );
-          })}
+          })()}
           <DrawerSection icon={CalendarClock} title="Vigencia y estado">
             {vigenciaFields}
           </DrawerSection>
@@ -1428,62 +1585,23 @@ export function EditSubscriptionModal({
       ) : (
         <>
           {credIssueNotice}
-          <DrawerSection icon={Lock} title="Credenciales">
-            {renderCheapestProviderHint(subscription.service_name, subscription.service_id)}
+          <DrawerSection icon={Lock} title="Acceso">
             {renderProviderAccountPicker(subscription.service_name, (email, password) => {
               setForm(f => ({ ...f, credential_email: email, credential_password: password }));
             })}
-            <DrawerField label={subscription?.requested_email && form.credential_email.trim() === subscription.requested_email.trim() ? 'Email de acceso · el del cliente' : 'Email de acceso'}>
-              <input className={inputClass} value={form.credential_email} onChange={e => setForm(f => ({...f, credential_email: e.target.value}))} placeholder="email@servicio.com" />
+            <DrawerField full label={<>Email de acceso {subscription?.requested_email && form.credential_email.trim() === subscription.requested_email.trim() && clientTag}</>}>
+              {emailInput(form.credential_email, (v) => setForm(f => ({ ...f, credential_email: v })))}
             </DrawerField>
-            <DrawerField label={requestedPasswordDecrypted && form.credential_password === requestedPasswordDecrypted ? 'Contraseña · la del cliente' : 'Contraseña'}>
-              <input className={inputClass} value={form.credential_password} onChange={e => setForm(f => ({...f, credential_password: e.target.value}))} placeholder="••••••••" />
+            <DrawerField full label={<>Contraseña {requestedPasswordDecrypted && form.credential_password === requestedPasswordDecrypted && clientTag}</>}>
+              {passwordInput(form.credential_password, (v) => setForm(f => ({ ...f, credential_password: v })))}
             </DrawerField>
-            {isAdmin && (
-              <DrawerField label="ID del servicio">
-                <div className="flex items-center gap-2">
-                  <input className={inputClass} value={`VORTEX-${subscription.id.slice(0, 8).toUpperCase()}`} readOnly disabled />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(`VORTEX-${subscription.id.slice(0, 8).toUpperCase()}`);
-                      toast.success('ID copiado');
-                    }}
-                    className="shrink-0 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300 hover:bg-white/10 transition"
-                  >
-                    Copiar
-                  </button>
-                </div>
-              </DrawerField>
-            )}
             <DrawerField label="Nombre del perfil">
               <input className={inputClass} value={form.profile_name} onChange={e => setForm(f => ({...f, profile_name: e.target.value}))} placeholder="Perfil 1" />
             </DrawerField>
-            <DrawerField label="PIN del perfil">
+            <DrawerField label="PIN">
               <input className={inputClass} value={form.profile_pin} onChange={e => setForm(f => ({...f, profile_pin: e.target.value}))} placeholder="1234" />
             </DrawerField>
-            {!loadingSiblings && planSiblings.length > 0 && (
-              <DrawerField label={planAxisIsTier ? 'Nivel del plan' : 'Duración del plan'} full>
-                <select
-                  className={inputClass}
-                  value=""
-                  disabled={changingPlanId !== null}
-                  onChange={(e) => {
-                    const chosen = planSiblings.find(s => s.id === e.target.value);
-                    if (chosen) handleChangePlan(chosen.id, chosen.name, Number(chosen.price) || 0);
-                  }}
-                >
-                  <option value="" disabled>
-                    {changingPlanId ? 'Aplicando...' : 'Cambiar a otro plan...'}
-                  </option>
-                  {planSiblings.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {(planAxisIsTier ? s.tier_name : s.plan_type)} — ${Number(s.price).toFixed(2)}
-                    </option>
-                  ))}
-                </select>
-              </DrawerField>
-            )}
+            {renderCheapestProviderHint(subscription.service_name, subscription.service_id)}
           </DrawerSection>
           <DrawerSection icon={CalendarClock} title="Vigencia y estado">
             {vigenciaFields}
@@ -1491,58 +1609,44 @@ export function EditSubscriptionModal({
         </>
       )}
 
-      <DrawerSection icon={Send} title="Avisos por WhatsApp">
+      <DrawerSection icon={Send} title="WhatsApp" aside={getMessagingPhone() || 'Sin teléfono'}>
+        <div className="full grid gap-2 sm:grid-cols-[repeat(3,minmax(0,1fr))]">
+          {[
+            { onClick: handleSendCredentials, emoji: '📦', title: 'Credenciales', hint: 'Enviar acceso' },
+            { onClick: handleCredentialChangeNotification, emoji: '🔐', title: 'Cambio de clave', hint: 'Avisar cambio' },
+            { onClick: handleNotifyRenewal, emoji: '♻️', title: 'Renovación', hint: 'Confirmar' },
+          ].map((action) => (
+            <button
+              key={action.title}
+              type="button"
+              onClick={action.onClick}
+              className="flex items-center gap-3 rounded-xl border border-[#283042] bg-white/[0.02] px-3 py-2.5 text-left transition hover:bg-white/[0.06] sm:flex-col sm:items-center sm:gap-1 sm:px-2 sm:text-center"
+            >
+              <span className="text-lg leading-none">{action.emoji}</span>
+              <span className="min-w-0">
+                <span className="block text-[12.5px] font-semibold text-white">{action.title}</span>
+                <span className="block text-[11px] text-[#647086]">{action.hint}</span>
+              </span>
+            </button>
+          ))}
+        </div>
         {canEditClientPhone && (
-          <DrawerField label="Teléfono de WhatsApp del cliente" full>
-            <input
-              className={inputClass}
-              placeholder="+584241234567"
-              value={clientPhone}
-              onChange={e => setClientPhone(e.target.value)}
-            />
-            <p className="text-xs text-slate-400 mt-1">
-              Para clientes que compraron sin registrarse en la web: cargá acá su número y los mensajes de esta
-              suscripción se le mandarán a él, sin importar a qué cuenta esté cargada. Si lo dejás vacío, se usa
-              el teléfono de la cuenta registrada (si tiene).
-            </p>
-          </DrawerField>
-        )}
-        <DrawerField label="" full>
-          <div className="flex flex-col gap-2">
-            <button type="button" onClick={handleSendCredentials} className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-left transition hover:bg-emerald-500/15">
-              <div className="flex items-center gap-3">
-                <span className="text-xl">📦</span>
-                <div>
-                  <p className="text-sm font-semibold text-white">Enviar credenciales</p>
-                  <p className="text-xs text-slate-400">Envía los datos de acceso al cliente</p>
-                </div>
-              </div>
-              <span className="ti-brand-whatsapp text-lg text-emerald-300" aria-hidden="true" />
-            </button>
-
-            <button type="button" onClick={handleCredentialChangeNotification} className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-amber-400/30 bg-amber-500/10 px-4 py-3 text-left transition hover:bg-amber-500/15">
-              <div className="flex items-center gap-3">
-                <span className="text-xl">🔐</span>
-                <div>
-                  <p className="text-sm font-semibold text-white">Cambio de credenciales</p>
-                  <p className="text-xs text-slate-400">Notifica correo/contraseña actualizada</p>
-                </div>
-              </div>
-              <span className="ti-brand-whatsapp text-lg text-amber-300" aria-hidden="true" />
-            </button>
-
-            <button type="button" onClick={handleNotifyRenewal} className="w-full flex items-center justify-between gap-4 rounded-xl border-[0.5px] border-sky-400/30 bg-sky-500/10 px-4 py-3 text-left transition hover:bg-sky-500/15">
-              <div className="flex items-center gap-3">
-                <span className="text-xl">♻️</span>
-                <div>
-                  <p className="text-sm font-semibold text-white">Notificar renovación</p>
-                  <p className="text-xs text-slate-400">Confirma renovación exitosa al cliente</p>
-                </div>
-              </div>
-              <span className="ti-brand-whatsapp text-lg text-sky-300" aria-hidden="true" />
-            </button>
+          <div className="full">
+            {editPhone || !clientPhone ? (
+              <>
+                <label className={labelClass}>Teléfono de WhatsApp del cliente</label>
+                <input className={inputClass} placeholder="+584241234567" value={clientPhone} onChange={e => setClientPhone(e.target.value)} />
+                <p className="mt-1 text-xs text-[#647086]">
+                  Para clientes que compraron sin registrarse: los mensajes de esta suscripción se le mandan a este número. Vacío = el teléfono de la cuenta registrada.
+                </p>
+              </>
+            ) : (
+              <button type="button" onClick={() => setEditPhone(true)} className="text-xs font-semibold text-[#5aaeff] hover:underline">
+                Cambiar teléfono de aviso
+              </button>
+            )}
           </div>
-        </DrawerField>
+        )}
       </DrawerSection>
     </AdminDrawer>
   );
