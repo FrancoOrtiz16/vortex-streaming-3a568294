@@ -81,7 +81,11 @@ const Header = () => {
           <span className="hdr-rate-mobile-dot" />
           <small>TASA HOY</small>
         </span>
-        <b>{(!user || loadingRate) ? '--' : `1 USD = ${formatMoney(rate, 'VES')}`}</b>
+        {loadingRate ? (
+          <b className="inline-block h-3 w-28 animate-pulse rounded-full bg-white/10 align-middle" aria-label="Cargando tasa" />
+        ) : (
+          <b>{`1 USD = ${formatMoney(rate, 'VES')}`}</b>
+        )}
         <span className="hdr-rate-item">Entrega <strong>20–30 min</strong></span>
         <span className="hdr-rate-item">Soporte <strong>9:00 am – 10:00 pm</strong></span>
       </div>

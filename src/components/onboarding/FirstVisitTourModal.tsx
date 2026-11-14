@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { getCookieConsent } from '@/lib/cookieConsent';
 
 const SEEN_KEY = 'vortex_welcome_tour_seen';
 // Mismo cartel de "¿Nuevo por aquí?" que ya mostraba UserMenu.tsx junto al
@@ -53,11 +54,22 @@ export function FirstVisitTourModal() {
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  // Al entrar por primera vez sale antes el aviso de cookies: la bienvenida
+  // espera a que se responda, para no mostrar dos ventanas a la vez.
+  const [consentDone, setConsentDone] = useState(() => getCookieConsent() !== null);
+
+  useEffect(() => {
+    if (consentDone) return;
+    const onConsent = () => setConsentDone(true);
+    window.addEventListener('vortex:cookie-consent', onConsent);
+    return () => window.removeEventListener('vortex:cookie-consent', onConsent);
+  }, [consentDone]);
 
   useEffect(() => {
     if (loading || user) return;
     if (location.pathname !== '/') return;
     if (hasSeenTour()) return;
+    if (!consentDone) return;
 
     const timer = setTimeout(() => {
       // Este modal ya cubre "¿nuevo por acá?" — evita que el globito de
@@ -69,7 +81,7 @@ export function FirstVisitTourModal() {
     // Solo nos importa la primera vez que se cumplen las condiciones en esta
     // página; no queremos reprogramar el timer en cada cambio de referencia.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, user, location.pathname]);
+  }, [loading, user, location.pathname, consentDone]);
 
   const handleDismiss = () => {
     markSeen();

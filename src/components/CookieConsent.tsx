@@ -51,7 +51,7 @@ export function CookieConsent() {
     <div
       role="dialog"
       aria-label="Cookies"
-      className="fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] [.has-tabbar_&]:bottom-[calc(76px+env(safe-area-inset-bottom))] lg:[.has-tabbar_&]:bottom-5 z-[60] mx-auto max-w-[520px] rounded-[18px] border border-[#283042] bg-[#0b0f17]/95 p-4 text-white shadow-[0_18px_50px_rgba(0,0,0,0.55)] backdrop-blur-md lg:bottom-5 lg:left-5 lg:right-auto lg:mx-0"
+      className="fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] [.has-tabbar_&]:bottom-[calc(76px+env(safe-area-inset-bottom))] lg:[.has-tabbar_&]:bottom-5 z-[10000] mx-auto max-w-[520px] rounded-[18px] border border-[#283042] bg-[#0b0f17]/95 p-4 text-white shadow-[0_18px_50px_rgba(0,0,0,0.55)] backdrop-blur-md lg:bottom-5 lg:left-5 lg:right-auto lg:mx-0"
     >
       <div className="flex items-start gap-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#1a8cff]/[0.12] text-[#5aaeff]">
