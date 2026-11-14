@@ -1473,6 +1473,114 @@ export type Database = {
           },
         ]
       }
+      provider_portals: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          last_used_at: string | null
+          provider_name: string
+          token: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          last_used_at?: string | null
+          provider_name: string
+          token?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          last_used_at?: string | null
+          provider_name?: string
+          token?: string
+        }
+        Relationships: []
+      }
+      provider_submissions: {
+        Row: {
+          admin_note: string | null
+          combo_items: string | null
+          cost: number
+          created_at: string
+          duration_label: string | null
+          id: string
+          kind: string
+          notes: string | null
+          portal_id: string | null
+          previous_cost: number | null
+          product_name: string
+          profiles_per_account: number
+          promo_ends_at: string | null
+          promo_starts_at: string | null
+          provider_name: string
+          provider_row_id: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+        }
+        Insert: {
+          admin_note?: string | null
+          combo_items?: string | null
+          cost: number
+          created_at?: string
+          duration_label?: string | null
+          id?: string
+          kind: string
+          notes?: string | null
+          portal_id?: string | null
+          previous_cost?: number | null
+          product_name: string
+          profiles_per_account?: number
+          promo_ends_at?: string | null
+          promo_starts_at?: string | null
+          provider_name: string
+          provider_row_id?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+        }
+        Update: {
+          admin_note?: string | null
+          combo_items?: string | null
+          cost?: number
+          created_at?: string
+          duration_label?: string | null
+          id?: string
+          kind?: string
+          notes?: string | null
+          portal_id?: string | null
+          previous_cost?: number | null
+          product_name?: string
+          profiles_per_account?: number
+          promo_ends_at?: string | null
+          promo_starts_at?: string | null
+          provider_name?: string
+          provider_row_id?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_submissions_portal_id_fkey"
+            columns: ["portal_id"]
+            isOneToOne: false
+            referencedRelation: "provider_portals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "provider_submissions_provider_row_id_fkey"
+            columns: ["provider_row_id"]
+            isOneToOne: false
+            referencedRelation: "providers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       providers: {
         Row: {
           contact_phone: string | null
@@ -1485,6 +1593,9 @@ export type Database = {
           owner_id: string | null
           product_name: string
           profiles_per_account: number
+          promo_cost: number | null
+          promo_ends_at: string | null
+          promo_starts_at: string | null
           service_id: string | null
           updated_at: string
         }
@@ -1499,6 +1610,9 @@ export type Database = {
           owner_id?: string | null
           product_name: string
           profiles_per_account?: number
+          promo_cost?: number | null
+          promo_ends_at?: string | null
+          promo_starts_at?: string | null
           service_id?: string | null
           updated_at?: string
         }
@@ -1513,6 +1627,9 @@ export type Database = {
           owner_id?: string | null
           product_name?: string
           profiles_per_account?: number
+          promo_cost?: number | null
+          promo_ends_at?: string | null
+          promo_starts_at?: string | null
           service_id?: string | null
           updated_at?: string
         }
@@ -2606,6 +2723,20 @@ export type Database = {
           credential_email: string
           id: string
         }[]
+      }
+      provider_portal_get: { Args: { _token: string }; Returns: Json }
+      provider_portal_submit: {
+        Args: { _data: Json; _kind: string; _token: string }
+        Returns: string
+      }
+      provider_submission_review: {
+        Args: {
+          _admin_note?: string
+          _approve: boolean
+          _id: string
+          _store?: Json
+        }
+        Returns: string
       }
       receipt_storage_path: { Args: { p_url: string }; Returns: string }
       receipts_cleanup_candidates: {
