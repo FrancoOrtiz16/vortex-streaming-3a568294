@@ -116,7 +116,7 @@ Deno.serve(async (req: Request) => {
       <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#cbd5e1">${line}</p>
       <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#cbd5e1">Renuévala ahora para no perder el acceso ni tu configuración.</p>
       <div style="text-align:center;margin-bottom:22px">
-        <a href="https://vortex-streaming.lovable.app/dashboard" style="display:inline-block;background:#3B82F6;color:#ffffff;font-size:15px;font-weight:bold;padding:13px 32px;border-radius:10px;text-decoration:none;box-shadow:0 0 24px rgba(59,130,246,0.45)">Renovar ahora</a>
+        <a href="https://vortexstreaming.online/dashboard" style="display:inline-block;background:#3B82F6;color:#ffffff;font-size:15px;font-weight:bold;padding:13px 32px;border-radius:10px;text-decoration:none;box-shadow:0 0 24px rgba(59,130,246,0.45)">Renovar ahora</a>
       </div>
       <div style="border-top:1px solid #1e293b;padding-top:16px;text-align:center">
         <p style="margin:0;font-size:12px;line-height:1.6;color:#64748b">¿Dudas? Escríbenos por WhatsApp al<br/><a href="https://wa.me/584241772003" style="color:#3B82F6;text-decoration:none;font-weight:bold">+58 424-1772003</a></p>

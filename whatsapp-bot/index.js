@@ -148,7 +148,7 @@ async function handleIncoming(msg) {
   const last = lastAutoReplyByPhone.get(jid) ?? 0;
   if (Date.now() - last < AUTO_REPLY_EVERY_MS) return;
   lastAutoReplyByPhone.set(jid, Date.now());
-  const contact = supportPhone ? `escríbenos a wa.me/${supportPhone}` : 'ingresa a vortex-streaming.lovable.app';
+  const contact = supportPhone ? `escríbenos a wa.me/${supportPhone}` : 'ingresa a vortexstreaming.online';
   await sock.sendMessage(jid, {
     text: `Hola 👋 Este número solo envía recordatorios automáticos de *Vortex Streaming*. Para atención, ${contact}.`,
   });

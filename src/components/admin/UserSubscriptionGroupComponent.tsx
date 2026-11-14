@@ -117,7 +117,7 @@ export function UserSubscriptionGroupComponent({
         + credentialLine + '\n\n'
         + '🚨 Su servicio vence hoy. No pierda su historial de series, peliculas y musica.\n'
         + '🔄 Renueve ahora mismo antes de perder el acceso.\n\n'
-        + '💳 Renueve ahora en nuestra web: vortex-streaming.lovable.app' + destinationPath + '\n\n'
+        + '💳 Renueve ahora en nuestra web: vortexstreaming.online' + destinationPath + '\n\n'
         + '📌 Gracias por su tiempo. 🙌';
 
     } else if (daysLeft !== null && daysLeft === 1) {
@@ -127,7 +127,7 @@ export function UserSubscriptionGroupComponent({
         + credentialLine + '\n\n'
         + '🚨 Su servicio vencera mañana. No pierda su historial de series, peliculas y musica.\n'
         + '🔄 Mañana vence, renueve antes de que expire.\n\n'
-        + '💳 Renueve ahora en nuestra web: vortex-streaming.lovable.app' + destinationPath + '\n\n'
+        + '💳 Renueve ahora en nuestra web: vortexstreaming.online' + destinationPath + '\n\n'
         + '📌 Gracias por su tiempo. 🙌';
 
     } else {
@@ -137,7 +137,7 @@ export function UserSubscriptionGroupComponent({
         + credentialLine + '\n\n'
         + '🚨 Su servicio vencera pronto. No pierda su historial de series, peliculas y musica.\n'
         + '🔄 Renueve antes de que expire.\n\n'
-        + '💳 Renueve ahora en nuestra web: vortex-streaming.lovable.app' + destinationPath + '\n\n'
+        + '💳 Renueve ahora en nuestra web: vortexstreaming.online' + destinationPath + '\n\n'
         + '📌 Gracias por su tiempo. 🙌';
     }
 
