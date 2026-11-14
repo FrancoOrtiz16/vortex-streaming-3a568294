@@ -364,7 +364,7 @@ export function ProviderCatalogSection() {
         </div>
       </div>
 
-      <ProviderSubmissionsPanel services={serviceOptions.map((svc) => ({ id: svc.id, name: svc.name }))} />
+      <ProviderSubmissionsPanel />
 
       <div className="space-y-3">
         {loading && <p className="text-xs text-muted-foreground">Cargando...</p>}

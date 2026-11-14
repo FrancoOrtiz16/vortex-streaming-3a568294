@@ -128,3 +128,38 @@ export async function sendResellerPriceChangePush(kind: 'streaming' | 'gaming', 
     toast.info('Precios guardados. Ningún reseller tiene notificaciones activadas.');
   }
 }
+
+/**
+ * Aviso a los resellers cuando cambia el precio de VENTA de un servicio de
+ * streaming: lee sus precios de reseller (general y por reseller), calcula a
+ * quién le cambia de verdad y manda el push. Lo usan Inventario al editar un
+ * precio y la aprobación de un cambio de precio de un proveedor. No lanza.
+ */
+export async function notifyResellersOfServicePriceChange(serviceId: string, previousPrice: number, nextPrice: number) {
+  if (Math.round(previousPrice * 100) === Math.round(nextPrice * 100)) return;
+  const [rolesResult, defaultsResult, overridesResult] = await Promise.all([
+    supabase.from('user_roles').select('user_id').eq('role', 'reseller' as never),
+    supabase.from('reseller_price_defaults').select('service_id, custom_price, discount_percent').eq('service_id', serviceId).maybeSingle(),
+    supabase.from('reseller_prices').select('reseller_id, service_id, custom_price, discount_percent').eq('service_id', serviceId),
+  ]);
+  if (rolesResult.error || defaultsResult.error || overridesResult.error) {
+    console.error('[notifyResellersOfServicePriceChange] No se pudo calcular el aviso reseller', rolesResult.error || defaultsResult.error || overridesResult.error);
+    toast.error('Precio guardado, pero no se pudo preparar el aviso a los resellers');
+    return;
+  }
+  const changes = computeBasePriceChanges({
+    productId: serviceId,
+    previousBasePrice: previousPrice,
+    nextBasePrice: nextPrice,
+    resellerIds: (rolesResult.data ?? []).map((row) => row.user_id),
+    defaultPrice: defaultsResult.data
+      ? { product_id: defaultsResult.data.service_id, custom_price: defaultsResult.data.custom_price, discount_percent: defaultsResult.data.discount_percent }
+      : undefined,
+    resellerPrices: (overridesResult.data ?? []).flatMap((row) =>
+      row.reseller_id
+        ? [{ reseller_id: row.reseller_id, product_id: row.service_id ?? serviceId, custom_price: row.custom_price, discount_percent: row.discount_percent }]
+        : [],
+    ),
+  });
+  await sendResellerPriceChangePush('streaming', changes);
+}
