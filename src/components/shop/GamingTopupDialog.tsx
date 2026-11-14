@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, CircleCheck, Gamepad2, ShoppingCart, ArrowRight } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Gamepad2, MessageCircle, ShoppingCart } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import {
   Dialog,
   DialogContent,
   DialogTitle,
   DialogDescription,
-  DialogClose,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,6 +20,12 @@ import type { GamingProduct } from '@/hooks/useGamingProducts';
 import type { GamingGroup } from './GamingTopupGrid';
 
 type ModalStep = 'packages' | 'details' | 'added';
+
+const BTN_BASE =
+  'inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-[12px] px-4 text-[14px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a8cff] disabled:cursor-not-allowed disabled:opacity-40 sm:flex-1';
+const LABEL_CLASS = 'mb-1.5 block text-[12.5px] font-medium text-[#98a1b3]';
+const INPUT_CLASS =
+  'h-11 rounded-[12px] border border-[#283042] bg-white/[0.03] px-3.5 text-[14px] text-white placeholder:text-[#647086] focus:border-[#1a8cff] focus:outline-none focus:ring-[3px] focus:ring-[#1a8cff]/15 focus-visible:ring-[3px] focus-visible:ring-[#1a8cff]/15 focus-visible:ring-offset-0 md:text-[14px]';
 
 interface GamingTopupDialogProps {
   group: GamingGroup | null;
@@ -127,43 +132,39 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
 
   return (
     <Dialog open={!!group} onOpenChange={handleClose}>
-      <DialogContent className="border-0 sm:rounded-2xl max-w-sm p-0 overflow-hidden gap-0 flex flex-col max-h-[85vh]" style={{ background: '#0d0d0f', color: '#fff' }}>
-        <div
-          className="h-[3px] w-full shrink-0"
-          style={{ background: `linear-gradient(90deg, transparent, ${serviceStyles.accent}, transparent)` }}
-        />
-
-        <div className="px-5 pt-5 pb-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+      <DialogContent className="gap-0 sm:max-w-md">
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-3 pr-8">
             {step === 'details' && (
               <button
                 type="button"
                 onClick={() => { setStep('packages'); setSelected(null); }}
-                className="text-white/40 hover:text-white transition-colors shrink-0"
+                aria-label="Volver"
+                className="-ml-1 grid h-8 w-8 shrink-0 place-items-center rounded-[10px] text-[#98a1b3] transition-colors hover:bg-white/[0.06] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a8cff]"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="h-4 w-4" />
               </button>
             )}
             <div
-              className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden border p-1.5"
+              className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[12px] border p-1.5"
               style={{ background: 'rgba(0,0,0,0.35)', borderColor: serviceStyles.border }}
             >
               {logoItem?.image_url ? (
                 <img
                   src={logoItem.image_url}
                   alt=""
-                  className="w-full h-full object-contain"
+                  className="h-full w-full object-contain"
                   style={{ transform: `scale(${logoScale})` }}
                 />
               ) : (
-                <Gamepad2 className="w-5 h-5" style={{ color: serviceStyles.accent }} />
+                <Gamepad2 className="h-5 w-5" style={{ color: serviceStyles.accent }} />
               )}
             </div>
             <div className="min-w-0">
-              <DialogTitle className="font-display font-bold text-white text-base leading-tight truncate">
+              <DialogTitle className="truncate">
                 {step === 'added' ? 'Añadido al carrito' : group.gameName}
               </DialogTitle>
-              <DialogDescription className="text-xs text-white/50 truncate">
+              <DialogDescription className="truncate">
                 {step === 'added'
                   ? 'Puedes seguir comprando o pagar ya'
                   : step === 'details'
@@ -174,21 +175,40 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
           </div>
 
           {step !== 'added' && (
-            <div className="flex items-center flex-wrap gap-1 mt-3 text-[10px] font-bold uppercase tracking-wider">
+            <ol className="mt-4 flex min-w-0 items-center gap-1.5" aria-label="Pasos">
               {STEPS.map((s, i) => {
-                const color = i < currentIndex ? '#fff' : i === currentIndex ? serviceStyles.accent : 'rgba(255,255,255,0.35)';
+                const isDone = i < currentIndex;
+                const isCurrent = i === currentIndex;
                 return (
-                  <span key={s.key} className="flex items-center gap-1">
-                    <span style={{ color }}>{s.label}</span>
-                    {i < STEPS.length - 1 && <span className="text-white/20 font-normal">›</span>}
-                  </span>
+                  <li key={s.key} className="flex shrink-0 items-center gap-1.5" aria-current={isCurrent ? 'step' : undefined}>
+                    <span
+                      className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full text-[10px] font-bold tabular-nums"
+                      style={
+                        isCurrent
+                          ? { background: serviceStyles.accent, color: '#04060b' }
+                          : isDone
+                            ? { background: 'rgba(255,255,255,0.12)', color: '#fff' }
+                            : { border: '1px solid #283042', color: '#647086' }
+                      }
+                    >
+                      {isDone ? <Check className="h-2.5 w-2.5" strokeWidth={3} /> : i + 1}
+                    </span>
+                    <span
+                      className={`text-[10.5px] font-bold uppercase tracking-[0.08em] ${
+                        isCurrent ? 'text-white' : isDone ? 'text-[#98a1b3]' : 'text-[#647086]'
+                      }`}
+                    >
+                      {s.label}
+                    </span>
+                    {i < STEPS.length - 1 && <span className="h-px w-3 shrink-0 bg-[#283042] sm:w-5" />}
+                  </li>
                 );
               })}
-            </div>
+            </ol>
           )}
         </div>
 
-        <div className="px-5 pb-5 overflow-y-auto flex-1 min-h-0">
+        <div className="mt-4 min-w-0">
           <AnimatePresence mode="wait">
             {step === 'packages' && (
               <motion.div
@@ -206,26 +226,25 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                       key={item.id}
                       type="button"
                       onClick={() => handleSelectPackage(item)}
-                      className="relative w-full text-left rounded-lg border p-2.5 pr-7 transition-colors hover:border-white/20"
-                      style={{ borderColor: 'rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.03)' }}
+                      className="relative w-full min-w-0 rounded-[14px] border border-[#283042] bg-white/[0.02] px-3.5 py-3 pr-9 text-left transition-colors hover:border-[#3a4560] hover:bg-white/[0.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a8cff]"
                     >
                       <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0 flex items-center gap-2">
-                          <span className="font-display font-bold text-white text-sm truncate">{item.package_name}</span>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate font-display text-[14px] font-bold text-white">{item.package_name}</span>
                           {item.badge && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">
+                            <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-400/[0.12] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-emerald-300">
                               {item.badge}
                             </span>
                           )}
                         </div>
-                        <div className="flex flex-col items-end shrink-0">
-                          <span className="font-display font-bold text-sm leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
+                        <div className="flex shrink-0 flex-col items-end tabular-nums">
+                          <span className="font-display text-[15px] font-bold leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
                             {formatPrice(price)}
                           </span>
-                          <span className="text-[9px] text-white/35">{bsPrice(price)}</span>
+                          <span className="text-[10.5px] text-[#647086]">{bsPrice(price)}</span>
                         </div>
                       </div>
-                      <ChevronRight className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-white/25" />
+                      <ChevronRight className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#647086]" />
                     </button>
                   );
                 })}
@@ -239,11 +258,11 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -8 }}
                 transition={{ duration: 0.15 }}
-                className="flex flex-col gap-3 mt-4"
+                className="flex flex-col gap-3"
               >
                 {selected.requires_player_id && (
                   <div>
-                    <Label htmlFor="gaming-player-id" className="text-xs text-muted-foreground mb-1.5 block">
+                    <Label htmlFor="gaming-player-id" className={LABEL_CLASS}>
                       {selected.player_id_label}
                     </Label>
                     <Input
@@ -252,13 +271,14 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                       onChange={(e) => setPlayerId(e.target.value)}
                       placeholder={`Tu ${selected.player_id_label}`}
                       autoFocus
+                      className={INPUT_CLASS}
                     />
                   </div>
                 )}
 
                 {selected.requires_server_id && (
                   <div>
-                    <Label htmlFor="gaming-server-id" className="text-xs text-muted-foreground mb-1.5 block">
+                    <Label htmlFor="gaming-server-id" className={LABEL_CLASS}>
                       {selected.server_id_label}
                     </Label>
                     <Input
@@ -267,13 +287,14 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                       onChange={(e) => setServerId(e.target.value)}
                       placeholder="Ej. 2001"
                       autoFocus={!selected.requires_player_id}
+                      className={INPUT_CLASS}
                     />
                   </div>
                 )}
 
                 {selected.requires_email ? (
                   <div>
-                    <Label htmlFor="gaming-email" className="text-xs text-muted-foreground mb-1.5 block">
+                    <Label htmlFor="gaming-email" className={LABEL_CLASS}>
                       Correo electrónico
                     </Label>
                     <Input
@@ -283,30 +304,35 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="tucorreo@ejemplo.com"
                       autoFocus={!selected.requires_player_id && !selected.requires_server_id}
+                      className={INPUT_CLASS}
                     />
                   </div>
                 ) : selected.category === 'gift_card' && (
-                  <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3 text-xs text-emerald-200/90 flex items-start gap-2">
-                    <span className="text-base leading-none">📲</span>
+                  <div className="flex items-start gap-2 rounded-[12px] border border-emerald-400/30 bg-emerald-400/[0.07] px-3 py-2.5 text-[13px] leading-snug text-emerald-200">
+                    <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
                     <span>Recibirás los datos de tu gift card por WhatsApp apenas la entreguemos, no hace falta que dejes tu correo.</span>
                   </div>
                 )}
 
-                <p className="text-[11px] text-amber-300/80">
-                  {!selected.requires_email && selected.category === 'gift_card'
-                    ? 'Verifica que tu WhatsApp esté actualizado en tu perfil: ahí recibirás los datos de tu gift card.'
-                    : 'Verifica bien tus datos: la recarga se entrega directo a esa cuenta y no se puede revertir.'}
-                </p>
+                <div className="flex items-start gap-2 rounded-[12px] border border-amber-400/30 bg-amber-400/[0.07] px-3 py-2.5 text-[13px] leading-snug text-amber-200">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                  <span>
+                    {!selected.requires_email && selected.category === 'gift_card'
+                      ? 'Verifica que tu WhatsApp esté actualizado en tu perfil: ahí recibirás los datos de tu gift card.'
+                      : 'Verifica bien tus datos: la recarga se entrega directo a esa cuenta y no se puede revertir.'}
+                  </span>
+                </div>
 
-                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between">
-                  <span className="text-xs text-white/60">{selected.package_name}</span>
-                  <span className="font-display font-bold text-sm text-white">{formatPrice(getPrice(selected.id, selected.price))}</span>
+                <div className="flex items-center justify-between gap-3 rounded-[14px] border border-[#283042] bg-white/[0.02] px-3.5 py-3">
+                  <span className="min-w-0 truncate text-[13px] text-[#98a1b3]">{selected.package_name}</span>
+                  <span className="shrink-0 font-display text-sm font-bold tabular-nums text-white">{formatPrice(getPrice(selected.id, selected.price))}</span>
                 </div>
 
                 <button
+                  type="button"
                   onClick={handleConfirm}
                   disabled={resellerPriceLoading}
-                  className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed"
+                  className={`mt-1 ${BTN_BASE} sm:flex-none text-white hover:brightness-110 disabled:hover:brightness-100`}
                   style={{ background: serviceStyles.accent }}
                 >
                   {resellerPriceLoading ? 'Cargando precios...' : 'Añadir al carrito'}
@@ -315,70 +341,67 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
             )}
 
             {step === 'added' && justAdded && (
-              <motion.div key="added" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4">
-                <div className="flex flex-col items-center text-center py-1">
+              <motion.div key="added" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                <div className="flex flex-col items-center py-1 text-center">
                   <motion.div
                     initial={{ scale: 0.3, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ type: 'spring', stiffness: 260, damping: 12 }}
-                    className="w-14 h-14 rounded-full bg-emerald-500/15 flex items-center justify-center mb-3"
+                    className="mb-3 grid h-14 w-14 place-items-center rounded-full bg-emerald-400/[0.12]"
                   >
-                    <CircleCheck className="w-8 h-8 text-emerald-400" />
+                    <CircleCheck className="h-8 w-8 text-emerald-300" />
                   </motion.div>
-                  <p className="font-display font-bold text-lg text-white">Listo</p>
-                  <p className="text-xs text-white/50 mt-1 max-w-[260px]">
+                  <p className="font-display text-lg font-bold text-white">Listo</p>
+                  <p className="mt-1 max-w-[260px] text-[13px] text-[#98a1b3]">
                     Tu recarga se procesa 20-30 min después de verificar el pago.
                   </p>
                 </div>
 
-                <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center gap-3">
+                <div className="mt-4 flex items-center gap-3 rounded-[14px] border border-[#283042] bg-white/[0.02] px-3.5 py-3">
                   <div
-                    className="w-9 h-9 rounded-lg overflow-hidden border border-white/10 shrink-0 flex items-center justify-center p-1"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-[#283042] p-1"
                     style={{ background: 'rgba(0,0,0,0.35)' }}
                   >
                     {logoItem?.image_url ? (
                       <img
                         src={logoItem.image_url}
                         alt=""
-                        className="w-full h-full object-contain"
+                        className="h-full w-full object-contain"
                         style={{ transform: `scale(${logoScale})` }}
                       />
                     ) : (
-                      <Gamepad2 className="w-4 h-4" style={{ color: serviceStyles.accent }} />
+                      <Gamepad2 className="h-4 w-4" style={{ color: serviceStyles.accent }} />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-white truncate">{group.gameName} · {justAdded.packageName}</p>
+                    <p className="truncate text-sm font-semibold text-white">{group.gameName} · {justAdded.packageName}</p>
                   </div>
-                  <span className="font-display font-bold text-sm text-white shrink-0">{formatPrice(justAdded.price)}</span>
+                  <span className="shrink-0 font-display text-sm font-bold tabular-nums text-white">{formatPrice(justAdded.price)}</span>
                 </div>
 
-                <div
-                  className="mt-3 rounded-xl border px-3 py-2.5 flex items-center justify-between"
-                  style={{ borderColor: 'rgba(59,130,246,0.3)', background: 'rgba(59,130,246,0.08)' }}
-                >
-                  <div className="flex items-center gap-2 text-sm text-white/80">
-                    <ShoppingCart className="w-4 h-4" />
-                    {items.length} servicio{items.length !== 1 ? 's' : ''} en el carrito
+                <div className="mt-2 flex items-center justify-between gap-3 rounded-[14px] border border-[#1a8cff]/25 bg-[#1a8cff]/[0.07] px-3.5 py-3">
+                  <div className="flex min-w-0 items-center gap-2 text-[13px] text-[#c9d6ea]">
+                    <ShoppingCart className="h-4 w-4 shrink-0 text-[#5aaeff]" />
+                    <span className="truncate">{items.length} servicio{items.length !== 1 ? 's' : ''} en el carrito</span>
                   </div>
-                  <span className="font-display font-bold text-white">{formatPrice(subtotal)}</span>
+                  <span className="shrink-0 font-display font-bold tabular-nums text-white">{formatPrice(subtotal)}</span>
                 </div>
 
-                <div className="mt-4 flex gap-2">
+                <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
                   <button
                     type="button"
                     onClick={() => handleClose(false)}
-                    className="flex-1 rounded-lg border border-white/15 py-2.5 text-sm font-semibold text-white/80 hover:bg-white/5 transition-colors"
+                    className={`${BTN_BASE} border border-[#283042] bg-white/[0.03] text-white hover:bg-white/[0.07]`}
                   >
                     Seguir comprando
                   </button>
                   <button
                     type="button"
                     onClick={() => { handleClose(false); navigate('/cart'); }}
-                    className="flex-1 rounded-lg py-2.5 text-sm font-semibold text-white flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 transition-colors"
+                    className={`${BTN_BASE} bg-[#2563eb] text-white hover:bg-[#1d4ed8]`}
                   >
                     Ir al carrito
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>
               </motion.div>
@@ -386,13 +409,12 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
           </AnimatePresence>
 
           {step !== 'added' && (
-            <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-center gap-1.5 text-[11px] text-white/40">
+            <div className="mt-4 flex items-center justify-center gap-1.5 border-t border-[#1c2230] pt-3 text-xs text-[#647086]">
+              <Clock className="h-3.5 w-3.5 shrink-0" />
               Entrega manual verificada · 20-30 min
             </div>
           )}
         </div>
-
-        <DialogClose />
       </DialogContent>
     </Dialog>
   );

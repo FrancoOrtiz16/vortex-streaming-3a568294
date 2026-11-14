@@ -14,9 +14,10 @@ import {
 
 const TABS_GRID_CLASS: Record<number, string> = {
   1: 'grid-cols-1',
-  2: 'grid-cols-2',
-  3: 'grid-cols-3',
-  4: 'grid-cols-4',
+  // minmax(0,1fr): una regla global de celular colapsa `.grid.grid-cols-2`.
+  2: 'grid-cols-[repeat(2,minmax(0,1fr))]',
+  3: 'grid-cols-[repeat(3,minmax(0,1fr))]',
+  4: 'grid-cols-[repeat(4,minmax(0,1fr))]',
 };
 
 interface ResellerMessageTemplatesDialogProps {
@@ -74,22 +75,24 @@ export function ResellerMessageTemplatesDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto border-white/[0.07] bg-[#0b0d14] text-white sm:rounded-3xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 font-display text-lg text-white">
-            <MessageSquareText className="h-5 w-5 text-[#60A5FA]" aria-hidden="true" />
-            Mensajes de WhatsApp
-          </DialogTitle>
-          <DialogDescription className="text-sm text-slate-400">
-            Personaliza los mensajes que reciben tus clientes. Estos cambios solo afectan a tu cuenta.
-          </DialogDescription>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader className="flex-row items-start gap-3 space-y-0">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-emerald-400/[0.12] text-emerald-400">
+            <MessageSquareText className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 space-y-1">
+            <DialogTitle>Mensajes de WhatsApp</DialogTitle>
+            <DialogDescription>
+              Personaliza los mensajes que reciben tus clientes. Solo afecta a tu cuenta.
+            </DialogDescription>
+          </div>
         </DialogHeader>
 
-        <Tabs defaultValue={types[0]} className="mt-2">
+        <Tabs defaultValue={types[0]} className="min-w-0">
           {types.length > 1 && (
-            <TabsList className={`grid w-full bg-white/[0.04] ${TABS_GRID_CLASS[types.length] ?? 'grid-cols-4'}`}>
+            <TabsList className={`mb-3 grid h-11 w-full rounded-[12px] border border-[#283042] bg-white/[0.03] p-1 ${TABS_GRID_CLASS[types.length] ?? 'grid-cols-[repeat(4,minmax(0,1fr))]'}`}>
               {types.map((type) => (
-                <TabsTrigger key={type} value={type} className="text-xs data-[state=active]:bg-[#1a5fd6]/30">
+                <TabsTrigger key={type} value={type} className="h-full min-w-0 truncate rounded-[9px] px-1.5 text-[12.5px] font-semibold text-[#98a1b3] data-[state=active]:bg-[#1a8cff]/20 data-[state=active]:text-white data-[state=active]:shadow-none">
                   {TEMPLATE_LABELS[type]}
                 </TabsTrigger>
               ))}
@@ -97,18 +100,18 @@ export function ResellerMessageTemplatesDialog({
           )}
 
           {types.map((type) => (
-            <TabsContent key={type} value={type} className="space-y-3">
-              <p className="text-xs text-slate-400">{TEMPLATE_DESCRIPTIONS[type]}</p>
+            <TabsContent key={type} value={type} className="mt-0 space-y-3">
+              <p className="text-[13px] text-[#98a1b3]">{TEMPLATE_DESCRIPTIONS[type]}</p>
 
               <textarea
                 value={drafts[type] ?? ''}
                 onChange={(event) => setDrafts((prev) => ({ ...prev, [type]: event.target.value }))}
                 rows={10}
-                className="w-full rounded-2xl border border-white/10 bg-[#0b0f18] p-3 font-mono text-xs text-white outline-none transition placeholder:text-slate-500 focus:border-[#3B82F6]"
+                className="w-full min-w-0 rounded-[12px] border border-[#283042] bg-white/[0.03] px-3.5 py-3 font-mono text-[13px] leading-relaxed text-white transition placeholder:text-[#647086] focus:border-[#1a8cff] focus:outline-none focus:ring-[3px] focus:ring-[#1a8cff]/15"
               />
 
-              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.25em] text-slate-500">
+              <div className="rounded-[14px] border border-[#283042] bg-[#0f131b] px-3.5 py-3">
+                <p className="text-[12px] font-medium text-[#98a1b3]">
                   Variables disponibles
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -116,7 +119,7 @@ export function ResellerMessageTemplatesDialog({
                     <span
                       key={placeholder.token}
                       title={placeholder.description}
-                      className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-[#60A5FA]"
+                      className="rounded-[8px] border border-[#283042] bg-white/[0.03] px-2 py-0.5 font-mono text-[11.5px] text-[#5aaeff]"
                     >
                       {placeholder.token}
                     </span>
@@ -124,26 +127,26 @@ export function ResellerMessageTemplatesDialog({
                 </div>
               </div>
 
-              <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={() => handleReset(type)}
                   disabled={savingType === type}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/10 disabled:opacity-50"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[12px] border border-[#283042] bg-white/[0.03] px-4 text-[14px] font-semibold text-white transition hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   Restaurar predeterminado
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSave(type)}
                   disabled={savingType === type}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[linear-gradient(135deg,#3B82F6,#1a5fd6)] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[#2563eb] px-5 text-[14px] font-semibold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
                 >
                   {savingType === type ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Save className="h-4 w-4" aria-hidden="true" />
                   )}
                   Guardar
                 </button>

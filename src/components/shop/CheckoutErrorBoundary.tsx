@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { AlertTriangle } from 'lucide-react';
 
 interface CheckoutErrorBoundaryProps {
   children: React.ReactNode;
@@ -39,18 +40,25 @@ export class CheckoutErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
-          <div className="max-w-md w-full glass neon-border rounded-2xl p-6 sm:p-7 text-center space-y-3">
-            <p className="text-sm font-semibold text-destructive">
-              Algo salió mal al mostrar el pago.
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Cerrá esta ventana y volvé a intentarlo. Si el problema sigue, escribinos por WhatsApp.
-            </p>
+        <div className="fixed inset-0 z-[10050] flex items-end justify-center bg-[#02040a]/75 backdrop-blur-[3px] sm:items-center sm:px-4">
+          <div className="w-full space-y-4 rounded-t-[24px] border border-[#283042] bg-[linear-gradient(180deg,#10141d_0%,#0a0d14_100%)] px-5 pb-[calc(20px+env(safe-area-inset-bottom))] pt-7 text-white shadow-[0_30px_80px_rgba(0,0,0,0.6)] sm:max-w-md sm:rounded-[22px] sm:p-6">
+            <div className="flex items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-red-500/[0.12] text-red-400">
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <p className="font-display text-[19px] font-bold leading-tight tracking-tight text-white">
+                  Algo salió mal al mostrar el pago.
+                </p>
+                <p className="text-[13.5px] leading-relaxed text-[#98a1b3]">
+                  Cierra esta ventana y vuelve a intentarlo. Si el problema sigue, escríbenos por WhatsApp.
+                </p>
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => this.setState({ hasError: false })}
-              className="px-5 py-2.5 rounded-xl bg-secondary text-secondary-foreground text-sm font-semibold hover:bg-secondary/70 transition-colors"
+              className="h-11 w-full rounded-[12px] border border-[#283042] bg-white/[0.03] px-5 text-[14px] font-semibold text-white transition hover:bg-white/[0.07]"
             >
               Reintentar
             </button>

@@ -1,4 +1,5 @@
-import { X, Loader2 } from 'lucide-react';
+import { Loader2, Receipt, Trash2, AlertCircle } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ReceiptImageViewer from './ReceiptImageViewer';
 
 interface ReceiptPreviewModalProps {
@@ -12,6 +13,9 @@ interface ReceiptPreviewModalProps {
   onDelete: () => void;
 }
 
+const BTN_BASE =
+  'inline-flex h-11 w-full items-center justify-center gap-2 rounded-[12px] px-5 text-[14px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto sm:min-w-[120px]';
+
 export function ReceiptPreviewModal({
   isOpen,
   loading,
@@ -22,67 +26,62 @@ export function ReceiptPreviewModal({
   onClose,
   onDelete,
 }: ReceiptPreviewModalProps) {
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-4xl overflow-hidden rounded-3xl border border-white/10 bg-[#030712] shadow-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-4">
-          <div>
-            <p className="text-sm font-semibold text-white">Previsualizar comprobante</p>
-            <p className="text-xs text-slate-400">{ownerLabel || 'Comprobante de pago'}</p>
+    <Dialog open={isOpen} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader className="flex-row items-center gap-3 space-y-0">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-[#1a8cff]/[0.12] text-[#5aaeff]">
+            <Receipt className="h-5 w-5" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full p-2 text-slate-300 hover:bg-white/10 transition"
-            aria-label="Cerrar previsualización"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="min-h-[260px] max-h-[calc(100vh-10rem)] overflow-auto p-5">
-          {loading ? (
-            <div className="flex min-h-[240px] items-center justify-center">
-              <Loader2 className="w-6 h-6 animate-spin text-primary" />
-            </div>
-          ) : error ? (
-            <div className="rounded-3xl border border-destructive/20 bg-destructive/10 p-6 text-center text-sm text-destructive">
-              {error}
-            </div>
-          ) : receiptUrl ? (
-            <div className="space-y-4">
+          <div className="min-w-0 space-y-0.5">
+            <DialogTitle>Comprobante</DialogTitle>
+            <DialogDescription className="truncate">{ownerLabel || 'Comprobante de pago'}</DialogDescription>
+          </div>
+        </DialogHeader>
+
+        {loading ? (
+          <div className="flex min-h-[240px] items-center justify-center rounded-[16px] border border-[#1c2230] bg-[#0f131b]">
+            <Loader2 className="h-6 w-6 animate-spin text-[#5aaeff]" />
+          </div>
+        ) : error ? (
+          <div className="flex items-start gap-2.5 rounded-[14px] border border-red-500/25 bg-red-500/[0.08] px-3.5 py-3 text-[13px] text-red-300">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span className="min-w-0 break-words">{error}</span>
+          </div>
+        ) : receiptUrl ? (
+          <>
+            <div className="flex min-w-0 items-center justify-center overflow-hidden rounded-[16px] border border-[#1c2230] bg-[#0f131b] p-2">
               <ReceiptImageViewer
                 receiptUrl={receiptUrl}
                 altText="Comprobante de pago"
-                className="w-full h-auto max-h-[70vh] object-contain"
+                className="mx-auto h-auto max-h-[60dvh] min-h-[200px] w-full rounded-[12px] object-contain"
               />
-              <div className="flex flex-col items-end gap-2">
-                <button
-                  type="button"
-                  onClick={onDelete}
-                  disabled={deleting}
-                  className="rounded-xl px-4 py-2 bg-destructive/10 border border-destructive/30 text-destructive text-sm font-semibold hover:bg-destructive/20 transition disabled:opacity-50"
-                >
-                  {deleting ? 'Eliminando...' : '🗑️ Eliminar comprobante'}
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-xl px-4 py-2 bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition"
-                >
-                  Cerrar
-                </button>
-              </div>
             </div>
-          ) : (
-            <div className="rounded-3xl border border-white/10 bg-white/5 p-6 text-center text-sm text-slate-300">
-              No se encontró ningún comprobante para esta suscripción.
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+            <DialogFooter>
+              <button
+                type="button"
+                onClick={onDelete}
+                disabled={deleting}
+                className={`${BTN_BASE} border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 sm:mr-auto`}
+              >
+                <Trash2 className="h-4 w-4" />
+                {deleting ? 'Eliminando...' : 'Eliminar comprobante'}
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className={`${BTN_BASE} bg-[#2563eb] text-white hover:bg-[#1d4ed8]`}
+              >
+                Cerrar
+              </button>
+            </DialogFooter>
+          </>
+        ) : (
+          <div className="rounded-[14px] border border-[#283042] bg-white/[0.02] px-3.5 py-6 text-center text-[13.5px] text-[#98a1b3]">
+            No se encontró ningún comprobante para esta suscripción.
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

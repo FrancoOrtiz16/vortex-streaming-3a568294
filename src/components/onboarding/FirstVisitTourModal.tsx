@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { Compass, X } from 'lucide-react';
+import { DIALOG_CLOSE_CLASS, DIALOG_CONTENT_CLASS, DIALOG_OVERLAY_CLASS } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { getCookieConsent } from '@/lib/cookieConsent';
 
@@ -44,10 +46,9 @@ const markSeen = () => {
  * existen todos los elementos que señala — si el visitante entra por otra
  * página (ej. una landing de campaña) no lo ve hasta que pase por la home.
  *
- * No usa el <Dialog> compartido (@/components/ui/dialog): esa animación de
- * entrada combina zoom + slide sobre el contenido, y un modal con tanto
- * texto puede verse deformado mientras corre esa transición en algunos
- * dispositivos. Este diálogo propio solo anima opacidad.
+ * Usa DialogPrimitive directo (no el <DialogContent> compartido) pero con
+ * las mismas clases de @/components/ui/dialog, para verse igual que el resto
+ * de ventanas: hoja inferior en celular, ventana centrada en computadora.
  */
 export function FirstVisitTourModal() {
   const { user, loading } = useAuth();
@@ -108,37 +109,42 @@ export function FirstVisitTourModal() {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => { if (!next) handleDismiss(); }}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
-        <DialogPrimitive.Content
-          className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/10 bg-[#0d0d1a] p-6 shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-200"
-        >
-          <DialogPrimitive.Title className="text-xl font-semibold text-white">
-            ¿Eres nuevo por acá? 👋
-          </DialogPrimitive.Title>
-          <DialogPrimitive.Description className="pt-2 text-sm leading-relaxed text-white/70">
-            Te enseñamos lo que necesitas saber sobre la web y cómo realizar tus compras de forma exitosa.
-          </DialogPrimitive.Description>
+        <DialogPrimitive.Overlay className={DIALOG_OVERLAY_CLASS} />
+        <DialogPrimitive.Content className={cn(DIALOG_CONTENT_CLASS, 'sm:max-w-md')}>
+          <div className="flex items-start gap-3 pr-8">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-[#1a8cff]/[0.12] text-[#5aaeff]">
+              <Compass className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <DialogPrimitive.Title className="font-display text-[19px] font-bold leading-tight tracking-tight text-white">
+                ¿Eres nuevo por acá? 👋
+              </DialogPrimitive.Title>
+              <DialogPrimitive.Description className="text-[13.5px] leading-relaxed text-[#98a1b3]">
+                Te enseñamos lo que necesitas saber sobre la web y cómo realizar tus compras de forma exitosa.
+              </DialogPrimitive.Description>
+            </div>
+          </div>
 
-          <div className="mt-5 flex flex-col gap-2">
+          <div className="flex flex-col gap-2">
             <button
               type="button"
               onClick={handleIsNew}
-              className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+              className="h-11 w-full rounded-[12px] bg-[#2563eb] px-4 text-[14px] font-semibold text-white transition hover:bg-[#1d4ed8]"
             >
               Sí, soy nuevo
             </button>
             <button
               type="button"
               onClick={handleNotNew}
-              className="w-full rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
+              className="min-h-[44px] w-full rounded-[12px] border border-[#283042] bg-white/[0.03] px-4 py-2.5 text-[14px] font-semibold text-white transition hover:bg-white/[0.07]"
             >
-              No, no soy nuevo, ya tengo mi usuario
+              No, ya tengo mi usuario
             </button>
           </div>
 
           <DialogPrimitive.Close
             aria-label="Cerrar"
-            className="absolute right-4 top-4 text-white/40 transition hover:text-white"
+            className={DIALOG_CLOSE_CLASS}
           >
             <X className="h-4 w-4" />
           </DialogPrimitive.Close>

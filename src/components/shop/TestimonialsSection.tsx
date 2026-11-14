@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Star, MessageSquarePlus, Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -203,22 +203,28 @@ export function TestimonialsSection() {
       )}
 
       <Dialog open={formOpen && !!user} onOpenChange={setFormOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Dejar mi opinión</DialogTitle>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader className="flex-row items-start gap-3 space-y-0">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-[#1a8cff]/[0.12] text-[#5aaeff]">
+              <MessageSquarePlus className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <DialogTitle>Dejar mi opinión</DialogTitle>
+              <DialogDescription>Cuéntales a otros clientes cómo te fue.</DialogDescription>
+            </div>
           </DialogHeader>
           {eligibleServices.length === 0 ? (
-            <p className="text-sm text-slate-400">
+            <p className="rounded-[12px] border border-amber-400/30 bg-amber-400/[0.07] px-3 py-2.5 text-[13px] text-amber-200">
               Solo puedes calificar servicios que hayas contratado. Aún no tienes ninguno registrado.
             </p>
           ) : (
             <div className="space-y-4">
               <div>
-                <label className="text-xs text-slate-400 mb-1.5 block">Servicio a calificar</label>
+                <label className="mb-1.5 block text-[12.5px] font-medium text-[#98a1b3]">Servicio a calificar</label>
                 <select
                   value={selectedServiceId}
                   onChange={(e) => setSelectedServiceId(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none"
+                  className="h-11 w-full min-w-0 rounded-[12px] border border-[#283042] bg-white/[0.03] px-3.5 text-[14px] text-white focus:border-[#1a8cff] focus:outline-none focus:ring-[3px] focus:ring-[#1a8cff]/15 [&>option]:bg-[#0f131b]"
                 >
                   <option value="">Selecciona un servicio...</option>
                   {eligibleServices.map((svc) => (
@@ -228,7 +234,7 @@ export function TestimonialsSection() {
               </div>
 
               <div>
-                <label className="text-xs text-slate-400 mb-1.5 block">Tu calificación</label>
+                <label className="mb-1.5 block text-[12.5px] font-medium text-[#98a1b3]">Tu calificación</label>
                 <div className="flex items-center gap-1">
                   {Array.from({ length: 5 }).map((_, i) => {
                     const value = i + 1;
@@ -240,9 +246,10 @@ export function TestimonialsSection() {
                         onMouseEnter={() => setHoverRating(value)}
                         onMouseLeave={() => setHoverRating(0)}
                         onClick={() => setRating(value)}
-                        className="p-0.5 transition-transform hover:scale-110"
+                        aria-label={`${value} de 5`}
+                        className="rounded-[8px] p-0.5 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a8cff]"
                       >
-                        <Star className={`w-7 h-7 transition-colors ${filled ? 'fill-amber-400 text-amber-400' : 'text-slate-600'}`} />
+                        <Star className={`w-7 h-7 transition-colors ${filled ? 'fill-amber-400 text-amber-400' : 'text-[#3a4357]'}`} />
                       </button>
                     );
                   })}
@@ -250,13 +257,13 @@ export function TestimonialsSection() {
               </div>
 
               <div>
-                <label className="text-xs text-slate-400 mb-1.5 block">Comentario (opcional)</label>
+                <label className="mb-1.5 block text-[12.5px] font-medium text-[#98a1b3]">Comentario (opcional)</label>
                 <textarea
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
                   rows={3}
                   placeholder="Cuéntanos tu experiencia..."
-                  className="w-full px-3 py-2.5 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none resize-none"
+                  className="w-full min-w-0 resize-none rounded-[12px] border border-[#283042] bg-white/[0.03] px-3.5 py-2.5 text-[14px] text-white placeholder:text-[#647086] focus:border-[#1a8cff] focus:outline-none focus:ring-[3px] focus:ring-[#1a8cff]/15"
                 />
               </div>
 
@@ -264,7 +271,7 @@ export function TestimonialsSection() {
                 type="button"
                 onClick={handleSubmit}
                 disabled={submitting}
-                className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition disabled:opacity-50"
+                className="h-11 w-full rounded-[12px] bg-[#2563eb] px-4 text-[14px] font-semibold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {submitting ? 'Enviando...' : 'Enviar opinión'}
               </button>

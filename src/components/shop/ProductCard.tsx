@@ -19,6 +19,10 @@ import {
   Eye,
   EyeOff,
   Pencil,
+  Check,
+  Gift,
+  Lock,
+  RefreshCw,
 } from 'lucide-react';
 import { Product } from '@/hooks/useProducts';
 import useResellerPrice from '@/hooks/useResellerPrice';
@@ -46,7 +50,6 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
-  DialogClose,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -87,6 +90,27 @@ interface BundleOfferService {
 }
 
 type FeatureBadge = { icon: typeof Users; label: string };
+
+/* Estilos comunes de las ventanas flotantes de esta tarjeta (el marco lo da
+ * DialogContent; esto es solo el contenido). */
+const DLG_BTN_BASE =
+  'inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-[12px] px-4 text-[14px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a8cff] disabled:cursor-not-allowed disabled:opacity-40 sm:flex-1';
+const DLG_BTN_PRIMARY = `${DLG_BTN_BASE} bg-[#2563eb] text-white hover:bg-[#1d4ed8] disabled:hover:bg-[#2563eb]`;
+const DLG_BTN_ACCENT = `${DLG_BTN_BASE} text-white hover:brightness-110 disabled:hover:brightness-100`;
+const DLG_BTN_SECONDARY = `${DLG_BTN_BASE} border border-[#283042] bg-white/[0.03] text-white hover:bg-white/[0.07]`;
+const DLG_ICON_TILE = 'grid h-10 w-10 shrink-0 place-items-center rounded-[12px]';
+const DLG_LOGO_TILE = 'flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[12px] border p-1.5';
+const DLG_CARD = 'rounded-[14px] border border-[#283042] bg-white/[0.02] px-3.5 py-3';
+const DLG_WARN =
+  'flex items-start gap-2 rounded-[12px] border border-amber-400/30 bg-amber-400/[0.07] px-3 py-2.5 text-[13px] leading-snug text-amber-200';
+const DLG_LABEL = 'mb-1.5 block text-[12.5px] font-medium text-[#98a1b3]';
+const DLG_INPUT =
+  'h-11 rounded-[12px] border border-[#283042] bg-white/[0.03] px-3.5 text-[14px] text-white placeholder:text-[#647086] focus:border-[#1a8cff] focus:outline-none focus:ring-[3px] focus:ring-[#1a8cff]/15 focus-visible:ring-[3px] focus-visible:ring-[#1a8cff]/15 focus-visible:ring-offset-0 md:text-[14px]';
+const DLG_SMALL_PRINT = 'flex items-center justify-center gap-1.5 text-xs text-[#647086]';
+const DLG_CHIP =
+  'inline-flex items-center gap-1 rounded-full border border-[#283042] bg-white/[0.03] px-2 py-0.5 text-[10.5px] text-[#98a1b3]';
+const DLG_SOLD_OUT_CHIP =
+  'rounded-full border border-[#283042] bg-white/[0.05] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[#98a1b3]';
 
 const normalizeText = (value: string) =>
   value
@@ -811,11 +835,11 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
               // una línea y quedaba cortada con "…".
               <>
                 <span className="min-[481px]:hidden">Tipo de cuenta</span>
-                <span className="hidden min-[481px]:inline">Elegí un tipo de cuenta</span>
+                <span className="hidden min-[481px]:inline">Elige un tipo de cuenta</span>
               </>
             )
             : hasVariants
-              ? 'Elegí una duración'
+              ? 'Elige una duración'
               : selected.plan_type
                 ? 'Duración'
                 : ' '}
@@ -963,34 +987,30 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
               }
             }}
           >
-            <DialogContent className="border-0 sm:rounded-2xl max-w-sm p-0 overflow-hidden gap-0" style={{ background: '#0d0d0f', color: '#fff' }}>
-              <div
-                className="h-[3px] w-full shrink-0"
-                style={{ background: `linear-gradient(90deg, transparent, ${serviceStyles.accent}, transparent)` }}
-              />
-
-              <div className="p-5">
-                <div className="flex items-center gap-3 min-w-0">
+            <DialogContent className="gap-0 sm:max-w-md">
+              <div>
+                <div className="flex min-w-0 items-center gap-3 pr-8">
                   {planModalStep === 'variants' && (
                     <button
                       type="button"
                       onClick={() => { setPlanModalStep('types'); setActiveAccountType(null); }}
-                      className="text-white/40 hover:text-white transition-colors shrink-0"
+                      aria-label="Volver"
+                      className="-ml-1 grid h-8 w-8 shrink-0 place-items-center rounded-[10px] text-[#98a1b3] transition-colors hover:bg-white/[0.06] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a8cff]"
                     >
-                      <ChevronLeft className="w-4 h-4" />
+                      <ChevronLeft className="h-4 w-4" />
                     </button>
                   )}
                   <div
-                    className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden border p-1.5"
+                    className={DLG_LOGO_TILE}
                     style={{ background: 'rgba(0,0,0,0.35)', borderColor: serviceStyles.border }}
                   >
-                    <img src={product.image} alt="" className="w-full h-full object-contain" />
+                    <img src={product.image} alt="" className="h-full w-full object-contain" />
                   </div>
                   <div className="min-w-0">
-                    <DialogTitle className="font-display font-bold text-white text-base leading-tight truncate">
+                    <DialogTitle className="truncate">
                       {planModalStep === 'added' ? 'Añadido al carrito' : (product.group_name || product.name)}
                     </DialogTitle>
-                    <DialogDescription className="text-xs text-white/50 truncate">
+                    <DialogDescription className="truncate">
                       {planModalStep === 'added'
                         ? 'Puedes seguir comprando o pagar ya'
                         : planModalStep === 'variants'
@@ -1001,7 +1021,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                 </div>
 
                 {planModalStep !== 'added' && (
-                  <div className="flex items-center flex-wrap gap-1 mt-3 text-[10px] font-bold uppercase tracking-wider">
+                  <ol className="mt-4 flex min-w-0 items-center gap-1.5" aria-label="Pasos">
                     {(() => {
                       const currentIndex = planModalStep === 'types' ? 0 : 1;
                       const breadcrumbSteps = [
@@ -1010,20 +1030,39 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                         { key: 'added', label: 'CONFIRMAR' },
                       ];
                       return breadcrumbSteps.map((step, i) => {
-                        const color = i < currentIndex
-                          ? '#fff'
-                          : i === currentIndex
-                            ? serviceStyles.accent
-                            : 'rgba(255,255,255,0.35)';
+                        const isDone = i < currentIndex;
+                        const isCurrent = i === currentIndex;
                         return (
-                          <span key={step.key} className="flex items-center gap-1">
-                            <span style={{ color }}>{step.label}</span>
-                            {i < breadcrumbSteps.length - 1 && <span className="text-white/20 font-normal">›</span>}
-                          </span>
+                          <li
+                            key={step.key}
+                            className={`flex items-center gap-1.5 ${i === 0 ? 'min-w-0' : 'shrink-0'}`}
+                            aria-current={isCurrent ? 'step' : undefined}
+                          >
+                            <span
+                              className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full text-[10px] font-bold tabular-nums"
+                              style={
+                                isCurrent
+                                  ? { background: serviceStyles.accent, color: '#04060b' }
+                                  : isDone
+                                    ? { background: 'rgba(255,255,255,0.12)', color: '#fff' }
+                                    : { border: '1px solid #283042', color: '#647086' }
+                              }
+                            >
+                              {isDone ? <Check className="h-2.5 w-2.5" strokeWidth={3} /> : i + 1}
+                            </span>
+                            <span
+                              className={`truncate text-[10.5px] font-bold uppercase tracking-[0.08em] ${
+                                isCurrent ? 'text-white' : isDone ? 'text-[#98a1b3]' : 'text-[#647086]'
+                              }`}
+                            >
+                              {step.label}
+                            </span>
+                            {i < breadcrumbSteps.length - 1 && <span className="h-px w-3 shrink-0 bg-[#283042] sm:w-5" />}
+                          </li>
                         );
                       });
                     })()}
-                  </div>
+                  </ol>
                 )}
 
                 <AnimatePresence mode="wait">
@@ -1047,25 +1086,20 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                             type="button"
                             onClick={() => handleSelectAccountType(type)}
                             disabled={typeOutOfStock}
-                            className="relative w-full text-left rounded-xl border p-3.5 pr-8 transition-colors hover:border-white/20 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-[rgba(255,255,255,0.1)]"
-                            style={{ borderColor: 'rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.03)' }}
+                            className="relative w-full min-w-0 rounded-[14px] border border-[#283042] bg-white/[0.02] px-3.5 py-3 pr-9 text-left transition-colors hover:border-[#3a4560] hover:bg-white/[0.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a8cff] disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:border-[#283042] disabled:hover:bg-white/[0.02]"
                           >
                             <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-display font-bold text-white text-[15px]">{type}</span>
-                                  {typeOutOfStock && (
-                                    <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide bg-slate-500/30 text-slate-300 border border-slate-400/30">
-                                      Agotado
-                                    </span>
-                                  )}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-display text-[15px] font-bold text-white">{type}</span>
+                                  {typeOutOfStock && <span className={DLG_SOLD_OUT_CHIP}>Agotado</span>}
                                 </div>
-                                <p className="text-xs text-white/50 mt-0.5 max-w-[170px]">{info.description}</p>
+                                <p className="mt-0.5 text-xs leading-snug text-[#98a1b3]">{info.description}</p>
                                 {info.badges.length > 0 && (
-                                  <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
+                                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
                                     {info.badges.map((b) => (
-                                      <span key={b.label} className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-white/60">
-                                        <b.icon className="w-2.5 h-2.5" />
+                                      <span key={b.label} className={DLG_CHIP}>
+                                        <b.icon className="h-3 w-3" />
                                         {b.label}
                                       </span>
                                     ))}
@@ -1073,17 +1107,17 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                                 )}
                               </div>
                               {!typeOutOfStock && (
-                                <div className="flex flex-col items-end shrink-0">
-                                  <span className="text-[9px] uppercase tracking-wide text-white/40">Desde</span>
-                                  <span className="font-display font-bold text-lg leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
+                                <div className="flex shrink-0 flex-col items-end tabular-nums">
+                                  <span className="text-[10px] font-semibold uppercase tracking-wide text-[#647086]">Desde</span>
+                                  <span className="font-display text-[17px] font-bold leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
                                     {formatPrice(cheapestOfType)}
                                   </span>
-                                  <span className="text-[10px] text-white/35">{bsPrice(cheapestOfType)}</span>
+                                  <span className="text-[10.5px] text-[#647086]">{bsPrice(cheapestOfType)}</span>
                                 </div>
                               )}
                             </div>
                             {!typeOutOfStock && (
-                              <ChevronRight className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/25" />
+                              <ChevronRight className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#647086]" />
                             )}
                           </button>
                         );
@@ -1112,57 +1146,52 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                             type="button"
                             onClick={() => handlePickFromModal(v)}
                             disabled={pickOutOfStock}
-                            className="relative w-full text-left rounded-xl border p-3.5 pr-9 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                            style={{
-                              borderColor: isRecommended ? serviceStyles.accent : 'rgba(255,255,255,0.1)',
-                              background: isRecommended ? `${serviceStyles.accent}1a` : 'rgba(255,255,255,0.03)',
-                            }}
+                            className={`relative w-full min-w-0 rounded-[14px] border px-3.5 py-3 pr-10 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a8cff] disabled:cursor-not-allowed disabled:opacity-55 ${
+                              isRecommended ? '' : 'border-[#283042] bg-white/[0.02] hover:border-[#3a4560] hover:bg-white/[0.05] disabled:hover:border-[#283042] disabled:hover:bg-white/[0.02]'
+                            }`}
+                            style={isRecommended ? { borderColor: serviceStyles.accent, background: `${serviceStyles.accent}14` } : undefined}
                           >
                             <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-display font-bold text-white text-[15px]">{tierLabel}</span>
-                                  {pickOutOfStock && (
-                                    <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide border bg-slate-500/20 text-slate-300 border-slate-500/30">
-                                      Agotado
-                                    </span>
-                                  )}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-display text-[15px] font-bold text-white">{tierLabel}</span>
+                                  {pickOutOfStock && <span className={DLG_SOLD_OUT_CHIP}>Agotado</span>}
                                   {v.plan_badge && (
-                                    <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wide border ${isRecommended ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'}`}>
+                                    <span className={`rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide ${isRecommended ? 'border-amber-400/30 bg-amber-400/[0.12] text-amber-300' : 'border-emerald-400/30 bg-emerald-400/[0.12] text-emerald-300'}`}>
                                       {v.plan_badge}
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-xs text-white/50 mt-1 max-w-[170px]">{info.description}</p>
+                                <p className="mt-0.5 text-xs leading-snug text-[#98a1b3]">{info.description}</p>
                                 {(info.screens > 0 || info.quality) && (
-                                  <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
+                                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
                                     {info.screens > 0 && (
-                                      <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-white/60">
-                                        <Monitor className="w-2.5 h-2.5" />
+                                      <span className={DLG_CHIP}>
+                                        <Monitor className="h-3 w-3" />
                                         {info.screens} pantalla{info.screens > 1 ? 's' : ''}
                                       </span>
                                     )}
                                     {info.quality && (
-                                      <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-white/60">
-                                        <Wifi className="w-2.5 h-2.5" />
+                                      <span className={DLG_CHIP}>
+                                        <Wifi className="h-3 w-3" />
                                         {info.quality}
                                       </span>
                                     )}
                                   </div>
                                 )}
                               </div>
-                              <div className="flex flex-col items-end shrink-0">
-                                <span className="font-display font-bold text-lg leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
+                              <div className="flex shrink-0 flex-col items-end tabular-nums">
+                                <span className="font-display text-[17px] font-bold leading-tight" style={priceGlowStyle(serviceStyles.accent)}>
                                   {formatPrice(price)}
                                 </span>
-                                <span className="text-[10px] text-white/35">{bsPrice(price)}</span>
+                                <span className="text-[10.5px] text-[#647086]">{bsPrice(price)}</span>
                               </div>
                             </div>
                             <span
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center justify-center rounded-full w-5 h-5"
-                              style={isRecommended ? { background: serviceStyles.accent } : {}}
+                              className="absolute right-3 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full"
+                              style={isRecommended ? { background: serviceStyles.accent } : undefined}
                             >
-                              <ChevronRight className={`w-3.5 h-3.5 ${isRecommended ? 'text-white' : 'text-white/25'}`} />
+                              <ChevronRight className={`h-4 w-4 ${isRecommended ? 'text-[#04060b]' : 'text-[#647086]'}`} />
                             </span>
                           </button>
                         );
@@ -1182,58 +1211,55 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                           initial={{ scale: 0.3, opacity: 0 }}
                           animate={{ scale: 1, opacity: 1 }}
                           transition={{ type: 'spring', stiffness: 260, damping: 12 }}
-                          className="w-14 h-14 rounded-full bg-emerald-500/15 flex items-center justify-center mb-3"
+                          className="mb-3 grid h-14 w-14 place-items-center rounded-full bg-emerald-400/[0.12]"
                         >
-                          <CircleCheck className="w-8 h-8 text-emerald-400" />
+                          <CircleCheck className="h-8 w-8 text-emerald-300" />
                         </motion.div>
-                        <p className="font-display font-bold text-lg text-white">Listo</p>
-                        <p className="text-xs text-white/50 mt-1 max-w-[260px]">
+                        <p className="font-display text-lg font-bold text-white">Listo</p>
+                        <p className="mt-1 max-w-[260px] text-[13px] text-[#98a1b3]">
                           Lo tendrás en tu panel 20-30 min después de verificar el pago.
                         </p>
                       </div>
 
-                      <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center gap-3">
+                      <div className={`mt-4 flex items-center gap-3 ${DLG_CARD}`}>
                         <div
-                          className="w-9 h-9 rounded-lg overflow-hidden border border-white/10 shrink-0 flex items-center justify-center p-1"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-[#283042] p-1"
                           style={{ background: 'rgba(0,0,0,0.35)' }}
                         >
-                          <img src={product.image} alt="" className="w-full h-full object-contain" />
+                          <img src={product.image} alt="" className="h-full w-full object-contain" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-white truncate">
+                          <p className="truncate text-sm font-semibold text-white">
                             {(product.group_name || product.name)} · {justAdded.accountType}
                           </p>
-                          <p className="text-xs text-white/40 truncate">{justAdded.variantLabel}</p>
+                          <p className="truncate text-xs text-[#98a1b3]">{justAdded.variantLabel}</p>
                         </div>
-                        <span className="font-display font-bold text-sm text-white shrink-0">{formatPrice(justAdded.price)}</span>
+                        <span className="shrink-0 font-display text-sm font-bold tabular-nums text-white">{formatPrice(justAdded.price)}</span>
                       </div>
 
-                      <div
-                        className="mt-3 rounded-xl border px-3 py-2.5 flex items-center justify-between"
-                        style={{ borderColor: 'rgba(59,130,246,0.3)', background: 'rgba(59,130,246,0.08)' }}
-                      >
-                        <div className="flex items-center gap-2 text-sm text-white/80">
-                          <ShoppingCart className="w-4 h-4" />
-                          {items.length} servicio{items.length !== 1 ? 's' : ''} en el carrito
+                      <div className="mt-2 flex items-center justify-between gap-3 rounded-[14px] border border-[#1a8cff]/25 bg-[#1a8cff]/[0.07] px-3.5 py-3">
+                        <div className="flex min-w-0 items-center gap-2 text-[13px] text-[#c9d6ea]">
+                          <ShoppingCart className="h-4 w-4 shrink-0 text-[#5aaeff]" />
+                          <span className="truncate">{items.length} servicio{items.length !== 1 ? 's' : ''} en el carrito</span>
                         </div>
-                        <span className="font-display font-bold text-white">{formatPrice(subtotal)}</span>
+                        <span className="shrink-0 font-display font-bold tabular-nums text-white">{formatPrice(subtotal)}</span>
                       </div>
 
-                      <div className="mt-4 flex gap-2">
+                      <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
                         <button
                           type="button"
                           onClick={() => setPlanModalOpen(false)}
-                          className="flex-1 rounded-lg border border-white/15 py-2.5 text-sm font-semibold text-white/80 hover:bg-white/5 transition-colors"
+                          className={DLG_BTN_SECONDARY}
                         >
                           Seguir comprando
                         </button>
                         <button
                           type="button"
                           onClick={() => { setPlanModalOpen(false); navigate('/cart'); }}
-                          className="flex-1 rounded-lg py-2.5 text-sm font-semibold text-white flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 transition-colors"
+                          className={DLG_BTN_PRIMARY}
                         >
                           Ir al carrito
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          <ArrowRight className="h-4 w-4" />
                         </button>
                       </div>
                     </motion.div>
@@ -1241,14 +1267,12 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                 </AnimatePresence>
 
                 {planModalStep !== 'added' && (
-                  <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-center gap-1.5 text-[11px] text-white/40">
-                    <Clock className="w-3 h-3" />
+                  <div className={`mt-4 border-t border-[#1c2230] pt-3 ${DLG_SMALL_PRINT}`}>
+                    <Clock className="h-3.5 w-3.5 shrink-0" />
                     Pago verificado a mano · entrega 20-30 min
                   </div>
                 )}
               </div>
-
-              <DialogClose />
             </DialogContent>
           </Dialog>
         )}
@@ -1285,148 +1309,139 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
             if (!open) setPendingVariant(null);
           }}
         >
-          <DialogContent className="glass border-border sm:rounded-2xl max-w-md" style={{ background: '#0d0d1a', color: '#fff' }}>
-            <DialogHeader>
-              <div className="flex items-center gap-2">
-                <AlertCircle className="w-5 h-5 text-blue-400" />
-                <DialogTitle className="font-display">Ya tienes este servicio activo</DialogTitle>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader className="flex-row items-start gap-3 space-y-0">
+              <div className={`${DLG_ICON_TILE} bg-[#1a8cff]/[0.12] text-[#5aaeff]`}>
+                <RefreshCw className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <DialogTitle>Ya tienes este servicio activo</DialogTitle>
+                <DialogDescription>
+                  Tienes un perfil activo de <strong className="font-semibold text-white">{serviceName}</strong>. ¿Quieres renovarlo o comprar uno nuevo?
+                </DialogDescription>
               </div>
             </DialogHeader>
 
-            <div className="mt-3 text-sm text-white/80">
-              Detectamos que ya tienes un perfil activo de <strong>{serviceName}</strong>. ¿Quieres renovarlo o comprar un perfil nuevo?
-            </div>
-
-            <DialogFooter>
-              <div className="flex gap-2 w-full">
-                <button
-                  onClick={handleChooseRenew}
-                  disabled={renewLoading}
-                  className="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded-md py-2 font-semibold disabled:opacity-60"
-                >
-                  {renewLoading ? 'Renovando...' : 'Renovar perfil existente'}
-                </button>
-                <button
-                  onClick={handleChooseNewPurchase}
-                  disabled={renewLoading}
-                  className="flex-1 border border-slate-400 text-slate-200 bg-transparent rounded-md py-2 font-semibold disabled:opacity-60"
-                >
-                  Compra nueva
-                </button>
-              </div>
+            <DialogFooter className="mt-1">
+              <button
+                type="button"
+                onClick={handleChooseNewPurchase}
+                disabled={renewLoading}
+                className={DLG_BTN_SECONDARY}
+              >
+                Compra nueva
+              </button>
+              <button
+                type="button"
+                onClick={handleChooseRenew}
+                disabled={renewLoading}
+                className={DLG_BTN_PRIMARY}
+              >
+                {renewLoading ? 'Renovando...' : 'Renovar perfil existente'}
+              </button>
             </DialogFooter>
-            <DialogClose />
           </DialogContent>
         </Dialog>
 
         <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-          <DialogContent className="glass border-border sm:rounded-2xl max-w-md" style={{ background: '#0d0d1a', color: '#fff' }}>
-            <DialogHeader>
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5 text-amber-400" />
-                <DialogTitle className="font-display">Confirma tu compra</DialogTitle>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader className="flex-row items-start gap-3 space-y-0">
+              <div className={`${DLG_ICON_TILE} bg-amber-400/[0.12] text-amber-300`}>
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <DialogTitle>Confirma tu compra</DialogTitle>
+                <DialogDescription>Revisa la duración antes de continuar.</DialogDescription>
               </div>
             </DialogHeader>
 
-            <div className="mt-3 text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 overflow-hidden border p-1.5"
-                    style={{ background: 'rgba(0,0,0,0.35)', borderColor: serviceStyles.border }}
-                  >
-                    <img src={selected.image} alt="" className="w-full h-full object-contain" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-semibold truncate">{selected.name}</div>
-                    <div className="text-xs text-white/50 truncate">
-                      {formatPrice(getPrice(selected.id, selected.price))} - {bsPrice(getPrice(selected.id, selected.price))}
-                    </div>
+            <div className="flex flex-col gap-2.5">
+              <div className={`flex items-center gap-3 ${DLG_CARD}`}>
+                <div
+                  className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border p-1.5"
+                  style={{ background: 'rgba(0,0,0,0.35)', borderColor: serviceStyles.border }}
+                >
+                  <img src={selected.image} alt="" className="h-full w-full object-contain" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold text-white">{selected.name}</div>
+                  <div className="truncate text-xs tabular-nums text-[#98a1b3]">
+                    {formatPrice(getPrice(selected.id, selected.price))} - {bsPrice(getPrice(selected.id, selected.price))}
                   </div>
                 </div>
-                <span style={{ background: '#f59e0b', color: '#0d0d0d' }} className="shrink-0 px-2 py-0.5 rounded-full text-xs font-medium uppercase">{getDurationDaysFromLabel(selected.plan_type)} días</span>
+                <span className="shrink-0 rounded-full border border-amber-400/30 bg-amber-400/[0.12] px-2.5 py-0.5 text-xs font-semibold uppercase tabular-nums text-amber-300">
+                  {getDurationDaysFromLabel(selected.plan_type)} días
+                </span>
               </div>
 
-              <div className="mt-3 flex items-start gap-2 p-3 rounded-lg border border-amber-400/25 bg-amber-500/10">
-                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-amber-400" />
-                <span className="text-amber-300">
-                  Estás adquiriendo {selected.name} por {getDurationDaysFromLabel(selected.plan_type)} días de servicio, no por 1 mes completo. ¿Estás de acuerdo?
+              <div className={DLG_WARN}>
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                <span>
+                  Estás comprando {selected.name} por {getDurationDaysFromLabel(selected.plan_type)} días de servicio, no por 1 mes completo. ¿Estás de acuerdo?
                 </span>
               </div>
             </div>
 
-            <DialogFooter>
-              <div className="flex gap-2 w-full">
-                <button onClick={handleConfirmContinue} className="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded-md py-2 font-semibold">Sí, continuar</button>
-                <button onClick={() => { setConfirmOpen(false); setTutorialOpen(true); }} className="flex-1 border border-slate-400 text-slate-200 bg-transparent rounded-md py-2 font-semibold">No, cambiar duración</button>
-              </div>
+            <DialogFooter className="mt-1">
+              <button type="button" onClick={() => { setConfirmOpen(false); setTutorialOpen(true); }} className={DLG_BTN_SECONDARY}>No, cambiar duración</button>
+              <button type="button" onClick={handleConfirmContinue} className={DLG_BTN_PRIMARY}>Sí, continuar</button>
             </DialogFooter>
-            <DialogClose />
           </DialogContent>
         </Dialog>
 
         <Dialog open={tutorialOpen} onOpenChange={setTutorialOpen}>
-          <DialogContent
-            className="glass border-border sm:rounded-2xl mx-auto max-w-[320px] sm:max-w-lg px-4 sm:px-6"
-            style={{ background: '#0d0d1a', color: '#fff' }}
-          >
+          <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="font-display">Cómo cambiar la duración</DialogTitle>
-              <DialogDescription className="text-sm text-primary">Sigue estos 3 pasos rápidos</DialogDescription>
+              <DialogTitle>Cómo cambiar la duración</DialogTitle>
+              <DialogDescription>Sigue estos 3 pasos rápidos.</DialogDescription>
             </DialogHeader>
 
-            <div className="mt-4 space-y-4 text-sm">
-              <div>
-                <div className="font-semibold mb-2 text-primary">Paso 1: Busca el selector en la tarjeta</div>
-                <div className="w-full max-w-xs bg-[#071029] border border-slate-700 rounded-lg p-3">
-                  <div className="flex items-center justify-between text-white">
-                    <div>15 días — {formatPrice(getPrice(selected.id, selected.price))}</div>
-                    <ChevronDown className="w-4 h-4 text-slate-400" />
+            <ol className="flex flex-col gap-3.5 text-sm">
+              <li className="flex gap-3">
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#1a8cff]/[0.14] text-xs font-bold text-[#5aaeff]">1</span>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-2 font-semibold text-white">Busca el selector en la tarjeta</div>
+                  <div className="flex items-center justify-between gap-2 rounded-[12px] border border-[#283042] bg-[#0f131b] px-3 py-2.5 text-white">
+                    <span className="truncate tabular-nums">15 días — {formatPrice(getPrice(selected.id, selected.price))}</span>
+                    <ChevronDown className="h-4 w-4 shrink-0 text-[#98a1b3]" />
                   </div>
                 </div>
-              </div>
+              </li>
 
-              <div>
-                <div className="font-semibold mb-2 text-primary">Paso 2: Selecciona 1 Mes</div>
-                <div className="w-full max-w-xs bg-[#071029] border border-slate-700 rounded-lg p-3">
-                  <div className="flex flex-col">
-                    <div className="text-slate-400 text-sm">15 días — {formatPrice(getPrice(selected.id, selected.price))}</div>
-                    <div className="mt-2 flex items-center justify-between gap-2 bg-blue-600 text-white px-2 py-1 rounded-md font-medium">
-                      <span>1 Mes — {formatPrice(getPrice(monthlyVariant?.id ?? selected.id, monthlyVariant?.price ?? selected.price))}</span>
-                      <CircleCheck className="w-4 h-4 shrink-0" />
+              <li className="flex gap-3">
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#1a8cff]/[0.14] text-xs font-bold text-[#5aaeff]">2</span>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-2 font-semibold text-white">Selecciona 1 Mes</div>
+                  <div className="flex flex-col gap-1.5 rounded-[12px] border border-[#283042] bg-[#0f131b] p-2">
+                    <div className="truncate px-1.5 py-1 text-[13px] tabular-nums text-[#98a1b3]">15 días — {formatPrice(getPrice(selected.id, selected.price))}</div>
+                    <div className="flex items-center justify-between gap-2 rounded-[9px] bg-[#2563eb] px-2.5 py-1.5 font-medium text-white">
+                      <span className="truncate tabular-nums">1 Mes — {formatPrice(getPrice(monthlyVariant?.id ?? selected.id, monthlyVariant?.price ?? selected.price))}</span>
+                      <CircleCheck className="h-4 w-4 shrink-0" />
                     </div>
                   </div>
                 </div>
-              </div>
+              </li>
 
-              <div>
-                <div className="font-semibold mb-2 text-primary">Paso 3: Añade al carrito</div>
-                <div className="w-full max-w-xs">
-                  <button className="w-full flex items-center justify-center gap-2 bg-emerald-600 text-white py-2 rounded-md font-semibold">
-                    <ShoppingCart className="w-4 h-4" />
+              <li className="flex gap-3">
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#1a8cff]/[0.14] text-xs font-bold text-[#5aaeff]">3</span>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-2 font-semibold text-white">Añade al carrito</div>
+                  <button type="button" tabIndex={-1} className="pointer-events-none flex h-10 w-full items-center justify-center gap-2 rounded-[12px] bg-emerald-600 font-semibold text-white">
+                    <ShoppingCart className="h-4 w-4" />
                     Añadir al carrito
                   </button>
                 </div>
-              </div>
-            </div>
+              </li>
+            </ol>
 
-            <div className="mt-5 flex justify-end">
-              <button onClick={() => setTutorialOpen(false)} className="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white font-semibold">Entendido</button>
-            </div>
-            <DialogClose />
+            <DialogFooter className="mt-1">
+              <button type="button" onClick={() => setTutorialOpen(false)} className={DLG_BTN_PRIMARY}>Entendido</button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
         <Dialog open={!!emailPromptVariant} onOpenChange={(open) => { if (!open) handleCancelEmailPrompt(); }}>
-          <DialogContent
-            className="border-0 sm:rounded-2xl max-w-sm p-0 overflow-hidden gap-0 flex flex-col max-h-[85vh]"
-            style={{ background: '#0d0d0f', color: '#fff' }}
-          >
-            <div
-              className="h-[3px] w-full shrink-0"
-              style={{ background: `linear-gradient(90deg, transparent, ${emailPromptAccent}, transparent)` }}
-            />
-
+          <DialogContent className="sm:max-w-md">
             {(() => {
               const needsPassword = emailPromptVariant ? variantNeedsPassword(emailPromptVariant) : false;
               const comboRequiredServices = emailPromptVariant
@@ -1434,98 +1449,120 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                 : [];
               const dataLabel = needsPassword ? 'correo y contraseña' : 'correo';
 
+              const logoTile = emailPromptVariant?.image ? (
+                <div
+                  className={DLG_LOGO_TILE}
+                  style={{ background: 'rgba(0,0,0,0.35)', borderColor: `${emailPromptAccent}55` }}
+                >
+                  <img src={emailPromptVariant.image} alt="" className="h-full w-full object-contain" />
+                </div>
+              ) : null;
+
+              const productRow = emailPromptVariant && (
+                <div className={`flex items-center justify-between gap-3 ${DLG_CARD}`}>
+                  <span className="min-w-0 truncate text-[13px] text-[#98a1b3]">{emailPromptVariant.name}</span>
+                  <span className="shrink-0 font-display text-sm font-bold tabular-nums text-white">
+                    {formatPrice(getPrice(emailPromptVariant.id, emailPromptVariant.price))}
+                  </span>
+                </div>
+              );
+
+              const warning = (
+                <div className={DLG_WARN}>
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                  <span>Verifica bien tu {dataLabel}: la cuenta se configura directo con estos datos y no se puede revertir.</span>
+                </div>
+              );
+
+              const deliveryNote = (
+                <div className={DLG_SMALL_PRINT}>
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  Entrega manual verificada · 20-30 min
+                </div>
+              );
+
               if (emailPromptStep === 'confirm') {
                 return (
                   <>
-                    <div className="px-5 pt-5 pb-3 shrink-0">
-                      <DialogTitle className="font-display font-bold text-white text-base leading-tight">
-                        Confirmá tus datos
-                      </DialogTitle>
-                      <DialogDescription className="text-xs text-white/50 mt-1">
-                        Revisá que estén bien escritos antes de continuar — no se puede corregir después de agregarlo.
-                      </DialogDescription>
-                    </div>
+                    <DialogHeader className="flex-row items-start gap-3 space-y-0">
+                      {logoTile}
+                      <div className="min-w-0 space-y-1">
+                        <DialogTitle>Confirma tus datos</DialogTitle>
+                        <DialogDescription>
+                          Revisa que estén bien escritos: no se pueden corregir después de agregarlo.
+                        </DialogDescription>
+                      </div>
+                    </DialogHeader>
 
-                    <div className="px-5 pb-5 overflow-y-auto flex-1 min-h-0 flex flex-col gap-3">
-                      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex flex-col gap-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-white/50">Correo</span>
-                          <span className="text-sm text-white font-medium break-all text-right">{emailPromptInput.trim()}</span>
+                    <div className="flex min-w-0 flex-col gap-2.5">
+                      <div className={`flex flex-col gap-2.5 ${DLG_CARD}`}>
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="shrink-0 pt-px text-xs text-[#647086]">Correo</span>
+                          <span className="min-w-0 break-all text-right text-sm font-medium text-white">{emailPromptInput.trim()}</span>
                         </div>
                         {needsPassword && (
-                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
-                            <span className="text-[11px] text-white/50">Contraseña</span>
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-sm text-white font-medium break-all text-right">
+                          <div className="flex items-center justify-between gap-3 border-t border-[#1c2230] pt-2.5">
+                            <span className="shrink-0 text-xs text-[#647086]">Contraseña</span>
+                            <div className="flex min-w-0 items-center gap-1">
+                              <span className="min-w-0 break-all text-right text-sm font-medium text-white">
                                 {passwordPromptVisible ? passwordPromptInput.trim() : '•'.repeat(Math.max(passwordPromptInput.trim().length, 6))}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => setPasswordPromptVisible((v) => !v)}
-                                className="text-white/40 hover:text-white transition-colors shrink-0"
+                                className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] text-[#98a1b3] transition-colors hover:bg-white/[0.06] hover:text-white"
                                 aria-label={passwordPromptVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                               >
-                                {passwordPromptVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                {passwordPromptVisible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                               </button>
                             </div>
                           </div>
                         )}
                       </div>
 
-                      <p className="text-[11px] text-amber-300/80">
-                        Verificá bien tu {dataLabel}: la cuenta se configura directo con estos datos y no se puede revertir.
-                      </p>
+                      {warning}
+                      {productRow}
+                    </div>
 
-                      {emailPromptVariant && (
-                        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between">
-                          <span className="text-xs text-white/60">{emailPromptVariant.name}</span>
-                          <span className="font-display font-bold text-sm text-white">
-                            {formatPrice(getPrice(emailPromptVariant.id, emailPromptVariant.price))}
-                          </span>
-                        </div>
-                      )}
-
+                    <DialogFooter className="mt-1">
+                      <button type="button" onClick={handleEditEmailPrompt} className={DLG_BTN_SECONDARY}>
+                        <Pencil className="h-3.5 w-3.5" /> Editar
+                      </button>
                       <button
                         type="button"
                         onClick={handleConfirmEmailPrompt}
-                        className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity hover:opacity-90"
+                        className={DLG_BTN_ACCENT}
                         style={{ background: emailPromptAccent }}
                       >
                         Confirmar y agregar
                       </button>
-                      <button
-                        type="button"
-                        onClick={handleEditEmailPrompt}
-                        className="w-full py-1.5 rounded-lg text-xs font-medium text-white/50 hover:text-white transition-colors inline-flex items-center justify-center gap-1.5"
-                      >
-                        <Pencil className="w-3 h-3" /> Editar
-                      </button>
+                    </DialogFooter>
 
-                      <div className="mt-1 pt-3 border-t border-white/10 flex items-center justify-center gap-1.5 text-[11px] text-white/40">
-                        Entrega manual verificada · 20-30 min
-                      </div>
-                    </div>
+                    {deliveryNote}
                   </>
                 );
               }
 
               return (
                 <>
-                  <div className="px-5 pt-5 pb-3 shrink-0">
-                    <DialogTitle className="font-display font-bold text-white text-base leading-tight">
-                      {needsPassword ? '¿Qué correo y contraseña vas a usar?' : '¿Qué correo vas a usar?'}
-                    </DialogTitle>
-                    <DialogDescription className="text-xs text-white/50 mt-1">
-                      {((emailPromptVariant?.category as string) === 'Combos' && comboRequiredServices.length > 0
-                        ? `${comboRequiredServices.join(' y ')} necesita tu ${dataLabel} para configurarlo dentro de este combo`
-                        : `${emailPromptVariant?.name ?? 'Este producto'} necesita tu ${dataLabel} para configurarlo`)}{' '}
-                      — ya sea porque se registra a tu nombre o porque se envía una invitación a esa dirección.
-                    </DialogDescription>
-                  </div>
+                  <DialogHeader className="flex-row items-start gap-3 space-y-0">
+                    {logoTile}
+                    <div className="min-w-0 space-y-1">
+                      <DialogTitle>
+                        {needsPassword ? '¿Qué correo y contraseña vas a usar?' : '¿Qué correo vas a usar?'}
+                      </DialogTitle>
+                      <DialogDescription>
+                        {((emailPromptVariant?.category as string) === 'Combos' && comboRequiredServices.length > 0
+                          ? `${comboRequiredServices.join(' y ')} necesita tu ${dataLabel} para configurarlo dentro de este combo`
+                          : `${emailPromptVariant?.name ?? 'Este producto'} necesita tu ${dataLabel} para configurarlo`)}
+                        : se registra a tu nombre o se envía una invitación a esa dirección.
+                      </DialogDescription>
+                    </div>
+                  </DialogHeader>
 
-                  <div className="px-5 pb-5 overflow-y-auto flex-1 min-h-0 flex flex-col gap-3">
+                  <div className="flex min-w-0 flex-col gap-3">
                     <div>
-                      <Label htmlFor="account-email-prompt" className="text-xs text-muted-foreground mb-1.5 block">
+                      <Label htmlFor="account-email-prompt" className={DLG_LABEL}>
                         Correo electrónico
                       </Label>
                       <Input
@@ -1536,12 +1573,13 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                         onChange={(e) => setEmailPromptInput(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter') handleContinueEmailPrompt(); }}
                         placeholder="tucorreo@ejemplo.com"
+                        className={DLG_INPUT}
                       />
                     </div>
 
                     {needsPassword && (
                       <div>
-                        <Label htmlFor="account-password-prompt" className="text-xs text-muted-foreground mb-1.5 block">
+                        <Label htmlFor="account-password-prompt" className={DLG_LABEL}>
                           Contraseña
                         </Label>
                         <div className="relative">
@@ -1552,170 +1590,168 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
                             onChange={(e) => setPasswordPromptInput(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter') handleContinueEmailPrompt(); }}
                             placeholder="Tu contraseña"
-                            className="pr-9"
+                            className={`${DLG_INPUT} pr-11`}
                           />
                           <button
                             type="button"
                             onClick={() => setPasswordPromptVisible((v) => !v)}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/40 hover:text-white transition-colors"
+                            className="absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-[9px] text-[#98a1b3] transition-colors hover:bg-white/[0.06] hover:text-white"
                             aria-label={passwordPromptVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                           >
-                            {passwordPromptVisible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            {passwordPromptVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                           </button>
                         </div>
-                        <p className="text-[10px] text-white/40 mt-1">Se guarda cifrada, nunca en texto plano.</p>
+                        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-[#647086]">
+                          <Lock className="h-3 w-3 shrink-0" />
+                          Se guarda cifrada, nunca en texto plano.
+                        </p>
                       </div>
                     )}
 
-                    <p className="text-[11px] text-amber-300/80">
-                      Verificá bien tu {dataLabel}: la cuenta se configura directo con estos datos y no se puede revertir.
-                    </p>
+                    {warning}
+                    {productRow}
+                  </div>
 
-                    {emailPromptVariant && (
-                      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between">
-                        <span className="text-xs text-white/60">{emailPromptVariant.name}</span>
-                        <span className="font-display font-bold text-sm text-white">
-                          {formatPrice(getPrice(emailPromptVariant.id, emailPromptVariant.price))}
-                        </span>
-                      </div>
-                    )}
-
+                  <DialogFooter className="mt-1">
+                    <button type="button" onClick={handleCancelEmailPrompt} className={DLG_BTN_SECONDARY}>
+                      Cancelar
+                    </button>
                     <button
                       type="button"
                       onClick={handleContinueEmailPrompt}
-                      className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity hover:opacity-90"
+                      className={DLG_BTN_ACCENT}
                       style={{ background: emailPromptAccent }}
                     >
                       Continuar
                     </button>
-                    <button
-                      type="button"
-                      onClick={handleCancelEmailPrompt}
-                      className="w-full py-1.5 rounded-lg text-xs font-medium text-white/50 hover:text-white transition-colors"
-                    >
-                      Cancelar
-                    </button>
+                  </DialogFooter>
 
-                    <div className="mt-1 pt-3 border-t border-white/10 flex items-center justify-center gap-1.5 text-[11px] text-white/40">
-                      Entrega manual verificada · 20-30 min
-                    </div>
-                  </div>
+                  {deliveryNote}
                 </>
               );
             })()}
-
-            <DialogClose />
           </DialogContent>
         </Dialog>
 
         <Dialog open={!!renewalConsentVariant} onOpenChange={(open) => { if (!open) handleCancelRenewalConsent(); }}>
-          <DialogContent className="glass border-border sm:rounded-2xl max-w-md" style={{ background: '#0d0d1a', color: '#fff' }}>
-            <DialogHeader>
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5 text-amber-400" />
-                <DialogTitle className="font-display">Este servicio no se puede renovar</DialogTitle>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader className="flex-row items-start gap-3 space-y-0">
+              <div className={`${DLG_ICON_TILE} bg-amber-400/[0.12] text-amber-300`}>
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <DialogTitle>Este servicio no se puede renovar</DialogTitle>
+                <DialogDescription>
+                  <strong className="font-semibold text-white">{renewalConsentVariant?.name}</strong> se garantiza solo durante el
+                  tiempo que contrates. Cuando termine la suscripción, no podrá renovarse.
+                </DialogDescription>
               </div>
             </DialogHeader>
 
-            <div className="mt-3 text-sm text-white/80">
-              <p>
-                <strong>{renewalConsentVariant?.name}</strong> se garantiza únicamente durante el tiempo que
-                contrates. Cuando finalice la suscripción, el servicio no podrá renovarse.
-              </p>
+            <label
+              className={`flex w-full cursor-pointer items-start gap-3 rounded-[12px] border px-3.5 py-3 transition-colors ${
+                renewalConsentChecked
+                  ? 'border-amber-400/40 bg-amber-400/[0.08]'
+                  : 'border-[#283042] bg-white/[0.02] hover:bg-white/[0.04]'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={renewalConsentChecked}
+                onChange={(e) => setRenewalConsentChecked(e.target.checked)}
+                className="mt-px h-[18px] w-[18px] shrink-0 cursor-pointer rounded accent-amber-400"
+              />
+              <span className="text-[13px] leading-snug text-white/90">
+                Entiendo y acepto que este servicio no se puede renovar al terminar el período contratado.
+              </span>
+            </label>
 
-              <label className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-400/25 bg-amber-500/10 p-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={renewalConsentChecked}
-                  onChange={(e) => setRenewalConsentChecked(e.target.checked)}
-                  className="mt-0.5 rounded border-border shrink-0"
-                />
-                <span className="text-xs text-amber-100">
-                  Entiendo y acepto que este servicio no se puede renovar al finalizar el período contratado.
-                </span>
-              </label>
-            </div>
-
-            <DialogFooter>
-              <div className="flex gap-2 w-full">
-                <button
-                  onClick={handleConfirmRenewalConsent}
-                  disabled={!renewalConsentChecked}
-                  className="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded-md py-2 font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
-                >
-                  Continuar con la compra
-                </button>
-                <button
-                  onClick={handleCancelRenewalConsent}
-                  className="flex-1 border border-slate-400 text-slate-200 bg-transparent rounded-md py-2 font-semibold"
-                >
-                  Cancelar
-                </button>
-              </div>
+            <DialogFooter className="mt-1">
+              <button
+                type="button"
+                onClick={handleCancelRenewalConsent}
+                className={DLG_BTN_SECONDARY}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRenewalConsent}
+                disabled={!renewalConsentChecked}
+                className={DLG_BTN_PRIMARY}
+              >
+                Continuar con la compra
+              </button>
             </DialogFooter>
-            <DialogClose />
           </DialogContent>
         </Dialog>
 
         {/* Oferta de complemento: "si llevás X, añadí Y con % off" */}
         <Dialog open={!!bundleOffer} onOpenChange={(open) => { if (!open) setBundleOffer(null); }}>
-          <DialogContent className="max-w-sm bg-slate-900/95 border border-blue-500/40 backdrop-blur-xl">
-            <DialogHeader>
-              <DialogTitle className="text-blue-300">
-                {bundleOffer
-                  ? formatOfferHeadline(
-                      bundleOffer.promo.headline || 'Oferta especial para tu compra',
-                      getBundleDiscountPercentage(bundleOffer.promo, isReseller),
-                    )
-                  : 'Oferta especial para tu compra'}
-              </DialogTitle>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader className="flex-row items-start gap-3 space-y-0">
+              <div className={`${DLG_ICON_TILE} bg-emerald-400/[0.12] text-emerald-300`}>
+                <Gift className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <DialogTitle>
+                  {bundleOffer
+                    ? formatOfferHeadline(
+                        bundleOffer.promo.headline || 'Oferta especial para tu compra',
+                        getBundleDiscountPercentage(bundleOffer.promo, isReseller),
+                      )
+                    : 'Oferta especial para tu compra'}
+                </DialogTitle>
+                {bundleOffer && (
+                  <DialogDescription>
+                    Añádelo ahora con <span className="font-semibold text-emerald-300">{getBundleDiscountPercentage(bundleOffer.promo, isReseller)}% de descuento</span>.
+                    Válido una sola vez en esta compra.
+                  </DialogDescription>
+                )}
+              </div>
             </DialogHeader>
 
             {bundleOffer && (
-              <div className="space-y-4">
-                <div className="flex items-center gap-3">
+              <>
+                <div className={`flex items-center gap-3 ${DLG_CARD}`}>
                   {bundleOffer.service.image_url && (
                     <img
                       src={bundleOffer.service.image_url}
                       alt={bundleOffer.service.name}
                       loading="lazy"
-                      className="h-14 w-14 rounded-lg object-contain bg-slate-800/60 p-1"
+                      className="h-11 w-11 shrink-0 rounded-[10px] border border-[#283042] bg-black/35 object-contain p-1"
                     />
                   )}
-                  <div className="min-w-0">
-                    <p className="font-semibold text-slate-100 truncate">{bundleOffer.service.name}</p>
-                    <p className="text-sm text-slate-400">
-                      <span className="line-through mr-2">{formatPrice(bundleBasePrice(bundleOffer.service))}</span>
-                      <span className="text-emerald-400 font-bold">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-white">{bundleOffer.service.name}</p>
+                    <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
+                      <span className="text-[13px] text-[#647086] line-through">{formatPrice(bundleBasePrice(bundleOffer.service))}</span>
+                      <span className="font-display font-bold text-emerald-300">
                         {formatPrice(applyBundleDiscount(bundleBasePrice(bundleOffer.service), getBundleDiscountPercentage(bundleOffer.promo, isReseller)))}
                       </span>
                     </p>
                   </div>
                 </div>
 
-                <p className="text-sm text-slate-300">
-                  Añadilo ahora con <span className="font-bold text-emerald-400">{getBundleDiscountPercentage(bundleOffer.promo, isReseller)}% de descuento</span>.
-                  Válido una sola vez en esta compra.
-                </p>
-
-                <div className="flex gap-2">
+                <DialogFooter className="mt-1">
                   <button
-                    onClick={handleAcceptBundleOffer}
-                    disabled={bundleAdding}
-                    className="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded-md py-2 font-semibold disabled:opacity-50 transition-opacity"
-                  >
-                    {bundleAdding ? 'Añadiendo...' : 'Añadir con descuento'}
-                  </button>
-                  <button
+                    type="button"
                     onClick={() => setBundleOffer(null)}
-                    className="flex-1 border border-slate-500 text-slate-200 bg-transparent rounded-md py-2 font-semibold"
+                    className={DLG_BTN_SECONDARY}
                   >
                     No, gracias
                   </button>
-                </div>
-              </div>
+                  <button
+                    type="button"
+                    onClick={handleAcceptBundleOffer}
+                    disabled={bundleAdding}
+                    className={DLG_BTN_PRIMARY}
+                  >
+                    {bundleAdding ? 'Añadiendo...' : 'Añadir con descuento'}
+                  </button>
+                </DialogFooter>
+              </>
             )}
-            <DialogClose />
           </DialogContent>
         </Dialog>
 

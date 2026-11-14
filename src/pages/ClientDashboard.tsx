@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, ElementType } from 're
 import { useSEO } from '@/hooks/useSEO';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Clock, CheckCircle, RefreshCw, Eye, EyeOff, Loader2, AlertCircle, ChevronDown, Gift, Check, LogOut, ShoppingBag, Tv } from 'lucide-react';
+import { Clock, CheckCircle, RefreshCw, Eye, EyeOff, Loader2, AlertCircle, ChevronDown, Gift, Check, LogOut, ShoppingBag, Tv, Copy, Key } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CredentialService from '@/components/services/CredentialService';
@@ -101,37 +101,43 @@ const ComboCredentialButton: React.FC<{ item: ComboItemCredential }> = ({ item }
         🔑 Ver
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="glass border border-primary/20 sm:rounded-2xl max-w-sm backdrop-blur-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-white text-base">
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader className="flex-row items-center gap-3 space-y-0">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-[#1a8cff]/[0.12] text-[#5aaeff]">
+              <Key className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <DialogTitle className="min-w-0 break-words">
               {item.service_name}
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-3 mt-2">
+          <div className="min-w-0 overflow-hidden rounded-[14px] border border-[#283042] bg-[#0f131b]">
             {[
-              { label: 'USUARIO/CORREO', value: item.credential_email, isPass: false },
-              { label: 'CONTRASEÑA', value: item.credential_password, isPass: true, show: showPassword, toggle: () => setShowPassword(v => !v) },
-              { label: 'PERFIL', value: item.profile_name, isPass: false },
+              { label: 'Usuario/Correo', value: item.credential_email, isPass: false },
+              { label: 'Contraseña', value: item.credential_password, isPass: true, show: showPassword, toggle: () => setShowPassword(v => !v) },
+              { label: 'Perfil', value: item.profile_name, isPass: false },
               { label: 'PIN', value: item.profile_pin, isPass: true, show: showPin, toggle: () => setShowPin(v => !v) },
             ].map(({ label, value, isPass, show, toggle }) => (
               value ? (
-                <div key={label} className="space-y-1">
-                  <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">{label}</p>
-                  <div className="flex items-center gap-2">
+                <div key={label} className="border-b border-[#1c2230] px-3.5 py-3 last:border-b-0">
+                  <p className="text-[12px] font-medium text-[#98a1b3]">{label}</p>
+                  <div className="mt-1 flex min-w-0 items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => { if (value) { navigator.clipboard.writeText(value); toast.success('¡Copiado!'); } }}
-                      className="flex-1 px-3 py-2.5 rounded-xl text-sm font-mono text-left
-                          bg-slate-950/80 hover:bg-slate-950 text-white hover:text-cyan-300
-                          transition-colors cursor-pointer"
+                      title="Toca para copiar"
+                      className="group flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] border border-[#283042] bg-white/[0.03] px-3 text-left font-mono text-[14px] text-white transition-colors hover:bg-white/[0.07]"
                     >
-                      {isPass && !show ? '•'.repeat(Math.min(value.length, 16)) : value}
+                      <span className="min-w-0 flex-1 truncate">
+                        {isPass && !show ? '•'.repeat(Math.min(value.length, 16)) : value}
+                      </span>
+                      <Copy className="h-4 w-4 shrink-0 text-[#647086] transition-colors group-hover:text-white" aria-hidden="true" />
                     </button>
                     {isPass && (
                       <button
                         type="button"
                         onClick={toggle}
-                        className="p-2 rounded-xl hover:bg-slate-950/80 text-muted-foreground hover:text-primary transition-colors"
+                        aria-label={show ? 'Ocultar' : 'Mostrar'}
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-[#283042] bg-white/[0.03] text-[#98a1b3] transition-colors hover:bg-white/[0.08] hover:text-white"
                       >
                         {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>

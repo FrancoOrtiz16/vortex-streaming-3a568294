@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { Trash2, Copy, CheckCircle2, Search, MoreVertical, X, ListChecks } from 'lucide-react';
+import { Trash2, Copy, CheckCircle2, Search, MoreVertical, X, ListChecks, KeyRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
@@ -914,60 +914,71 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
           setPasswordError('');
         }
       }}>
-        <DialogContent className="glass border-border sm:rounded-2xl max-w-md">
-          <DialogHeader>
-            <DialogTitle className="font-display text-lg">Cambiar contraseña</DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground">{pwdModalUser?.email ?? ''}</DialogDescription>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader className="flex-row items-center gap-3 space-y-0">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-[#1a8cff]/[0.12] text-[#5aaeff]">
+              <KeyRound className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <DialogTitle>Cambiar contraseña</DialogTitle>
+              <DialogDescription className="truncate">{pwdModalUser?.email ?? ''}</DialogDescription>
+            </div>
           </DialogHeader>
 
-          <div className="space-y-4 mt-4">
-            <div>
-              <label className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Nueva contraseña</label>
+          <div className="min-w-0 space-y-3.5">
+            <div className="space-y-1.5">
+              <label htmlFor="dlg-pwd-new" className="block text-[11.5px] font-medium text-[#98a1b3]">Nueva contraseña</label>
               <input
+                id="dlg-pwd-new"
                 type="password"
                 minLength={8}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="mt-2 w-full rounded-xl bg-secondary/60 border border-border px-3 py-2 text-sm"
-                placeholder="Nueva contraseña"
+                className="h-11 w-full rounded-[12px] border border-[#283042] bg-white/[0.03] px-3.5 text-[14px] text-white placeholder:text-[#647086] focus:border-[#1a8cff] focus:outline-none focus:ring-[3px] focus:ring-[#1a8cff]/15"
+                placeholder="Mínimo 8 caracteres"
                 aria-label="Nueva contraseña"
               />
             </div>
 
-            <div>
-              <label className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Confirmar contraseña</label>
+            <div className="space-y-1.5">
+              <label htmlFor="dlg-pwd-confirm" className="block text-[11.5px] font-medium text-[#98a1b3]">Confirmar contraseña</label>
               <input
+                id="dlg-pwd-confirm"
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="mt-2 w-full rounded-xl bg-secondary/60 border border-border px-3 py-2 text-sm"
-                placeholder="Confirmar contraseña"
+                className="h-11 w-full rounded-[12px] border border-[#283042] bg-white/[0.03] px-3.5 text-[14px] text-white placeholder:text-[#647086] focus:border-[#1a8cff] focus:outline-none focus:ring-[3px] focus:ring-[#1a8cff]/15"
+                placeholder="Repite la contraseña"
                 aria-label="Confirmar contraseña"
               />
             </div>
 
-            {passwordError && <p className="text-sm text-red-400">{passwordError}</p>}
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPwdModalOpen(false);
-                }}
-                className="admin-btn bg-transparent"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleSavePassword}
-                disabled={savingPassword}
-                className="admin-btn"
-              >
-                Guardar
-              </button>
-            </div>
+            {passwordError && (
+              <p className="rounded-[12px] border border-red-500/25 bg-red-500/[0.08] px-3.5 py-2.5 text-[13px] text-red-300">
+                {passwordError}
+              </p>
+            )}
           </div>
+
+          <DialogFooter className="pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setPwdModalOpen(false);
+              }}
+              className="inline-flex h-11 w-full items-center justify-center rounded-[12px] border border-[#283042] bg-white/[0.03] px-5 text-[14px] font-semibold text-white transition hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto sm:min-w-[120px]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleSavePassword}
+              disabled={savingPassword}
+              className="inline-flex h-11 w-full items-center justify-center rounded-[12px] bg-[#2563eb] px-5 text-[14px] font-semibold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto sm:min-w-[120px]"
+            >
+              Guardar
+            </button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, ArrowRightLeft } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { ServiceRowData } from '@/types/serviceRowData';
@@ -175,66 +175,75 @@ export function TransferSubscriptionModal({
 
   if (!subscription) return null;
 
+  const btnBase =
+    'inline-flex h-11 w-full items-center justify-center gap-2 rounded-[12px] px-5 text-[14px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto sm:min-w-[120px]';
+
   return (
     <Dialog open={isOpen} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent className="glass border-border sm:rounded-2xl max-w-md">
-        <DialogHeader>
-          <DialogTitle className="font-display text-lg flex items-center gap-2">
-            <ArrowRightLeft className="h-4 w-4" />
-            Transferir suscripción
-          </DialogTitle>
-          <DialogDescription className="text-sm text-muted-foreground">
-            {subscription.service_name} — actualmente de {subscription.client_label}
-          </DialogDescription>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader className="flex-row items-center gap-3 space-y-0">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-[#1a8cff]/[0.12] text-[#5aaeff]">
+            <ArrowRightLeft className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 space-y-0.5">
+            <DialogTitle>Transferir suscripción</DialogTitle>
+            <DialogDescription>Pásala a otra cuenta registrada.</DialogDescription>
+          </div>
         </DialogHeader>
 
-        <div className="space-y-4 mt-2">
-          <div>
-            <label className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-              Correo del usuario destino
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-2 w-full rounded-xl bg-secondary/60 border border-border px-3 py-2 text-sm"
-              placeholder="usuario@correo.com"
-              aria-label="Correo del usuario destino"
-              autoFocus
-            />
-            {emailMessage && (
-              <p className={`mt-2 text-xs ${
-                emailStatus === 'found'
-                  ? 'text-emerald-400'
-                  : emailStatus === 'searching'
-                    ? 'text-slate-400'
-                    : 'text-red-400'
-              }`}>
-                {emailStatus === 'searching' && <Loader2 className="inline h-3 w-3 mr-1 animate-spin" />}
-                {emailMessage}
-              </p>
-            )}
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="admin-btn bg-transparent"
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={handleTransfer}
-              disabled={emailStatus !== 'found' || transferring}
-              className="admin-btn inline-flex items-center gap-2"
-            >
-              {transferring ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />}
-              {transferring ? 'Transfiriendo...' : 'Transferir'}
-            </button>
-          </div>
+        <div className="min-w-0 rounded-[14px] border border-[#283042] bg-white/[0.02] px-3.5 py-3">
+          <p className="truncate text-[14px] font-semibold text-white">{subscription.service_name}</p>
+          <p className="mt-0.5 truncate text-[12.5px] text-[#98a1b3]">
+            Dueño actual: <span className="text-white/85">{subscription.client_label}</span>
+          </p>
         </div>
+
+        <div className="min-w-0 space-y-1.5">
+          <label htmlFor="dlg-transfer-email" className="block text-[11.5px] font-medium text-[#98a1b3]">
+            Correo del usuario destino
+          </label>
+          <input
+            id="dlg-transfer-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="h-11 w-full rounded-[12px] border border-[#283042] bg-white/[0.03] px-3.5 text-[14px] text-white placeholder:text-[#647086] focus:border-[#1a8cff] focus:outline-none focus:ring-[3px] focus:ring-[#1a8cff]/15"
+            placeholder="usuario@correo.com"
+            aria-label="Correo del usuario destino"
+            autoFocus
+          />
+          {emailMessage && (
+            <p className={`flex min-w-0 items-center gap-1.5 text-[12px] ${
+              emailStatus === 'found'
+                ? 'text-emerald-400'
+                : emailStatus === 'searching'
+                  ? 'text-[#98a1b3]'
+                  : 'text-red-400'
+            }`}>
+              {emailStatus === 'searching' && <Loader2 className="h-3 w-3 shrink-0 animate-spin" />}
+              <span className="min-w-0 break-words">{emailMessage}</span>
+            </p>
+          )}
+        </div>
+
+        <DialogFooter className="pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className={`${btnBase} border border-[#283042] bg-white/[0.03] text-white hover:bg-white/[0.07]`}
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={handleTransfer}
+            disabled={emailStatus !== 'found' || transferring}
+            className={`${btnBase} bg-[#2563eb] text-white hover:bg-[#1d4ed8]`}
+          >
+            {transferring ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />}
+            {transferring ? 'Transfiriendo...' : 'Transferir'}
+          </button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

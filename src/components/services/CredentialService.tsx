@@ -242,28 +242,33 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
         {triggerButton}
       </DialogTrigger>
 
-      <DialogContent className="glass border border-primary/20 sm:rounded-2xl max-w-lg backdrop-blur-2xl shadow-2xl shadow-primary/10">
-        <DialogHeader>
-          <DialogTitle className="font-display text-lg text-white">
-            {credentials?.service_name ? `Credenciales: ${credentials.service_name}` : 'Credenciales de Acceso'}
-          </DialogTitle>
-          <DialogDescription className="text-sm text-muted-foreground">
-            {subscriptionId ? `ID: VORTEX-${subscriptionId?.slice(0, 8)?.toUpperCase()}` : 'Acceso seguro'}
-          </DialogDescription>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader className="flex-row items-start gap-3 space-y-0">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-[#1a8cff]/[0.12] text-[#5aaeff]">
+            <Key className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 space-y-1">
+            <DialogTitle className="break-words">
+              {credentials?.service_name ? `Credenciales: ${credentials.service_name}` : 'Credenciales de Acceso'}
+            </DialogTitle>
+            <DialogDescription className="truncate font-mono text-[12.5px]">
+              {subscriptionId ? `ID: VORTEX-${subscriptionId?.slice(0, 8)?.toUpperCase()}` : 'Acceso seguro'}
+            </DialogDescription>
+          </div>
         </DialogHeader>
 
-        <div className="space-y-4 mt-6">
+        <div className="min-w-0 space-y-3">
           {/* Estado de error */}
           {error && (
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="rounded-2xl border border-destructive/30 bg-destructive/10 p-3 flex items-start gap-3"
+              className="flex items-start gap-3 rounded-[12px] border border-red-500/30 bg-red-500/[0.07] px-3 py-2.5"
             >
-              <AlertCircle className="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-semibold text-destructive">Error cargando credenciales</p>
-                <p className="text-xs text-destructive/80">{error?.message}</p>
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-red-300">Error cargando credenciales</p>
+                <p className="break-words text-[12.5px] text-red-300/80">{error?.message}</p>
               </div>
             </motion.div>
           )}
@@ -273,13 +278,15 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-6 text-center"
+              className="rounded-[14px] border border-amber-400/30 bg-amber-400/[0.07] px-4 py-5 text-center"
             >
               <div className="flex justify-center mb-3">
-                <Key className="w-8 h-8 text-amber-400" />
+                <span className="grid h-10 w-10 place-items-center rounded-[12px] bg-amber-400/[0.12] text-amber-300">
+                  <Key className="h-5 w-5" />
+                </span>
               </div>
-              <p className="text-sm font-semibold text-amber-300 mb-1">Credenciales en preparación</p>
-              <p className="text-xs text-amber-300/70">
+              <p className="mb-1 text-[14px] font-semibold text-amber-200">Credenciales en preparación</p>
+              <p className="text-[13px] leading-relaxed text-amber-200/75">
                 Tus credenciales están siendo preparadas por el administrador. Recibirás una notificación cuando estén listas.
               </p>
             </motion.div>
@@ -290,11 +297,11 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="rounded-3xl border border-slate-500/20 bg-slate-950/80 p-6 text-center text-slate-400"
+              className="rounded-[14px] border border-[#283042] bg-[#0f131b] px-4 py-5 text-center text-[#98a1b3]"
             >
-              <div className="text-5xl mb-3">{isCancelledStatus ? '🚫' : '⏰'}</div>
-              <p className="text-sm font-semibold text-slate-100 mb-1">Este servicio no está activo.</p>
-              <p className="text-xs text-slate-400">
+              <div className="mb-2 text-4xl">{isCancelledStatus ? '🚫' : '⏰'}</div>
+              <p className="mb-1 text-[14px] font-semibold text-white">Este servicio no está activo.</p>
+              <p className="text-[13px] text-[#98a1b3]">
                 Contáctanos para renovar tu suscripción.
               </p>
             </motion.div>
@@ -305,13 +312,15 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="rounded-3xl border border-red-500/30 bg-red-500/5 p-6 text-center"
+              className="rounded-[14px] border border-red-500/30 bg-red-500/[0.06] px-4 py-5 text-center"
             >
               <div className="flex justify-center mb-3">
-                <Lock className="w-8 h-8 text-red-400" />
+                <span className="grid h-10 w-10 place-items-center rounded-[12px] bg-red-500/[0.12] text-red-400">
+                  <Lock className="h-5 w-5" />
+                </span>
               </div>
-              <p className="text-sm font-semibold text-red-300 mb-1">Suscripción vencida</p>
-              <p className="text-xs text-red-300/70">
+              <p className="mb-1 text-[14px] font-semibold text-red-300">Suscripción vencida</p>
+              <p className="text-[13px] leading-relaxed text-red-300/75">
                 Tu suscripción ha expirado. Renueva tu servicio para volver a acceder a tus credenciales.
               </p>
             </motion.div>
@@ -322,21 +331,21 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="rounded-3xl border border-cyan-500/30 bg-cyan-500/5 p-4 shadow-xl shadow-cyan-500/10"
+              className="min-w-0 space-y-3"
             >
               {trafficLightStatus === 'yellow' && (
-                <div className="mb-3 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+                <div className="rounded-[12px] border border-amber-400/30 bg-amber-400/[0.07] px-3 py-2.5 text-[13px] text-amber-200">
                   Tu servicio vence pronto. ¡No olvides renovar para no perder el acceso!
                 </div>
               )}
 
               {isDecrypting && !credentials?.password_cuenta ? (
-                <div className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-black/25 p-6 text-sm text-muted-foreground">
+                <div className="flex items-center justify-center gap-2 rounded-[14px] border border-[#283042] bg-[#0f131b] p-6 text-[13.5px] text-[#98a1b3]">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   Descifrando credenciales...
                 </div>
               ) : (
-              <div className="overflow-hidden rounded-2xl border border-white/10 bg-black/25">
+              <div className="overflow-hidden rounded-[14px] border border-[#283042] bg-[#0f131b]">
                 <CredentialField
                   label="Usuario/Correo"
                   value={credentials?.email_cuenta}
@@ -371,11 +380,10 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
               </div>
               )}
 
-              <div className="mt-3 border-t border-white/10 pt-3 text-center">
-                <p className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">
-                  No compartas estos datos con terceros
-                </p>
-              </div>
+              <p className="flex items-center justify-center gap-1.5 text-center text-[12px] text-[#647086]">
+                <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                No compartas estos datos con terceros
+              </p>
             </motion.div>
           )}
         </div>
@@ -422,26 +430,26 @@ const CredentialField: React.FC<CredentialFieldProps> = ({
   };
 
   return (
-    <div className="flex items-center gap-3 border-b border-white/10 px-3 py-3 last:border-b-0" role="group">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-cyan-300">
+    <div className="flex min-w-0 items-center gap-3 border-b border-[#1c2230] px-3.5 py-3 last:border-b-0" role="group">
+      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-[#1a8cff]/[0.12] text-[#5aaeff]">
         <Icon className="h-4 w-4" />
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground font-semibold">
+        <p className="text-[12px] font-medium text-[#98a1b3]">
           {label}
         </p>
-        <p className={`mt-1 truncate text-sm text-white ${!value ? 'text-slate-400' : ''}`} title={value ?? undefined}>
+        <p className={`mt-0.5 truncate text-[14px] ${!value ? 'text-[#647086]' : 'font-mono text-white'}`} title={value ?? undefined}>
           {maskedValue}
         </p>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5">
         {isPassword && value && (
           <button
             type="button"
             onClick={onTogglePassword}
-            className="rounded-xl p-2 text-muted-foreground transition-colors hover:bg-white/10 hover:text-primary"
+            className="grid h-9 w-9 place-items-center rounded-[10px] border border-[#283042] bg-white/[0.03] text-[#98a1b3] transition-colors hover:bg-white/[0.08] hover:text-white"
             aria-label={showPassword ? 'Ocultar' : 'Mostrar'}
           >
             {isHidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -451,7 +459,7 @@ const CredentialField: React.FC<CredentialFieldProps> = ({
           <button
             type="button"
             onClick={handleCopy}
-            className="rounded-xl p-2 text-muted-foreground transition-colors hover:bg-white/10 hover:text-cyan-300"
+            className="grid h-9 w-9 place-items-center rounded-[10px] border border-[#283042] bg-white/[0.03] text-[#98a1b3] transition-colors hover:bg-white/[0.08] hover:text-white"
             aria-label={`Copiar ${label}`}
             title="Copiar"
           >
