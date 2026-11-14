@@ -1,40 +1,35 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
-const MIN_VISIBLE_MS = 250;
-const FADE_OUT_MS = 300;
+/** App instalada: la animación dura ~3 s contados desde que se abrió. */
+const APP_MIN_MS = 3000;
+const APP_FADE_MS = 450;
+/** Navegador: se retira apenas arranca la web. */
+const WEB_MIN_MS = 250;
+const WEB_FADE_MS = 300;
 
 /**
- * Pantalla de carga de la marca. La misma se pinta primero en index.html
- * (dentro de #root, antes de que cargue el JavaScript) para que al entrar no
- * se vea una pantalla negra; este componente la continúa con el mismo
- * aspecto y se retira apenas la app montó, con un fundido corto. Antes tenía
- * una espera fija de 1,5 s en cada carga aunque la web ya estuviera lista.
- * Estilos en index.html (.vx-splash), compartidos por las dos versiones.
+ * Retira la pantalla de carga de la marca (#vx-splash, en index.html). La
+ * pantalla vive fuera de #root para que React no la reemplace a mitad de la
+ * animación: este componente solo decide cuándo hacer el fundido y quitarla.
+ * En la app instalada espera a que se completen los ~3 s de la animación
+ * (aunque la web haya cargado antes); en el navegador, unas décimas.
  */
 const SplashScreen = () => {
-  const [mounted, setMounted] = useState(true);
-  const [fadingOut, setFadingOut] = useState(false);
-
   useEffect(() => {
-    const fadeTimer = setTimeout(() => setFadingOut(true), MIN_VISIBLE_MS);
-    const unmountTimer = setTimeout(() => setMounted(false), MIN_VISIBLE_MS + FADE_OUT_MS);
+    const el = document.getElementById('vx-splash');
+    if (!el) return;
+    const isApp = el.classList.contains('vx-splash--app');
+    const wait = isApp ? Math.max(0, APP_MIN_MS - performance.now()) : WEB_MIN_MS;
+    const fade = isApp ? APP_FADE_MS : WEB_FADE_MS;
+    const fadeTimer = window.setTimeout(() => el.classList.add('vx-splash--out'), wait);
+    const removeTimer = window.setTimeout(() => el.remove(), wait + fade);
     return () => {
-      clearTimeout(fadeTimer);
-      clearTimeout(unmountTimer);
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(removeTimer);
     };
   }, []);
 
-  if (!mounted) return null;
-
-  return (
-    <div className={`vx-splash${fadingOut ? ' vx-splash--out' : ''}`} aria-hidden="true">
-      <div className="vx-splash__box">
-        <img src="/apple-touch-icon.png" alt="" width={84} height={84} className="vx-splash__logo" />
-        <p className="vx-splash__name">VORTEX <span>STREAMING</span></p>
-        <div className="vx-splash__bar"><i /></div>
-      </div>
-    </div>
-  );
+  return null;
 };
 
 export default SplashScreen;

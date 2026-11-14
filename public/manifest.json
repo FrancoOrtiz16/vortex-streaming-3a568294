@@ -1,12 +1,12 @@
 {
   "name": "Vortex Streaming",
   "short_name": "Vortex",
-  "description": "Cuentas de streaming premium y recargas de juegos al mejor precio, con entrega inmediata.",
+  "description": "Catálogo digital y recargas de juegos en Venezuela.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#030712",
-  "theme_color": "#030712",
+  "background_color": "#04060b",
+  "theme_color": "#04060b",
   "orientation": "portrait-primary",
   "icons": [
     {

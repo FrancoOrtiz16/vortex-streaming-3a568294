@@ -6,7 +6,7 @@
 
     <!-- PWA -->
     <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#030712" />
+    <meta name="theme-color" content="#04060b" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -75,23 +75,51 @@
   </head>
 
   <body>
-    <!-- Pantalla de carga de la marca: se ve desde el primer instante (antes
-         del JavaScript) y React la reemplaza al montar; SplashScreen.tsx la
-         continúa con el mismo aspecto y la retira con un fundido corto. -->
+    <!-- Pantalla de carga de la marca. Vive FUERA de #root para que React no
+         la reemplace a mitad de la animación; SplashScreen.tsx la retira.
+         En el navegador: se ve hasta que la web arranca. En la app instalada
+         (display-mode: standalone): empieza igual que la pantalla que pinta
+         Android al abrir la app (logo grande en el centro sobre el mismo
+         fondo) y en ~3 s el logo se achica y aparecen el nombre y la barra,
+         como una sola animación continua. -->
     <style>
-      .vx-splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:radial-gradient(60% 45% at 50% 42%,rgba(26,140,255,.16),transparent 70%),#04060b;transition:opacity .3s ease}
+      .vx-splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#04060b;transition:opacity .3s ease}
+      .vx-splash::before{content:"";position:absolute;inset:0;background:radial-gradient(60% 45% at 50% 42%,rgba(26,140,255,.16),transparent 70%);pointer-events:none}
       .vx-splash--out{opacity:0;pointer-events:none}
-      .vx-splash__box{display:flex;flex-direction:column;align-items:center;gap:14px}
-      .vx-splash__logo{width:84px;height:84px;border-radius:22px;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 18px 50px rgba(26,140,255,.28);animation:vxIn .5s ease-out both}
+      .vx-splash__box{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px}
+      .vx-splash__logo{width:84px;height:84px;border-radius:22px;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 18px 50px rgba(26,140,255,.28);animation:vxIn .5s ease-out both;will-change:transform}
       .vx-splash__name{margin:0;font:italic 700 15px/1 'Space Grotesk',system-ui,sans-serif;letter-spacing:.02em;color:#fff;animation:vxIn .5s .08s ease-out both}
       .vx-splash__name span{color:#1a8cff}
       .vx-splash__bar{width:120px;height:3px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
       .vx-splash__bar i{display:block;width:40%;height:100%;border-radius:inherit;background:linear-gradient(90deg,#1a8cff,#5aaeff);animation:vxBar 1s ease-in-out infinite}
       @keyframes vxIn{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
       @keyframes vxBar{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
-      @media (prefers-reduced-motion:reduce){.vx-splash__logo,.vx-splash__name,.vx-splash__bar i{animation:none}}
+      /* App instalada: animación lenta y continua de ~3 s */
+      .vx-splash--app{transition:opacity .45s ease}
+      .vx-splash--app::before{opacity:0;animation:vxFade 1.2s 1s ease-out forwards}
+      .vx-splash--app .vx-splash__logo{box-shadow:none;animation:vxShrink 1.7s .3s cubic-bezier(.65,0,.35,1) both,vxGlow .8s 1.6s ease-out forwards}
+      .vx-splash--app .vx-splash__name{animation:vxIn .7s 1.55s ease-out both}
+      .vx-splash--app .vx-splash__bar{animation:vxIn .5s 1.7s ease-out both}
+      .vx-splash--app .vx-splash__bar i{width:100%;transform-origin:left;animation:vxFill 1.2s 1.8s cubic-bezier(.4,0,.2,1) both}
+      @keyframes vxShrink{from{transform:translateY(23px) scale(var(--vx-k,2.8))}to{transform:none}}
+      @keyframes vxGlow{to{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 18px 50px rgba(26,140,255,.28)}}
+      @keyframes vxFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+      @keyframes vxFade{to{opacity:1}}
+      @media (prefers-reduced-motion:reduce){.vx-splash__logo,.vx-splash__name,.vx-splash__bar,.vx-splash__bar i{animation:none!important}}
     </style>
-    <div id="root"><div class="vx-splash" aria-hidden="true"><div class="vx-splash__box"><img src="/apple-touch-icon.png" alt="" width="84" height="84" class="vx-splash__logo"><p class="vx-splash__name">VORTEX <span>STREAMING</span></p><div class="vx-splash__bar"><i></i></div></div></div></div>
+    <div id="vx-splash" class="vx-splash" aria-hidden="true"><div class="vx-splash__box"><img src="/apple-touch-icon.png" alt="" width="84" height="84" class="vx-splash__logo"><p class="vx-splash__name">VORTEX <span>STREAMING</span></p><div class="vx-splash__bar"><i></i></div></div></div>
+    <script>
+      (function () {
+        var el = document.getElementById('vx-splash');
+        var isApp = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        if (!el || !isApp) return;
+        el.classList.add('vx-splash--app');
+        // Tamaño inicial = el del logo que pinta Android (unos 2/3 del ancho).
+        var k = Math.min(window.innerWidth * 0.66, 260) / 84;
+        el.style.setProperty('--vx-k', k.toFixed(3));
+      })();
+    </script>
+    <div id="root"></div>
     <!-- 🛡️ SILENT TELEMETRY INTERCEPTOR — Previene bloqueo por 400/403 en /__l5e/trackevents -->
     <script>
       (function () {
