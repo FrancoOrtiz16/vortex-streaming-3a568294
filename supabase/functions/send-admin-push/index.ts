@@ -167,7 +167,7 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
   if (type === 'provider_submission' && id) {
     const { data } = await admin
       .from('provider_submissions')
-      .select('kind, provider_name, product_name, cost, previous_cost, promo_ends_at')
+      .select('*')
       .eq('id', id)
       .maybeSingle();
     if (!data) return null;
@@ -176,8 +176,12 @@ async function buildMessage(type: string, id: string | null, fallback?: { title?
     const cost = Number(data.cost) || 0;
     let title = `🆕 ${data.provider_name}: producto nuevo`;
     let body = `${data.product_name} — ${money(cost)}`;
-    if (data.kind === 'combo') {
-      title = `📦 ${data.provider_name}: combo nuevo`;
+    if (data.kind === 'stock') {
+      const qty = data.available_qty === null || data.available_qty === undefined ? null : Number(data.available_qty);
+      title = qty === 0 ? `⛔ ${data.provider_name}: se le agotó un producto` : `📦 ${data.provider_name}: stock actualizado`;
+      body = `${data.product_name}: ${qty === 0 ? 'sin stock' : `${qty} disponible${qty === 1 ? '' : 's'}`}`;
+    } else if (data.kind === 'combo') {
+      title = `🧩 ${data.provider_name}: combo nuevo`;
     } else if (data.kind === 'price_change') {
       const up = prev !== null && cost > prev;
       title = `${up ? '📈' : '📉'} ${data.provider_name}: ${up ? 'aumento' : 'baja'} de precio`;

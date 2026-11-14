@@ -6,7 +6,7 @@ import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 import { ProviderSubmissionsPanel } from './ProviderSubmissionsPanel';
-import { formatShortDate, formatUsd, isPromoActive, providerPortalUrl } from '@/lib/providerPortal';
+import { formatShortDate, formatUsd, isPromoActive, providerPortalUrl, stockLabel } from '@/lib/providerPortal';
 import { openWhatsApp } from '@/lib/whatsappChooser';
 
 interface ProviderPortalRow {
@@ -122,6 +122,7 @@ export function ProviderCatalogSection() {
   // 20261114000000_provider_portal.sql: si no, se ignoran sin romper la vista.
   const [portals, setPortals] = useState<ProviderPortalRow[]>([]);
   const [promos, setPromos] = useState<Record<string, ProviderPromo>>({});
+  const [stock, setStock] = useState<Record<string, { qty: number | null; at: string | null }>>({});
   const [portalFor, setPortalFor] = useState<string | null>(null);
   const [portalBusy, setPortalBusy] = useState(false);
 
@@ -131,6 +132,15 @@ export function ProviderCatalogSection() {
       supabase.from('providers').select('id, promo_cost, promo_starts_at, promo_ends_at' as never).not('promo_ends_at' as never, 'is', null),
     ]);
     if (!portalRes.error) setPortals((portalRes.data as unknown as ProviderPortalRow[]) ?? []);
+    // Stock informado por el proveedor (columna del SQL de stock del portal).
+    const stockRes = await supabase.from('providers').select('id, available_qty, stock_updated_at' as never).not('available_qty' as never, 'is', null);
+    if (!stockRes.error) {
+      const map: Record<string, { qty: number | null; at: string | null }> = {};
+      ((stockRes.data as unknown as Array<{ id: string; available_qty: number | null; stock_updated_at: string | null }>) ?? []).forEach((row) => {
+        map[row.id] = { qty: row.available_qty, at: row.stock_updated_at };
+      });
+      setStock(map);
+    }
     if (!promoRes.error) {
       const map: Record<string, ProviderPromo> = {};
       ((promoRes.data as unknown as Array<ProviderPromo & { id: string }>) ?? []).forEach((row) => {
@@ -442,6 +452,11 @@ export function ProviderCatalogSection() {
                     <div className="col-span-2 md:col-span-1 min-w-0">
                       <div className="text-sm font-medium text-foreground truncate">{provider.product_name}</div>
                       {provider.notes && <div className="text-[11px] text-muted-foreground truncate">{provider.notes}</div>}
+                      {stock[provider.id] && (
+                        <span className={`mt-1 mr-1 inline-flex rounded-full border px-2 py-px text-[10px] font-semibold ${stock[provider.id].qty === 0 ? 'border-red-400/30 bg-red-400/[0.08] text-red-300' : 'border-border text-muted-foreground'}`}>
+                          {stockLabel(stock[provider.id].qty)}{stock[provider.id].at ? ` · ${formatShortDate(stock[provider.id].at)}` : ''}
+                        </span>
+                      )}
                       {promos[provider.id] && isPromoActive(promos[provider.id].promo_ends_at, promos[provider.id].promo_starts_at) && (
                         <span className="mt-1 inline-flex rounded-full border border-emerald-400/30 bg-emerald-400/[0.08] px-2 py-px text-[10px] font-semibold text-emerald-400">
                           Promo {formatUsd(promos[provider.id].promo_cost)} hasta {formatShortDate(promos[provider.id].promo_ends_at)}

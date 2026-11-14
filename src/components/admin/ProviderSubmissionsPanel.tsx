@@ -13,6 +13,7 @@ import {
   formatShortDate,
   formatUsd,
   priceChangeLabel,
+  stockLabel,
   type ProviderSubmissionKind,
   type ProviderSubmissionStatus,
 } from '@/lib/providerPortal';
@@ -28,6 +29,7 @@ interface Submission {
   profiles_per_account: number;
   duration_label: string | null;
   combo_items: string | null;
+  available_qty?: number | null;
   promo_starts_at: string | null;
   promo_ends_at: string | null;
   notes: string | null;
@@ -45,6 +47,7 @@ interface StoreService {
   plan_type: string | null;
   account_type: string | null;
   promo_regular_price: number | null;
+  manual_out_of_stock?: boolean | null;
 }
 
 interface Category {
@@ -68,6 +71,8 @@ interface ApprovalDraft {
   comboSearch: string;
   sale_price: string;
   promo_price: string;
+  /** Conectar con el interruptor "Agotado" de la tienda al aprobar stock. */
+  syncStock: boolean;
   note: string;
 }
 
@@ -76,6 +81,7 @@ const KIND_CLASSES: Record<ProviderSubmissionKind, string> = {
   combo: 'border-violet-400/35 bg-violet-400/[0.1] text-violet-300',
   price_change: 'border-amber-400/35 bg-amber-400/[0.1] text-amber-300',
   promo: 'border-emerald-400/35 bg-emerald-400/[0.1] text-emerald-400',
+  stock: 'border-orange-400/35 bg-orange-400/[0.1] text-orange-300',
 };
 
 const INPUT = 'h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs';
@@ -105,6 +111,7 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
   const [services, setServices] = useState<StoreService[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [linkedService, setLinkedService] = useState<Record<string, string | null>>({});
+  const [reportedQty, setReportedQty] = useState<Record<string, number | null>>({});
   const [loading, setLoading] = useState(true);
   const [missingTable, setMissingTable] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -115,7 +122,7 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
   const fetchAll = useCallback(async () => {
     const { data, error } = await supabase
       .from('provider_submissions' as never)
-      .select('id, provider_name, kind, provider_row_id, product_name, cost, previous_cost, profiles_per_account, duration_label, combo_items, promo_starts_at, promo_ends_at, notes, status, admin_note, reviewed_at, created_at')
+      .select('*')
       .order('created_at', { ascending: false })
       .limit(80);
     if (error) {
@@ -131,20 +138,23 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
 
     const rowIds = Array.from(new Set(list.map((r) => r.provider_row_id).filter(Boolean))) as string[];
     const [servicesRes, categoriesRes, providersRes] = await Promise.all([
-      supabase.from('services').select('id, name, price, category, plan_type, account_type, promo_regular_price' as never).order('name', { ascending: true }),
+      supabase.from('services').select('id, name, price, category, plan_type, account_type, promo_regular_price, manual_out_of_stock' as never).order('name', { ascending: true }),
       supabase.from('categories').select('id, name').order('sort_order', { ascending: true }),
       rowIds.length
-        ? supabase.from('providers').select('id, service_id').in('id', rowIds)
+        ? supabase.from('providers').select('*').in('id', rowIds)
         : Promise.resolve({ data: [], error: null }),
     ]);
     if (!servicesRes.error) setServices((servicesRes.data as unknown as StoreService[]) ?? []);
     if (!categoriesRes.error) setCategories((categoriesRes.data as Category[]) ?? []);
     if (!providersRes.error) {
       const map: Record<string, string | null> = {};
-      ((providersRes.data as Array<{ id: string; service_id: string | null }>) ?? []).forEach((p) => {
+      const qty: Record<string, number | null> = {};
+      ((providersRes.data as unknown as Array<{ id: string; service_id: string | null; available_qty?: number | null }>) ?? []).forEach((p) => {
         map[p.id] = p.service_id;
+        qty[p.id] = p.available_qty ?? null;
       });
       setLinkedService(map);
+      setReportedQty(qty);
     }
     setLoading(false);
   }, []);
@@ -188,6 +198,8 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
           // Sugerencias: el precio de venta se mueve lo mismo que el costo.
           sale_price: store && sub.kind === 'price_change' ? String(round2(Math.max(0.01, regular! + delta))) : '',
           promo_price: store && sub.kind === 'promo' ? String(round2(Math.max(0.01, regular! + delta))) : '',
+          // Por defecto sí: 0 → agotado; vuelve a haber y estaba agotado → se quita.
+          syncStock: true,
           note: '',
         },
       }));
@@ -197,6 +209,14 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
 
   const setDraft = (id: string, patch: Partial<ApprovalDraft>) =>
     setDrafts((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+
+  /** true = marcar agotado, false = quitar agotado, null = nada que hacer en la tienda. */
+  const stockAction = (sub: Submission): boolean | null => {
+    const store = storeOf(sub);
+    if (!store || sub.available_qty == null) return null;
+    if (sub.available_qty === 0) return store.manual_out_of_stock ? null : true;
+    return store.manual_out_of_stock ? false : null;
+  };
 
   const review = async (sub: Submission, approve: boolean) => {
     const draft = drafts[sub.id];
@@ -231,6 +251,9 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
         } else {
           store = { mode: 'none' };
         }
+      } else if (sub.kind === 'stock') {
+        const action = stockAction(sub);
+        if (action !== null && draft.syncStock) store = { stock_out: action };
       } else if (sub.kind === 'price_change' || sub.kind === 'promo') {
         const raw = (sub.kind === 'price_change' ? draft.sale_price : draft.promo_price).trim();
         if (raw) {
@@ -302,7 +325,7 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
 
       {pending.length === 0 && (
         <p className="px-4 py-3 text-xs text-muted-foreground">
-          Lo que carguen tus proveedores desde su enlace (productos, combos, cambios de precio y promociones) aparece aquí. Nada llega a la tienda hasta que lo apruebes.
+          Lo que carguen tus proveedores desde su enlace (productos, combos, cambios de precio, promociones y stock) aparece aquí. Nada llega a la tienda hasta que lo apruebes.
         </p>
       )}
 
@@ -328,6 +351,12 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
               <span className="text-[11px] text-muted-foreground">· {formatShortDate(sub.created_at)}</span>
             </div>
             <p className="mt-1.5 text-sm font-medium text-foreground">{sub.product_name}</p>
+            {sub.kind === 'stock' ? (
+              <p className="text-xs text-muted-foreground">
+                Stock: {sub.provider_row_id && reportedQty[sub.provider_row_id] != null && <>{stockLabel(reportedQty[sub.provider_row_id])} → </>}
+                <span className={`font-semibold ${sub.available_qty === 0 ? 'text-red-300' : 'text-foreground'}`}>{stockLabel(sub.available_qty)}</span>
+              </p>
+            ) : (
             <p className="text-xs text-muted-foreground">
               Costo: {sub.previous_cost !== null && <>{formatUsd(sub.previous_cost)} → </>}
               <span className={`font-semibold ${sub.kind === 'price_change' ? (up ? 'text-red-300' : 'text-emerald-400') : 'text-foreground'}`}>{formatUsd(sub.cost)}</span>
@@ -336,12 +365,13 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
                 <> · {sub.promo_starts_at ? `del ${formatShortDate(sub.promo_starts_at)} ` : ''}hasta el {formatShortDate(sub.promo_ends_at)}</>
               )}
               {isNew && (
-                <> · {sub.profiles_per_account === 1 ? 'por perfil' : `cuenta de ${sub.profiles_per_account} perfiles`}{sub.duration_label ? ` · ${sub.duration_label}` : ''}</>
+                <> · {sub.profiles_per_account === 1 ? 'por perfil' : `cuenta de ${sub.profiles_per_account} perfiles`}{sub.duration_label ? ` · ${sub.duration_label}` : ''}{sub.available_qty != null ? ` · ${stockLabel(sub.available_qty)}` : ''}</>
               )}
             </p>
+            )}
             {!isNew && (
               <p className="text-xs text-muted-foreground">
-                En tu tienda: {store ? <><span className="text-foreground">{store.name}</span> · {formatUsd(store.price)}{store.promo_regular_price != null ? ` (en promo, regular ${formatUsd(store.promo_regular_price)})` : ''}</> : <span className="text-amber-300/90">sin vincular</span>}
+                En tu tienda: {store ? <><span className="text-foreground">{store.name}</span> · {formatUsd(store.price)}{store.promo_regular_price != null ? ` (en promo, regular ${formatUsd(store.promo_regular_price)})` : ''}{store.manual_out_of_stock ? ' · marcado Agotado' : ''}</> : <span className="text-amber-300/90">sin vincular</span>}
               </p>
             )}
             {sub.combo_items && <p className="mt-1 text-xs text-foreground/80">Incluye: {sub.combo_items}</p>}
@@ -489,6 +519,26 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
                   )
                 )}
 
+                {sub.kind === 'stock' && (() => {
+                  const action = stockAction(sub);
+                  if (!store) {
+                    return <p className="text-xs text-muted-foreground">Este producto del proveedor no está vinculado a tu tienda: al aprobar solo se guarda la cantidad.</p>;
+                  }
+                  if (action === null) {
+                    return <p className="text-xs text-muted-foreground">Al aprobar se guarda la cantidad. En tu tienda no hace falta cambiar nada.</p>;
+                  }
+                  return (
+                    <label className="flex items-start gap-2 text-xs">
+                      <input type="checkbox" className="mt-0.5" checked={draft.syncStock} onChange={(e) => setDraft(sub.id, { syncStock: e.target.checked })} />
+                      <span>
+                        {action
+                          ? <>Marcar <b>{store.name}</b> como <b>Agotado</b> en la tienda (no se podrá comprar hasta que haya stock).</>
+                          : <>Quitar <b>Agotado</b> de <b>{store.name}</b> en la tienda para que se pueda comprar otra vez.</>}
+                      </span>
+                    </label>
+                  );
+                })()}
+
                 <label className="mt-2.5 block">
                   <span className={LABEL}>Nota para el proveedor (opcional)</span>
                   <input className={INPUT} value={draft.note} onChange={(e) => setDraft(sub.id, { note: e.target.value })} maxLength={300} />
@@ -515,7 +565,7 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
             <div key={sub.id} className="flex items-start gap-2 border-t border-border/30 px-4 py-2 text-xs first:border-t-0">
               <div className="min-w-0 flex-1">
                 <span className="font-medium text-foreground">{sub.product_name}</span>
-                <span className="text-muted-foreground"> · {sub.provider_name} · {SUBMISSION_KIND_LABELS[sub.kind]} · {formatUsd(sub.cost)} · {formatShortDate(sub.reviewed_at)}</span>
+                <span className="text-muted-foreground"> · {sub.provider_name} · {SUBMISSION_KIND_LABELS[sub.kind]} · {sub.kind === 'stock' ? stockLabel(sub.available_qty) : formatUsd(sub.cost)} · {formatShortDate(sub.reviewed_at)}</span>
                 {sub.admin_note && <span className="block text-muted-foreground">Nota: {sub.admin_note}</span>}
               </div>
               <span className={`shrink-0 rounded-full border px-2 py-px text-[10px] font-semibold ${SUBMISSION_STATUS_CLASSES[sub.status]}`}>

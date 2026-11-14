@@ -3,7 +3,7 @@
 // (Admin → Proveedores). La lógica y las validaciones viven en la base:
 // supabase/migrations/20261114000000_provider_portal.sql.
 
-export type ProviderSubmissionKind = 'new_product' | 'price_change' | 'promo' | 'combo';
+export type ProviderSubmissionKind = 'new_product' | 'price_change' | 'promo' | 'combo' | 'stock';
 export type ProviderSubmissionStatus = 'pending' | 'approved' | 'rejected';
 
 export const PROVIDER_PORTAL_PATH = '/proveedor';
@@ -13,6 +13,7 @@ export const SUBMISSION_KIND_LABELS: Record<ProviderSubmissionKind, string> = {
   price_change: 'Cambio de precio',
   promo: 'Promoción',
   combo: 'Combo',
+  stock: 'Stock disponible',
 };
 
 export const SUBMISSION_STATUS_LABELS: Record<ProviderSubmissionStatus, string> = {
@@ -31,6 +32,13 @@ export const SUBMISSION_STATUS_CLASSES: Record<ProviderSubmissionStatus, string>
 export function providerPortalUrl(token: string) {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://vortex-streaming.lovable.app';
   return `${origin}${PROVIDER_PORTAL_PATH}/${token}`;
+}
+
+/** "12 disponibles" / "Agotado" / "Sin informar". */
+export function stockLabel(qty: number | null | undefined) {
+  if (qty === null || qty === undefined) return 'Stock sin informar';
+  if (qty === 0) return 'Agotado';
+  return `${qty} disponible${qty === 1 ? '' : 's'}`;
 }
 
 export const formatUsd = (value: number | null | undefined) => `$${(Number(value) || 0).toFixed(2)}`;

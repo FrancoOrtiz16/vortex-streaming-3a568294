@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
-import { Boxes, Clock, Loader2, Package, Plus, Tag, TrendingUp } from 'lucide-react';
+import { Boxes, Clock, Layers, Loader2, Package, Plus, Tag, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useSEO } from '@/hooks/useSEO';
@@ -12,6 +12,7 @@ import {
   formatShortDate,
   formatUsd,
   priceChangeLabel,
+  stockLabel,
   type ProviderSubmissionKind,
   type ProviderSubmissionStatus,
 } from '@/lib/providerPortal';
@@ -21,6 +22,8 @@ interface PortalProduct {
   product_name: string;
   cost: number;
   profiles_per_account: number;
+  available_qty?: number | null;
+  stock_updated_at?: string | null;
   promo_cost: number | null;
   promo_starts_at: string | null;
   promo_ends_at: string | null;
@@ -32,6 +35,7 @@ interface PortalSubmission {
   product_name: string;
   cost: number;
   previous_cost: number | null;
+  available_qty?: number | null;
   promo_starts_at: string | null;
   promo_ends_at: string | null;
   status: ProviderSubmissionStatus;
@@ -53,6 +57,7 @@ type FormState = {
   profiles_per_account: string;
   duration_label: string;
   combo_items: string;
+  available_qty: string;
   promo_starts_at: string;
   promo_ends_at: string;
   notes: string;
@@ -66,6 +71,7 @@ const emptyForm = (kind: ProviderSubmissionKind, product?: PortalProduct): FormS
   profiles_per_account: '1',
   duration_label: '',
   combo_items: '',
+  available_qty: product?.available_qty != null ? String(product.available_qty) : '',
   promo_starts_at: '',
   promo_ends_at: '',
   notes: '',
@@ -123,8 +129,18 @@ const ProviderPortal = () => {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!form) return;
+    const qtyText = form.available_qty.trim();
+    const qty = qtyText ? Number(qtyText) : null;
+    if (qty !== null && (!Number.isInteger(qty) || qty < 0)) {
+      toast.error('Escribe una cantidad válida (0 si no tienes)');
+      return;
+    }
+    if (form.kind === 'stock' && qty === null) {
+      toast.error('Escribe cuántas unidades tienes disponibles');
+      return;
+    }
     const cost = parseFloat(form.cost.replace(',', '.'));
-    if (!Number.isFinite(cost) || cost <= 0) {
+    if (form.kind !== 'stock' && (!Number.isFinite(cost) || cost <= 0)) {
       toast.error('Escribe un precio válido en dólares');
       return;
     }
@@ -138,9 +154,10 @@ const ProviderPortal = () => {
     }
 
     const payload: Record<string, unknown> = {
-      cost,
+      cost: form.kind === 'stock' ? null : cost,
       notes: form.notes.trim(),
     };
+    if (form.kind === 'stock' || form.kind === 'new_product' || form.kind === 'combo') payload.available_qty = qty;
     if (form.product) payload.provider_row_id = form.product.id;
     if (form.kind === 'new_product' || form.kind === 'combo') {
       payload.product_name = form.product_name.trim();
@@ -208,7 +225,7 @@ const ProviderPortal = () => {
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5aaeff]">Proveedor</p>
           <h1 className="mt-1 font-display text-[26px] font-bold leading-tight">{data.provider_name}</h1>
           <p className="mt-1 text-[13px] text-[#98a1b3]">
-            Carga productos nuevos, cambia tus precios o crea promociones. Cada cambio queda pendiente hasta que Vortex lo apruebe.
+            Carga productos nuevos, cambia tus precios, crea promociones o actualiza tu stock. Cada cambio queda pendiente hasta que Vortex lo apruebe.
           </p>
         </section>
 
@@ -262,16 +279,37 @@ const ProviderPortal = () => {
                     <span className={LABEL}>Perfiles por cuenta</span>
                     <input className={INPUT} type="number" min={1} max={50} value={form.profiles_per_account} onChange={(e) => update('profiles_per_account', e.target.value)} />
                   </label>
+                  <label>
+                    <span className={LABEL}>Cantidad disponible (opcional)</span>
+                    <input className={INPUT} type="number" min={0} inputMode="numeric" value={form.available_qty} onChange={(e) => update('available_qty', e.target.value)} placeholder="Ej.: 10" />
+                  </label>
                 </>
               )}
 
-              {form.product && (
+              {form.product && form.kind !== 'stock' && (
                 <div className="rounded-[11px] border border-[#283042] px-3 py-2 sm:col-span-2">
                   <p className="text-[11px] text-[#647086]">Precio actual</p>
                   <p className="font-display text-lg font-bold tabular-nums">{formatUsd(form.product.cost)}</p>
                 </div>
               )}
 
+              {form.kind === 'stock' && form.product && (
+                <>
+                  <div className="rounded-[11px] border border-[#283042] px-3 py-2 sm:col-span-2">
+                    <p className="text-[11px] text-[#647086]">Informado ahora</p>
+                    <p className="font-display text-lg font-bold">{stockLabel(form.product.available_qty)}</p>
+                  </div>
+                  <label>
+                    <span className={LABEL}>Unidades disponibles</span>
+                    <input className={INPUT} type="number" min={0} inputMode="numeric" value={form.available_qty} onChange={(e) => update('available_qty', e.target.value)} placeholder="0 si no tienes" />
+                    <span className="mt-1 block text-xs text-[#647086]">
+                      {form.product.profiles_per_account === 1 ? 'Perfiles que puedes entregar.' : `Cuentas de ${form.product.profiles_per_account} perfiles que puedes entregar.`}
+                    </span>
+                  </label>
+                </>
+              )}
+
+              {form.kind !== 'stock' && (
               <label>
                 <span className={LABEL}>
                   {form.kind === 'promo' ? 'Precio de promoción (USD)' : form.kind === 'price_change' ? 'Precio nuevo (USD)' : 'Tu precio (USD)'}
@@ -281,6 +319,7 @@ const ProviderPortal = () => {
                   <span className="mt-1 block text-xs text-[#98a1b3]">{priceChangeLabel(form.product.cost, parseFloat(form.cost.replace(',', '.')))}</span>
                 )}
               </label>
+              )}
 
               {form.kind === 'promo' && (
                 <>
@@ -325,6 +364,10 @@ const ProviderPortal = () => {
                     <span className="font-semibold text-white tabular-nums">{formatUsd(product.cost)}</span>
                     {' · '}
                     {product.profiles_per_account === 1 ? 'por perfil' : `cuenta de ${product.profiles_per_account} perfiles`}
+                    {' · '}
+                    <span className={product.available_qty === 0 ? 'text-red-300' : product.available_qty == null ? 'text-[#647086]' : 'text-white'}>
+                      {stockLabel(product.available_qty)}
+                    </span>
                     {product.promo_cost !== null && product.promo_ends_at && (
                       <span className="ml-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/[0.08] px-1.5 py-px text-[11px] font-semibold text-emerald-400">
                         Promo {formatUsd(product.promo_cost)} hasta {formatShortDate(product.promo_ends_at)}
@@ -338,6 +381,9 @@ const ProviderPortal = () => {
                   </button>
                   <button type="button" onClick={() => openForm('promo', product)} className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-[#283042] px-2.5 text-xs font-semibold hover:bg-white/[0.06]">
                     <Tag className="h-3.5 w-3.5 text-emerald-400" /> Promoción
+                  </button>
+                  <button type="button" onClick={() => openForm('stock', product)} className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-[#283042] px-2.5 text-xs font-semibold hover:bg-white/[0.06]">
+                    <Layers className="h-3.5 w-3.5 text-amber-300" /> Stock
                   </button>
                 </div>
               </div>
@@ -360,8 +406,14 @@ const ProviderPortal = () => {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{sub.product_name}</p>
                     <p className="text-xs text-[#98a1b3]">
-                      {SUBMISSION_KIND_LABELS[sub.kind]} · {sub.previous_cost !== null ? `${formatUsd(sub.previous_cost)} → ` : ''}
-                      <span className="font-semibold text-white">{formatUsd(sub.cost)}</span>
+                      {SUBMISSION_KIND_LABELS[sub.kind]} · {sub.kind === 'stock' ? (
+                        <span className="font-semibold text-white">{stockLabel(sub.available_qty)}</span>
+                      ) : (
+                        <>
+                          {sub.previous_cost !== null ? `${formatUsd(sub.previous_cost)} → ` : ''}
+                          <span className="font-semibold text-white">{formatUsd(sub.cost)}</span>
+                        </>
+                      )}
                       {sub.kind === 'promo' && sub.promo_ends_at ? ` hasta ${formatShortDate(sub.promo_ends_at)}` : ''}
                       {' · '}
                       {formatShortDate(sub.created_at)}
