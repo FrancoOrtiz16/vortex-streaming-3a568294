@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { useGamingProducts } from '@/hooks/useGamingProducts';
+import { Search } from 'lucide-react';
 import { formatCurrency } from '@/lib/priceFormat';
 import { computeResellerPriceChanges, sendResellerPriceChangePush, type ResellerPriceChange } from '@/lib/resellerPriceChangeNotice';
 import { toast } from 'sonner';
@@ -18,6 +18,23 @@ const EMPTY_ROW: DefaultRow = {
   discount_percent: '',
 };
 
+type PricingFilter = 'all' | 'unset' | 'set' | 'hidden';
+const FILTERS: Array<{ value: PricingFilter; label: string }> = [
+  { value: 'all', label: 'Todas' },
+  { value: 'unset', label: 'Sin precio reseller' },
+  { value: 'set', label: 'Con precio reseller' },
+  { value: 'hidden', label: 'Ocultas en tienda' },
+];
+
+interface PricingGamingProduct {
+  id: string;
+  game_name: string;
+  package_name: string;
+  price: number;
+  is_available: boolean;
+  sort_order: number | null;
+}
+
 const parseNumber = (value: string) => {
   const trimmed = value.trim();
   if (trimmed === '') return null;
@@ -26,7 +43,12 @@ const parseNumber = (value: string) => {
 };
 
 export function GamingResellerPricingSection() {
-  const { products, loading: productsLoading } = useGamingProducts();
+  // Todas las recargas, también las ocultas en la tienda (el store
+  // compartido de la tienda solo trae las visibles).
+  const [products, setProducts] = useState<PricingGamingProduct[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<PricingFilter>('all');
   const [rows, setRows] = useState<Record<string, DefaultRow>>({});
   const [loadingDefaults, setLoadingDefaults] = useState(true);
   const [resellerCount, setResellerCount] = useState<number | null>(null);
@@ -35,6 +57,24 @@ export function GamingResellerPricingSection() {
   const [reloadKey, setReloadKey] = useState(0);
 
   useRealtimeRefresh('admin-gaming-reseller-pricing', ['gaming_reseller_price_defaults', 'gaming_products', 'user_roles'], () => setReloadKey((k) => k + 1));
+
+  useEffect(() => {
+    let isMounted = true;
+    void supabase
+      .from('gaming_products')
+      .select('id, game_name, package_name, price, is_available, sort_order')
+      .order('game_name', { ascending: true })
+      .order('sort_order', { ascending: true })
+      .then(({ data, error }) => {
+        if (!isMounted) return;
+        if (error) toast.error('Error cargando las recargas');
+        else setProducts(((data ?? []) as PricingGamingProduct[]).map((p) => ({ ...p, price: Number(p.price) || 0 })));
+        setProductsLoading(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [reloadKey]);
 
   useEffect(() => {
     let isMounted = true;
@@ -93,6 +133,40 @@ export function GamingResellerPricingSection() {
       }),
     [products, rows],
   );
+
+  const hasResellerPrice = (row: { custom_price: string; discount_percent: string }) =>
+    row.custom_price.trim() !== '' || row.discount_percent.trim() !== '';
+
+  const counts = useMemo(() => ({
+    all: productRows.length,
+    unset: productRows.filter(({ row }) => !hasResellerPrice(row)).length,
+    set: productRows.filter(({ row }) => hasResellerPrice(row)).length,
+    hidden: productRows.filter(({ product }) => !product.is_available).length,
+  }), [productRows]);
+
+  // Agrupadas por juego, en orden de denominación.
+  const groupedRows = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const visible = productRows.filter(({ product, row }) => {
+      if (filter === 'unset' && hasResellerPrice(row)) return false;
+      if (filter === 'set' && !hasResellerPrice(row)) return false;
+      if (filter === 'hidden' && product.is_available) return false;
+      if (!query) return true;
+      return `${product.game_name} ${product.package_name}`.toLowerCase().includes(query);
+    });
+    const groups = new Map<string, typeof visible>();
+    visible.forEach((item) => {
+      const list = groups.get(item.product.game_name) ?? [];
+      list.push(item);
+      groups.set(item.product.game_name, list);
+    });
+    return Array.from(groups.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([label, items]) => ({
+        label,
+        items: [...items].sort((x, y) => (x.product.sort_order ?? 0) - (y.product.sort_order ?? 0) || x.product.price - y.product.price),
+      }));
+  }, [productRows, search, filter]);
 
   const handleFieldChange = (productId: string, field: 'custom_price' | 'discount_percent', value: string) => {
     setRows((prev) => ({
@@ -255,6 +329,36 @@ export function GamingResellerPricingSection() {
         .
       </div>
 
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#647086]" aria-hidden="true" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar juego o recarga"
+            aria-label="Buscar"
+            className="h-[38px] w-full rounded-[11px] border border-[#283042] bg-white/[0.03] pl-9 pr-3 text-[13px] text-white outline-none placeholder:text-[#647086] focus:border-[#1a8cff]"
+          />
+        </div>
+        <div className="flex w-full gap-1.5 overflow-x-auto [scrollbar-width:none] sm:w-auto [&::-webkit-scrollbar]:hidden">
+          {FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              onClick={() => setFilter(f.value)}
+              aria-pressed={filter === f.value}
+              className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold transition ${
+                filter === f.value ? 'border-[#2563eb] bg-[#2563eb] text-white' : 'border-[#283042] bg-white/[0.03] text-[#cbd5e1] hover:bg-white/[0.07]'
+              }`}
+            >
+              {f.label}
+              <small className={filter === f.value ? 'text-white/80' : 'text-[#647086]'}>{counts[f.value]}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="flex justify-end">
         <button
           type="button"
@@ -288,14 +392,32 @@ export function GamingResellerPricingSection() {
             {!loading && productRows.length === 0 && (
               <tr>
                 <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
-                  No hay recargas disponibles.
+                  No hay recargas cargadas.
+                </td>
+              </tr>
+            )}
+            {!loading && productRows.length > 0 && groupedRows.length === 0 && (
+              <tr>
+                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
+                  Ninguna recarga coincide con la búsqueda o el filtro.
                 </td>
               </tr>
             )}
             {!loading &&
-              productRows.map(({ product, row, effectivePrice }) => (
-                <tr key={product.id}>
-                  <td data-l="Recarga" className="tname">{product.game_name} - {product.package_name}</td>
+              groupedRows.map((group) => [
+                <tr key={`group-${group.label}`} className="pricing-group">
+                  <td colSpan={5} data-l="" className="!bg-white/[0.02] !py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#98a1b3]">
+                    {group.label} <span className="ml-1 font-medium normal-case tracking-normal text-[#647086]">· {group.items.length}</span>
+                  </td>
+                </tr>,
+                ...group.items.map(({ product, row, effectivePrice }) => (
+                <tr key={product.id} className={product.is_available ? undefined : 'opacity-70'}>
+                  <td data-l="Recarga" className="tname">
+                    {product.package_name}
+                    {!product.is_available && (
+                        <span className="ml-1.5 inline-flex rounded-full border border-[#283042] px-1.5 py-px align-middle text-[10.5px] font-semibold text-[#98a1b3]">Oculto en tienda</span>
+                      )}
+                  </td>
                   <td data-l="Precio regular" className="tnum">{formatCurrency(product.price)}</td>
                   <td data-l="Precio para resellers">
                     <input
@@ -322,7 +444,8 @@ export function GamingResellerPricingSection() {
                   </td>
                   <td data-l="Precio efectivo" className="tnum">{formatCurrency(effectivePrice)}</td>
                 </tr>
-              ))}
+                )),
+              ])}
           </tbody>
         </table>
       </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Copy } from 'lucide-react';
+import { Copy, Search } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useServices } from '@/hooks/useServices';
 import { useCurrency } from '@/context/CurrencyContext';
@@ -21,6 +21,14 @@ const EMPTY_ROW: DefaultRow = {
   discount_percent: '',
 };
 
+type PricingFilter = 'all' | 'unset' | 'set' | 'hidden';
+const FILTERS: Array<{ value: PricingFilter; label: string }> = [
+  { value: 'all', label: 'Todos' },
+  { value: 'unset', label: 'Sin precio reseller' },
+  { value: 'set', label: 'Con precio reseller' },
+  { value: 'hidden', label: 'Ocultos en tienda' },
+];
+
 const parseNumber = (value: string) => {
   const trimmed = value.trim();
   if (trimmed === '') return null;
@@ -29,7 +37,18 @@ const parseNumber = (value: string) => {
 };
 
 export function ResellerPricingSection() {
-  const { services, loading: servicesLoading } = useServices();
+  // Todos los servicios, también los ocultos en la tienda: el precio de
+  // reseller se configura aunque el producto todavía no esté a la venta.
+  const { services, loading: servicesLoading } = useServices({ includeUnavailable: true });
+  // Los mensajes de catálogo que se copian para enviar solo llevan lo que se
+  // puede comprar hoy.
+  const visibleServices = useMemo(
+    () => services.filter((service) => service.is_available && !service.is_upcoming),
+    [services],
+  );
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<PricingFilter>('all');
+  const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
   const { rate } = useCurrency();
   const [rows, setRows] = useState<Record<string, DefaultRow>>({});
   const [loadingDefaults, setLoadingDefaults] = useState(true);
@@ -52,7 +71,7 @@ export function ResellerPricingSection() {
       const [defaultsRes, resellersRes, categoriesRes] = await Promise.all([
         supabase.from('reseller_price_defaults').select('id,service_id,custom_price,discount_percent'),
         supabase.from('user_roles').select('user_id').eq('role', 'reseller' as any),
-        supabase.from('categories').select('name, sort_order'),
+        supabase.from('categories').select('id, name, sort_order'),
       ]);
 
       if (!isMounted) return;
@@ -73,10 +92,14 @@ export function ResellerPricingSection() {
 
       if (!categoriesRes.error) {
         const nextSort: Record<string, number> = {};
-        ((categoriesRes.data ?? []) as Array<{ name: string; sort_order: number | null }>).forEach((category) => {
+        const nextNames: Record<string, string> = {};
+        ((categoriesRes.data ?? []) as Array<{ id: string; name: string; sort_order: number | null }>).forEach((category) => {
           nextSort[category.name] = category.sort_order ?? 0;
+          nextNames[category.id] = category.name;
+          nextNames[category.name] = category.name;
         });
         setCategorySort(nextSort);
+        setCategoryNames(nextNames);
       }
 
       if (!resellersRes.error) {
@@ -108,6 +131,45 @@ export function ResellerPricingSection() {
     [services, rows],
   );
 
+  const hasResellerPrice = (row: DefaultRow) => row.custom_price.trim() !== '' || row.discount_percent.trim() !== '';
+
+  const counts = useMemo(() => ({
+    all: serviceRows.length,
+    unset: serviceRows.filter(({ row }) => !hasResellerPrice(row)).length,
+    set: serviceRows.filter(({ row }) => hasResellerPrice(row)).length,
+    hidden: serviceRows.filter(({ service }) => !service.is_available).length,
+  }), [serviceRows]);
+
+  // Agrupados por categoría (en el orden de Categorías) y, dentro, por grupo
+  // de variantes, nombre y precio.
+  const groupedRows = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const visible = serviceRows.filter(({ service, row }) => {
+      if (filter === 'unset' && hasResellerPrice(row)) return false;
+      if (filter === 'set' && !hasResellerPrice(row)) return false;
+      if (filter === 'hidden' && service.is_available) return false;
+      if (!query) return true;
+      return [service.name, service.group_name, service.category, service.account_type, service.plan_type]
+        .some((v) => (v || '').toLowerCase().includes(query));
+    });
+    const groups = new Map<string, typeof visible>();
+    visible.forEach((item) => {
+      const label = categoryNames[item.service.category] || item.service.category || 'Sin categoría';
+      const list = groups.get(label) ?? [];
+      list.push(item);
+      groups.set(label, list);
+    });
+    return Array.from(groups.entries())
+      .sort(([a], [b]) => (categorySort[a] ?? 999) - (categorySort[b] ?? 999) || a.localeCompare(b))
+      .map(([label, items]) => ({
+        label,
+        items: [...items].sort((x, y) =>
+          (x.service.group_name || x.service.name).localeCompare(y.service.group_name || y.service.name)
+          || (x.service.promo_regular_price ?? x.service.price) - (y.service.promo_regular_price ?? y.service.price)
+          || x.service.name.localeCompare(y.service.name)),
+      }));
+  }, [serviceRows, search, filter, categoryNames, categorySort]);
+
   const handleFieldChange = (serviceId: string, field: 'custom_price' | 'discount_percent', value: string) => {
     setRows((prev) => ({
       ...prev,
@@ -133,7 +195,7 @@ export function ResellerPricingSection() {
    * reseller: se reutiliza buildDefaultPriceCatalogMessage, usando aquí el
    * precio efectivo configurado para los resellers como precio de la lista. */
   const handleCopyPrices = async () => {
-    const message = buildDefaultPriceCatalogMessage(services, overridesByServiceId, categorySort, rate);
+    const message = buildDefaultPriceCatalogMessage(visibleServices, overridesByServiceId, categorySort, rate);
     if (!message) {
       toast.error('No hay precios para copiar.');
       return;
@@ -155,7 +217,7 @@ export function ResellerPricingSection() {
    * (overridesByServiceId vacío) — el precio regular de venta tal cual está
    * cargado en cada servicio, para mandarle a un cliente particular. */
   const handleCopyRegularPrices = async () => {
-    const message = buildDefaultPriceCatalogMessage(services, {}, categorySort, rate);
+    const message = buildDefaultPriceCatalogMessage(visibleServices, {}, categorySort, rate);
     if (!message) {
       toast.error('No hay precios para copiar.');
       return;
@@ -327,6 +389,36 @@ export function ResellerPricingSection() {
         . Ya no es necesario configurar precios uno por uno desde Usuarios.
       </div>
 
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#647086]" aria-hidden="true" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar servicio, plan o categoría"
+            aria-label="Buscar"
+            className="h-[38px] w-full rounded-[11px] border border-[#283042] bg-white/[0.03] pl-9 pr-3 text-[13px] text-white outline-none placeholder:text-[#647086] focus:border-[#1a8cff]"
+          />
+        </div>
+        <div className="flex w-full gap-1.5 overflow-x-auto [scrollbar-width:none] sm:w-auto [&::-webkit-scrollbar]:hidden">
+          {FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              onClick={() => setFilter(f.value)}
+              aria-pressed={filter === f.value}
+              className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold transition ${
+                filter === f.value ? 'border-[#2563eb] bg-[#2563eb] text-white' : 'border-[#283042] bg-white/[0.03] text-[#cbd5e1] hover:bg-white/[0.07]'
+              }`}
+            >
+              {f.label}
+              <small className={filter === f.value ? 'text-white/80' : 'text-[#647086]'}>{counts[f.value]}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="flex flex-wrap justify-end gap-2">
         <button
           type="button"
@@ -378,14 +470,35 @@ export function ResellerPricingSection() {
             {!loading && serviceRows.length === 0 && (
               <tr>
                 <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
-                  No hay servicios activos disponibles.
+                  No hay servicios cargados.
+                </td>
+              </tr>
+            )}
+            {!loading && serviceRows.length > 0 && groupedRows.length === 0 && (
+              <tr>
+                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
+                  Ningún servicio coincide con la búsqueda o el filtro.
                 </td>
               </tr>
             )}
             {!loading &&
-              serviceRows.map(({ service, row, effectivePrice }) => (
-                <tr key={service.id}>
-                  <td data-l="Servicio" className="tname">{service.name}</td>
+              groupedRows.map((group) => [
+                <tr key={`group-${group.label}`} className="pricing-group">
+                  <td colSpan={5} data-l="" className="!bg-white/[0.02] !py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#98a1b3]">
+                    {group.label} <span className="ml-1 font-medium normal-case tracking-normal text-[#647086]">· {group.items.length}</span>
+                  </td>
+                </tr>,
+                ...group.items.map(({ service, row, effectivePrice }) => (
+                <tr key={service.id} className={service.is_available ? undefined : 'opacity-70'}>
+                  <td data-l="Servicio" className="tname">
+                    {service.name}
+                    {!service.is_available && (
+                        <span className="ml-1.5 inline-flex rounded-full border border-[#283042] px-1.5 py-px align-middle text-[10.5px] font-semibold text-[#98a1b3]">Oculto en tienda</span>
+                      )}
+                    {service.is_upcoming && (
+                      <span className="ml-1.5 inline-flex rounded-full border border-amber-400/30 px-1.5 py-px align-middle text-[10.5px] font-semibold text-amber-300">Próximamente</span>
+                    )}
+                  </td>
                   <td data-l="Precio regular" className="tnum">
                     {formatCurrency(service.promo_regular_price ?? service.price)}
                     {service.promo_regular_price != null && (
@@ -417,7 +530,8 @@ export function ResellerPricingSection() {
                   </td>
                   <td data-l="Precio efectivo" className="tnum tname">{formatCurrency(effectivePrice)}</td>
                 </tr>
-              ))}
+                )),
+              ])}
           </tbody>
         </table>
       </div>
