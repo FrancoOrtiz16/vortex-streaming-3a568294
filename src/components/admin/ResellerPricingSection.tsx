@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Copy, Search } from 'lucide-react';
+import { Copy } from 'lucide-react';
+import { ResellerPricingBoard, type PricingBoardGroup, type PricingFilter } from './reseller-pricing/ResellerPricingBoard';
 import { supabase } from '@/integrations/supabase/client';
 import { useServices } from '@/hooks/useServices';
 import { useCurrency } from '@/context/CurrencyContext';
@@ -20,14 +21,6 @@ const EMPTY_ROW: DefaultRow = {
   custom_price: '',
   discount_percent: '',
 };
-
-type PricingFilter = 'all' | 'unset' | 'set' | 'hidden';
-const FILTERS: Array<{ value: PricingFilter; label: string }> = [
-  { value: 'all', label: 'Todos' },
-  { value: 'unset', label: 'Sin precio reseller' },
-  { value: 'set', label: 'Con precio reseller' },
-  { value: 'hidden', label: 'Ocultos en tienda' },
-];
 
 const parseNumber = (value: string) => {
   const trimmed = value.trim();
@@ -51,6 +44,9 @@ export function ResellerPricingSection() {
   const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
   const { rate } = useCurrency();
   const [rows, setRows] = useState<Record<string, DefaultRow>>({});
+  // Valores tal como están guardados, para marcar lo que cambió sin aplicar.
+  const [originalRows, setOriginalRows] = useState<Record<string, DefaultRow>>({});
+
   const [loadingDefaults, setLoadingDefaults] = useState(true);
   const [resellerCount, setResellerCount] = useState<number | null>(null);
   const [savingAll, setSavingAll] = useState(false);
@@ -88,6 +84,7 @@ export function ResellerPricingSection() {
           };
         });
         setRows(nextRows);
+        setOriginalRows(nextRows);
       }
 
       if (!categoriesRes.error) {
@@ -367,6 +364,7 @@ export function ResellerPricingSection() {
         return next;
       });
 
+      setOriginalRows(rows);
       toast.success(
         resellerIds.length > 0
           ? `Precios aplicados a ${resellerIds.length} reseller${resellerIds.length === 1 ? '' : 's'}`
@@ -381,164 +379,86 @@ export function ResellerPricingSection() {
     }
   };
 
+
+  const sameRow = (a?: DefaultRow, b?: DefaultRow) =>
+    (a?.custom_price ?? '').trim() === (b?.custom_price ?? '').trim()
+    && (a?.discount_percent ?? '').trim() === (b?.discount_percent ?? '').trim();
+  const dirtyIds = useMemo(() => {
+    const ids = new Set<string>();
+    new Set([...Object.keys(rows), ...Object.keys(originalRows)]).forEach((id) => {
+      if (!sameRow(rows[id], originalRows[id])) ids.add(id);
+    });
+    return ids;
+  }, [rows, originalRows]);
+
+  const boardGroups: PricingBoardGroup[] = groupedRows.map((group) => ({
+    label: group.label,
+    items: group.items.map(({ service, row, effectivePrice }) => ({
+      id: service.id,
+      title: service.name,
+      subtitle: [service.account_type, service.plan_type].filter(Boolean).join(' · ') || null,
+      regularPrice: service.promo_regular_price ?? service.price,
+      promoPrice: service.promo_regular_price != null ? service.price : null,
+      hidden: !service.is_available,
+      upcoming: service.is_upcoming,
+      row,
+      effectivePrice,
+    })),
+  }));
+
+  const averageDiscount = useMemo(() => {
+    const configured = serviceRows.map((r) => ({ ...r, regular: r.service.promo_regular_price ?? r.service.price })).filter(({ row }) => hasResellerPrice(row));
+    const values = configured
+      .map(({ effectivePrice, regular }) => (regular > 0 ? Math.max(0, 1 - effectivePrice / regular) * 100 : null))
+      .filter((v): v is number => v !== null);
+    return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
+  }, [serviceRows]);
+
   const loading = servicesLoading || loadingDefaults;
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-white/10 bg-[#07070f]/80 p-4 text-sm text-muted-foreground">
-        Define un precio o descuento por servicio y se aplicará automáticamente a{' '}
-        <span className="text-foreground font-semibold">
-          {resellerCount === null ? 'todos los resellers' : `los ${resellerCount} reseller${resellerCount === 1 ? '' : 's'} activos`}
-        </span>
-        . Ya no es necesario configurar precios uno por uno desde Usuarios.
-      </div>
-
-
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#647086]" aria-hidden="true" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar servicio, plan o categoría"
-            aria-label="Buscar"
-            className="h-[38px] w-full rounded-[11px] border border-[#283042] bg-white/[0.03] pl-9 pr-3 text-[13px] text-white outline-none placeholder:text-[#647086] focus:border-[#1a8cff]"
-          />
-        </div>
-        <div className="flex w-full gap-1.5 overflow-x-auto [scrollbar-width:none] sm:w-auto [&::-webkit-scrollbar]:hidden">
-          {FILTERS.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              onClick={() => setFilter(f.value)}
-              aria-pressed={filter === f.value}
-              className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold transition ${
-                filter === f.value ? 'border-[#2563eb] bg-[#2563eb] text-white' : 'border-[#283042] bg-white/[0.03] text-[#cbd5e1] hover:bg-white/[0.07]'
-              }`}
-            >
-              {f.label}
-              <small className={filter === f.value ? 'text-white/80' : 'text-[#647086]'}>{counts[f.value]}</small>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => void handleCopyRegularPrices()}
-          disabled={copyingRegular || loading || services.length === 0}
-          className="admin-btn inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60 px-6"
-        >
-          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-          {copyingRegular ? 'Copiando...' : 'Copiar precios regulares'}
-        </button>
-        <button
-          type="button"
-          onClick={() => void handleCopyPrices()}
-          disabled={copying || loading || services.length === 0}
-          className="admin-btn inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60 px-6"
-        >
-          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-          {copying ? 'Copiando...' : 'Copiar precios de reseller'}
-        </button>
-        <button
-          type="button"
-          onClick={() => void handleSaveAll()}
-          disabled={savingAll || loading || services.length === 0}
-          className="admin-btn rounded-xl bg-primary text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60 px-6"
-        >
-          {savingAll ? 'Aplicando...' : 'Aplicar a todos los resellers'}
-        </button>
-      </div>
-
-      <div className="admin-table-card">
-        <table>
-          <thead>
-            <tr>
-              <th>Servicio</th>
-              <th>Precio regular</th>
-              <th>Precio para resellers</th>
-              <th>Descuento %</th>
-              <th>Precio efectivo</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && (
-              <tr>
-                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
-                  Cargando precios...
-                </td>
-              </tr>
-            )}
-            {!loading && serviceRows.length === 0 && (
-              <tr>
-                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
-                  No hay servicios cargados.
-                </td>
-              </tr>
-            )}
-            {!loading && serviceRows.length > 0 && groupedRows.length === 0 && (
-              <tr>
-                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
-                  Ningún servicio coincide con la búsqueda o el filtro.
-                </td>
-              </tr>
-            )}
-            {!loading &&
-              groupedRows.map((group) => [
-                <tr key={`group-${group.label}`} className="pricing-group">
-                  <td colSpan={5} data-l="" className="!bg-white/[0.02] !py-2 !justify-start !text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-[#98a1b3]">
-                    {group.label} <span className="ml-1 font-medium normal-case tracking-normal text-[#647086]">· {group.items.length}</span>
-                  </td>
-                </tr>,
-                ...group.items.map(({ service, row, effectivePrice }) => (
-                <tr key={service.id} className={service.is_available ? undefined : 'opacity-70'}>
-                  <td data-l="Servicio" className="tname">
-                    {service.name}
-                    {!service.is_available && (
-                        <span className="ml-1.5 inline-flex rounded-full border border-[#283042] px-1.5 py-px align-middle text-[10.5px] font-semibold text-[#98a1b3]">Oculto en tienda</span>
-                      )}
-                    {service.is_upcoming && (
-                      <span className="ml-1.5 inline-flex rounded-full border border-amber-400/30 px-1.5 py-px align-middle text-[10.5px] font-semibold text-amber-300">Próximamente</span>
-                    )}
-                  </td>
-                  <td data-l="Precio regular" className="tnum">
-                    {formatCurrency(service.promo_regular_price ?? service.price)}
-                    {service.promo_regular_price != null && (
-                      <span className="block text-xs text-amber-300">En promo: {formatCurrency(service.price)}</span>
-                    )}
-                  </td>
-                  <td data-l="Precio para resellers">
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={row.custom_price}
-                      onChange={(e) => handleFieldChange(service.id, 'custom_price', e.target.value)}
-                      placeholder="Ej. 12.99"
-                      className="inl"
-                    />
-                  </td>
-                  <td data-l="Descuento %">
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="100"
-                      value={row.discount_percent}
-                      onChange={(e) => handleFieldChange(service.id, 'discount_percent', e.target.value)}
-                      placeholder="Ej. 15"
-                      className="inl"
-                    />
-                  </td>
-                  <td data-l="Precio efectivo" className="tnum tname">{formatCurrency(effectivePrice)}</td>
-                </tr>
-                )),
-              ])}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <ResellerPricingBoard
+      title="Precios para resellers"
+      resellerCount={resellerCount}
+      itemNoun={{ one: 'servicio', many: 'servicios' }}
+      loading={loading}
+      groups={boardGroups}
+      totalItems={counts.all}
+      counts={counts}
+      filter={filter}
+      onFilterChange={setFilter}
+      filterLabels={{ all: 'Todos', unset: 'Sin precio reseller', set: 'Con precio reseller', hidden: 'Ocultos en tienda' }}
+      search={search}
+      onSearchChange={setSearch}
+      searchPlaceholder="Buscar servicio, plan o categoría"
+      averageDiscount={averageDiscount}
+      dirtyIds={dirtyIds}
+      onFieldChange={handleFieldChange}
+      onDiscard={() => setRows(originalRows)}
+      onSave={() => void handleSaveAll()}
+      saving={savingAll}
+      extraActions={(
+        <>
+          <button
+            type="button"
+            onClick={() => void handleCopyRegularPrices()}
+            disabled={copyingRegular || loading || services.length === 0}
+            className="inline-flex h-[38px] items-center gap-1.5 rounded-[11px] border border-[#283042] bg-white/[0.03] px-3 text-[12.5px] font-semibold text-white hover:bg-white/[0.07] disabled:opacity-50"
+          >
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            {copyingRegular ? 'Copiando…' : 'Copiar regulares'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleCopyPrices()}
+            disabled={copying || loading || services.length === 0}
+            className="inline-flex h-[38px] items-center gap-1.5 rounded-[11px] border border-[#283042] bg-white/[0.03] px-3 text-[12.5px] font-semibold text-white hover:bg-white/[0.07] disabled:opacity-50"
+          >
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            {copying ? 'Copiando…' : 'Copiar de reseller'}
+          </button>
+        </>
+      )}
+    />
   );
 }

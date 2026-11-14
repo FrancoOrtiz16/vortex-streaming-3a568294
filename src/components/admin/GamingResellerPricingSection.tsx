@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ResellerPricingBoard, type PricingBoardGroup, type PricingFilter } from './reseller-pricing/ResellerPricingBoard';
 import { supabase } from '@/integrations/supabase/client';
-import { Search } from 'lucide-react';
 import { formatCurrency } from '@/lib/priceFormat';
 import { computeResellerPriceChanges, sendResellerPriceChangePush, type ResellerPriceChange } from '@/lib/resellerPriceChangeNotice';
 import { toast } from 'sonner';
@@ -17,14 +17,6 @@ const EMPTY_ROW: DefaultRow = {
   custom_price: '',
   discount_percent: '',
 };
-
-type PricingFilter = 'all' | 'unset' | 'set' | 'hidden';
-const FILTERS: Array<{ value: PricingFilter; label: string }> = [
-  { value: 'all', label: 'Todas' },
-  { value: 'unset', label: 'Sin precio reseller' },
-  { value: 'set', label: 'Con precio reseller' },
-  { value: 'hidden', label: 'Ocultas en tienda' },
-];
 
 interface PricingGamingProduct {
   id: string;
@@ -50,6 +42,9 @@ export function GamingResellerPricingSection() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<PricingFilter>('all');
   const [rows, setRows] = useState<Record<string, DefaultRow>>({});
+  // Valores tal como están guardados, para marcar lo que cambió sin aplicar.
+  const [originalRows, setOriginalRows] = useState<Record<string, DefaultRow>>({});
+
   const [loadingDefaults, setLoadingDefaults] = useState(true);
   const [resellerCount, setResellerCount] = useState<number | null>(null);
   const [savingAll, setSavingAll] = useState(false);
@@ -101,6 +96,7 @@ export function GamingResellerPricingSection() {
           };
         });
         setRows(nextRows);
+        setOriginalRows(nextRows);
       }
 
       if (!resellersRes.error) {
@@ -305,6 +301,7 @@ export function GamingResellerPricingSection() {
 
       await sendResellerPriceChangePush('gaming', priceChanges);
 
+      setOriginalRows(rows);
       toast.success(
         resellerIds.length > 0
           ? `Precios aplicados a ${resellerIds.length} reseller${resellerIds.length === 1 ? '' : 's'}`
@@ -317,138 +314,63 @@ export function GamingResellerPricingSection() {
     }
   };
 
+
+  const sameRow = (a?: DefaultRow, b?: DefaultRow) =>
+    (a?.custom_price ?? '').trim() === (b?.custom_price ?? '').trim()
+    && (a?.discount_percent ?? '').trim() === (b?.discount_percent ?? '').trim();
+  const dirtyIds = useMemo(() => {
+    const ids = new Set<string>();
+    new Set([...Object.keys(rows), ...Object.keys(originalRows)]).forEach((id) => {
+      if (!sameRow(rows[id], originalRows[id])) ids.add(id);
+    });
+    return ids;
+  }, [rows, originalRows]);
+
+  const boardGroups: PricingBoardGroup[] = groupedRows.map((group) => ({
+    label: group.label,
+    items: group.items.map(({ product, row, effectivePrice }) => ({
+      id: product.id,
+      title: product.package_name,
+      subtitle: null,
+      regularPrice: product.price,
+      hidden: !product.is_available,
+      row,
+      effectivePrice,
+    })),
+  }));
+
+  const averageDiscount = useMemo(() => {
+    const configured = productRows.map((r) => ({ ...r, regular: r.product.price })).filter(({ row }) => hasResellerPrice(row));
+    const values = configured
+      .map(({ effectivePrice, regular }) => (regular > 0 ? Math.max(0, 1 - effectivePrice / regular) * 100 : null))
+      .filter((v): v is number => v !== null);
+    return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
+  }, [productRows]);
+
   const loading = productsLoading || loadingDefaults;
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-white/10 bg-[#07070f]/80 p-4 text-sm text-muted-foreground">
-        Define un precio o descuento por denominación de recarga y se aplicará automáticamente a{' '}
-        <span className="text-foreground font-semibold">
-          {resellerCount === null ? 'todos los resellers' : `los ${resellerCount} reseller${resellerCount === 1 ? '' : 's'} activos`}
-        </span>
-        .
-      </div>
-
-
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#647086]" aria-hidden="true" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar juego o recarga"
-            aria-label="Buscar"
-            className="h-[38px] w-full rounded-[11px] border border-[#283042] bg-white/[0.03] pl-9 pr-3 text-[13px] text-white outline-none placeholder:text-[#647086] focus:border-[#1a8cff]"
-          />
-        </div>
-        <div className="flex w-full gap-1.5 overflow-x-auto [scrollbar-width:none] sm:w-auto [&::-webkit-scrollbar]:hidden">
-          {FILTERS.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              onClick={() => setFilter(f.value)}
-              aria-pressed={filter === f.value}
-              className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold transition ${
-                filter === f.value ? 'border-[#2563eb] bg-[#2563eb] text-white' : 'border-[#283042] bg-white/[0.03] text-[#cbd5e1] hover:bg-white/[0.07]'
-              }`}
-            >
-              {f.label}
-              <small className={filter === f.value ? 'text-white/80' : 'text-[#647086]'}>{counts[f.value]}</small>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={() => void handleSaveAll()}
-          disabled={savingAll || loading || products.length === 0}
-          className="admin-btn rounded-xl bg-primary text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60 px-6"
-        >
-          {savingAll ? 'Aplicando...' : 'Aplicar a todos los resellers'}
-        </button>
-      </div>
-
-      <div className="admin-table-card">
-        <table>
-          <thead>
-            <tr>
-              <th>Recarga</th>
-              <th>Precio regular</th>
-              <th>Precio para resellers</th>
-              <th>Descuento %</th>
-              <th>Precio efectivo</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && (
-              <tr>
-                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
-                  Cargando precios...
-                </td>
-              </tr>
-            )}
-            {!loading && productRows.length === 0 && (
-              <tr>
-                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
-                  No hay recargas cargadas.
-                </td>
-              </tr>
-            )}
-            {!loading && productRows.length > 0 && groupedRows.length === 0 && (
-              <tr>
-                <td colSpan={5} data-l="" className="px-4 py-8 text-center text-muted-foreground">
-                  Ninguna recarga coincide con la búsqueda o el filtro.
-                </td>
-              </tr>
-            )}
-            {!loading &&
-              groupedRows.map((group) => [
-                <tr key={`group-${group.label}`} className="pricing-group">
-                  <td colSpan={5} data-l="" className="!bg-white/[0.02] !py-2 !justify-start !text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-[#98a1b3]">
-                    {group.label} <span className="ml-1 font-medium normal-case tracking-normal text-[#647086]">· {group.items.length}</span>
-                  </td>
-                </tr>,
-                ...group.items.map(({ product, row, effectivePrice }) => (
-                <tr key={product.id} className={product.is_available ? undefined : 'opacity-70'}>
-                  <td data-l="Recarga" className="tname">
-                    {product.package_name}
-                    {!product.is_available && (
-                        <span className="ml-1.5 inline-flex rounded-full border border-[#283042] px-1.5 py-px align-middle text-[10.5px] font-semibold text-[#98a1b3]">Oculto en tienda</span>
-                      )}
-                  </td>
-                  <td data-l="Precio regular" className="tnum">{formatCurrency(product.price)}</td>
-                  <td data-l="Precio para resellers">
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={row.custom_price}
-                      onChange={(e) => handleFieldChange(product.id, 'custom_price', e.target.value)}
-                      placeholder="Ej. 1.20"
-                      className="inl"
-                    />
-                  </td>
-                  <td data-l="Descuento %">
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="100"
-                      value={row.discount_percent}
-                      onChange={(e) => handleFieldChange(product.id, 'discount_percent', e.target.value)}
-                      placeholder="Ej. 15"
-                      className="inl"
-                    />
-                  </td>
-                  <td data-l="Precio efectivo" className="tnum">{formatCurrency(effectivePrice)}</td>
-                </tr>
-                )),
-              ])}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <ResellerPricingBoard
+      title="Precios de recargas para resellers"
+      resellerCount={resellerCount}
+      itemNoun={{ one: 'recarga', many: 'recargas' }}
+      loading={loading}
+      groups={boardGroups}
+      totalItems={counts.all}
+      counts={counts}
+      filter={filter}
+      onFilterChange={setFilter}
+      filterLabels={{ all: 'Todas', unset: 'Sin precio reseller', set: 'Con precio reseller', hidden: 'Ocultas en tienda' }}
+      search={search}
+      onSearchChange={setSearch}
+      searchPlaceholder="Buscar juego o recarga"
+      averageDiscount={averageDiscount}
+      dirtyIds={dirtyIds}
+      onFieldChange={handleFieldChange}
+      onDiscard={() => setRows(originalRows)}
+      onSave={() => void handleSaveAll()}
+      saving={savingAll}
+      extraActions={null}
+    />
   );
 }
