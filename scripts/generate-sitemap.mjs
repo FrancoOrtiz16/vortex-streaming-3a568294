@@ -1,10 +1,10 @@
 import fs from 'fs/promises';
 import path from 'path';
-import { INDEXABLE_PATHS } from '../routes.config.js';
+import { INDEXABLE_PATHS, SITE_URL } from '../routes.config.js';
 
 const OUTPUT_PATH = path.resolve(process.cwd(), 'public', 'sitemap.xml');
 const LANDINGS_PATH = path.resolve(process.cwd(), 'src', 'data', 'gameLandings.ts');
-const siteUrl = (process.env.SITE_URL || 'https://vortex-streaming.lovable.app').replace(/\/$/, '');
+const siteUrl = (process.env.SITE_URL || SITE_URL).replace(/\/$/, '');
 
 /** Lee los slugs de las páginas por juego desde src/data/gameLandings.ts */
 const readGamePaths = async () => {

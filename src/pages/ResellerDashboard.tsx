@@ -116,8 +116,8 @@ const emptyDraft: RowDraft = { salePrice: '', name: '', phone: '', pin: '' };
 
 const ResellerDashboard = () => {
   useSEO({
-    title: 'Panel de Reseller | Vortex Streaming',
-    description: 'Panel de reseller de Vortex Streaming: gestiona tus clientes, credenciales y precios de venta.',
+    title: 'Panel de reseller | Vortex',
+    description: 'Tu panel de reseller en Vortex.',
     path: '/reseller',
     noindex: true,
   });

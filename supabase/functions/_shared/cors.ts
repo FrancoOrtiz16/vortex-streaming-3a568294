@@ -1,11 +1,12 @@
 // CORS headers para las Edge Functions del proyecto.
-// Se permite el dominio de producción, los dominios de preview/sandbox de
+// Se permite el dominio de producción (vortexstreaming.online, con y sin www), los dominios de preview/sandbox de
 // Lovable (donde el admin también usa el panel) y localhost para desarrollo.
 // Cualquier otro origen queda fuera: estas funciones manejan pagos,
 // credenciales y notificaciones push.
-export const ALLOWED_ORIGIN = 'https://vortex-streaming.lovable.app';
+export const ALLOWED_ORIGIN = 'https://vortexstreaming.online';
 
 const ALLOWED_ORIGIN_PATTERNS: RegExp[] = [
+  /^https:\/\/(www\.)?vortexstreaming\.online$/,
   /^https:\/\/vortex-streaming\.lovable\.app$/,
   /^https:\/\/[a-z0-9-]+\.lovable\.app$/i,
   /^https:\/\/[a-z0-9-]+\.lovableproject\.com$/i,

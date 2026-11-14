@@ -14,7 +14,7 @@ const Index = () => {
 
   useSEO({
     title: 'Vortex | Catálogo digital y recargas en Venezuela',
-    description: 'Explora el catálogo digital de Vortex: entretenimiento, recargas de juegos y tarjetas digitales en Venezuela. Pagos locales y atención por WhatsApp.',
+    description: 'Catálogo digital y recargas de juegos en Venezuela. Pagos en dólares o bolívares y atención por WhatsApp.',
     path: '/',
   });
 

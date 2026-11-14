@@ -3,6 +3,8 @@
 // (Admin → Proveedores). La lógica y las validaciones viven en la base:
 // supabase/migrations/20261114000000_provider_portal.sql.
 
+import { SITE_URL } from '../../routes.config.js';
+
 export type ProviderSubmissionKind = 'new_product' | 'price_change' | 'promo' | 'combo' | 'stock';
 export type ProviderSubmissionStatus = 'pending' | 'approved' | 'rejected';
 
@@ -30,7 +32,7 @@ export const SUBMISSION_STATUS_CLASSES: Record<ProviderSubmissionStatus, string>
 
 /** Enlace que se le comparte al proveedor. */
 export function providerPortalUrl(token: string) {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://vortex-streaming.lovable.app';
+  const origin = typeof window !== 'undefined' ? window.location.origin : SITE_URL;
   return `${origin}${PROVIDER_PORTAL_PATH}/${token}`;
 }
 

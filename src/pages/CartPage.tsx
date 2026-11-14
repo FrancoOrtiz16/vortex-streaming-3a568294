@@ -33,8 +33,8 @@ const CartPage = () => {
   const showCreditModal = items.length > 0 && !isCartReseller && !hasBundlePromo && ownerCreditPercentage > 0 && ownerCreditDecision === 'pending';
 
   useSEO({
-    title: 'Tu carrito de compras | Vortex Streaming',
-    description: 'Revisa los servicios de streaming y recargas que agregaste, confirma el total en dólares o bolívares y completa tu compra.',
+    title: 'Tu carrito | Vortex',
+    description: 'Revisa tu carrito y completa tu compra en dólares o bolívares.',
     path: '/cart',
     noindex: true,
   });

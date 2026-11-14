@@ -16,8 +16,8 @@ import { launchResellerTour } from '@/components/onboarding/resellerTour';
 
 export default function ResellerGamingPriceComparison() {
   useSEO({
-    title: 'Comparativa de Precios Gaming | Vortex Streaming',
-    description: 'Comparativa de precios de recargas de juegos para resellers de Vortex Streaming.',
+    title: 'Precios de recargas | Vortex',
+    description: 'Precios de recargas para resellers de Vortex.',
     path: '/reseller/precios-gaming',
     noindex: true,
   });

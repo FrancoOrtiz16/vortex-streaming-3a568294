@@ -9,8 +9,8 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 
 const ProfilePage = () => {
   useSEO({
-    title: 'Mi Perfil | Vortex Streaming',
-    description: 'Perfil de usuario de Vortex Streaming: datos de contacto y número de WhatsApp.',
+    title: 'Mi perfil | Vortex',
+    description: 'Tus datos de contacto en Vortex.',
     path: '/profile',
     noindex: true,
   });

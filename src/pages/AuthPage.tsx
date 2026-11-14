@@ -48,10 +48,10 @@ const AuthPage = () => {
   const { user, loading: authLoading } = useAuth();
 
   useSEO({
-    title: mode === 'register' ? 'Crear cuenta | Vortex Streaming' : 'Iniciar sesión | Vortex Streaming',
+    title: mode === 'register' ? 'Crear cuenta | Vortex' : 'Iniciar sesión | Vortex',
     description: mode === 'register'
-      ? 'Regístrate en Vortex Streaming para comprar cuentas de streaming y recargas de juegos con entrega inmediata.'
-      : 'Accede a tu cuenta de Vortex Streaming para ver tus suscripciones, credenciales y renovaciones.',
+      ? 'Crea tu cuenta en Vortex.'
+      : 'Accede a tu cuenta de Vortex.',
     path: '/auth',
     noindex: true,
   });

@@ -20,7 +20,7 @@ export function AdminDrawer({ open, onOpenChange, title, context, footer, childr
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="admin-drawer !w-[420px] !max-w-full p-0 gap-0 border-0 shadow-none"
+        className="admin-drawer !w-[480px] !max-w-full p-0 gap-0 border-0 shadow-none sm:!max-w-[480px]"
       >
         <div className="dh">
           <SheetTitle className="dh-title" asChild>
@@ -49,7 +49,11 @@ export function DrawerSection({ icon: Icon, title, children }: DrawerSectionProp
   return (
     <div className="fs">
       <div className="fs-head">
-        {Icon && <Icon className="w-3.5 h-3.5" />}
+        {Icon && (
+          <span className="fs-icon" aria-hidden="true">
+            <Icon className="w-4 h-4" />
+          </span>
+        )}
         <span>{title}</span>
       </div>
       <div className="fs-grid">{children}</div>

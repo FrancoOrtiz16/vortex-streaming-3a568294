@@ -1,6 +1,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { Json } from '@/integrations/supabase/types';
 import { isBotUserAgent } from '@/lib/botDetection';
+import { hasAnalyticsConsent } from '@/lib/cookieConsent';
 
 const SESSION_STORAGE_KEY = 'vortex_analytics_session_id';
 
@@ -39,6 +40,8 @@ interface TrackOptions {
 
 async function insertEvent(eventType: 'page_view' | 'action', path: string, options: TrackOptions) {
   if (shouldSkipTracking(path)) return;
+  // Estadísticas solo con permiso (aviso de cookies, ver cookieConsent.ts).
+  if (!hasAnalyticsConsent()) return;
   if (typeof navigator !== 'undefined' && isBotUserAgent(navigator.userAgent)) return;
 
   try {

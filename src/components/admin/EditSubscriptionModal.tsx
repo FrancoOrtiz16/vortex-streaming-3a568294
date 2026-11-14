@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Lock, CalendarClock, Send, AlertTriangle, Loader2, Eye, EyeOff } from 'lucide-react';
+import { Lock, CalendarClock, Send, AlertTriangle, Loader2 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { formatUTCDate, formatUTCDateLong } from '@/lib/trafficLightUtils';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
@@ -115,7 +115,6 @@ export function EditSubscriptionModal({
   // server-side vía get_subscription_requested_password — nunca se guarda
   // en texto plano ni se selecciona directo de `subscriptions`.
   const [requestedPasswordDecrypted, setRequestedPasswordDecrypted] = useState<string | null>(null);
-  const [showRequestedPassword, setShowRequestedPassword] = useState(false);
   const [providerAccountsPool, setProviderAccountsPool] = useState<Array<{
     id: string;
     service_name: string;
@@ -144,7 +143,7 @@ export function EditSubscriptionModal({
       setOriginalComboItems([]);
       setComboChangedAtById({});
       setForm({
-        credential_email: '',
+        credential_email: subscription.requested_email?.trim() || '',
         credential_password: '',
         profile_name: subscription.profile_name || '',
         profile_pin: subscription.profile_pin || '',
@@ -153,7 +152,6 @@ export function EditSubscriptionModal({
       });
 
       setRequestedPasswordDecrypted(null);
-      setShowRequestedPassword(false);
       supabase
         .rpc('get_subscription_requested_password', { _subscription_id: subscription.id })
         .then(({ data, error }) => {
@@ -161,7 +159,11 @@ export function EditSubscriptionModal({
             console.error('[EditSubscriptionModal] Error al descifrar la contraseña pedida por el cliente:', error);
             return;
           }
-          setRequestedPasswordDecrypted((data as string | null) ?? null);
+          const requested = (data as string | null) ?? null;
+          setRequestedPasswordDecrypted(requested);
+          if (requested) {
+            setForm((f) => (f.credential_password ? f : { ...f, credential_password: requested }));
+          }
         });
 
       supabase
@@ -181,8 +183,10 @@ export function EditSubscriptionModal({
             }
             setForm((f) => ({
               ...f,
-              credential_email: row.credential_email || '',
-              credential_password: row.credential_password || '',
+              // Sin credenciales todavía: se usa lo que pidió el cliente
+              // (requires_email / requires_password del servicio).
+              credential_email: row.credential_email || subscription.requested_email?.trim() || '',
+              credential_password: row.credential_password || f.credential_password || '',
             }));
           }
         });
@@ -1115,6 +1119,29 @@ export function EditSubscriptionModal({
   // esta asignación ocupa uno de esos 2 cupos extra — se llena solo con el
   // correo que puso el cliente en el checkout (sea suscripción suelta o
   // dentro de un combo), sin que el admin tenga que ir a tipearlo aparte.
+  useEffect(() => {
+    if (!isCombo || comboLoading) return;
+    const requestedEmail = subscription?.requested_email?.trim() || '';
+    if (!requestedEmail && !requestedPasswordDecrypted) return;
+    setComboItems((prev) => {
+      let changed = false;
+      const next = prev.map((ci) => {
+        const svc = catalogServices.find((s) => s.name === ci.service_name);
+        let item = ci;
+        if (svc?.requires_email && requestedEmail && !item.credential_email) {
+          item = { ...item, credential_email: requestedEmail };
+          changed = true;
+        }
+        if (svc?.requires_password && requestedPasswordDecrypted && !item.credential_password) {
+          item = { ...item, credential_password: requestedPasswordDecrypted };
+          changed = true;
+        }
+        return item;
+      });
+      return changed ? next : prev;
+    });
+  }, [isCombo, comboLoading, catalogServices, requestedPasswordDecrypted, subscription?.requested_email]);
+
   const maybeFillExtraProfileSlot = async (acc: typeof providerAccountsPool[number] & { isOverflow?: boolean }) => {
     if (!acc.isOverflow) return;
 
@@ -1336,29 +1363,9 @@ export function EditSubscriptionModal({
             const itemRequiresClientPassword = Boolean(catalogService?.requires_password);
             return (
             <DrawerSection key={item.id} icon={Lock} title={`Credenciales — ${item.service_name}`}>
-              {itemRequiresClientEmail && subscription?.requested_email && (
-                <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-                  El cliente pidió usar este correo para <strong>{item.service_name}</strong>: <strong>{subscription.requested_email}</strong>
-                </div>
-              )}
               {itemRequiresClientEmail && !subscription?.requested_email && (
                 <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
                   <strong>{item.service_name}</strong> requiere el correo del cliente y todavía no se registró ninguno.
-                </div>
-              )}
-              {itemRequiresClientPassword && requestedPasswordDecrypted && (
-                <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 flex items-center justify-between gap-2">
-                  <span>
-                    El cliente pidió usar esta contraseña para <strong>{item.service_name}</strong>:{' '}
-                    <strong>{showRequestedPassword ? requestedPasswordDecrypted : '••••••••'}</strong>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowRequestedPassword((v) => !v)}
-                    className="text-amber-300/70 hover:text-amber-200 transition-colors shrink-0"
-                  >
-                    {showRequestedPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
                 </div>
               )}
               {itemRequiresClientPassword && !requestedPasswordDecrypted && (
@@ -1422,34 +1429,14 @@ export function EditSubscriptionModal({
         <>
           {credIssueNotice}
           <DrawerSection icon={Lock} title="Credenciales">
-            {subscription?.requested_email && (
-              <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-                El cliente pidió usar este correo para la cuenta: <strong>{subscription.requested_email}</strong>
-              </div>
-            )}
-            {requestedPasswordDecrypted && (
-              <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 flex items-center justify-between gap-2">
-                <span>
-                  El cliente pidió usar esta contraseña para la cuenta:{' '}
-                  <strong>{showRequestedPassword ? requestedPasswordDecrypted : '••••••••'}</strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowRequestedPassword((v) => !v)}
-                  className="text-amber-300/70 hover:text-amber-200 transition-colors shrink-0"
-                >
-                  {showRequestedPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-            )}
             {renderCheapestProviderHint(subscription.service_name, subscription.service_id)}
             {renderProviderAccountPicker(subscription.service_name, (email, password) => {
               setForm(f => ({ ...f, credential_email: email, credential_password: password }));
             })}
-            <DrawerField label="Email de acceso">
+            <DrawerField label={subscription?.requested_email && form.credential_email.trim() === subscription.requested_email.trim() ? 'Email de acceso · el del cliente' : 'Email de acceso'}>
               <input className={inputClass} value={form.credential_email} onChange={e => setForm(f => ({...f, credential_email: e.target.value}))} placeholder="email@servicio.com" />
             </DrawerField>
-            <DrawerField label="Contraseña">
+            <DrawerField label={requestedPasswordDecrypted && form.credential_password === requestedPasswordDecrypted ? 'Contraseña · la del cliente' : 'Contraseña'}>
               <input className={inputClass} value={form.credential_password} onChange={e => setForm(f => ({...f, credential_password: e.target.value}))} placeholder="••••••••" />
             </DrawerField>
             {isAdmin && (

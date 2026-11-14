@@ -1,7 +1,5 @@
 import { useEffect } from 'react';
-import { NOINDEX_PATHS } from '../../routes.config.js';
-
-const SITE_URL = 'https://vortex-streaming.lovable.app';
+import { NOINDEX_PATHS, SITE_URL } from '../../routes.config.js';
 
 interface SEOOptions {
   title: string;

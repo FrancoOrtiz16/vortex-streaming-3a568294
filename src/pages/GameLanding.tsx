@@ -14,7 +14,7 @@ import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
 import GamingTopupDialog from '@/components/shop/GamingTopupDialog';
 import type { GamingGroup } from '@/components/shop/GamingTopupGrid';
 
-const SITE_URL = 'https://vortex-streaming.lovable.app';
+import { SITE_URL } from '../../routes.config.js';
 
 const formatUSD = (value: number) =>
   `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

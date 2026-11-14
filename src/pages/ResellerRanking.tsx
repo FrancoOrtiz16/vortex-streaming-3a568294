@@ -6,8 +6,8 @@ import { ResellerRankingCard } from '@/components/reseller/ResellerRankingCard';
 
 export default function ResellerRanking() {
   useSEO({
-    title: 'Ranking de Resellers | Vortex Streaming',
-    description: 'Ranking mensual de ventas de los resellers de Vortex Streaming.',
+    title: 'Ranking de resellers | Vortex',
+    description: 'Ranking mensual de resellers de Vortex.',
     path: '/reseller/ranking',
     noindex: true,
   });

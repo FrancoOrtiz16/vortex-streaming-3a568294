@@ -16,8 +16,8 @@ import { launchResellerTour } from '@/components/onboarding/resellerTour';
 
 export default function ResellerPriceComparison() {
   useSEO({
-    title: 'Comparativa de Precios de Streaming | Vortex Streaming',
-    description: 'Comparativa de precios de catálogo y precios de venta para resellers de streaming.',
+    title: 'Precios del catálogo | Vortex',
+    description: 'Precios del catálogo para resellers de Vortex.',
     path: '/reseller/precios',
     noindex: true,
   });

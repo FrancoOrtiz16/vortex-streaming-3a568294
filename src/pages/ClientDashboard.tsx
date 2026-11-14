@@ -180,8 +180,8 @@ const parseOrderDisplay = (order: Order): {
 
 const ClientDashboard = () => {
   useSEO({
-    title: 'Mis Suscripciones | Vortex Streaming',
-    description: 'Panel del cliente de Vortex Streaming: gestiona tus suscripciones, renovaciones y credenciales.',
+    title: 'Mi panel | Vortex',
+    description: 'Tu panel de cliente en Vortex.',
     path: '/dashboard',
     noindex: true,
   });

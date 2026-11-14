@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { TermsDialog } from '@/components/TermsDialog';
+import { openCookieSettings } from '@/lib/cookieConsent';
 
 const linkClass = 'hover:text-white transition-colors';
 
@@ -57,6 +58,11 @@ const Footer = () => (
                   Términos y Condiciones
                 </button>
               </TermsDialog>
+            </li>
+            <li>
+              <button type="button" onClick={openCookieSettings} className={linkClass}>
+                Cookies
+              </button>
             </li>
           </ul>
         </nav>

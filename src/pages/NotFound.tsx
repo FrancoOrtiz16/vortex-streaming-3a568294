@@ -6,8 +6,8 @@ const NotFound = () => {
   const location = useLocation();
 
   useSEO({
-    title: "Página no encontrada (404) | Vortex Streaming",
-    description: "La página que buscas no existe o fue movida. Vuelve al inicio para ver el catálogo de cuentas de streaming y recargas de juegos.",
+    title: "Página no encontrada | Vortex",
+    description: "La página que buscas no existe o fue movida.",
     path: location.pathname,
     noindex: true,
   });

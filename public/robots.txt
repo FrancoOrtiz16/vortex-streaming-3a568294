@@ -6,5 +6,6 @@ Disallow: /reseller
 Disallow: /profile
 Disallow: /cart
 Disallow: /auth
+Disallow: /proveedor
 
-Sitemap: https://vortex-streaming.lovable.app/sitemap.xml
+Sitemap: https://vortexstreaming.online/sitemap.xml

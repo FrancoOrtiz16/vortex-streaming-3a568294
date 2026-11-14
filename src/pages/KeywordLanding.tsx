@@ -9,7 +9,7 @@ import Footer from '@/components/Footer';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
 import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
 
-const SITE_URL = 'https://vortex-streaming.lovable.app';
+import { SITE_URL } from '../../routes.config.js';
 
 type Variant = 'streaming' | 'gaming';
 
@@ -58,7 +58,7 @@ const CONTENT: Record<Variant, {
     path: '/streaming',
     title: 'Entretenimiento digital en Venezuela | Vortex',
     description:
-      'Consulta las opciones de entretenimiento digital del catálogo de Vortex en Venezuela, con precios actualizados, pagos locales y atención por WhatsApp.',
+      'Catálogo digital de Vortex en Venezuela, con pagos en dólares o bolívares y atención por WhatsApp.',
     h1: 'Cuentas de streaming en Venezuela',
     intro:
       'Compra pantallas y cuentas completas de Netflix, Disney+, Max, Spotify Premium y más desde Venezuela, sin tarjeta de crédito internacional. Precios en dólares con conversión a bolívares al elegir pago móvil o transferencia, entrega verificada y soporte por WhatsApp.',
@@ -108,7 +108,7 @@ const CONTENT: Record<Variant, {
     path: '/gaming',
     title: 'Recargas de juegos en Venezuela: Free Fire, PUBG y más | Vortex',
     description:
-      'Recarga diamantes de Free Fire, UC de PUBG Mobile y saldo de tus juegos favoritos en Venezuela. Pago móvil, transferencia o Binance con entrega rápida por ID de jugador.',
+      'Recargas de juegos en Venezuela con pago en dólares o bolívares y entrega por ID de jugador.',
     h1: 'Recargas de juegos en Venezuela',
     intro:
       'Recargas de diamantes de Free Fire, UC de PUBG Mobile, Mobile Legends, Honor of Kings y gift cards de Steam, PlayStation, Google Play y Apple. Solo necesitas tu ID de jugador: pagas en bolívares o dólares y acreditamos la recarga tras verificar el pago.',

@@ -290,7 +290,7 @@ Deno.serve(async (req: Request) => {
       extractable: false,
     });
     const appServer = await webpush.ApplicationServer.new({
-      contactInformation: Deno.env.get('VAPID_SUBJECT') || 'mailto:admin@vortex-streaming.lovable.app',
+      contactInformation: Deno.env.get('VAPID_SUBJECT') || 'mailto:admin@vortexstreaming.online',
       vapidKeys,
     });
 

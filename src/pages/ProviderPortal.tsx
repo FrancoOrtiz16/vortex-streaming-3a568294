@@ -91,8 +91,8 @@ const LABEL = 'mb-1.5 block text-xs font-medium text-[#98a1b3]';
 const ProviderPortal = () => {
   const { token = '' } = useParams<{ token: string }>();
   useSEO({
-    title: 'Portal de proveedor | Vortex Streaming',
-    description: 'Carga tus productos y precios para Vortex Streaming.',
+    title: 'Portal de proveedor | Vortex',
+    description: 'Portal de proveedores de Vortex.',
     path: '/proveedor',
     noindex: true,
   });
