@@ -382,7 +382,7 @@ export function SettingsSection() {
                 )}
               </h3>
               <p className="text-xs text-white/50 leading-relaxed mt-1 max-w-md">
-                Bloquea la tienda y el área de clientes. Solo los administradores siguen con acceso normal.
+                Los clientes solo pueden renovar sus servicios: no se aceptan compras nuevas ni recargas. La web muestra un aviso arriba.
               </p>
             </div>
           </div>

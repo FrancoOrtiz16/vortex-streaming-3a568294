@@ -89,6 +89,8 @@ import { getOwnerPendingDiscount } from '@/lib/promoCodes';
 import { syncServicePromotions } from '@/lib/servicePricePromotions';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { proportionalRenewalPrice } from '@/lib/renewalPlanOptions';
+import { toast } from 'sonner';
+import { isMaintenanceActive, MAINTENANCE_RENEWALS_ONLY_MESSAGE } from '@/lib/maintenanceStore';
 
 export interface CartItem {
   product: CartProduct;
@@ -187,6 +189,19 @@ export function getOwnerCreditDecision() { return ownerCreditDecision; }
  * — resolveActiveDiscount() ya lo ignora para resellers (compran a su
  * propio precio), así que el botón nunca cambiaría nada en su total. */
 export function isCartUserReseller() { return currentUserIsReseller; }
+export function isCartUserAdmin() { return currentUserIsAdmin; }
+
+/**
+ * Modo mantenimiento: true (y avisa) si esta acción de COMPRA NUEVA debe
+ * frenarse. Se usa en el primer toque de cada flujo de compra (tarjeta del
+ * producto, recargas) para no hacer pasar al cliente por los pasos y
+ * bloquearlo al final. Las renovaciones no lo llaman.
+ */
+export function blockedByMaintenance(): boolean {
+  if (!isMaintenanceActive() || currentUserIsAdmin) return false;
+  toast.error(MAINTENANCE_RENEWALS_ONLY_MESSAGE);
+  return true;
+}
 
 async function syncOwnerCredit(userId: string) {
   if (ownerCreditFetchInFlight) return ownerCreditFetchInFlight;
@@ -419,6 +434,10 @@ if (typeof window !== 'undefined') {
 
 export function addToCart(product: CartProduct) {
   if (!product?.id) return;
+
+  // Modo mantenimiento: solo se aceptan renovaciones (el admin puede seguir
+  // probando compras). La base también lo bloquea, esto evita el viaje.
+  if (!product.renewal && blockedByMaintenance()) return;
 
   // Antes de agregar, limpiar lo que ya venció (30 min por producto).
   purgeExpiredCartItems();

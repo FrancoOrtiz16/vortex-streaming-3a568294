@@ -16,6 +16,7 @@ import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
 import { getGamingGroupStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import { formatUsdPrice as formatPrice } from '@/lib/priceFormat';
 import { toast } from 'sonner';
+import { blockedByMaintenance } from '@/store/cartStore';
 import type { GamingProduct } from '@/hooks/useGamingProducts';
 import type { GamingGroup } from './GamingTopupGrid';
 
@@ -44,6 +45,12 @@ const GamingTopupDialog = ({ group, onOpenChange }: GamingTopupDialogProps) => {
   const [serverId, setServerId] = useState('');
   const [email, setEmail] = useState('');
   const [justAdded, setJustAdded] = useState<{ packageName: string; price: number } | null>(null);
+
+  // Mantenimiento: las recargas son compras nuevas; se cierra apenas se abre.
+  useEffect(() => {
+    if (group && blockedByMaintenance()) onOpenChange(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group]);
 
   useEffect(() => {
     if (group) {

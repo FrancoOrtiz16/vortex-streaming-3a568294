@@ -8,6 +8,8 @@ import { getWhatsAppUrl, loadBusinessWhatsAppNumber } from '@/lib/whatsapp';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { redeemPromoCode, consumeOwnerPendingDiscount } from '@/lib/promoCodes';
 import type { CartDiscountLine, CartItem } from '@/store/cartStore';
+import { isCartUserAdmin } from '@/store/cartStore';
+import { isMaintenanceActive } from '@/lib/maintenanceStore';
 import type { PaymentMethod as PMType } from '../PaymentMethods';
 import type { AppliedPromo } from './usePromoCode';
 import { buildCheckoutConfirmationMessage } from './checkoutWhatsappMessage';
@@ -125,6 +127,12 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
         : `${i.product.name}${i.product.duration_days ? ` (${formatDurationForOrder(i.product.duration_days)})` : ''} x${i.quantity}`
       )
       .join(', ');
+    // Modo mantenimiento: un carrito armado antes de activarlo puede traer
+    // compras nuevas; se frenan acá, antes de crear el pedido. La base lo
+    // rechaza igual (block_new_purchases_in_maintenance).
+    if (isMaintenanceActive() && !isCartUserAdmin() && items.some((i) => !i.product.renewal)) {
+      throw new Error('Estamos en mantenimiento: solo puedes pagar renovaciones. Quita las compras nuevas del carrito para continuar.');
+    }
     const orderPayload = {
       user_id: user.id,
       customer_email: user.email || '',

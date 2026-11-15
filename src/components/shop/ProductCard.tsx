@@ -31,6 +31,8 @@ import { useCurrency } from '@/context/CurrencyContext';
 import { useResponsive } from '@/hooks/useResponsive';
 import { useOptimizedMotion, useWillChange } from '@/hooks/useOptimizedMotion';
 import { toast } from 'sonner';
+import { blockedByMaintenance } from '@/store/cartStore';
+import { isMaintenanceActive } from '@/lib/maintenanceStore';
 import { getDurationDaysFromLabel } from '@/lib/durationVariants';
 import { catalogCardBackground, getServiceStyles, priceGlowStyle } from '@/lib/serviceStyles';
 import ServiceLogo from './ServiceLogo';
@@ -644,6 +646,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
   const handleOpenPlanModal = () => {
     if (cardFullyOutOfStock) return;
+    if (blockedByMaintenance()) return;
 
     setPlanModalStep('types');
     setActiveAccountType(null);
@@ -671,6 +674,14 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
   const handleAdd = () => {
     if (isOutOfStock) return;
+
+    // Mantenimiento: si ya tiene este servicio, se va directo a renovarlo
+    // (renovar sí se puede); si no, no hay compra nueva.
+    if (isMaintenanceActive() && matchedSubscription) {
+      void handleChooseRenew();
+      return;
+    }
+    if (blockedByMaintenance()) return;
 
     if (matchedSubscription) {
       setPendingVariant({ variant: selected, source: 'single' });

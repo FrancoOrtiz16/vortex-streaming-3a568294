@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { setMaintenanceActive } from '@/lib/maintenanceStore';
 
 // MaintenanceGuard no renderiza nada mientras `checking` es true. Si el RPC
 // se queda colgado (red, backend caído, etc.) sin resolver ni rechazar nunca,
@@ -30,6 +31,7 @@ export function useMaintenanceMode() {
       if (error) throw error;
       if (settled) return;
       setMaintenance(data === true);
+      setMaintenanceActive(data === true);
     } catch {
       // Ante fallo de red no bloqueamos el sitio
       if (!settled) setMaintenance(false);
