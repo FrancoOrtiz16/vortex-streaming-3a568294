@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { setVisibleInterval } from '@/lib/pageVisibility';
 import { Bot, Loader2, RefreshCw, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -103,8 +104,8 @@ export function WhatsAppBotSection() {
 
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load(), 60_000);
-    return () => clearInterval(timer);
+    // Se pausa con la pestaña oculta y se refresca al volver.
+    return setVisibleInterval(() => void load(), 60_000);
   }, [load]);
 
   const upsertSetting = async (key: string, value: string) => {

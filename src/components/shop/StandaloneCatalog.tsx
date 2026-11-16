@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { setVisibleInterval } from '@/lib/pageVisibility';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
@@ -301,13 +302,14 @@ const StandaloneCatalog: React.FC = () => {
 
     // Auto-refresco de categorías cada 30s (los productos ya se mantienen
     // al día solos vía el store compartido + su propio canal de Realtime).
-    const refreshInterval = setInterval(() => {
+    // Se pausa con la pestaña oculta y se refresca al volver.
+    const stopCategoryRefresh = setVisibleInterval(() => {
       void loadCategories();
     }, 30000);
 
     return () => {
       isMounted = false;
-      clearInterval(refreshInterval);
+      stopCategoryRefresh();
       unsubscribeProducts();
     };
   }, [isAdminPreview]);
