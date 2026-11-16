@@ -1450,6 +1450,12 @@ la web (al cargar el catálogo, antes de pagar y desde Admin → Promociones).
 La función no cambia. SQL en
 `supabase/migrations/20261116000000_unschedule_sync_service_promotions.sql`.
 
+### 2026-11-16 — `cleanup-receipts` pasa a la mañana
+La limpieza diaria de comprobantes se movía a las 03:00 VET y despertaba la
+base de madrugada. Ahora corre a las 08:15 VET (`15 12 * * *` UTC), junto al
+resto de tareas diarias (08:00–09:00 VET). Ya aplicado en la base. SQL en
+`supabase/migrations/20261116010000_reschedule_cleanup_receipts_morning.sql`.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como
