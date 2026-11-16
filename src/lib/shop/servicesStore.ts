@@ -93,10 +93,16 @@ function buildServicesQuery(columns: string, variant: ServicesVariant) {
 }
 
 async function fetchAndCache(variant: ServicesVariant): Promise<void> {
-  // Respaldo de pg_cron: activa/vence promociones de precio que ya
-  // correspondan. No se espera — si cambia algo, el canal de Realtime de
-  // `services` dispara un refetch solo.
-  void syncServicePromotions();
+  // Activa/vence las promociones de precio que ya correspondan ANTES de leer
+  // el catálogo: ya no hay pg_cron, así que esta es la vía principal y el
+  // primer visitante tras el vencimiento tiene que ver el precio correcto.
+  // Nunca tira y está limitada (una vez cada 30 s); además se espera como
+  // máximo 2,5 s para que una red lenta no demore la carga del catálogo (si
+  // tarda más, el canal Realtime de `services` refresca el precio después).
+  await Promise.race([
+    syncServicePromotions(),
+    new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+  ]);
 
   try {
     let omitted: string[] = [];

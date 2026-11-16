@@ -1442,6 +1442,14 @@ ventas quedan con costo pendiente. SQL en
 `supabase/migrations/20261101000000_profit_api_subscription_emails.sql` —
 no se aplica solo, hay que pegarlo a mano en el SQL Editor de Supabase.
 
+### 2026-11-16 — Se quita el cron `sync-service-promotions`
+La tarea de pg_cron que corría `sync_service_promotions()` cada minuto
+mantenía la base despierta 24/7 (≈5 créditos de Cloud por día). Se
+desprograma; las promociones de precio se activan/vencen bajo demanda desde
+la web (al cargar el catálogo, antes de pagar y desde Admin → Promociones).
+La función no cambia. SQL en
+`supabase/migrations/20261116000000_unschedule_sync_service_promotions.sql`.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como
