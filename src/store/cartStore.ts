@@ -696,7 +696,7 @@ export async function refreshCartPrices(
   try {
     if (streamingIds.length > 0) {
       // Antes de leer el precio vigente, activa/vence las promociones de
-      // precio que ya correspondan (respaldo de pg_cron): si una venció hace
+      // precio que ya correspondan (ya no hay pg_cron): si una venció hace
       // segundos, el carrito se reprecia al regular acá y no en el trigger.
       await syncServicePromotions({ force: true });
       let { data, error } = await supabase

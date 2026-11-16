@@ -5,8 +5,8 @@ import { isLovablePreviewEnvironment } from '@/lib/lovablePreview';
  * Promoción de precio por tiempo limitado de un servicio de streaming
  * (Admin → Promociones). Mientras está `active`, la base ya reemplazó
  * `services.price` por `promo_price` y guardó el regular en
- * `services.promo_regular_price`; al vencer lo restaura sola
- * (sync_service_promotions, ver
+ * `services.promo_regular_price`; al vencer lo restaura
+ * sync_service_promotions (la llama la web bajo demanda, ver
  * supabase/migrations/20260927000000_service_price_promotions.sql).
  *
  * Por eso el frontend NO calcula un "precio efectivo": `services.price` ya
@@ -33,8 +33,10 @@ let lastSyncAt = 0;
 let inFlightSync: Promise<void> | null = null;
 
 /**
- * Activa/vence las promos que correspondan. pg_cron ya lo hace cada minuto;
- * esto es el respaldo por si pg_cron no está disponible. No se llama en
+ * Activa/vence las promos que correspondan. Es la ÚNICA vía: ya no hay
+ * pg_cron (se quitó para que la base pueda dormir sin tráfico, ver
+ * 20261116000000_unschedule_sync_service_promotions.sql). Se llama al cargar
+ * el catálogo, antes de pagar y desde Admin → Promociones. No se llama en
  * preview de Lovable mientras el bloqueo de escrituras esté prendido
  * (PREVIEW_WRITE_GUARD_ENABLED: previewWriteGuard bloquearía la escritura y
  * mostraría un toast en cada carga del catálogo). Nunca tira: un fallo solo

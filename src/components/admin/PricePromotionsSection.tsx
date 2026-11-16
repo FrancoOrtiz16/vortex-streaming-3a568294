@@ -74,7 +74,8 @@ const newDraft = (): Draft => ({
 /**
  * Rebajas por tiempo limitado: "el servicio X cuesta $Y hasta tal fecha".
  * La base cambia `services.price` al precio promo mientras dura y lo
- * restaura sola al vencer (sync_service_promotions, pg_cron cada minuto).
+ * restaura al vencer (sync_service_promotions, la dispara la web al cargar
+ * el catálogo, al pagar y desde este panel; ya no hay pg_cron).
  * Los resellers pagan lo mismo que el cliente particular, salvo que su
  * precio normal ya sea más bajo (resolveResellerUnitPrice).
  */
