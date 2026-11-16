@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { isPageVisible, onPageVisible } from '@/lib/pageVisibility';
 
 /**
  * `get_public_stock()` trae la tabla de stock completa (no filtrada por
@@ -31,9 +32,14 @@ function notify() {
 // otro cliente (ver stockReservations.ts) se refleja sola, sin depender de
 // que alguien navegue o recargue la página.
 if (typeof window !== 'undefined') {
+  // Con la pestaña oculta no se consulta (deja descansar la base); al
+  // volver a la pestaña se refresca si el dato ya está viejo.
   setInterval(() => {
-    if (listeners.size > 0) void fetchStock();
+    if (listeners.size > 0 && isPageVisible()) void fetchStock();
   }, CACHE_MS);
+  onPageVisible(() => {
+    if (listeners.size > 0 && Date.now() - fetchedAt > CACHE_MS) void fetchStock();
+  });
 }
 
 function fetchStock(): Promise<void> {

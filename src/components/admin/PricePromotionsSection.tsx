@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { setVisibleInterval } from '@/lib/pageVisibility';
 import { Clock, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -157,8 +158,8 @@ export function PricePromotionsSection() {
     void fetchData();
     // Mientras la sección está abierta, refresca estados cada minuto (una
     // promo puede empezar o vencer sin que nadie toque nada).
-    const timer = setInterval(() => void fetchData(), 60_000);
-    return () => clearInterval(timer);
+    // Se pausa con la pestaña oculta y se refresca al volver.
+    return setVisibleInterval(() => void fetchData(), 60_000);
   }, []);
 
   useRealtimeRefresh('admin-price-promotions', ['service_price_promotions'], () => void fetchData());

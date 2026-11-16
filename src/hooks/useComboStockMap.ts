@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { isPageVisible, onPageVisible } from '@/lib/pageVisibility';
 
 export interface ComboStockRow {
   combo_service_id: string;
@@ -27,9 +28,14 @@ function notify() {
 // Mismo motivo que useProviderStockMap.ts: antes el stock de combos
 // quedaba congelado si el cliente no navegaba/remontaba la tarjeta.
 if (typeof window !== 'undefined') {
+  // Con la pestaña oculta no se consulta (deja descansar la base); al
+  // volver a la pestaña se refresca si el dato ya está viejo.
   setInterval(() => {
-    if (enabledCount > 0) void fetchComboStock();
+    if (enabledCount > 0 && isPageVisible()) void fetchComboStock();
   }, CACHE_MS);
+  onPageVisible(() => {
+    if (enabledCount > 0 && Date.now() - fetchedAt > CACHE_MS) void fetchComboStock();
+  });
 }
 
 function fetchComboStock(): Promise<void> {
