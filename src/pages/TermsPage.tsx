@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useServices } from '@/hooks/useServices';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useTermsText } from '@/hooks/useTermsText';
 import { useSEO } from '@/hooks/useSEO';
@@ -6,6 +7,19 @@ import logo from '@/assets/vortex-logo.png';
 
 const TermsPage = () => {
   const { termsText, loading } = useTermsText();
+  // Términos propios de cada servicio (Admin → Inventario), agrupados por
+  // producto; solo los que tienen texto propio.
+  const { services } = useServices();
+  const serviceTerms = (() => {
+    const map = new Map<string, string>();
+    services.forEach((svc) => {
+      const text = svc.terms?.trim();
+      if (!text) return;
+      const label = svc.group_name || svc.name;
+      if (!map.has(label)) map.set(label, text);
+    });
+    return Array.from(map.entries()).sort(([x], [y]) => x.localeCompare(y));
+  })();
 
   useSEO({
     title: 'Términos y Condiciones | Vortex',
@@ -42,6 +56,21 @@ const TermsPage = () => {
           <div className="text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed">
             {termsText || 'Términos y condiciones no disponibles aún.'}
           </div>
+        )}
+
+        {serviceTerms.length > 0 && (
+          <section className="mt-8">
+            <h2 className="font-display text-lg font-bold">Términos por servicio</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Cada servicio tiene además sus propias condiciones.</p>
+            <div className="mt-4 space-y-3">
+              {serviceTerms.map(([label, text]) => (
+                <div key={label} className="rounded-2xl border border-[#283042] bg-white/[0.02] px-4 py-3">
+                  <h3 className="text-sm font-semibold text-white">{label}</h3>
+                  <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{text}</p>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
       </div>
     </div>

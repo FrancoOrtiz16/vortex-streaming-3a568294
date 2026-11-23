@@ -45,6 +45,7 @@ import {
   type ResellerSubscription,
 } from '@/components/reseller/resellerUtils';
 import { openWhatsApp } from '@/lib/whatsappChooser';
+import { fetchServiceTermsMap } from '@/lib/serviceTerms';
 
 export const resellerDashboardRoute = '/reseller';
 
@@ -131,6 +132,8 @@ const ResellerDashboard = () => {
   const [catalogSalePriceByService, setCatalogSalePriceByService] = useState<Record<string, number>>({});
   const [pendingChanges, setPendingChanges] = useState<Record<string, PendingCredentialChange>>({});
   const [comboItemsBySubId, setComboItemsBySubId] = useState<Record<string, ComboCredentialItem[]>>({});
+  // Términos propios de cada servicio (Admin → Inventario) para {{terminos}}.
+  const [serviceTermsById, setServiceTermsById] = useState<Record<string, string | null>>({});
   const [displayName, setDisplayName] = useState<string>('');
   const [isReseller, setIsReseller] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -877,6 +880,7 @@ const ResellerDashboard = () => {
           email: pendingChange?.credential_email ?? sub.credential_email,
           password: pendingChange?.credential_password ?? sub.credential_password,
           nextRenewal: pendingChange?.next_renewal ?? sub.next_renewal,
+          terms: sub.service_id ? serviceTermsById[sub.service_id] : null,
         },
         comboItemsBySubId[sub.id],
       );
@@ -900,7 +904,7 @@ const ResellerDashboard = () => {
         }
       }
     },
-    [pendingChanges, templates, comboItemsBySubId],
+    [pendingChanges, templates, comboItemsBySubId, serviceTermsById],
   );
 
   const handleQuickContact = useCallback((sub: ResellerSubscription) => {
@@ -913,6 +917,21 @@ const ResellerDashboard = () => {
     const encodedMessage = encodeURIComponent('Hola, te escribimos de Vortex Streaming.');
     openWhatsApp(`whatsapp://send?phone=${normalizeWhatsAppPhone(phone)}&text=${encodedMessage}`);
   }, []);
+
+  const termsServiceIdsKey = useMemo(
+    () => Array.from(new Set(subscriptions.map((sub) => sub.service_id).filter(Boolean) as string[])).sort().join(','),
+    [subscriptions],
+  );
+  useEffect(() => {
+    if (!termsServiceIdsKey) return;
+    let cancelled = false;
+    void fetchServiceTermsMap(termsServiceIdsKey.split(',')).then(({ map }) => {
+      if (!cancelled) setServiceTermsById(map);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [termsServiceIdsKey]);
 
   const credentialUpdatedIds = useMemo(() => Object.keys(pendingChanges), [pendingChanges]);
 

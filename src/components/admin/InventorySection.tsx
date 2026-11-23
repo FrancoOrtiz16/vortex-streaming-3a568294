@@ -15,6 +15,8 @@ import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 import { notifyResellersOfServicePriceChange } from '@/lib/resellerPriceChangeNotice';
 import { ProviderSubmissionsPanel } from './ProviderSubmissionsPanel';
 import { fetchPromoRegularPrices } from '@/lib/servicePricePromotions';
+import { defaultServiceTerms, fetchServiceTermsMap } from '@/lib/serviceTerms';
+import { ScrollText } from 'lucide-react';
 
 type Category = {
   id: string;
@@ -53,6 +55,7 @@ const emptyService: EditableService = {
   promo_regular_price: null,
   promo_ends_at: null,
   manual_out_of_stock: false,
+  terms: null,
 };
 
 // Columnas de la tabla de planes (computadora); en celular cada plan es una
@@ -161,14 +164,29 @@ export function InventorySection() {
     setLoading(false);
   };
 
+  // Términos y condiciones de cada servicio (services.terms). Se leen y se
+  // guardan aparte del resto del formulario: si el SQL todavía no se corrió,
+  // el inventario sigue funcionando igual.
+  const [termsById, setTermsById] = useState<Record<string, string | null>>({});
+  const [termsAvailable, setTermsAvailable] = useState(true);
+  const [termsDraft, setTermsDraft] = useState('');
+  const [termsForGroup, setTermsForGroup] = useState(true);
+  const fetchTerms = async () => {
+    const { map, available } = await fetchServiceTermsMap();
+    setTermsById(map);
+    setTermsAvailable(available);
+  };
+
   useEffect(() => {
     fetchCategories();
     fetchServices();
+    void fetchTerms();
   }, []);
 
   useRealtimeRefresh('admin-inventory', ['services', 'categories', 'service_durations', 'combo_items'], () => {
     void fetchCategories();
     void fetchServices();
+    void fetchTerms();
   });
 
 
@@ -233,9 +251,21 @@ export function InventorySection() {
       if (editing.id && previousService && basePriceChanged) {
         await notifyResellersOfServicePriceChange(editing.id, Number(previousService.price), Number(editing.price));
       }
+      if (editing.id && termsAvailable) {
+        const nextTerms = termsDraft.trim() || null;
+        if (nextTerms !== (termsById[editing.id] ?? null) || (termsForGroup && editing.group_name)) {
+          let termsQuery = supabase.from('services').update({ terms: nextTerms } as never);
+          termsQuery = termsForGroup && editing.group_name
+            ? termsQuery.eq('group_name', editing.group_name)
+            : termsQuery.eq('id', editing.id);
+          const { error: termsError } = await termsQuery;
+          if (termsError) toast.error('Servicio guardado, pero no se pudieron guardar sus términos');
+        }
+      }
       toast.success('Servicio guardado');
       setEditing(null);
       fetchServices();
+      void fetchTerms();
     } catch (err) {
       // Los errores de Supabase no son `Error` — sin esto el mensaje real
       // (p. ej. "tiene una promoción de precio activa") se perdía.
@@ -408,6 +438,13 @@ export function InventorySection() {
 
   // Opciones avanzadas del drawer (variantes, estilo, checkout): solo visual.
   const [showMoreOptions, setShowMoreOptions] = useState(false);
+
+  useEffect(() => {
+    setTermsDraft(editing?.id ? termsById[editing.id] ?? '' : '');
+    setTermsForGroup(true);
+    // Solo al cambiar de servicio abierto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing?.id]);
 
   const chipClass = 'inline-flex h-[26px] items-center gap-1.5 rounded-full border px-2.5 text-xs';
   const segmentClass = (selected: boolean, tone: 'green' | 'blue' = 'blue') =>
@@ -630,6 +667,35 @@ export function InventorySection() {
           />
           <p className="mt-1 text-xs text-[#647086]">Menor número = primero. Usa decimales (0.1) para meterlo entre dos.</p>
         </DrawerField>
+      </DrawerSection>
+
+      <DrawerSection icon={ScrollText} title="Términos y condiciones" aside="Mensaje y web">
+        {!termsAvailable ? (
+          <p className="full text-xs text-amber-300">Falta correr el SQL 20261123000000_service_terms.sql para guardar términos por servicio.</p>
+        ) : !editing?.id ? (
+          <p className="full text-xs text-[#647086]">Guarda el servicio primero; luego podrás escribir sus términos.</p>
+        ) : (
+          <>
+            <DrawerField label="" full>
+              <textarea
+                value={termsDraft}
+                onChange={(e) => setTermsDraft(e.target.value)}
+                rows={5}
+                placeholder={defaultServiceTerms(editing?.name || '', editing?.account_type)}
+                className={`${inputClass} min-h-[110px] resize-y`}
+              />
+              <p className="mt-1 text-xs text-[#647086]">
+                Se envían en el mensaje de credenciales y se muestran antes de pagar. Vacío = el texto de ejemplo de arriba.
+              </p>
+            </DrawerField>
+            {editing?.group_name && (
+              <label className="full flex items-center gap-2 text-[12.5px] text-[#cbd5e1]">
+                <input type="checkbox" checked={termsForGroup} onChange={(e) => setTermsForGroup(e.target.checked)} />
+                Usar en todas las variantes de «{editing.group_name}»
+              </label>
+            )}
+          </>
+        )}
       </DrawerSection>
 
       {isComboCategory && (

@@ -57,6 +57,7 @@ export const TEMPLATE_PLACEHOLDERS_BY_TYPE: Record<ResellerMessageTemplateType, 
     { token: '{{fecha_renovacion}}', description: 'Fecha de vencimiento (corta)' },
     { token: '{{fecha_renovacion_larga}}', description: 'Fecha de vencimiento (larga)' },
     { token: '{{vencimiento_texto}}', description: 'Ej. "vence hoy" / "vence en 3 días"' },
+    { token: '{{terminos}}', description: 'Términos y condiciones de ese servicio (los configura Vortex por servicio)' },
   ],
   notify_renewal: [
     { token: '{{cliente}}', description: 'Nombre del cliente/perfil' },
@@ -95,7 +96,7 @@ export const DEFAULT_TEMPLATES: Record<ResellerMessageTemplateType, string> = {
 🕒_Su fecha de renovación será el dia: *{{fecha_renovacion_larga}}*
 -----------------------------------------
  _*TÉRMINOS Y CONDICIONES*_
- 🤝🏻  _*Ten en cuenta que estás adquiriendo 1 PANTALLA, Por ende solo la puedes utilizar en 1 DISPOSITIVO en caso de dectectar 2 dispositivos se suspende el servicio perdiendo la garantía*._ ✅
+{{terminos}}
       ❤️ _Disfruta en familia_ ❤️
 *#No olvides Recomendarnos🙏🏻*`,
   notify_renewal: `✨ ¡Hola {{perfil}}! ✨
@@ -172,7 +173,7 @@ const daysRemainingText = (days: number | null): string => {
 export const buildTemplateContext = (
   sub: ResellerSubscription,
   daysRemaining: number | null,
-  overrides?: { email?: string | null; password?: string | null; nextRenewal?: string | null },
+  overrides?: { email?: string | null; password?: string | null; nextRenewal?: string | null; terms?: string | null },
   /** Si la suscripción es un combo, cada servicio tiene su propia credencial (no hay una sola {{correo}}/{{contrasena}}). */
   comboItems?: ComboCredentialItem[],
 ): Record<string, string> => {
@@ -198,8 +199,14 @@ export const buildTemplateContext = (
     fecha_renovacion: formatDate(nextRenewal),
     fecha_renovacion_larga: formatDateLong(nextRenewal),
     vencimiento_texto: daysRemainingText(daysRemaining),
+    terminos: overrides?.terms?.trim() || DEFAULT_RESELLER_TERMS,
   };
 };
+
+/** Términos por defecto del mensaje de credenciales del reseller (si el
+ * servicio no tiene los suyos en Admin → Inventario). */
+export const DEFAULT_RESELLER_TERMS =
+  ' 🤝🏻  _*Ten en cuenta que estás adquiriendo 1 PANTALLA, Por ende solo la puedes utilizar en 1 DISPOSITIVO en caso de dectectar 2 dispositivos se suspende el servicio perdiendo la garantía*._ ✅';
 
 export const renderMessageTemplate = (template: string, context: Record<string, string>): string =>
   template.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (match, key: string) => {

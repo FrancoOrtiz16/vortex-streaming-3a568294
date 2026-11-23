@@ -33,6 +33,7 @@ export interface Service {
   promo_ends_at: string | null;
   /** Apagado a mano en Admin → Stock: se ve "Agotado" y no se puede comprar. */
   manual_out_of_stock: boolean;
+  terms: string | null;
 }
 
 interface UseServicesOptions {

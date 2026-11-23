@@ -16,6 +16,7 @@ import PaymentMethods, { PaymentMethod as PMType } from '../PaymentMethods';
 import PaymentDetailsCard from '../PaymentDetailsCard';
 import { canSubmitCheckout, getCheckoutActionLabel } from './checkoutFlow';
 import { useAuth } from '@/hooks/useAuth';
+import { CartServiceTerms } from '@/components/shop/CartServiceTerms';
 import { useCart } from '@/hooks/useCart';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -636,6 +637,8 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
           </motion.div>
         </AnimatePresence>
       )}
+
+      <CartServiceTerms items={items} />
     </>
   );
 

@@ -5,6 +5,7 @@ import { Lock, CalendarClock, Send, AlertTriangle, Loader2, Copy, Eye, EyeOff, R
 import { useAuth } from '@/hooks/useAuth';
 import { formatUTCDate, formatUTCDateLong, getDaysUntilExpiry } from '@/lib/trafficLightUtils';
 import { getServiceStyles } from '@/lib/serviceStyles';
+import { defaultServiceTerms } from '@/lib/serviceTerms';
 import ServiceLogo from '@/components/shop/ServiceLogo';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import type { ServiceRowData } from '@/types/serviceRowData';
@@ -766,7 +767,14 @@ export function EditSubscriptionModal({
         message += '👤 Perfil: ' + (item.profile_name || 'Pendiente') + '\n';
         message += '🔢 PIN: ' + (item.profile_pin || 'Pendiente') + '\n\n';
       }
-      message += '⚠️ No compartas tus credenciales. De no cumplir se suspenderá la cuenta sin reembolso.';
+      // Términos de cada servicio del combo que tenga los suyos (Inventario);
+      // si ninguno tiene, el aviso general de siempre.
+      const comboTerms = Array.from(new Set(comboItems
+        .map((item) => catalogServices.find((svc) => svc.name === item.service_name)?.terms?.trim())
+        .filter((t): t is string => Boolean(t))));
+      message += comboTerms.length > 0
+        ? '📜 Términos y Condiciones:\n' + comboTerms.join('\n\n')
+        : '⚠️ No compartas tus credenciales. De no cumplir se suspenderá la cuenta sin reembolso.';
       const encoded = encodeURIComponent(message);
       openWhatsApp('whatsapp://send?phone=' + cleanPhone + '&text=' + encoded);
       return;
@@ -781,8 +789,13 @@ export function EditSubscriptionModal({
     const serviceNameLower = (subscription.service_name || '').toLowerCase();
     const isFullAccount = !serviceNameLower.includes('perfil');
     const tipoServicio = isFullAccount ? 'Cuenta Completa' : 'Perfil';
-    const isNetflixFullAccount = isFullAccount && serviceNameLower.includes('netflix');
     const isCanva = serviceNameLower.includes('canva');
+    // Términos del servicio (Admin → Inventario); sin texto propio, el de
+    // siempre para ese tipo de servicio (ver serviceTerms.ts).
+    const termsService = catalogServices.find((svc) => svc.id === subscription.service_id)
+      ?? catalogServices.find((svc) => svc.name === subscription.service_name);
+    const serviceTerms = termsService?.terms?.trim()
+      || defaultServiceTerms(subscription.service_name || '', isFullAccount ? 'Cuenta completa' : 'Perfil');
 
     if (isCanva) {
       const expiryDateLong = formatExpiryDateLong(subscription.next_renewal);
@@ -797,7 +810,7 @@ export function EditSubscriptionModal({
         '🔄 *Renovable:* Sí\n' +
         '🎉 *¡GRACIAS POR TU COMPRA!*\n' +
         '📜 *Términos y Condiciones:*\n' +
-        'Entrar en su CORREO una vez aprobada la entrega y buscar el mensaje de invitación de Canva y darle en ‼ Únete a la clase ‼';
+        serviceTerms;
 
       const encoded = encodeURIComponent(message);
       const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
@@ -812,9 +825,7 @@ export function EditSubscriptionModal({
       return;
     }
 
-    const terminosYCondiciones = isNetflixFullAccount
-      ? '⚠️ La cuenta completa es únicamente para su hogar. No comparta la clave o el acceso a terceros ya que estaría incumpliendo los términos y condiciones. Si la cuenta sufre fallas o caídas por incumplir estos términos, la cuenta queda sin derecho a reembolso.'
-      : '⚠️ Por favor no compartir la clave de no cumplir se le ‼️suspenderá‼️ la cuenta sin derecho a reembolso, perfil extra solo permite la reproducción de un dispositivo a la vez';
+    const terminosYCondiciones = serviceTerms;
 
     const expiryDate = formatExpiryDateLong(subscription.next_renewal);
     const message =

@@ -6,6 +6,8 @@ import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { getDaysUntilExpiry, getTrafficLightStatus } from '@/lib/trafficLightUtils';
+import { useServices } from '@/hooks/useServices';
+import { resolveServiceTerms } from '@/lib/serviceTerms';
 
 interface CredentialServiceProps {
   subscriptionId?: string;
@@ -34,6 +36,9 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
   variant = 'button',
 }) => {
   const { credentials, hasCredentials, isLoading, isDecrypting, error, refetch, ensureDecrypted } = useCredentialData(subscriptionId);
+  // Términos propios del servicio (Admin → Inventario) o los por defecto.
+  const { services: termsServices } = useServices();
+  const [showTerms, setShowTerms] = useState(false);
   const DIALOG_STATE_KEY = subscriptionId ? `credential_dialog_state_${subscriptionId}_v1` : null;
   const [showPassword, setShowPassword] = useState(() => {
     if (typeof window === 'undefined' || !DIALOG_STATE_KEY) return false;
@@ -379,6 +384,29 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
                 />
               </div>
               )}
+
+              {(() => {
+                const name = credentials?.service_name || serviceName || '';
+                if (!name) return null;
+                const service = termsServices.find((s) => s.name === name);
+                const text = resolveServiceTerms(service, name);
+                return (
+                  <div className="rounded-[14px] border border-[#283042] bg-white/[0.02]">
+                    <button
+                      type="button"
+                      onClick={() => setShowTerms((v) => !v)}
+                      aria-expanded={showTerms}
+                      className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-[13px] font-semibold text-white"
+                    >
+                      Términos de este servicio
+                      <span className="text-xs font-medium text-[#5aaeff]">{showTerms ? 'Ocultar' : 'Ver'}</span>
+                    </button>
+                    {showTerms && (
+                      <p className="whitespace-pre-line border-t border-[#1c2230] px-3.5 py-3 text-[12.5px] leading-relaxed text-[#98a1b3]">{text}</p>
+                    )}
+                  </div>
+                );
+              })()}
 
               <p className="flex items-center justify-center gap-1.5 text-center text-[12px] text-[#647086]">
                 <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
