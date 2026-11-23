@@ -30,6 +30,55 @@ const MobileTabBar = () => {
     return () => document.body.classList.remove('has-tabbar');
   }, []);
 
+  // Barra inteligente según el navegador:
+  // - App instalada (sin barra de dirección): siempre visible.
+  // - Navegador (dirección arriba o abajo): se esconde al bajar por la página,
+  //   como la propia barra del navegador, y vuelve al subir, cerca del
+  //   principio o al llegar al final. Así no quedan dos barras apiladas.
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+    if (standalone) return;
+    let lastY = window.scrollY;
+    const update = () => {
+      const y = Math.max(0, window.scrollY);
+      const delta = y - lastY;
+      const nearTop = y < 80;
+      const nearBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 120;
+      if (nearTop || nearBottom) setHidden(false);
+      else if (delta > 10) setHidden(true);
+      else if (delta < -10) setHidden(false);
+      if (Math.abs(delta) > 10 || nearTop || nearBottom) lastY = y;
+    };
+    // Cálculo liviano y setHidden no re-renderiza si no cambia: se corre
+    // directo en cada evento de scroll.
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, []);
+
+  // Cambiar de página o abrir el carrito vuelve a mostrarla.
+  useEffect(() => { setHidden(false); }, [pathname, cartOpen]);
+
+  // Lo que flota abajo (WhatsApp, cookies) sube y baja con la barra.
+  useEffect(() => {
+    const root = document.documentElement;
+    const mq = window.matchMedia('(max-width: 1060px)');
+    const apply = () => {
+      root.style.setProperty(
+        '--tabbar-space',
+        mq.matches && !hidden ? 'calc(60px + env(safe-area-inset-bottom, 0px))' : '0px',
+      );
+    };
+    apply();
+    mq.addEventListener?.('change', apply);
+    return () => {
+      mq.removeEventListener?.('change', apply);
+      root.style.setProperty('--tabbar-space', '0px');
+    };
+  }, [hidden]);
+
   const goHome = () => {
     if (pathname === '/') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -61,7 +110,7 @@ const MobileTabBar = () => {
     <>
     <nav
       aria-label="Navegación móvil"
-      className={`mobile-tabbar fixed inset-x-0 bottom-0 z-[60] grid ${extra ? 'grid-cols-4' : 'grid-cols-3'} border-t border-[#1c2230] bg-[rgba(8,11,18,0.96)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-[14px] min-[1061px]:hidden`}
+      className={`mobile-tabbar fixed inset-x-0 bottom-0 z-[60] grid ${extra ? 'grid-cols-4' : 'grid-cols-3'} border-t border-[#1c2230] bg-[rgba(8,11,18,0.96)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-[14px] transition-transform duration-300 ease-out will-change-transform min-[1061px]:hidden ${hidden ? 'translate-y-[calc(100%+2px)]' : 'translate-y-0'}`}
     >
       <button type="button" onClick={goHome} className={item(pathname === '/')}>
         <Home className="h-[18px] w-[18px]" />

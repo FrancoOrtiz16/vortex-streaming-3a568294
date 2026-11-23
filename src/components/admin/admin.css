@@ -125,7 +125,7 @@
 }
 
 /* Topbar */
-.admin-topbar { height:52px; background: var(--admin-chrome); border-bottom: 0.5px solid var(--admin-border); display:flex; align-items:center; padding:0 14px; gap:16px }
+.admin-topbar { height:calc(52px + env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px) !important; background: var(--admin-chrome); border-bottom: 0.5px solid var(--admin-border); display:flex; align-items:center; padding:0 14px; gap:16px }
 .admin-topbar .left { display:flex; align-items:center; gap:8px }
 .admin-topbar .title { font-size:14px; font-weight:500 }
 .admin-topbar .subtitle { font-size:11px; color: rgba(255,255,255,0.35) }

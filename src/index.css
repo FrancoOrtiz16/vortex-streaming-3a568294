@@ -506,7 +506,7 @@ a:hover{color:var(--color-neon-glow)}
 .sec-tight{padding:44px 0}
 
 /* header */
-.hdr{position:sticky;top:0;z-index:60;border-bottom:1px solid var(--color-border);background:rgba(6,7,12,.82);backdrop-filter:blur(20px)}
+.hdr{position:sticky;top:0;z-index:60;padding-top:env(safe-area-inset-top,0px);border-bottom:1px solid var(--color-border);background:rgba(6,7,12,.82);backdrop-filter:blur(20px)}
 .hdr-in{display:flex;align-items:center;gap:28px;height:68px;max-width:1480px;margin:0 auto;padding:0 28px;flex-wrap:nowrap}
 @media(max-width:1180px){.hdr .nav{display:none}.hdr .rate{display:none}}
 @media(max-width:480px){
@@ -670,6 +670,13 @@ a:hover{color:var(--color-neon-glow)}
 @media (max-width: 1060px) {
   body.has-tabbar { padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* Lo que flota abajo (WhatsApp, aviso de cookies) se apoya en este valor
+   (bottom-[calc(max(var(--tabbar-space),env(safe-area-inset-bottom))+…)]):
+   lo que ocupa la barra inferior ahora mismo (0 si está escondida o no hay
+   barra), nunca menos que la zona segura del teléfono. Lo actualiza
+   MobileTabBar. */
+:root { --tabbar-space: 0px; }
 
 /* Carrito lateral abierto: sin barra inferior ni WhatsApp encima. */
 body.cart-drawer-open .mobile-tabbar,
