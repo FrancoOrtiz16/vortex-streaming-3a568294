@@ -253,7 +253,9 @@ export function InventorySection() {
       }
       if (editing.id && termsAvailable) {
         const nextTerms = termsDraft.trim() || null;
-        if (nextTerms !== (termsById[editing.id] ?? null) || (termsForGroup && editing.group_name)) {
+        // Solo si se cambió el texto: guardar otro dato del servicio (precio,
+        // nombre...) no debe tocar los términos de sus variantes.
+        if (nextTerms !== (termsById[editing.id] ?? null)) {
           let termsQuery = supabase.from('services').update({ terms: nextTerms } as never);
           termsQuery = termsForGroup && editing.group_name
             ? termsQuery.eq('group_name', editing.group_name)
