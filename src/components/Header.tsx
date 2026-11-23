@@ -4,7 +4,7 @@ import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
 import { useAuth } from '@/hooks/useAuth';
 import UserMenu from '@/components/UserMenu';
-import MobileTabBar from '@/components/MobileTabBar';
+import MobileTabBar, { MobileHeaderActions } from '@/components/MobileTabBar';
 import { useResponsive } from '@/hooks/useResponsive';
 import logo from '@/assets/vortex-logo.png';
 
@@ -60,7 +60,10 @@ const Header = () => {
             <button>Mi panel</button>
           </Link>
         </nav>
-        {/* Carrito y cuenta: en celular y tablet están en la barra inferior. */}
+        {/* Celular y tablet: en el navegador, Carrito y Cuenta van aquí arriba
+            (la barra del navegador puede estar abajo); en la app instalada,
+            en la barra inferior. */}
+        <MobileHeaderActions />
         <div className="hdr-r max-[1060px]:!hidden">
           <Link id="tour-cart-link" to="/cart" aria-label="Carrito de compras" className="relative p-2 rounded-lg hover:bg-secondary transition-colors text-foreground">
             <ShoppingCart className="w-5 h-5" />
