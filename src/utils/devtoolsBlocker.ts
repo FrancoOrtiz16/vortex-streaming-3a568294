@@ -67,39 +67,59 @@ const createBlockerOverlay = () => {
   window.addEventListener('touchstart', blockEvent, true);
 };
 
-const detectDevToolsOpen = (): boolean => {
-  if (typeof window === 'undefined') {
-    return false;
-  }
+/**
+ * Celulares y tablets: no se pueden abrir herramientas de desarrollador desde
+ * el propio equipo, y en iPhone las barras de Safari / del navegador de
+ * WhatsApp hacían que la diferencia de tamaño de la ventana superara el
+ * umbral, mostrando "Acceso Restringido" a clientes normales. Ahí no se
+ * vigila nada.
+ */
+const isTouchDevice = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod|Android|Mobile|Silk|Kindle|Opera Mini|IEMobile/i.test(ua)) return true;
+  // iPadOS se presenta como Mac: se reconoce por la pantalla táctil.
+  if (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1) return true;
+  return window.matchMedia?.('(pointer: coarse)').matches === true && navigator.maxTouchPoints > 0;
+};
 
-  const widthOpen = window.outerWidth - window.innerWidth > DEVTOOLS_THRESHOLD_PX;
-  const heightOpen = window.outerHeight - window.innerHeight > DEVTOOLS_THRESHOLD_PX;
+interface Gaps {
+  width: number;
+  height: number;
+  dpr: number;
+}
 
-  let open = widthOpen || heightOpen;
+const readGaps = (): Gaps | null => {
+  // Algunos navegadores devuelven 0 (ventanas emergentes, vistas embebidas).
+  if (!window.outerWidth || !window.outerHeight) return null;
+  return {
+    width: window.outerWidth - window.innerWidth,
+    height: window.outerHeight - window.innerHeight,
+    dpr: window.devicePixelRatio || 1,
+  };
+};
 
-  try {
-    const element = new Image();
-    Object.defineProperty(element, 'id', {
-      get() {
-        open = true;
-        return 'devtools-detection';
-      },
-    });
-    // eslint-disable-next-line no-console
-    console.log('%c', element);
-  } catch {
-    // ignore
-  }
-
-  return open;
+/**
+ * Computadora: se considera abierto solo si la diferencia entre el tamaño de
+ * la ventana y el área visible CRECIÓ más del umbral respecto de cómo estaba
+ * al abrir la página (barras propias del navegador no cuentan). Ya no se usa
+ * el truco de console.log con un getter: Safari y Firefox lo disparan aunque
+ * la consola esté cerrada.
+ */
+const detectDevToolsOpen = (baseline: Gaps): boolean => {
+  const now = readGaps();
+  if (!now) return false;
+  const widthGrew = now.width - Math.max(0, baseline.width) > DEVTOOLS_THRESHOLD_PX;
+  const heightGrew = now.height - Math.max(0, baseline.height) > DEVTOOLS_THRESHOLD_PX;
+  return widthGrew || heightGrew;
 };
 
 /**
  * Inicializa un bloqueo de página cuando se detecta que DevTools está abierto.
- * No hace nada si el usuario es admin.
+ * No hace nada si el usuario es admin, ni en celulares/tablets.
  */
 export function initDevToolsBlocker(isAdmin: boolean) {
-  if (typeof window === 'undefined' || isAdmin) {
+  if (typeof window === 'undefined' || isAdmin || isTouchDevice()) {
     return undefined;
   }
 
@@ -109,14 +129,26 @@ export function initDevToolsBlocker(isAdmin: boolean) {
     window.self !== window.top;
 
   if (!isLovableEditor) {
+    let baseline = readGaps();
+    if (!baseline) return undefined;
     let lastState = false;
+    let strikes = 0;
 
     const check = () => {
-      if (document.hidden || document.visibilityState === 'hidden') {
+      if (document.hidden || document.visibilityState === 'hidden' || !baseline) {
         return;
       }
-      const open = detectDevToolsOpen();
-      if (open && !lastState) {
+      const now = readGaps();
+      // Zoom del navegador: cambia el área visible sin herramientas abiertas.
+      if (now && Math.abs(now.dpr - baseline.dpr) > 0.01) {
+        baseline = now;
+        strikes = 0;
+        return;
+      }
+      // Tiene que mantenerse dos revisiones seguidas (evita falsas alarmas
+      // al cambiar el tamaño de la ventana o rotar la pantalla).
+      strikes = detectDevToolsOpen(baseline) ? strikes + 1 : 0;
+      if (strikes >= 2 && !lastState) {
         lastState = true;
         createBlockerOverlay();
         try {
@@ -128,7 +160,6 @@ export function initDevToolsBlocker(isAdmin: boolean) {
     };
 
     const intervalId = window.setInterval(check, CHECK_INTERVAL_MS);
-    check();
 
     return () => {
       window.clearInterval(intervalId);
