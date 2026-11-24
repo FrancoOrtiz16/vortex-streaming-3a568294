@@ -128,7 +128,7 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
       <SidebarContent className="admin-sidebar">
         <div className="logo">
           <div className="logo-icon">
-            <img src="/apple-touch-icon.png" alt="Vortex Streaming" />
+            <img src="/apple-touch-icon.png?v=2" alt="Vortex Streaming" />
           </div>
           {!collapsed && (
             <div>

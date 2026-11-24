@@ -1,10 +1,10 @@
 // Vortex Streaming — App shell service worker
-const VERSION = 'vortex-v5';
+const VERSION = 'vortex-v6';
 const APP_SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const CATALOG_CACHE = `${VERSION}-catalog`;
 
-const APP_SHELL = ['/', '/index.html', '/icons/icon.svg'];
+const APP_SHELL = ['/', '/index.html', '/icons/icon.svg?v=2'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -192,8 +192,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'Vortex Streaming';
   const options = {
     body: data.body || '',
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
+    icon: '/icons/icon-192.png?v=2',
+    badge: '/icons/icon-192.png?v=2',
     tag: data.tag || 'vortex-admin',
     renotify: true,
     requireInteraction: true,

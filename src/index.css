@@ -515,7 +515,7 @@ a:hover{color:var(--color-neon-glow)}
   .brand span{font-size:14px}
 }
 .brand{display:flex;align-items:center;gap:10px;flex-shrink:0}
-.brand img{width:36px;height:36px;border-radius:10px;object-fit:cover;flex-shrink:0}
+.brand img{width:36px;height:36px;border-radius:10px;object-fit:cover;flex-shrink:0;box-shadow:0 0 0 1px rgba(255,255,255,.1),0 4px 14px rgba(26,140,255,.18)}
 .brand span{font-family:var(--font-display,'Space Grotesk',sans-serif);font-weight:700;font-size:17px;font-style:italic;letter-spacing:-.02em;white-space:nowrap}
 .nav{display:flex;gap:4px;margin-left:8px}
 .nav button{background:none;border:0;color:var(--text-muted);font:inherit;font-size:14px;font-weight:500;padding:8px 12px;border-radius:9px;cursor:pointer;transition:color .15s,background .15s;white-space:nowrap}

@@ -19,7 +19,7 @@ const Footer = () => (
         <div className="col-span-2 md:col-span-1">
           <Link to="/" className="inline-flex items-center gap-2">
             <img
-              src="/apple-touch-icon.png"
+              src="/apple-touch-icon.png?v=2"
               alt="Vortex Streaming"
               className="w-8 h-8 rounded-lg object-cover"
             />
