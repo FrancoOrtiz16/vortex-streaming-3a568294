@@ -6,7 +6,7 @@ import { Tv, Gamepad2, LayoutGrid, Loader2 } from 'lucide-react';
 
 const filters = [
   { label: 'Todo', value: 'all', icon: LayoutGrid },
-  { label: 'Streaming', value: 'streaming', icon: Tv },
+  { label: 'Plataformas', value: 'streaming', icon: Tv },
   { label: 'Gaming', value: 'gaming_subscription', icon: Gamepad2 },
 ] as const;
 
@@ -25,7 +25,7 @@ const ServiceGrid = () => {
       <div className="container mx-auto px-4">
         <div className="mb-10">
           <h2 className="font-display font-bold text-3xl md:text-4xl mb-2">
-            Catálogo de <span className="neon-text">Streaming</span> y Gaming
+            Catálogo de <span className="neon-text">plataformas</span> y gaming
           </h2>
           <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
             Cuentas 100% personales con garantía

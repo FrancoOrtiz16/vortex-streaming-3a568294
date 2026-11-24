@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useSEO } from '@/hooks/useSEO';
 import { useJsonLd } from '@/hooks/useJsonLd';
 import { GAME_LANDINGS } from '@/data/gameLandings';
+import { GAMING_SEO } from '@/data/seoPages';
 import Header from '@/components/Header';
 import CatalogVault from '@/components/catalog/CatalogVault';
 import Footer from '@/components/Footer';
@@ -105,13 +106,11 @@ const CONTENT: Record<Variant, {
     crossTo: '/gaming',
   },
   gaming: {
-    path: '/gaming',
-    title: 'Recargas de juegos en Venezuela: Free Fire, PUBG y más | Vortex',
-    description:
-      'Recargas de juegos en Venezuela con pago en dólares o bolívares y entrega por ID de jugador.',
-    h1: 'Recargas de juegos en Venezuela',
-    intro:
-      'Recargas de diamantes de Free Fire, UC de PUBG Mobile, Mobile Legends, Honor of Kings y gift cards de Steam, PlayStation, Google Play y Apple. Solo necesitas tu ID de jugador: pagas en bolívares o dólares y acreditamos la recarga tras verificar el pago.',
+    path: GAMING_SEO.path,
+    title: GAMING_SEO.title,
+    description: GAMING_SEO.description,
+    h1: GAMING_SEO.h1,
+    intro: GAMING_SEO.intro,
     bullets: [
       'Diamantes, UC y saldo para los juegos móviles más jugados en Venezuela.',
       'Gift cards de Steam, PSN, Xbox Game Pass, Google Play, Apple y Roblox.',
@@ -142,8 +141,8 @@ const CONTENT: Record<Variant, {
         a: 'Cada pedido se procesa de forma manual y verificada, y te avisamos por WhatsApp apenas queda acreditado.',
       },
     ],
-    crossLabel: '¿Buscas cuentas de streaming? Ver catálogo de streaming',
-    crossTo: '/streaming',
+    crossLabel: '¿Buscas otros servicios? Ver el catálogo completo',
+    crossTo: '/',
   },
 };
 

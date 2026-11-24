@@ -7,7 +7,7 @@ import { Tv, Gamepad2, LayoutGrid, Loader2, AlertCircle } from 'lucide-react';
 
 const filters: { label: string; value: ProductCategory | 'all'; icon: ElementType }[] = [
   { label: 'Todo', value: 'all', icon: LayoutGrid },
-  { label: 'Streaming', value: 'streaming', icon: Tv },
+  { label: 'Plataformas', value: 'streaming', icon: Tv },
   { label: 'Gaming', value: 'gaming_subscription', icon: Gamepad2 },
 ];
 
@@ -74,7 +74,7 @@ const ProductGrid = () => {
         {/* Encabezado responsivo */}
         <div className="mb-8 sm:mb-10 rounded-2xl sm:rounded-3xl bg-[#111111] px-4 sm:px-6 md:px-8 py-6 sm:py-8">
           <h2 className="font-display text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-white leading-tight">
-            Catálogo de <span className="text-blue-500">Streaming</span> y Gaming
+            Catálogo de <span className="text-blue-500">plataformas</span> y gaming
           </h2>
           <p className="mt-2 sm:mt-3 text-xs sm:text-sm uppercase tracking-[0.2em] sm:tracking-[0.32em] text-slate-400">
             Productos disponibles en tiempo real

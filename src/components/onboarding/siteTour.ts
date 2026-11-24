@@ -8,9 +8,9 @@ export const TOUR_STEPS: DriveStep[] = [
   {
     element: '#tour-hero',
     popover: {
-      title: '¡Bienvenido a Vortex Streaming! 👋',
+      title: '¡Bienvenido a Vortex! 👋',
       description:
-        'Vendemos cuentas y pantallas de streaming al mejor precio, con precios en USD y en Bs. del día. Te mostramos rápido cómo comprar.',
+        'Vendemos planes, perfiles y recargas digitales al mejor precio, con precios en USD y en Bs. del día. Te mostramos rápido cómo comprar.',
     },
   },
   {

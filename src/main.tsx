@@ -8,6 +8,10 @@ import { installChunkLoadRecovery, clearChunkLoadRecoveryFlag } from "./lib/chun
 
 installChunkLoadRecovery();
 
+// Datos estructurados del HTML pregenerado para buscadores (ver
+// src/plugins/seoPrerenderPlugin.ts): desde acá cada página pone los suyos.
+document.querySelectorAll("script.vx-seo-ld").forEach((el) => el.remove());
+
 createRoot(document.getElementById("root")!).render(<App />);
 
 // Si llegamos hasta acá, el bundle actual cargó bien — habilita de nuevo la

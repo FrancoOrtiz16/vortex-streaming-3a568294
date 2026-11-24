@@ -62,7 +62,7 @@ const ServiceCard = ({ service, index }: ServiceCardProps) => {
         <div className="absolute inset-0 bg-gradient-to-b from-transparent to-transparent" />
         <img
           src={service.image_url}
-          alt={`Logo de ${service.name} - ${service.plan_type} disponible en Vortex Streaming`}
+          alt={`Logo de ${service.name} - ${service.plan_type} disponible en Vortex`}
           className="w-full h-auto max-h-24 object-contain"
           style={{ maxWidth: '100%' }}
           loading="lazy"

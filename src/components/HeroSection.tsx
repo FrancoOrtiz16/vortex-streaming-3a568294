@@ -192,9 +192,9 @@ const HeroSection = () => {
             </div>
 
             <h1 className="font-display font-bold text-4xl sm:text-5xl md:text-6xl lg:text-7xl leading-tight mb-4 sm:mb-6" style={{ letterSpacing: '-0.02em' }}>
-              Tu centro de
+              Tu catálogo
               <br />
-              <span className="neon-text">streaming</span> digital
+              <span className="neon-text">digital</span> en Venezuela
             </h1>
 
             <p className="text-muted-foreground max-w-md text-sm md:text-base mb-6 sm:mb-8" style={{ fontSize: 16, lineHeight: 1.6 }}>

@@ -195,7 +195,7 @@ const ProviderPortal = () => {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#04060b] px-4 text-white">
         <div className={`${CARD} max-w-sm px-6 py-8 text-center`}>
-          <img src={logo} alt="Vortex Streaming" className="mx-auto h-10 w-10" />
+          <img src={logo} alt="Vortex" className="mx-auto h-10 w-10" />
           <p className="mt-4 font-display text-lg font-semibold">Portal de proveedor</p>
           <p className="mt-2 text-sm text-[#98a1b3]">{loadError}</p>
         </div>

@@ -66,7 +66,7 @@ const GameLanding = () => {
           offerCount: priced.length,
           availability: 'https://schema.org/InStock',
           areaServed: 'VE',
-          seller: { '@type': 'Organization', name: 'Vortex Streaming' },
+          seller: { '@type': 'Organization', name: 'Vortex' },
         },
       },
       {
@@ -77,6 +77,15 @@ const GameLanding = () => {
           { '@type': 'ListItem', position: 2, name: 'Recargas de juegos', item: `${SITE_URL}/gaming` },
           { '@type': 'ListItem', position: 3, name: landing.h1, item: url },
         ],
+      },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: landing.faqs.map((f) => ({
+          '@type': 'Question',
+          name: f.q,
+          acceptedAnswer: { '@type': 'Answer', text: f.a },
+        })),
       },
     ];
   }, [landing, priced]);

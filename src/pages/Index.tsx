@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSEO } from '@/hooks/useSEO';
+import { HOME_SEO } from '@/data/seoPages';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
 import CatalogVault from '@/components/catalog/CatalogVault';
@@ -12,11 +13,7 @@ import EmergencyErrorBoundary from '@/components/EmergencyErrorBoundary';
 const Index = () => {
   const location = useLocation();
 
-  useSEO({
-    title: 'Vortex | Catálogo digital y recargas en Venezuela',
-    description: 'Catálogo digital y recargas de juegos en Venezuela. Pagos en dólares o bolívares y atención por WhatsApp.',
-    path: '/',
-  });
+  useSEO({ title: HOME_SEO.title, description: HOME_SEO.description, path: HOME_SEO.path });
 
 
   useEffect(() => {

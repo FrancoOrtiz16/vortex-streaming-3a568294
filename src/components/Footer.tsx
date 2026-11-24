@@ -20,11 +20,11 @@ const Footer = () => (
           <Link to="/" className="inline-flex items-center gap-2">
             <img
               src="/apple-touch-icon.png?v=2"
-              alt="Vortex Streaming"
+              alt="Vortex"
               className="w-8 h-8 rounded-lg object-cover"
             />
             <span className="font-display font-bold italic text-[17px] leading-[26px]">
-              <span className="text-foreground">VORTEX</span> <span className="neon-text">STREAMING</span>
+              <span className="text-foreground">VORTEX</span><span className="neon-text brand-tag ml-[0.28em]" aria-hidden="true" />
             </span>
           </Link>
           <p className="mt-3 max-w-xs">
@@ -35,7 +35,7 @@ const Footer = () => (
         <nav aria-label="Tienda">
           <h4 className="mb-3 text-sm font-semibold text-foreground">Tienda</h4>
           <ul className="grid gap-2">
-            <li><Link to="/streaming" className={linkClass}>Cuentas de streaming</Link></li>
+            <li><Link to="/streaming" className={linkClass}>Planes y perfiles</Link></li>
             <li><Link to="/gaming" className={linkClass}>Recargas de juegos</Link></li>
           </ul>
         </nav>
@@ -69,7 +69,7 @@ const Footer = () => (
       </div>
 
       <div className="mt-10 border-t border-border pt-5 text-xs text-muted-foreground">
-        © 2026 Vortex Streaming. Todos los derechos reservados.
+        © 2026 Vortex. Todos los derechos reservados.
       </div>
     </div>
   </footer>

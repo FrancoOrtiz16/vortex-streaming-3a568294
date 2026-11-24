@@ -3,6 +3,7 @@ import { useServices } from '@/hooks/useServices';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useTermsText } from '@/hooks/useTermsText';
 import { useSEO } from '@/hooks/useSEO';
+import { TERMS_SEO } from '@/data/seoPages';
 import logo from '@/assets/vortex-logo.png';
 
 const TermsPage = () => {
@@ -21,11 +22,7 @@ const TermsPage = () => {
     return Array.from(map.entries()).sort(([x], [y]) => x.localeCompare(y));
   })();
 
-  useSEO({
-    title: 'Términos y Condiciones | Vortex',
-    description: 'Consulta las condiciones de uso, pagos y atención para los servicios del catálogo digital de Vortex.',
-    path: '/terminos',
-  });
+  useSEO({ title: TERMS_SEO.title, description: TERMS_SEO.description, path: TERMS_SEO.path });
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-10 relative">
@@ -39,10 +36,10 @@ const TermsPage = () => {
         </Link>
 
         <div className="flex items-center gap-2.5 mb-5">
-          <img src={logo} alt="Vortex Streaming" className="w-9 h-9 rounded-lg object-contain" />
+          <img src={logo} alt="Vortex" className="w-9 h-9 rounded-lg object-contain" />
           <div className="leading-tight">
             <div className="font-display font-bold text-sm">VORTEX</div>
-            <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Streaming</div>
+            <div className="brand-tag text-[10px] uppercase tracking-[0.18em] text-muted-foreground" aria-hidden="true" />
           </div>
         </div>
 

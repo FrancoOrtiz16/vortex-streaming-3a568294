@@ -42,16 +42,16 @@ const Header = () => {
         <div className="hdr-in">
         <div className="brand">
           <Link to="/" className="flex items-center gap-2">
-            <img src={logo} alt="Vortex Streaming" />
+            <img src={logo} alt="Vortex" />
             <span>
               <span className="text-foreground">VORTEX</span>
-              <span className="neon-text"> STREAMING</span>
+              <span className="neon-text brand-tag ml-[0.28em]" aria-hidden="true" />
             </span>
           </Link>
         </div>
 
         <nav className="nav hidden md:flex" aria-label="Main navigation">
-          <button onClick={() => goToCategory('Streaming')}>Streaming</button>
+          <button onClick={() => goToCategory('Streaming')}>Plataformas</button>
           <button onClick={() => goToCategory('__gaming_topups__')}>Gaming</button>
           <button onClick={() => handleNavScroll('how-it-works')}>
             Cómo funciona

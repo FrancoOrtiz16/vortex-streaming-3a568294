@@ -3,6 +3,7 @@ import { setVisibleInterval } from '@/lib/pageVisibility';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
+import { categoryDisplayName } from '@/lib/categoryDisplayName';
 import { fetchProfileRecord, saveProfileWhatsAppPhone, validateWhatsAppDigits, sanitizePhoneDigitsInput, COUNTRY_CODES } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrency } from '@/context/CurrencyContext';
@@ -496,7 +497,7 @@ const StandaloneCatalog: React.FC = () => {
   const filters = [
     { label: 'Todo', value: 'all', color: '#64748b' },
     ...categories.map((categoryItem) => ({
-      label: categoryItem.name,
+      label: categoryDisplayName(categoryItem.name),
       value: categoryItem.name,
       color: categoryItem.color || '#64748b',
     })),
@@ -756,7 +757,7 @@ const StandaloneCatalog: React.FC = () => {
                 </span>
               </div>
               <h2 className="font-display text-3xl font-bold leading-tight text-white sm:text-4xl">
-                Streaming, música, gaming y combos
+                Plataformas, música, gaming y combos
               </h2>
             </div>
             <p className="max-w-md text-sm text-slate-400">
@@ -864,7 +865,7 @@ const StandaloneCatalog: React.FC = () => {
                     if (items.length === 0) return [];
                     const cat = categories.find((c) => c.name === categoryName);
                     return [
-                      <CategoryDivider key={`divider-${categoryName}`} label={cat?.name ?? categoryName} color={cat?.color ?? '#64748b'} count={items.length} />,
+                      <CategoryDivider key={`divider-${categoryName}`} label={categoryDisplayName(cat?.name ?? categoryName)} color={cat?.color ?? '#64748b'} count={items.length} />,
                       ...items.map((item, i) => {
                         // El precio de reseller lo aplica ProductCard con su
                         // propia instancia de useResellerPrice() (necesario

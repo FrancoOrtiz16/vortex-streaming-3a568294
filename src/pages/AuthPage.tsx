@@ -179,10 +179,10 @@ const AuthPage = () => {
         </Link>
 
         <div className="flex items-center gap-2.5 mb-5">
-          <img src={logo} alt="Vortex Streaming" className="w-9 h-9 rounded-lg object-contain" />
+          <img src={logo} alt="Vortex" className="w-9 h-9 rounded-lg object-contain" />
           <div className="leading-tight">
             <div className="font-display font-bold text-sm">VORTEX</div>
-            <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Streaming</div>
+            <div className="brand-tag text-[10px] uppercase tracking-[0.18em] text-muted-foreground" aria-hidden="true" />
           </div>
         </div>
 
