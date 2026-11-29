@@ -16,6 +16,7 @@ import { notifyResellersOfServicePriceChange } from '@/lib/resellerPriceChangeNo
 import { ProviderSubmissionsPanel } from './ProviderSubmissionsPanel';
 import { fetchPromoRegularPrices } from '@/lib/servicePricePromotions';
 import { defaultServiceTerms, fetchServiceTermsMap } from '@/lib/serviceTerms';
+import { refetchServices } from '@/lib/shop/servicesStore';
 import { ScrollText } from 'lucide-react';
 
 type Category = {
@@ -239,12 +240,13 @@ export function InventorySection() {
         }
         if (error) throw error;
       } else {
-        let { error } = await supabase.from('services').insert(fullPayload);
+        const newTerms = termsAvailable ? { terms: termsDraft.trim() || null } : {};
+        let { error } = await supabase.from('services').insert({ ...fullPayload, ...newTerms });
         if (error && isSchemaCacheMissingColumnError(error)) {
-          ({ error } = await supabase.from('services').insert(payloadWithRenewable));
+          ({ error } = await supabase.from('services').insert({ ...payloadWithRenewable, ...newTerms }));
         }
         if (error && isSchemaCacheMissingColumnError(error)) {
-          ({ error } = await supabase.from('services').insert(basePayload));
+          ({ error } = await supabase.from('services').insert({ ...basePayload, ...newTerms }));
         }
         if (error) throw error;
       }
@@ -266,6 +268,7 @@ export function InventorySection() {
       }
       toast.success('Servicio guardado');
       setEditing(null);
+      void Promise.all([refetchServices('full'), refetchServices('public')]);
       fetchServices();
       void fetchTerms();
     } catch (err) {

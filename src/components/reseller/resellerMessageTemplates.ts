@@ -1,4 +1,5 @@
 import { formatDate, formatDateLong, type ComboCredentialItem, type ResellerSubscription } from './resellerUtils';
+import { resolveServiceTerms } from '@/lib/serviceTerms';
 
 export type ResellerMessageTemplateType =
   | 'send_credentials'
@@ -179,13 +180,14 @@ export const buildTemplateContext = (
 ): Record<string, string> => {
   const profileName = sub.profile_name || 'Cliente';
   const nextRenewal = overrides?.nextRenewal ?? sub.next_renewal ?? null;
-  const isCombo = Boolean(comboItems && comboItems.length > 0);
+  const items = comboItems ?? [];
+  const isCombo = items.length > 0;
 
   const email = isCombo
-    ? comboItems!.map((item) => `🔸 ${item.service_name}: ${item.credential_email || 'Sin correo'}`).join('\n')
+    ? items.map((item) => `🔸 ${item.service_name}: ${item.credential_email || 'Sin correo'}`).join('\n')
     : overrides?.email ?? sub.credential_email ?? '-';
   const password = isCombo
-    ? comboItems!.map((item) => `🔸 ${item.service_name}: ${item.credential_password || 'Sin contraseña'}`).join('\n')
+    ? items.map((item) => `🔸 ${item.service_name}: ${item.credential_password || 'Sin contraseña'}`).join('\n')
     : overrides?.password ?? sub.credential_password ?? '-';
 
   return {
@@ -199,7 +201,7 @@ export const buildTemplateContext = (
     fecha_renovacion: formatDate(nextRenewal),
     fecha_renovacion_larga: formatDateLong(nextRenewal),
     vencimiento_texto: daysRemainingText(daysRemaining),
-    terminos: overrides?.terms?.trim() || DEFAULT_RESELLER_TERMS,
+    terminos: resolveServiceTerms({ name: sub.service_name, terms: overrides?.terms }),
   };
 };
 
@@ -213,3 +215,16 @@ export const renderMessageTemplate = (template: string, context: Record<string, 
     const value = context[key.toLowerCase()];
     return value !== undefined ? value : match;
   });
+
+/** Legacy saved templates must not override inventory conditions with fixed rules. */
+export const renderCredentialMessage = (template: string, context: Record<string, string>): string => {
+  let current = template.replace(DEFAULT_RESELLER_TERMS, '{{terminos}}');
+  current = current.replace(
+    /(⚠️[^\n]*REGLAS DE USO:[ \t]*\n)(?:[ \t\u200b]*[•*-][^\n]*(?:\n|$))+/giu,
+    '$1{{terminos}}\n',
+  );
+  if (!/\{\{\s*terminos\s*\}\}/i.test(current)) {
+    current += '\n\n📜 Términos y Condiciones:\n{{terminos}}';
+  }
+  return renderMessageTemplate(current, context);
+};

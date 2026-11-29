@@ -5,7 +5,7 @@ import { Lock, CalendarClock, Send, AlertTriangle, Loader2, Copy, Eye, EyeOff, R
 import { useAuth } from '@/hooks/useAuth';
 import { formatUTCDate, formatUTCDateLong, getDaysUntilExpiry } from '@/lib/trafficLightUtils';
 import { getServiceStyles } from '@/lib/serviceStyles';
-import { defaultServiceTerms } from '@/lib/serviceTerms';
+import { fetchCredentialTerms } from '@/lib/serviceTerms';
 import ServiceLogo from '@/components/shop/ServiceLogo';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import type { ServiceRowData } from '@/types/serviceRowData';
@@ -26,6 +26,7 @@ interface EditSubscriptionModalProps {
 
 type ComboItemForm = {
   id: string;
+  service_id?: string | null;
   service_name: string;
   credential_email: string;
   credential_password: string;
@@ -382,13 +383,15 @@ export function EditSubscriptionModal({
             // tocar); se completa con un select liviano aparte sobre la
             // columna sin cifrar, mergeado por id.
             const statusById: Record<string, string> = {};
+            const statusRowsForTerms = new Map<string, string | null>();
             try {
               const { data: statusRows } = await supabase
                 .from('combo_subscription_items')
-                .select('id, status')
+                .select('id, status, service_id')
                 .eq('subscription_id', subscription.id);
-              (statusRows || []).forEach((row: { id: string; status: string | null }) => {
+              (statusRows || []).forEach((row) => {
                 statusById[row.id] = row.status || 'active';
+                statusRowsForTerms.set(row.id, row.service_id);
               });
             } catch (err) {
               console.warn('[EditSubscriptionModal] Error fetching combo item status:', err);
@@ -396,6 +399,7 @@ export function EditSubscriptionModal({
 
             const loadedItems: ComboItemForm[] = data.map(item => ({
               id: item.id,
+              service_id: statusRowsForTerms.get(item.id),
               service_name: item.service_name ?? '',
               credential_email: item.credential_email ?? '',
               credential_password: item.credential_password ?? '',
@@ -752,7 +756,23 @@ export function EditSubscriptionModal({
     return normalizePhone(chosen) || null;
   };
 
-  const handleSendCredentials = () => {
+  const loadMessageTerms = async (): Promise<string | null> => {
+    if (!subscription) return null;
+    try {
+      return await fetchCredentialTerms(subscription, isCombo ? comboItems : []);
+    } catch {
+      toast.error('No se pudieron consultar los términos del producto. Intenta enviar de nuevo.');
+      return null;
+    }
+  };
+
+  const handleSendCredentials = async () => {
+    if (!subscription || !getMessagingPhone()) {
+      toast.error('No se encontró un teléfono válido del cliente');
+      return;
+    }
+    const serviceTerms = await loadMessageTerms();
+    if (serviceTerms === null) return;
     if (isCombo && comboItems.length > 0) {
       const cleanPhone = getMessagingPhone();
       if (!cleanPhone) { toast.error('No se encontró un teléfono válido del cliente'); return; }
@@ -767,14 +787,7 @@ export function EditSubscriptionModal({
         message += '👤 Perfil: ' + (item.profile_name || 'Pendiente') + '\n';
         message += '🔢 PIN: ' + (item.profile_pin || 'Pendiente') + '\n\n';
       }
-      // Términos de cada servicio del combo que tenga los suyos (Inventario);
-      // si ninguno tiene, el aviso general de siempre.
-      const comboTerms = Array.from(new Set(comboItems
-        .map((item) => catalogServices.find((svc) => svc.name === item.service_name)?.terms?.trim())
-        .filter((t): t is string => Boolean(t))));
-      message += comboTerms.length > 0
-        ? '📜 Términos y Condiciones:\n' + comboTerms.join('\n\n')
-        : '⚠️ No compartas tus credenciales. De no cumplir se suspenderá la cuenta sin reembolso.';
+      message += '📜 Términos y Condiciones:\n' + serviceTerms;
       const encoded = encodeURIComponent(message);
       openWhatsApp('whatsapp://send?phone=' + cleanPhone + '&text=' + encoded);
       return;
@@ -790,13 +803,6 @@ export function EditSubscriptionModal({
     const isFullAccount = !serviceNameLower.includes('perfil');
     const tipoServicio = isFullAccount ? 'Cuenta Completa' : 'Perfil';
     const isCanva = serviceNameLower.includes('canva');
-    // Términos del servicio (Admin → Inventario); sin texto propio, el de
-    // siempre para ese tipo de servicio (ver serviceTerms.ts).
-    const termsService = catalogServices.find((svc) => svc.id === subscription.service_id)
-      ?? catalogServices.find((svc) => svc.name === subscription.service_name);
-    const serviceTerms = termsService?.terms?.trim()
-      || defaultServiceTerms(subscription.service_name || '', isFullAccount ? 'Cuenta completa' : 'Perfil');
-
     if (isCanva) {
       const expiryDateLong = formatExpiryDateLong(subscription.next_renewal);
       const message =
@@ -857,6 +863,8 @@ export function EditSubscriptionModal({
 
   const handleCredentialChangeNotification = async () => {
     if (!subscription?.id) return;
+    const serviceTerms = await loadMessageTerms();
+    if (serviceTerms === null) return;
 
     // For combos: build message from combo_subscription_items
     if (isCombo && comboItems.length > 0) {
@@ -891,7 +899,7 @@ export function EditSubscriptionModal({
         message += '👤 Perfil: ' + (item.profile_name || 'Pendiente') + '\n';
         message += '🔢 PIN: ' + (item.profile_pin || 'Pendiente') + '\n\n';
       }
-      message += '⚠️ No compartas tus credenciales. De no cumplir se suspenderá la cuenta sin reembolso.';
+      message += '📜 Términos y Condiciones:\n' + serviceTerms;
       const anchor = document.createElement('a');
       const encoded = encodeURIComponent(message);
       anchor.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
@@ -947,7 +955,8 @@ export function EditSubscriptionModal({
         '\u{1F522} PIN: ' + (subscription.profile_pin || '') + '\n\n' +
         '\u{1F4C5} Fecha de expiración: ' + expiryDate + '.\n\n' +
         '\u{1F504} Para seguir disfrutando de su servicio, renueve antes de la fecha de expiración contactando a su proveedor.\n' +
-        '\u2705 ¡Gracias por su comprensión!';
+        '\u2705 ¡Gracias por su comprensión!\n\n' +
+        '📜 Términos y Condiciones:\n' + serviceTerms;
 
       const encoded = encodeURIComponent(message);
       const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;

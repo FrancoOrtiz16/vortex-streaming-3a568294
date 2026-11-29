@@ -47,3 +47,59 @@ export async function fetchServiceTermsMap(ids?: string[]) {
   });
   return { map, available: true };
 }
+
+export type TermsServiceReference = {
+  id?: string;
+  service_id?: string | null;
+  service_name: string;
+};
+
+type TermsServiceRow = {
+  id: string;
+  name: string;
+  account_type: string | null;
+  terms: string | null;
+};
+
+/** Fetch at send time: never substitute generic terms for a failed read. */
+export async function fetchCredentialTerms(
+  subscription: TermsServiceReference,
+  comboItems: TermsServiceReference[] = [],
+): Promise<string> {
+  // Credential RPCs omit service_id; resolve combo item IDs via non-secret metadata.
+  const unresolvedItems = comboItems.filter((item) => item.id && !item.service_id);
+  const itemServiceIds = new Map<string, string | null>();
+  if (unresolvedItems.length) {
+    const { data, error } = await supabase.from('combo_subscription_items')
+      .select('id, service_id').in('id', unresolvedItems.flatMap((item) => item.id ? [item.id] : []));
+    if (error) throw error;
+    for (const row of data ?? []) itemServiceIds.set(row.id, row.service_id);
+  }
+  const resolvedItems = comboItems.map((item) => ({
+    ...item,
+    service_id: item.service_id ?? (item.id ? itemServiceIds.get(item.id) : null),
+  }));
+  const references = [subscription, ...resolvedItems];
+  const ids = [...new Set(references.flatMap((ref) => ref.service_id ? [ref.service_id] : []))];
+  const names = [...new Set(references.map((ref) => ref.service_name).filter(Boolean))];
+  const columns = 'id, name, account_type, terms';
+  const results = await Promise.all([
+    ...(ids.length ? [supabase.from('services').select(columns).in('id', ids)] : []),
+    ...(names.length ? [supabase.from('services').select(columns).in('name', names)] : []),
+  ]);
+  const error = results.find((result) => result.error)?.error;
+  if (error) throw error;
+  const rows = results.flatMap((result) => (result.data ?? []) as unknown as TermsServiceRow[]);
+  const findService = (ref: TermsServiceReference) =>
+    rows.find((row) => row.id === ref.service_id)
+    ?? rows.find((row) => row.name === ref.service_name);
+  const service = findService(subscription);
+  if (!comboItems.length) return resolveServiceTerms(service, subscription.service_name);
+
+  // Keep combo-specific conditions, then resolve every included product.
+  const blocks = service?.terms?.trim() ? [service.terms.trim()] : [];
+  for (const item of resolvedItems) {
+    blocks.push(`${item.service_name}:\n${resolveServiceTerms(findService(item), item.service_name)}`);
+  }
+  return [...new Set(blocks)].join('\n\n');
+}

@@ -26,6 +26,7 @@ export type ResellerSubscription = {
 /** Credencial de un servicio dentro de un combo (ver combo_subscription_items / get_combo_items_credentials). */
 export type ComboCredentialItem = {
   id: string;
+  service_id?: string | null;
   service_name: string;
   credential_email: string | null;
   credential_password: string | null;
