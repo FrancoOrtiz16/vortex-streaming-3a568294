@@ -2024,6 +2024,7 @@ export type Database = {
           screen_count: number | null
           secondary_color: string | null
           sort_order: number
+          terms: string | null
           tier_name: string | null
           updated_at: string
         }
@@ -2057,6 +2058,7 @@ export type Database = {
           screen_count?: number | null
           secondary_color?: string | null
           sort_order?: number
+          terms?: string | null
           tier_name?: string | null
           updated_at?: string
         }
@@ -2090,6 +2092,7 @@ export type Database = {
           screen_count?: number | null
           secondary_color?: string | null
           sort_order?: number
+          terms?: string | null
           tier_name?: string | null
           updated_at?: string
         }
