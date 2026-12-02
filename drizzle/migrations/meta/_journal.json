@@ -15,6 +15,13 @@
       "when": 1794154518706,
       "tag": "0001_deleted_records_recycle_bin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796245993862,
+      "tag": "0002_remove_whatsapp_bot",
+      "breakpoints": true
     }
   ]
 }

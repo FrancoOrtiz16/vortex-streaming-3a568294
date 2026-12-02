@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
 import { AdminPushCard } from '@/components/admin/AdminPushCard';
 import { TwoFactorSection } from '@/components/admin/TwoFactorSection';
-import { WhatsAppBotSection } from '@/components/admin/WhatsAppBotSection';
 
 export function SettingsSection() {
   const [rate, setRate] = useState('');
@@ -362,7 +361,6 @@ export function SettingsSection() {
 
       <TwoFactorSection />
 
-      <WhatsAppBotSection />
 
       <div
         className={`admin-card rounded-2xl transition-colors ${
