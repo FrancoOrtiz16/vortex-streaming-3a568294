@@ -2629,14 +2629,14 @@ export type Database = {
       admin_automatic_delivery_margins: {
         Args: Record<PropertyKey, never>
         Returns: {
-          cost_usd: number | null
+          cost_usd: number
           delivered_at: string
           id: string
           inventory_total_usd: number
-          margin_usd: number | null
+          margin_usd: number
           revenue_usd: number
           service_name: string
-          subscription_id: string | null
+          subscription_id: string
         }[]
       }
       admin_automatic_stock_counts: {
@@ -2665,7 +2665,7 @@ export type Database = {
           name: string
           slot: number
           status: string
-          subscription_code: string | null
+          subscription_code: string
         }[]
       }
       admin_restore_deleted_record: { Args: { p_id: string }; Returns: string }
@@ -2678,7 +2678,7 @@ export type Database = {
           p_account: string
           p_amount: number
           p_currency: string
-          p_profile: string | null
+          p_profile: string
           p_provider: string
           p_usd_rate: number
         }
@@ -2697,8 +2697,8 @@ export type Database = {
         Returns: {
           amount: number
           currency: string
-          profile_id: string | null
-          provider: string | null
+          profile_id: string
+          provider: string
           unit_usd: number
           usd_rate: number
         }[]
@@ -3112,7 +3112,7 @@ export type Database = {
       }
       retry_binance_delivery: {
         Args: { p_payment_id: string }
-        Returns: string | null
+        Returns: string
       }
       save_cart_snapshot: {
         Args: { p_guest_id?: string; p_items: Json; p_subtotal: number }
