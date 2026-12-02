@@ -12,6 +12,9 @@ import {
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 import { FilterChip } from './FilterChip';
+import { StockPurchaseCosts } from './StockPurchaseCosts';
+import { PendingAutomaticDeliveries } from './PendingAutomaticDeliveries';
+import { ProviderAccountProfiles } from './ProviderAccountProfiles';
 import { StoreProductsStockPanel } from './StoreProductsStockPanel';
 
 interface ProviderAccount {
@@ -37,6 +40,7 @@ interface ProviderAccount {
 
 interface AccountForm {
   id?: string;
+  is_active?: boolean;
   service_name: string;
   credential_email: string;
   credential_password: string;
@@ -52,6 +56,7 @@ interface AccountForm {
 
 interface ProviderStock {
   id: string;
+  is_active?: boolean;
   credential_email: string;
   total_profiles: number;
   profiles_used: number;
@@ -63,6 +68,15 @@ interface ProviderStock {
   extra_profile_email_2?: string | null;
 }
 
+const daysDiffFromToday = (iso?: string | null) => {
+  if (!iso) return null;
+  const d = new Date(iso);
+  const today = new Date();
+  // normalize
+  const diff = Math.ceil((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  return diff;
+};
+
 // Métricas de stock derivadas de una cuenta + su fila de provider_stock:
 // una sola definición usada por la tabla de escritorio y las tarjetas
 // móviles, para que ambas vistas muestren siempre los mismos números.
@@ -72,7 +86,10 @@ function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock |
   const linked = stockData?.profiles_used || 0;
   const profilesUsed = stockData?.profiles_used ?? 0;
   const totalProfiles = stockData?.total_profiles ?? acc.total_profiles ?? 1;
-  const profilesAvailable = stockData?.profiles_available ?? (totalProfiles - profilesUsed);
+  const expires = acc.expiry_date && daysDiffFromToday(acc.expiry_date);
+  const profilesAvailable = stockData?.is_active === false || (typeof expires === 'number' && expires < 0)
+    ? 0
+    : Math.max(0, stockData?.profiles_available ?? (totalProfiles - profilesUsed));
   const isExhausted = profilesAvailable <= 0;
   const extraTargetService = stockData?.extra_profile_target_service ?? acc.extra_profile_target_service ?? null;
   const extraEmail1 = stockData?.extra_profile_email_1 ?? acc.extra_profile_email_1 ?? null;
@@ -157,14 +174,18 @@ export function StockSection() {
   };
 
   const fetchStock = async () => {
-    const { data, error } = await supabase.rpc('get_provider_stock');
+    const [{ data, error }, namedStock] = await Promise.all([
+      supabase.rpc('get_provider_stock'),
+      supabase.rpc('admin_automatic_stock_counts'),
+    ]);
     if (error) {
       console.error('Error fetching provider_stock:', error);
       setStock({});
     } else {
       const stockMap: Record<string, ProviderStock> = {};
+      const counts = new Map((namedStock.data ?? []).map((row) => [row.account_id, row.available]));
       (data as ProviderStock[]).forEach(item => {
-        stockMap[item.credential_email] = item;
+        stockMap[item.id] = { ...item, profiles_available: counts.get(item.id) ?? item.profiles_available };
       });
       setStock(stockMap);
     }
@@ -214,8 +235,10 @@ export function StockSection() {
   };
 
   const handleEdit = (acc: ProviderAccount) => {
+    setShowPasswordId(null);
     setEditing({
       id: acc.id,
+      is_active: stock[acc.id]?.is_active,
       service_name: acc.service_name,
       credential_email: acc.credential_email,
       credential_password: acc.credential_password || '',
@@ -243,14 +266,6 @@ export function StockSection() {
     fetchAccounts();
   };
 
-  const daysDiffFromToday = (iso?: string | null) => {
-    if (!iso) return null;
-    const d = new Date(iso);
-    const today = new Date();
-    // normalize
-    const diff = Math.ceil((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-    return diff;
-  };
 
   const semaforo = (iso?: string | null) => {
     if (!iso) return { color: 'gray', label: 'Sin fecha' };
@@ -350,6 +365,12 @@ export function StockSection() {
       // guardan aparte con un update directo a la tabla, y solo si el admin
       // los tocó en este formulario (ver extraProfileTouched más arriba).
       const accountId = editing.id || (upsertedId as string | null);
+      if (accountId && editing.is_active !== undefined && editing.is_active !== stock[accountId]?.is_active) {
+        const { error: activeError } = await supabase.from('provider_accounts')
+          .update({ is_active: editing.is_active }).eq('id', accountId);
+        if (activeError) throw activeError;
+      }
+
       if (accountId && extraProfileTouched) {
         const targetService = editing.extra_profile_target_service.trim() || null;
         const { error: extraError } = await supabase
@@ -369,7 +390,12 @@ export function StockSection() {
 
       await fetchAccounts();
       await fetchStock();
-      closeForm();
+      if (!editing.id && accountId) {
+        setEditing({ ...editing, id: accountId });
+        setExtraProfileTouched(false);
+      } else {
+        closeForm();
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error al guardar';
       toast.error(message);
@@ -381,7 +407,7 @@ export function StockSection() {
   // Estado de una cuenta para los filtros: misma fuente que la tabla
   // (getAccountStockDisplay y semaforo).
   const accountMatchesFilter = (acc: ProviderAccount) => {
-    const { isExhausted } = getAccountStockDisplay(acc, stock[acc.credential_email]);
+    const { isExhausted } = getAccountStockDisplay(acc, stock[acc.id]);
     const days = daysDiffFromToday(acc.expiry_date);
     switch (accountFilter) {
       case 'available': return !isExhausted;
@@ -413,7 +439,7 @@ export function StockSection() {
     .map(([name, rows]) => {
       const sorted = [...rows].sort((a, b) => expiryTime(a) - expiryTime(b));
       const totals = sorted.reduce((acc, row) => {
-        const display = getAccountStockDisplay(row, stock[row.credential_email]);
+        const display = getAccountStockDisplay(row, stock[row.id]);
         return {
           free: acc.free + Math.max(display.profilesAvailable, 0),
           total: acc.total + display.totalProfiles,
@@ -427,7 +453,7 @@ export function StockSection() {
     .sort((a, b) => a.localeCompare(b));
 
   const kpis = accounts.reduce((acc, row) => {
-    const display = getAccountStockDisplay(row, stock[row.credential_email]);
+    const display = getAccountStockDisplay(row, stock[row.id]);
     const days = daysDiffFromToday(row.expiry_date);
     return {
       free: acc.free + Math.max(display.profilesAvailable, 0),
@@ -445,7 +471,7 @@ export function StockSection() {
   };
 
   const renderAccountRow = (acc: ProviderAccount) => {
-    const { linked, profilesUsed, totalProfiles, isExhausted, extraTargetService, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
+    const { linked, profilesUsed, totalProfiles, isExhausted, extraTargetService, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.id]);
     const sem = semaforo(acc.expiry_date);
 
     return (
@@ -537,7 +563,7 @@ export function StockSection() {
   };
 
   const renderAccountCard = (acc: ProviderAccount) => {
-    const { linked, profilesUsed, totalProfiles, isExhausted, extraTargetService, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.credential_email]);
+    const { linked, profilesUsed, totalProfiles, isExhausted, extraTargetService, extraEmail1, extraEmail2, extraUsed, progressPercent, barColor, expiryDisplay } = getAccountStockDisplay(acc, stock[acc.id]);
     const sem = semaforo(acc.expiry_date);
 
     return (
@@ -639,6 +665,8 @@ export function StockSection() {
         </button>
       </div>
 
+      <PendingAutomaticDeliveries />
+
       <AdminDrawer
         open={formOpen}
         onOpenChange={(next) => { if (!next) closeForm(); }}
@@ -662,7 +690,7 @@ export function StockSection() {
         context={editing ? (editing.id ? (() => {
           const chip = 'inline-flex h-[26px] items-center gap-1.5 rounded-full border px-2.5 text-xs';
           const acc = accounts.find((a) => a.id === editing.id);
-          const display = acc ? getAccountStockDisplay(acc, stock[acc.credential_email]) : null;
+          const display = acc ? getAccountStockDisplay(acc, stock[acc.id]) : null;
           return (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {display && (
@@ -702,7 +730,7 @@ export function StockSection() {
             );
           };
           const acc = editing.id ? accounts.find((a) => a.id === editing.id) : undefined;
-          const display = acc ? getAccountStockDisplay(acc, stock[acc.credential_email]) : null;
+          const display = acc ? getAccountStockDisplay(acc, stock[acc.id]) : null;
           const showExtra = stockMoreOpen || !!editing.extra_profile_target_service;
           const showOther = stockMoreOpen || !!editing.provider_id || !!editing.notes;
           const hidden = [!showExtra && 'cupos extra', !showOther && 'ID del proveedor, notas'].filter(Boolean).join(', ');
@@ -767,6 +795,11 @@ export function StockSection() {
                 </DrawerField>
               </DrawerSection>
 
+              {acc && <>
+                <ProviderAccountProfiles key={acc.id} accountId={acc.id} capacity={acc.total_profiles} onSaved={fetchStock} />
+                <StockPurchaseCosts key={`cost:${acc.id}`} accountId={acc.id} />
+              </>}
+
               <DrawerSection icon={CalendarClock} title="Perfiles y vigencia">
                 <DrawerField label="Perfiles totales">
                   <input
@@ -785,9 +818,15 @@ export function StockSection() {
                   />
                 </DrawerField>
 
+                <DrawerField label="Cuenta activa">
+                  <Switch checked={editing.is_active ?? true}
+                    onCheckedChange={(checked) => setEditing((current) => current && ({ ...current, is_active: checked }))}
+                    aria-label="Cuenta de proveedor activa" />
+                </DrawerField>
+
                 {display && (
                   <p className="full -mt-1 text-xs text-[#98a1b3]">
-                    {display.profilesUsed} en uso · {Math.max(0, (editing.total_profiles || 1) - display.profilesUsed)} libres con {editing.total_profiles || 1} perfiles
+                    {display.profilesUsed} en uso · {display.profilesAvailable} libres de {display.totalProfiles}
                   </p>
                 )}
 

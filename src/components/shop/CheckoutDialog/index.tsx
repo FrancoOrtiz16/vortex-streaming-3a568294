@@ -15,6 +15,7 @@ import { WhatsAppRequiredModal } from '../WhatsAppRequiredModal';
 import PaymentMethods, { PaymentMethod as PMType } from '../PaymentMethods';
 import PaymentDetailsCard from '../PaymentDetailsCard';
 import { canSubmitCheckout, getCheckoutActionLabel } from './checkoutFlow';
+import { useServices } from '@/hooks/useServices';
 import { useAuth } from '@/hooks/useAuth';
 import { CartServiceTerms } from '@/components/shop/CartServiceTerms';
 import { useCart } from '@/hooks/useCart';
@@ -34,6 +35,7 @@ import {
 import { useAppliedPromo } from './usePromoCode';
 import { useReceiptUpload } from './useReceiptUpload';
 import { submitCheckoutOrder, CheckoutSubmissionError } from './submitOrder';
+import { BinanceMerchantCheckout } from './BinanceMerchantCheckout';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 import { releaseOneStockUnit } from '@/lib/shop/stockReservations';
 import { openWhatsApp } from '@/lib/whatsappChooser';
@@ -49,12 +51,14 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDialogProps) => {
   const { user, isAdmin } = useAuth();
+  const { services } = useServices();
   const { items, count, streamingCount, total, discount, discountBreakdown, discountSettings, clear, removeItem, setQuantity, refreshPrices, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { loading: resellerGamingPriceLoading, getPrice: getResellerGamingPrice } = useResellerGamingPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
+  const [merchantPaymentOpen, setMerchantPaymentOpen] = useState(false);
   const [selectedMethod, setSelectedMethod] = useState<PMType | null>(null);
   const [pendingMethod, setPendingMethod] = useState<PMType | null>(null);
   const {
@@ -234,6 +238,12 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
 
     // SECURITY: Require receipt before confirming (también en Binance Pay:
     // la cuenta es personal, así que la verificación es manual).
+    if (merchantPaymentOpen) {
+      isSubmittingRef.current = false;
+      toast.error('Verifica el pago de Binance que ya está en proceso.');
+      return;
+    }
+
     if (!receiptUrl) {
       isSubmittingRef.current = false;
       toast.error('Debes subir el comprobante de pago antes de confirmar.');
@@ -550,6 +560,21 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
 
       {stepsBar}
 
+      {user && (
+        <BinanceMerchantCheckout key={user.id} userId={user.id} items={items} total={total}
+          eligible={isBinancePay && !!profilePhone && !appliedPromo && discountBreakdown.length === 0
+            && items.length > 0 && items.every(({ product }) => product.product_type !== 'gaming_topup'
+              && !product.email && !product.password && services.some((service) => service.id === product.id
+                && service.automatic_delivery && !service.manual_out_of_stock && !service.requires_email && !service.requires_password))}
+          onLockChange={setMerchantPaymentOpen}
+          onDelivered={(sameCart) => {
+            if (sameCart) clear();
+            onOpenChange(false);
+            toast.success('Tus accesos están listos');
+            navigate(isReseller ? '/reseller' : '/dashboard');
+          }} />
+      )}
+
       {discountBreakdown.length > 0 && (
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
           <p className="text-[10px] font-semibold uppercase tracking-widest text-emerald-300/80">
@@ -670,7 +695,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
       ) : (
         <button
           onClick={handleConfirm}
-          disabled={!canSubmit}
+          disabled={!canSubmit || merchantPaymentOpen}
           className={`w-full rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${inline ? 'h-11' : 'py-3'} ${
             canSubmit
               ? 'bg-emerald-600 hover:bg-emerald-500 text-white'

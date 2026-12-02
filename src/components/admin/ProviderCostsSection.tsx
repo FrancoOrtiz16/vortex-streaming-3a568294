@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { AutomaticDeliveryMargins } from './AutomaticDeliveryMargins';
 import { MetricTile } from './MetricTile';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { FilterChip } from './FilterChip';
@@ -922,6 +923,8 @@ export function ProviderCostsSection() {
           <span>Nuevo costo</span>
         </button>
       </div>
+
+      <AutomaticDeliveryMargins />
 
       <div className="mb-6 relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />

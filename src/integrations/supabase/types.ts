@@ -1995,6 +1995,7 @@ export type Database = {
       }
       services: {
         Row: {
+          automatic_delivery: boolean
           account_type: string | null
           badge: string | null
           category: string
@@ -2029,6 +2030,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          automatic_delivery?: boolean
           account_type?: string | null
           badge?: string | null
           category?: string
@@ -2063,6 +2065,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          automatic_delivery?: boolean
           account_type?: string | null
           badge?: string | null
           category?: string
@@ -2597,6 +2600,42 @@ export type Database = {
           rating: number
           service_name: string
         }[]
+      }
+      admin_provider_profiles: {
+        Args: { p_account: string }
+        Returns: { id: string; slot: number; name: string; has_pin: boolean; status: string; subscription_code: string | null; available: boolean }[]
+      }
+      admin_save_provider_profiles: {
+        Args: { p_account: string; p_profiles: Json }
+        Returns: undefined
+      }
+      admin_automatic_stock_counts: {
+        Args: never
+        Returns: { account_id: string; available: number }[]
+      }
+      admin_stock_costs: {
+        Args: { p_account: string }
+        Returns: { profile_id: string | null; amount: number; currency: string; usd_rate: number; provider: string | null; unit_usd: number }[]
+      }
+      admin_save_stock_cost: {
+        Args: { p_account: string; p_profile: string | null; p_amount: number; p_currency: string; p_usd_rate: number; p_provider: string }
+        Returns: undefined
+      }
+      admin_automatic_delivery_margins: {
+        Args: never
+        Returns: { id: string; subscription_id: string | null; service_name: string; delivered_at: string; revenue_usd: number; cost_usd: number | null; margin_usd: number | null; inventory_total_usd: number }[]
+      }
+      admin_pending_automatic_deliveries: {
+        Args: never
+        Returns: { payment_id: string; paid_at: string; amount: number; currency: string; delivery_status: string }[]
+      }
+      retry_binance_delivery: {
+        Args: { p_payment_id: string }
+        Returns: string | null
+      }
+      get_immediate_delivery_services: {
+        Args: never
+        Returns: { service_id: string }[]
       }
       get_public_stock: {
         Args: never

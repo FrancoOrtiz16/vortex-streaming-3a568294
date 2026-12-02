@@ -71,6 +71,7 @@ interface ProductCardProps {
   variants?: Product[];
   index: number;
   activeSubsByServiceName?: Map<string, ActiveSubscriptionMatch>;
+  immediateServiceIds?: ReadonlySet<string>;
 }
 
 type PlanModalStep = 'types' | 'variants' | 'added';
@@ -161,7 +162,7 @@ const formatVariantSummary = (label: string, info: { screens: number; quality: s
   return parts.join(' · ');
 };
 
-const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSubsByServiceName }) => {
+const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSubsByServiceName, immediateServiceIds }) => {
   const navigate = useNavigate();
   const { addItem, items, subtotal } = useCart();
   const { convertToVES, formatMoney } = useCurrency();
@@ -811,6 +812,12 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
           }`}
         >
           {selected.badge}
+        </span>
+      )}
+
+      {!cardFullyOutOfStock && immediateServiceIds?.has(selected.id) && (
+        <span className="absolute left-2.5 top-2.5 z-10 rounded-full border border-emerald-500/40 bg-emerald-950 px-2 py-1 text-[10px] font-semibold text-emerald-200">
+          Entrega inmediata
         </span>
       )}
 

@@ -82,6 +82,21 @@ export function StoreProductsStockPanel() {
     void refetchServices('full');
   };
 
+  async function setAutomaticDelivery(service: Service, enabled: boolean) {
+    setSavingId(service.id);
+    try {
+      const { error } = await supabase.from('services')
+        .update({ automatic_delivery: enabled }).eq('id', service.id);
+      if (error) throw error;
+      await refetchServices('full');
+      toast.success(enabled ? 'Plan configurado para entrega automática' : 'Entrega manual seleccionada');
+    } catch (error) {
+      toast.error((error as { message?: string }).message ?? 'No se pudo guardar el modo de entrega');
+    } finally {
+      setSavingId(null);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -136,6 +151,14 @@ export function StoreProductsStockPanel() {
                         )}
                       </div>
                     </div>
+                    {service.automatic_delivery !== undefined && (
+                      <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <span>Entrega automática</span>
+                        <Switch checked={service.automatic_delivery} disabled={savingId === service.id}
+                          onCheckedChange={(checked) => void setAutomaticDelivery(service, checked)}
+                          aria-label={`Entrega automática de ${service.name}`} />
+                      </label>
+                    )}
                     <span className={`status-chip shrink-0 ${inStock ? 'success' : 'danger'}`}>
                       {inStock ? 'En stock' : 'Agotado'}
                     </span>

@@ -27,11 +27,12 @@ Deno.serve(async (req) => {
   try {
     const timestamp = req.headers.get('BinancePay-Timestamp') ?? '';
     const nonce = req.headers.get('BinancePay-Nonce') ?? '';
+    const certificateSerial = req.headers.get('BinancePay-Certificate-SN') ?? '';
     const signature = req.headers.get('BinancePay-Signature') ?? '';
 
     const raw = await req.text();
 
-    if (!timestamp || !nonce || !signature) {
+    if (!timestamp || !nonce || !signature || !certificateSerial) {
       console.warn('[binance-pay-webhook] Petición sin cabeceras de firma');
       return json({ returnCode: 'FAIL', returnMessage: 'Firma ausente' }, 401);
     }
@@ -42,7 +43,7 @@ Deno.serve(async (req) => {
       return json({ returnCode: 'FAIL', returnMessage: 'Timestamp inválido' }, 401);
     }
 
-    const validSignature = await verifyBinanceWebhookSignature({ timestamp, nonce, body: raw, signature });
+    const validSignature = await verifyBinanceWebhookSignature({ timestamp, nonce, body: raw, signature, certificateSerial });
     if (!validSignature) {
       console.warn('[binance-pay-webhook] Firma inválida');
       return json({ returnCode: 'FAIL', returnMessage: 'Firma inválida' }, 401);
@@ -74,40 +75,38 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     );
 
-    const { data: payment } = await adminClient
+    const { data: payment, error: paymentError } = await adminClient
       .from('binance_payments')
-      .select('id, user_id, status, subscription_ids, merchant_trade_no')
+      .select('id, status')
       .eq('merchant_trade_no', merchantTradeNo)
       .maybeSingle();
 
+    if (paymentError) throw paymentError;
     if (!payment) {
       console.warn('[binance-pay-webhook] Pago desconocido:', merchantTradeNo);
       return json({ returnCode: 'SUCCESS', returnMessage: null });
     }
 
-    const remote = await queryBinanceOrder(merchantTradeNo);
-    const mapped = mapBinanceStatus(remote?.status ?? '');
-
-    if (mapped !== payment.status) {
-      const update: Record<string, unknown> = { status: mapped, raw: remote as unknown };
-      if (mapped === 'paid') update.paid_at = new Date().toISOString();
-      await adminClient.from('binance_payments').update(update).eq('id', payment.id);
-
-      // Entrega manual: solo se anota la verificación en el historial.
-      if (mapped === 'paid' && Array.isArray(payment.subscription_ids) && payment.subscription_ids.length > 0) {
-        await adminClient
-          .from('payment_history')
-          .update({
-            method: 'Binance Pay',
-            notes: JSON.stringify({
-              binance_verified: true,
-              merchant_trade_no: merchantTradeNo,
-              transaction_id: remote?.transactionId ?? null,
-              verified_at: new Date().toISOString(),
-            }),
-          })
-          .eq('user_id', payment.user_id)
-          .in('subscription_id', payment.subscription_ids);
+    if (payment.status !== 'paid') {
+      const remote = await queryBinanceOrder(merchantTradeNo);
+      const mapped = mapBinanceStatus(remote?.status ?? '');
+      if (mapped === 'paid') {
+        const { data: confirmed, error } = await adminClient.rpc('confirm_binance_payment', {
+          p_payment_id: payment.id,
+          p_remote: remote,
+        });
+        if (error) throw error;
+        if (confirmed) {
+          const { error: deliveryError } = await adminClient.rpc('retry_binance_delivery', { p_payment_id: payment.id });
+          if (deliveryError) throw deliveryError;
+        }
+      } else if (mapped !== payment.status) {
+        const { error } = await adminClient
+          .from('binance_payments')
+          .update({ status: mapped, raw: remote })
+          .eq('id', payment.id)
+          .eq('status', payment.status);
+        if (error) throw error;
       }
     }
 

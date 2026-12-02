@@ -1,7 +1,7 @@
 project_id = "qxmecegqnapcjlchjqld"
 
 # Binance no envía un JWT de Supabase en sus webhooks — la autenticidad de la
-# petición se valida dentro de la función verificando la firma HMAC de
+# petición se valida dentro de la función verificando la firma del certificado de
 # Binance Pay (ver supabase/functions/_shared/binancePay.ts).
 [functions.binance-pay-webhook]
 verify_jwt = false

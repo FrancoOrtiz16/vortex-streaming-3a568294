@@ -21,7 +21,7 @@ import { syncServicePromotions } from '@/lib/servicePricePromotions';
  */
 
 const SELECT_COLUMNS =
-  'id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, requires_password, is_renewable, color, secondary_color, promo_regular_price, promo_ends_at, manual_out_of_stock, terms';
+  'id, name, description, price, category, image_url, badge, plan_type, duration_days, plan_badge, screen_count, quality_label, sort_order, is_available, group_name, image_scale, account_type, tier_name, is_featured, is_upcoming, requires_email, requires_password, is_renewable, color, secondary_color, promo_regular_price, promo_ends_at, manual_out_of_stock, terms, automatic_delivery';
 // Columnas que pueden faltar todavía en producción hasta que se corra a mano
 // la migración que las agrega (ver MIGRATIONS_HISTORY.md) — se van sacando
 // del select en cascada, la más nueva primero, cada una con su propio
@@ -30,6 +30,7 @@ const SELECT_COLUMNS =
 // (20260927000000_service_price_promotions.sql). `manual_out_of_stock` =
 // interruptor de Admin → Stock (20261108020000_manual_out_of_stock.sql).
 const OPTIONAL_COLUMN_STEPS: Array<{ columns: string[]; defaults: Record<string, unknown> }> = [
+  { columns: ['automatic_delivery'], defaults: { automatic_delivery: false } },
   // `terms` = términos por servicio (20261123000000_service_terms.sql).
   { columns: ['terms'], defaults: { terms: null } },
   { columns: ['manual_out_of_stock'], defaults: { manual_out_of_stock: false } },
@@ -71,6 +72,7 @@ export interface ServiceRow {
   promo_ends_at: string | null;
   /** Apagado a mano en Admin → Stock: se ve "Agotado" y no se puede comprar. */
   manual_out_of_stock: boolean;
+  automatic_delivery?: boolean;
   /** Términos propios del servicio (null = texto por defecto, ver serviceTerms.ts). */
   terms: string | null;
 }

@@ -77,38 +77,37 @@ export async function binancePayRequest<T = any>(
   return json.data as T;
 }
 
-/** Comparación en tiempo constante para strings hex de igual longitud esperada. */
-function timingSafeEqualHex(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
-}
-
-/**
- * Verifica la firma de un webhook entrante de Binance Pay.
- * Binance firma con el mismo esquema que usamos para firmar salientes:
- * HMAC-SHA512(secretKey, `${timestamp}\n${nonce}\n${body}\n`), hex mayúsculas.
- * Ver: https://developers.binance.com/docs/binance-pay/api-order-notification
- */
+/** Binance signs notifications with the public certificate identified in the request. */
 export async function verifyBinanceWebhookSignature(params: {
   timestamp: string;
   nonce: string;
   body: string;
   signature: string;
+  certificateSerial: string;
 }): Promise<boolean> {
-  const { secretKey } = getBinanceCredentials();
-  const expected = await hmacSha512Hex(secretKey, `${params.timestamp}\n${params.nonce}\n${params.body}\n`);
-  return timingSafeEqualHex(expected, (params.signature ?? '').toUpperCase());
+  const certificates = await binancePayRequest<Array<{ certSerial: string; certPublic: string }>>(
+    '/binancepay/openapi/certificates', {},
+  );
+  const certificate = certificates.find((candidate) => candidate.certSerial === params.certificateSerial);
+  if (!certificate) return false;
+  try {
+    const pem = certificate.certPublic.replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s/g, '');
+    const key = await crypto.subtle.importKey('spki', Uint8Array.from(atob(pem), (byte) => byte.charCodeAt(0)),
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key,
+      Uint8Array.from(atob(params.signature), (byte) => byte.charCodeAt(0)),
+      encoder.encode(`${params.timestamp}\n${params.nonce}\n${params.body}\n`));
+  } catch {
+    return false;
+  }
 }
 
 export interface BinanceOrderStatus {
   status: string; // INITIAL | PENDING | PAID | CANCELED | ERROR | REFUNDING | REFUNDED | EXPIRED
   transactionId?: string;
   merchantTradeNo?: string;
-  orderAmount?: string;
+  orderAmount?: string | number;
+  totalFee?: string | number;
   currency?: string;
 }
 

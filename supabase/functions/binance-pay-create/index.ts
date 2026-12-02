@@ -1,11 +1,14 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
-import { binancePayRequest } from '../_shared/binancePay.ts';
+import { binancePayRequest, getBinanceCredentials, queryBinanceOrder } from '../_shared/binancePay.ts';
 
 interface CreateBody {
   description?: string;
   subscriptionIds?: string[];
   returnUrl?: string;
+  requestId?: string;
+  lines?: unknown[];
+  total?: number;
 }
 
 function json(body: unknown, status = 200) {
@@ -57,6 +60,53 @@ Deno.serve(async (req) => {
       return json({ error: 'Cuerpo de solicitud inválido' }, 400);
     }
 
+    if (body.requestId) {
+      try {
+        getBinanceCredentials();
+      } catch {
+        return json({ error: 'Binance Pay no está disponible. Envía tu comprobante para revisión.' }, 400);
+      }
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId)
+        || !Array.isArray(body.lines) || typeof body.total !== 'number' || !Number.isFinite(body.total)) {
+        return json({ error: 'Carrito inválido' }, 400);
+      }
+      const { data: prepared, error } = await userClient.rpc('prepare_binance_checkout', {
+        p_id: body.requestId, p_lines: body.lines, p_total: body.total,
+      });
+      if (error) return json({ error: error.message }, 400);
+      const payment = Array.isArray(prepared) ? prepared[0] : prepared;
+      if (payment.status !== 'pending' || payment.checkout_url) {
+        return json({ paymentId: payment.id, checkoutUrl: payment.checkout_url, amount: payment.amount });
+      }
+
+      let order;
+      try {
+        order = await binancePayRequest<{ prepayId: string; checkoutUrl: string; qrcodeLink?: string }>(
+          '/binancepay/openapi/v3/order', {
+            env: { terminalType: 'WEB' }, merchantTradeNo: payment.merchant_trade_no,
+            orderAmount: Number(payment.amount), currency: 'USDT', description: 'Vortex Streaming',
+            webhookUrl: `${supabaseUrl}/functions/v1/binance-pay-webhook`,
+            goodsDetails: [{ goodsType: '02', goodsCategory: 'Z000',
+              referenceGoodsId: payment.merchant_trade_no, goodsName: 'Vortex Streaming' }],
+          },
+        );
+      } catch (error) {
+        // A retry after a lost response must reuse the same merchant reference.
+        const existing = await queryBinanceOrder(payment.merchant_trade_no).catch(() => null);
+        const { data: saved } = await adminClient.from('binance_payments')
+          .select('checkout_url').eq('id', payment.id).maybeSingle();
+        if (saved?.checkout_url || existing?.status === 'PAID') {
+          return json({ paymentId: payment.id, checkoutUrl: saved?.checkout_url, amount: payment.amount });
+        }
+        throw error;
+      }
+      const { error: saveError } = await adminClient.from('binance_payments')
+        .update({ prepay_id: order.prepayId, checkout_url: order.checkoutUrl, qr_content: order.qrcodeLink ?? null })
+        .eq('id', payment.id);
+      if (saveError) throw saveError;
+      return json({ paymentId: payment.id, checkoutUrl: order.checkoutUrl, amount: payment.amount });
+    }
+
     const requestedSubscriptionIds = Array.isArray(body?.subscriptionIds)
       ? body.subscriptionIds.filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 50)
       : [];
@@ -102,6 +152,9 @@ Deno.serve(async (req) => {
       return json({ error: 'No se pudo calcular el monto del pedido' }, 400);
     }
 
+    const payableAmount = Number(amount.toFixed(2));
+    if (payableAmount <= 0) return json({ error: 'Monto inferior al mínimo de pago' }, 400);
+
     const description = String(body?.description ?? 'Vortex Streaming').slice(0, 120);
     const merchantTradeNo = `VTX${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
@@ -114,7 +167,7 @@ Deno.serve(async (req) => {
     }>('/binancepay/openapi/v3/order', {
       env: { terminalType: 'WEB' },
       merchantTradeNo,
-      orderAmount: Number(amount.toFixed(2)),
+      orderAmount: payableAmount,
       currency: 'USDT',
       description,
       goodsDetails: [
@@ -136,7 +189,7 @@ Deno.serve(async (req) => {
         prepay_id: orderData.prepayId,
         checkout_url: orderData.checkoutUrl,
         qr_content: orderData.qrcodeLink ?? null,
-        amount,
+        amount: payableAmount,
         currency: 'USDT',
         status: 'pending',
         subscription_ids: subscriptionIds,

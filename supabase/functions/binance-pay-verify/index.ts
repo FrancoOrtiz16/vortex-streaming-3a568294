@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
     const { data: userData, error: userError } = await userClient.auth.getUser();
     if (userError || !userData?.user) return json({ error: 'Sesión inválida' }, 401);
 
-    let payload: { paymentId?: string };
+    let payload: { paymentId?: string; retryDelivery?: boolean };
     try {
       payload = await req.json();
     } catch {
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
     const adminClient = createClient(supabaseUrl, serviceKey);
     const { data: payment, error: paymentError } = await adminClient
       .from('binance_payments')
-      .select('id, user_id, merchant_trade_no, status, subscription_ids, amount')
+      .select('id, user_id, merchant_trade_no, status')
       .eq('id', paymentId)
       .maybeSingle();
 
@@ -54,47 +54,40 @@ Deno.serve(async (req) => {
     if (!payment) return json({ error: 'Pago no encontrado' }, 404);
     if (payment.user_id !== userData.user.id) return json({ error: 'No autorizado' }, 403);
 
+    const getDelivery = async (retry: boolean) => {
+      if (!retry) {
+        const { data, error } = await adminClient.from('binance_payments')
+          .select('delivery_status').eq('id', payment.id).single();
+        if (error) throw error;
+        return data.delivery_status ?? 'manual';
+      }
+      const { data, error } = await adminClient.rpc('retry_binance_delivery', { p_payment_id: payment.id });
+      if (error) throw error;
+      return data;
+    };
     if (payment.status === 'paid') {
-      return json({ status: 'paid', alreadyConfirmed: true });
+      return json({ status: 'paid', alreadyConfirmed: true, delivery: await getDelivery(payload.retryDelivery === true) });
     }
 
     const remote = await queryBinanceOrder(payment.merchant_trade_no);
     const mapped = mapBinanceStatus(remote?.status ?? '');
 
-    if (mapped === payment.status) {
-      return json({ status: mapped });
+    if (mapped === 'paid') {
+      const { data: confirmed, error } = await adminClient.rpc('confirm_binance_payment', {
+        p_payment_id: payment.id,
+        p_remote: remote,
+      });
+      if (error) throw error;
+      return json({ status: 'paid', alreadyConfirmed: !confirmed, delivery: await getDelivery(Boolean(confirmed) || payload.retryDelivery === true), transactionId: remote?.transactionId ?? null });
     }
 
-    const update: Record<string, unknown> = { status: mapped, raw: remote as unknown };
-    if (mapped === 'paid') update.paid_at = new Date().toISOString();
-
-    const { error: updateError } = await adminClient
-      .from('binance_payments')
-      .update(update)
-      .eq('id', payment.id);
-    if (updateError) {
-      console.error('[binance-pay-verify] update error:', updateError.message);
-      return json({ error: 'No se pudo actualizar el pago' }, 500);
-    }
-
-    // El pago está verificado, pero la entrega sigue siendo MANUAL:
-    // dejamos las suscripciones en 'pending_approval' y solo anotamos
-    // en el historial que Binance ya confirmó el cobro.
-    if (mapped === 'paid' && Array.isArray(payment.subscription_ids) && payment.subscription_ids.length > 0) {
-      const { error: historyError } = await adminClient
-        .from('payment_history')
-        .update({
-          method: 'Binance Pay',
-          notes: JSON.stringify({
-            binance_verified: true,
-            merchant_trade_no: payment.merchant_trade_no,
-            transaction_id: remote?.transactionId ?? null,
-            verified_at: new Date().toISOString(),
-          }),
-        })
-        .eq('user_id', payment.user_id)
-        .in('subscription_id', payment.subscription_ids);
-      if (historyError) console.warn('[binance-pay-verify] payment_history warn:', historyError.message);
+    if (mapped !== payment.status) {
+      const { error } = await adminClient
+        .from('binance_payments')
+        .update({ status: mapped, raw: remote })
+        .eq('id', payment.id)
+        .eq('status', payment.status);
+      if (error) throw error;
     }
 
     return json({ status: mapped, transactionId: remote?.transactionId ?? null });

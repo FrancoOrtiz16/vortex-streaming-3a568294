@@ -154,6 +154,24 @@ const StandaloneCatalog: React.FC = () => {
   const [category, setCategory] = useState<string | 'all'>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState('');
+  const [immediateIds, setImmediateIds] = useState<Set<string> | null>(null);
+  const immediateOnly = sortOption === 'Entrega inmediata';
+
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      const { data, error } = await supabase.rpc('get_immediate_delivery_services');
+      if (active) setImmediateIds(new Set(error ? [] : data.map((row) => row.service_id)));
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 30000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [, setTick] = useState(0);
@@ -431,6 +449,7 @@ const StandaloneCatalog: React.FC = () => {
   });
 
   const filtered = useMemo(() => {
+    if (immediateOnly) return priceBase.filter((product) => immediateIds?.has(product.id));
     if (!sortOption) {
       return priceBase;
     }
@@ -461,7 +480,7 @@ const StandaloneCatalog: React.FC = () => {
     }
 
     return priceBase;
-  }, [category, getPrice, priceBase, products, searchTerm, sortOption]);
+  }, [category, getPrice, immediateIds, immediateOnly, priceBase, products, searchTerm, sortOption]);
 
   const grouped = useMemo<GroupedItem[]>(() => {
     const map = new Map<string, Product[]>();
@@ -555,11 +574,16 @@ const StandaloneCatalog: React.FC = () => {
       <span className="sr-only">Filtrar productos destacados</span>
       <select
         value={sortOption}
-        onChange={(e) => setSortOption(e.target.value)}
+        onChange={(event) => {
+          const value = event.target.value;
+          if (value === 'Entrega inmediata' && (isGamingTopupsTab || isGiftCardsTab)) selectCategory('all');
+          setSortOption(value);
+        }}
         className="w-full appearance-none rounded-full border border-white/10 bg-white/5 px-5 py-2.5 pr-10 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-        aria-label="Filtro de catálogo por precio"
+        aria-label="Filtro de catálogo"
       >
         <option value="">Sin filtro</option>
+        <option value="Entrega inmediata">Entrega inmediata</option>
         <option value="Destacados">Destacados</option>
         <option value="Menor precio">Menor precio</option>
         <option value="Mayor precio">Mayor precio</option>
@@ -765,7 +789,7 @@ const StandaloneCatalog: React.FC = () => {
                 ? gamingTopupProducts.length
                 : isGiftCardsTab
                   ? giftCardProducts.length
-                  : filtered.length + (category === 'all' ? gamingProducts.length : 0)} productos disponibles · stock verificado hoy. Precios en USD y su equivalente en Bs.
+                  : filtered.length + (category === 'all' && !immediateOnly ? gamingProducts.length : 0)} productos disponibles · stock verificado hoy. Precios en USD y su equivalente en Bs.
             </p>
           </div>
 
@@ -837,7 +861,7 @@ const StandaloneCatalog: React.FC = () => {
                 </div>
               )}
 
-              {grouped.length === 0 && !(category === 'all' && gamingProducts.length > 0) ? (
+              {grouped.length === 0 && !(category === 'all' && !immediateOnly && gamingProducts.length > 0) ? (
                 <div className="rounded-3xl border border-slate-700/30 bg-slate-800/10 p-8 text-center">
                   <h3 className="font-display font-semibold text-lg text-slate-300 mb-2">No hay productos disponibles</h3>
                   <p className="text-sm text-slate-400">Vuelve pronto para más contenido</p>
@@ -884,6 +908,7 @@ const StandaloneCatalog: React.FC = () => {
                             variants={item.variants.map(toHookProduct) as any}
                             index={i}
                             activeSubsByServiceName={activeSubsByServiceName}
+                            immediateServiceIds={immediateIds ?? undefined}
                           />
                         );
                       }),
@@ -907,6 +932,7 @@ const StandaloneCatalog: React.FC = () => {
                       variants={item.variants.map(toHookProduct) as any}
                       index={i}
                       activeSubsByServiceName={activeSubsByServiceName}
+                      immediateServiceIds={immediateIds ?? undefined}
                     />
                   );
                     })
@@ -914,14 +940,14 @@ const StandaloneCatalog: React.FC = () => {
                 </div>
                 )}
 
-                {category === 'all' && gamingTopupProducts.length > 0 && (
+                {category === 'all' && !immediateOnly && gamingTopupProducts.length > 0 && (
                   <>
                     <CategoryDivider label="Recargas Gaming" color="#22c55e" count={new Set(gamingTopupProducts.map((p) => p.game_name)).size} />
                     <GamingTopupGrid category="topup" />
                   </>
                 )}
 
-                {category === 'all' && giftCardProducts.length > 0 && (
+                {category === 'all' && !immediateOnly && giftCardProducts.length > 0 && (
                   <>
                     <CategoryDivider label="Gift Cards" color="#d946ef" count={new Set(giftCardProducts.map((p) => p.game_name)).size} />
                     <GamingTopupGrid category="gift_card" />

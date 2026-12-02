@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+cd "$root"
+container="vortex-automatic-delivery-$$"
+output=$(mktemp)
+trap 'docker rm -f "$container" >/dev/null 2>&1 || true; rm -f "$output"' EXIT
+docker run --name "$container" --network none --rm -d   -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16-alpine >/dev/null
+db() { docker exec -i "$container" psql -X -U postgres -v ON_ERROR_STOP=1 "$@"; }
+
+for attempt in {1..20}; do
+  if docker exec "$container" pg_isready -U postgres >/dev/null 2>&1 && db -tAc 'SELECT 1' >/dev/null; then
+    break
+  fi
+  sleep 1
+done
+
+{
+  cat supabase/tests/automatic-delivery/fixture.sql
+  cat supabase/migrations/202612020{00000_provider_profiles,10000_confirm_binance_payment,20000_automatic_delivery,30000_verified_payment_history}.sql
+  printf '%s\n' 'CREATE TRIGGER validate_history BEFORE INSERT ON public.payment_history FOR EACH ROW EXECUTE FUNCTION public.validate_payment_amount();'
+  cat supabase/tests/automatic-delivery/prepare.sql
+} | db --quiet
+
+# Keep the first allocation open while the second PostgreSQL session attempts delivery.
+db --quiet >"$output" <<'SQL' &
+BEGIN;
+SELECT retry_binance_delivery(uuid_n(30));
+SELECT pg_advisory_xact_lock(43561342);
+SELECT pg_sleep(5);
+COMMIT;
+SQL
+first=$!
+locked=false
+for attempt in {1..20}; do
+  if [[ $(db -tAc 'SELECT NOT pg_try_advisory_lock(43561342)') == t ]]; then
+    locked=true
+    break
+  fi
+  sleep 0.1
+done
+[[ "$locked" == true ]]
+[[ $(db -tAc 'SELECT retry_binance_delivery(uuid_n(31))') == pending ]]
+wait "$first"
+cat "$output"
+db --quiet < supabase/tests/automatic-delivery/assert.sql
