@@ -29,6 +29,7 @@ export type Database = {
           requested_by_user: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           cascade_delete?: boolean
           created_at?: string
@@ -95,6 +96,7 @@ export type Database = {
           updated_at: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           key: string
@@ -109,12 +111,63 @@ export type Database = {
         }
         Relationships: []
       }
+      automatic_delivery_costs: {
+        Row: {
+          components: NonNullable<Json>
+          cost_usd: number | null
+          delivered_at: string
+          id: string
+          payment_id: string | null
+          revenue_usd: number
+          service_name: string
+          subscription_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          components: NonNullable<Json>
+          cost_usd?: number | null
+          delivered_at?: string
+          id?: string
+          payment_id?: string | null
+          revenue_usd: number
+          service_name: string
+          subscription_id?: string | null
+        }
+        Update: {
+          components?: NonNullable<Json>
+          cost_usd?: number | null
+          delivered_at?: string
+          id?: string
+          payment_id?: string | null
+          revenue_usd?: number
+          service_name?: string
+          subscription_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automatic_delivery_costs_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "binance_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "automatic_delivery_costs_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       binance_payments: {
         Row: {
           amount: number
           checkout_url: string | null
           created_at: string
           currency: string
+          delivery_lines: Json | null
+          delivery_status: string | null
           description: string | null
           id: string
           merchant_trade_no: string
@@ -129,11 +182,14 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           checkout_url?: string | null
           created_at?: string
           currency?: string
+          delivery_lines?: Json | null
+          delivery_status?: string | null
           description?: string | null
           id?: string
           merchant_trade_no: string
@@ -153,6 +209,8 @@ export type Database = {
           checkout_url?: string | null
           created_at?: string
           currency?: string
+          delivery_lines?: Json | null
+          delivery_status?: string | null
           description?: string | null
           id?: string
           merchant_trade_no?: string
@@ -175,6 +233,7 @@ export type Database = {
           domain: string
           reason: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           domain: string
@@ -200,6 +259,7 @@ export type Database = {
           trigger_service_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           discount_percentage?: number
@@ -246,17 +306,18 @@ export type Database = {
           created_at: string
           guest_id: string | null
           id: string
-          items: Json
+          items: NonNullable<Json>
           owner_id: string | null
           subtotal: number
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           guest_id?: string | null
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           owner_id?: string | null
           subtotal?: number
           updated_at?: string
@@ -266,7 +327,7 @@ export type Database = {
           created_at?: string
           guest_id?: string | null
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           owner_id?: string | null
           subtotal?: number
           updated_at?: string
@@ -290,6 +351,7 @@ export type Database = {
           name: string
           sort_order: number | null
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string | null
@@ -314,6 +376,7 @@ export type Database = {
           included_service_id: string | null
           sort_order: number | null
         }
+        ComputedFields: never
         Insert: {
           combo_service_id?: string | null
           created_at?: string | null
@@ -362,6 +425,7 @@ export type Database = {
           status: string
           subscription_id: string | null
         }
+        ComputedFields: never
         Insert: {
           combo_subscription_id?: string | null
           created_at?: string | null
@@ -430,6 +494,7 @@ export type Database = {
           password_changed: boolean | null
           subscription_id: string | null
         }
+        ComputedFields: never
         Insert: {
           changed_by?: string | null
           created_at?: string | null
@@ -470,13 +535,14 @@ export type Database = {
           deleted_by: string | null
           id: string
           label: string | null
-          record: Json
+          record: NonNullable<Json>
           record_id: string | null
           restored_at: string | null
           restored_by: string | null
           table_name: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           client_name?: string | null
           client_phone?: string | null
@@ -484,7 +550,7 @@ export type Database = {
           deleted_by?: string | null
           id?: string
           label?: string | null
-          record: Json
+          record: NonNullable<Json>
           record_id?: string | null
           restored_at?: string | null
           restored_by?: string | null
@@ -498,7 +564,7 @@ export type Database = {
           deleted_by?: string | null
           id?: string
           label?: string | null
-          record?: Json
+          record?: NonNullable<Json>
           record_id?: string | null
           restored_at?: string | null
           restored_by?: string | null
@@ -514,6 +580,7 @@ export type Database = {
           kind: string
           ref_id: string | null
         }
+        ComputedFields: never
         Insert: {
           delivered_at?: string
           id?: number
@@ -536,6 +603,7 @@ export type Database = {
           sent_on: string
           subscription_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -577,6 +645,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           badge?: string | null
           category?: string
@@ -647,6 +716,7 @@ export type Database = {
           owner_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cost_per_unit?: number
           created_at?: string
@@ -702,6 +772,7 @@ export type Database = {
           sale_price: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           gaming_product_id: string
@@ -737,6 +808,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           custom_price?: number | null
@@ -774,6 +846,7 @@ export type Database = {
           reseller_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           custom_price?: number | null
@@ -839,6 +912,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           admin_notes?: string | null
           category?: string
@@ -934,6 +1008,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customer_email: string
@@ -997,6 +1072,7 @@ export type Database = {
           user_agent: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event_type?: string
@@ -1040,6 +1116,7 @@ export type Database = {
           gaming_order_id: string | null
           id: string
           is_renewal: boolean | null
+          merchant_payment_id: string | null
           method: string | null
           notes: string | null
           owner_credit_consumed_percentage: number | null
@@ -1053,12 +1130,14 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           created_at?: string
           gaming_order_id?: string | null
           id?: string
           is_renewal?: boolean | null
+          merchant_payment_id?: string | null
           method?: string | null
           notes?: string | null
           owner_credit_consumed_percentage?: number | null
@@ -1078,6 +1157,7 @@ export type Database = {
           gaming_order_id?: string | null
           id?: string
           is_renewal?: boolean | null
+          merchant_payment_id?: string | null
           method?: string | null
           notes?: string | null
           owner_credit_consumed_percentage?: number | null
@@ -1097,6 +1177,13 @@ export type Database = {
             columns: ["gaming_order_id"]
             isOneToOne: false
             referencedRelation: "gaming_topup_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_history_merchant_payment_id_fkey"
+            columns: ["merchant_payment_id"]
+            isOneToOne: false
+            referencedRelation: "binance_payments"
             referencedColumns: ["id"]
           },
           {
@@ -1127,6 +1214,7 @@ export type Database = {
           sort_order: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           account_info: string
           created_at?: string
@@ -1168,6 +1256,7 @@ export type Database = {
           user_id: string
           verificado: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -1220,6 +1309,7 @@ export type Database = {
           owner_reward_percentage_credited: number
           promo_code_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customer_user_id: string
@@ -1268,6 +1358,7 @@ export type Database = {
           updated_at: string
           uses_count: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -1313,6 +1404,7 @@ export type Database = {
           total_profiles: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           credential_email: string
@@ -1365,6 +1457,7 @@ export type Database = {
           id: string
           total_cost: number
         }
+        ComputedFields: never
         Insert: {
           changed_at?: string
           id?: string
@@ -1384,6 +1477,7 @@ export type Database = {
           cost_per_profile: number | null
           created_at: string | null
           id: string
+          inventory_profile_id: string | null
           is_active: boolean | null
           linked_subscription_id: string | null
           notes: string | null
@@ -1391,18 +1485,24 @@ export type Database = {
           profiles_per_account: number
           provider_account_id: string | null
           provider_id: string | null
+          purchase_amount: number | null
+          purchase_currency: string | null
+          purchase_provider: string | null
+          purchase_usd_rate: number | null
           sale_price_per_profile: number | null
           service_id: string | null
           service_name: string
           tipo: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           account_email?: string | null
           cost_per_account?: number
-          cost_per_profile?: number | null
+          cost_per_profile?: never
           created_at?: string | null
           id?: string
+          inventory_profile_id?: string | null
           is_active?: boolean | null
           linked_subscription_id?: string | null
           notes?: string | null
@@ -1410,6 +1510,10 @@ export type Database = {
           profiles_per_account?: number
           provider_account_id?: string | null
           provider_id?: string | null
+          purchase_amount?: number | null
+          purchase_currency?: string | null
+          purchase_provider?: string | null
+          purchase_usd_rate?: number | null
           sale_price_per_profile?: number | null
           service_id?: string | null
           service_name: string
@@ -1419,9 +1523,10 @@ export type Database = {
         Update: {
           account_email?: string | null
           cost_per_account?: number
-          cost_per_profile?: number | null
+          cost_per_profile?: never
           created_at?: string | null
           id?: string
+          inventory_profile_id?: string | null
           is_active?: boolean | null
           linked_subscription_id?: string | null
           notes?: string | null
@@ -1429,6 +1534,10 @@ export type Database = {
           profiles_per_account?: number
           provider_account_id?: string | null
           provider_id?: string | null
+          purchase_amount?: number | null
+          purchase_currency?: string | null
+          purchase_provider?: string | null
+          purchase_usd_rate?: number | null
           sale_price_per_profile?: number | null
           service_id?: string | null
           service_name?: string
@@ -1436,6 +1545,13 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "provider_costs_inventory_profile_id_fkey"
+            columns: ["inventory_profile_id"]
+            isOneToOne: false
+            referencedRelation: "provider_profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "provider_costs_linked_subscription_id_fkey"
             columns: ["linked_subscription_id"]
@@ -1482,6 +1598,7 @@ export type Database = {
           provider_name: string
           token: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1499,6 +1616,62 @@ export type Database = {
           token?: string
         }
         Relationships: []
+      }
+      provider_profiles: {
+        Row: {
+          blocked: boolean
+          combo_item_id: string | null
+          encrypted_pin: string | null
+          id: string
+          name: string
+          provider_account_id: string
+          slot: number
+          subscription_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          blocked?: boolean
+          combo_item_id?: string | null
+          encrypted_pin?: string | null
+          id?: string
+          name: string
+          provider_account_id: string
+          slot: number
+          subscription_id?: string | null
+        }
+        Update: {
+          blocked?: boolean
+          combo_item_id?: string | null
+          encrypted_pin?: string | null
+          id?: string
+          name?: string
+          provider_account_id?: string
+          slot?: number
+          subscription_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_profiles_combo_item_id_fkey"
+            columns: ["combo_item_id"]
+            isOneToOne: true
+            referencedRelation: "combo_subscription_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "provider_profiles_provider_account_id_fkey"
+            columns: ["provider_account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "provider_profiles_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       provider_submissions: {
         Row: {
@@ -1523,6 +1696,7 @@ export type Database = {
           reviewed_by: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           admin_note?: string | null
           available_qty?: number | null
@@ -1604,6 +1778,7 @@ export type Database = {
           stock_updated_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           available_qty?: number | null
           contact_phone?: string | null
@@ -1670,6 +1845,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           created_at?: string
@@ -1698,6 +1874,7 @@ export type Database = {
           key: string
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           count?: number
           key: string
@@ -1719,6 +1896,7 @@ export type Database = {
           service_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1754,6 +1932,7 @@ export type Database = {
           template_type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1781,6 +1960,7 @@ export type Database = {
           service_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           custom_price?: number | null
@@ -1818,6 +1998,7 @@ export type Database = {
           service_id: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           custom_price?: number | null
@@ -1866,6 +2047,7 @@ export type Database = {
           service_id: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           duration_days: number
@@ -1911,6 +2093,7 @@ export type Database = {
           starts_at: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           activated_at?: string | null
           created_at?: string
@@ -1961,6 +2144,7 @@ export type Database = {
           service_name_snapshot: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           comment?: string | null
           created_at?: string
@@ -1997,6 +2181,7 @@ export type Database = {
         Row: {
           automatic_delivery: boolean
           account_type: string | null
+          automatic_delivery: boolean
           badge: string | null
           category: string
           color: string | null
@@ -2029,9 +2214,11 @@ export type Database = {
           tier_name: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           automatic_delivery?: boolean
           account_type?: string | null
+          automatic_delivery?: boolean
           badge?: string | null
           category?: string
           color?: string | null
@@ -2067,6 +2254,7 @@ export type Database = {
         Update: {
           automatic_delivery?: boolean
           account_type?: string | null
+          automatic_delivery?: boolean
           badge?: string | null
           category?: string
           color?: string | null
@@ -2118,6 +2306,7 @@ export type Database = {
           service_name_key: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           expires_at: string
@@ -2168,6 +2357,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           client_phone?: string | null
           created_at?: string
@@ -2269,6 +2459,7 @@ export type Database = {
           referral_code: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           business_name?: string | null
           created_at?: string
@@ -2292,6 +2483,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2312,6 +2504,7 @@ export type Database = {
           secret_hash: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: number
           secret_hash: string
@@ -2329,6 +2522,7 @@ export type Database = {
           created_at: string
           phone: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           phone: string
@@ -2356,6 +2550,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           body: string
@@ -2408,6 +2603,7 @@ export type Database = {
           updated_at: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
@@ -2433,7 +2629,64 @@ export type Database = {
         Args: { p_default: string; p_key: string }
         Returns: string
       }
+      admin_automatic_delivery_margins: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          cost_usd: number
+          delivered_at: string
+          id: string
+          inventory_total_usd: number
+          margin_usd: number
+          revenue_usd: number
+          service_name: string
+          subscription_id: string
+        }[]
+      }
+      admin_automatic_stock_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          account_id: string
+          available: number
+        }[]
+      }
+      admin_pending_automatic_deliveries: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          amount: number
+          currency: string
+          delivery_status: string
+          paid_at: string
+          payment_id: string
+        }[]
+      }
+      admin_provider_profiles: {
+        Args: { p_account: string }
+        Returns: {
+          available: boolean
+          has_pin: boolean
+          id: string
+          name: string
+          slot: number
+          status: string
+          subscription_code: string
+        }[]
+      }
       admin_restore_deleted_record: { Args: { p_id: string }; Returns: string }
+      admin_save_provider_profiles: {
+        Args: { p_account: string; p_profiles: Json }
+        Returns: undefined
+      }
+      admin_save_stock_cost: {
+        Args: {
+          p_account: string
+          p_amount: number
+          p_currency: string
+          p_profile: string
+          p_provider: string
+          p_usd_rate: number
+        }
+        Returns: undefined
+      }
       admin_set_promo_uses: {
         Args: {
           p_promo_code_id: string
@@ -2441,6 +2694,17 @@ export type Database = {
           p_uses_count: number
         }
         Returns: number
+      }
+      admin_stock_costs: {
+        Args: { p_account: string }
+        Returns: {
+          amount: number
+          currency: string
+          profile_id: string
+          provider: string
+          unit_usd: number
+          usd_rate: number
+        }[]
       }
       cancel_service_price_promotion: {
         Args: { _promo_id: string }
@@ -2454,13 +2718,23 @@ export type Database = {
         Args: { p_service_name_key: string; p_ttl_minutes?: number }
         Returns: boolean
       }
+      confirm_binance_payment: {
+        Args: { p_payment_id: string; p_remote: Json }
+        Returns: boolean
+      }
       consume_pending_discount: { Args: { p_user_id: string }; Returns: number }
-      current_tenant_owner: { Args: never; Returns: string }
+      current_tenant_owner: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       delete_user_by_id: {
         Args: { target_user_id: string }
         Returns: undefined
       }
-      enqueue_whatsapp_renewal_reminders: { Args: never; Returns: number }
+      enqueue_whatsapp_renewal_reminders: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       find_subscription_by_code: {
         Args: { p_code: string }
         Returns: {
@@ -2519,14 +2793,14 @@ export type Database = {
         }[]
       }
       get_combo_stock: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           combo_service_id: string
           profiles_available: number
         }[]
       }
       get_combo_stock_breakdown: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           combo_name: string
           combo_service_id: string
@@ -2535,7 +2809,16 @@ export type Database = {
           profiles_available: number
         }[]
       }
-      get_default_tenant_owner: { Args: never; Returns: string }
+      get_default_tenant_owner: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      get_immediate_delivery_services: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          service_id: string
+        }[]
+      }
       get_latest_credential_change: {
         Args: { _subscription_id: string }
         Returns: {
@@ -2557,7 +2840,7 @@ export type Database = {
         }[]
       }
       get_provider_accounts_decrypted: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           created_at: string
           credential_email: string
@@ -2574,7 +2857,7 @@ export type Database = {
         }[]
       }
       get_provider_stock: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           credential_email: string
           expiry_date: string
@@ -2591,7 +2874,7 @@ export type Database = {
         }[]
       }
       get_public_reviews: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           comment: string
           created_at: string
@@ -2638,14 +2921,14 @@ export type Database = {
         Returns: { service_id: string }[]
       }
       get_public_stock: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           profiles_available: number
           service_name: string
         }[]
       }
       get_public_store_stats: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           average_rating: number
           delivered_orders: number
@@ -2660,7 +2943,7 @@ export type Database = {
         }[]
       }
       get_reseller_demo_prices: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           category_name: string
           category_sort_order: number
@@ -2740,7 +3023,10 @@ export type Database = {
         Returns: boolean
       }
       is_email_domain_blocked: { Args: { p_email: string }; Returns: boolean }
-      is_maintenance_mode: { Args: never; Returns: boolean }
+      is_maintenance_mode: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       is_renewal_plan_variant: {
         Args: {
           p_base_service_id: string
@@ -2754,6 +3040,36 @@ export type Database = {
       plan_type_days: {
         Args: { p_duration_days: number; p_plan_type: string }
         Returns: number
+      }
+      prepare_binance_checkout: {
+        Args: { p_id: string; p_lines: Json; p_total: number }
+        Returns: {
+          amount: number
+          checkout_url: string | null
+          created_at: string
+          currency: string
+          delivery_lines: Json | null
+          delivery_status: string | null
+          description: string | null
+          id: string
+          merchant_trade_no: string
+          notified_at: string | null
+          order_id: string | null
+          paid_at: string | null
+          prepay_id: string | null
+          qr_content: string | null
+          raw: Json | null
+          status: string
+          subscription_ids: string[]
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "binance_payments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       preview_promo_code: {
         Args: {
@@ -2833,6 +3149,10 @@ export type Database = {
         Args: { p_account_id: string }
         Returns: number
       }
+      retry_binance_delivery: {
+        Args: { p_payment_id: string }
+        Returns: string
+      }
       save_cart_snapshot: {
         Args: { p_guest_id?: string; p_items: Json; p_subtotal: number }
         Returns: undefined
@@ -2857,7 +3177,10 @@ export type Database = {
         Args: { _comment: string; _rating: number; _service_id: string }
         Returns: string
       }
-      sync_service_promotions: { Args: never; Returns: undefined }
+      sync_service_promotions: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       upsert_provider_account:
         | {
             Args: {
@@ -2912,7 +3235,10 @@ export type Database = {
         }
         Returns: undefined
       }
-      whatsapp_bot_rotate_secret: { Args: never; Returns: string }
+      whatsapp_bot_rotate_secret: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user" | "reseller"
