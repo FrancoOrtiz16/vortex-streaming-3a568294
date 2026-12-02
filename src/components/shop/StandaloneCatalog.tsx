@@ -155,13 +155,16 @@ const StandaloneCatalog: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState('');
   const [immediateIds, setImmediateIds] = useState<Set<string> | null>(null);
+  const [immediateStockError, setImmediateStockError] = useState(false);
   const immediateOnly = sortOption === 'Entrega inmediata';
 
   useEffect(() => {
     let active = true;
     const refresh = async () => {
       const { data, error } = await supabase.rpc('get_immediate_delivery_services');
-      if (active) setImmediateIds(new Set(error ? [] : data.map((row) => row.service_id)));
+      if (!active) return;
+      setImmediateStockError(Boolean(error));
+      setImmediateIds(error ? null : new Set(data.map((row) => row.service_id)));
     };
     void refresh();
     const timer = window.setInterval(() => void refresh(), 30000);
@@ -863,8 +866,28 @@ const StandaloneCatalog: React.FC = () => {
 
               {grouped.length === 0 && !(category === 'all' && !immediateOnly && gamingProducts.length > 0) ? (
                 <div className="rounded-3xl border border-slate-700/30 bg-slate-800/10 p-8 text-center">
-                  <h3 className="font-display font-semibold text-lg text-slate-300 mb-2">No hay productos disponibles</h3>
-                  <p className="text-sm text-slate-400">Vuelve pronto para más contenido</p>
+                  <h3 className="font-display font-semibold text-lg text-slate-300 mb-2">
+                    {immediateOnly
+                      ? immediateStockError
+                        ? 'No pudimos consultar la entrega inmediata'
+                        : immediateIds === null
+                          ? 'Consultando el inventario…'
+                          : 'No hay productos con entrega inmediata'
+                      : 'No hay productos disponibles'}
+                  </h3>
+                  <p className="text-sm text-slate-400">
+                    {immediateOnly
+                      ? immediateStockError
+                        ? 'Puedes consultar el catálogo completo mientras volvemos a consultar el inventario.'
+                        : immediateIds === null
+                          ? 'Estamos verificando los cupos vigentes.'
+                          : 'Consulta los demás planes en el catálogo completo.'
+                      : 'Vuelve pronto para más contenido'}
+                  </p>
+                  {immediateOnly && (immediateStockError || immediateIds !== null) && (
+                    <button type="button" className="mt-4 text-sm font-medium text-sky-300 underline underline-offset-4"
+                      onClick={() => setSortOption('')}>Ver catálogo completo</button>
+                  )}
                 </div>
               ) : (
                 <>

@@ -2179,7 +2179,6 @@ export type Database = {
       }
       services: {
         Row: {
-          automatic_delivery: boolean
           account_type: string | null
           automatic_delivery: boolean
           badge: string | null
@@ -2216,7 +2215,6 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          automatic_delivery?: boolean
           account_type?: string | null
           automatic_delivery?: boolean
           badge?: string | null
@@ -2252,7 +2250,6 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          automatic_delivery?: boolean
           account_type?: string | null
           automatic_delivery?: boolean
           badge?: string | null
@@ -2632,14 +2629,14 @@ export type Database = {
       admin_automatic_delivery_margins: {
         Args: Record<PropertyKey, never>
         Returns: {
-          cost_usd: number
+          cost_usd: number | null
           delivered_at: string
           id: string
           inventory_total_usd: number
-          margin_usd: number
+          margin_usd: number | null
           revenue_usd: number
           service_name: string
-          subscription_id: string
+          subscription_id: string | null
         }[]
       }
       admin_automatic_stock_counts: {
@@ -2668,7 +2665,7 @@ export type Database = {
           name: string
           slot: number
           status: string
-          subscription_code: string
+          subscription_code: string | null
         }[]
       }
       admin_restore_deleted_record: { Args: { p_id: string }; Returns: string }
@@ -2681,7 +2678,7 @@ export type Database = {
           p_account: string
           p_amount: number
           p_currency: string
-          p_profile: string
+          p_profile: string | null
           p_provider: string
           p_usd_rate: number
         }
@@ -2700,8 +2697,8 @@ export type Database = {
         Returns: {
           amount: number
           currency: string
-          profile_id: string
-          provider: string
+          profile_id: string | null
+          provider: string | null
           unit_usd: number
           usd_rate: number
         }[]
@@ -2883,42 +2880,6 @@ export type Database = {
           rating: number
           service_name: string
         }[]
-      }
-      admin_provider_profiles: {
-        Args: { p_account: string }
-        Returns: { id: string; slot: number; name: string; has_pin: boolean; status: string; subscription_code: string | null; available: boolean }[]
-      }
-      admin_save_provider_profiles: {
-        Args: { p_account: string; p_profiles: Json }
-        Returns: undefined
-      }
-      admin_automatic_stock_counts: {
-        Args: never
-        Returns: { account_id: string; available: number }[]
-      }
-      admin_stock_costs: {
-        Args: { p_account: string }
-        Returns: { profile_id: string | null; amount: number; currency: string; usd_rate: number; provider: string | null; unit_usd: number }[]
-      }
-      admin_save_stock_cost: {
-        Args: { p_account: string; p_profile: string | null; p_amount: number; p_currency: string; p_usd_rate: number; p_provider: string }
-        Returns: undefined
-      }
-      admin_automatic_delivery_margins: {
-        Args: never
-        Returns: { id: string; subscription_id: string | null; service_name: string; delivered_at: string; revenue_usd: number; cost_usd: number | null; margin_usd: number | null; inventory_total_usd: number }[]
-      }
-      admin_pending_automatic_deliveries: {
-        Args: never
-        Returns: { payment_id: string; paid_at: string; amount: number; currency: string; delivery_status: string }[]
-      }
-      retry_binance_delivery: {
-        Args: { p_payment_id: string }
-        Returns: string | null
-      }
-      get_immediate_delivery_services: {
-        Args: never
-        Returns: { service_id: string }[]
       }
       get_public_stock: {
         Args: Record<PropertyKey, never>
@@ -3151,7 +3112,7 @@ export type Database = {
       }
       retry_binance_delivery: {
         Args: { p_payment_id: string }
-        Returns: string
+        Returns: string | null
       }
       save_cart_snapshot: {
         Args: { p_guest_id?: string; p_items: Json; p_subtotal: number }
