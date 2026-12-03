@@ -562,10 +562,13 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
   ) : null;
 
   const binanceEligible = hasPhone && !appliedPromo && discountBreakdown.length === 0
-    && items.length > 0 && items.every(({ product }) =>
-      product.product_type !== 'gaming_topup' && !product.email && !product.password
-      && services.some((service) => service.id === product.id && service.automatic_delivery
-        && !service.manual_out_of_stock && !service.requires_email && !service.requires_password));
+    && items.length > 0 && items.every(({ product, quantity }) => {
+      if (product.product_type === 'gaming_topup') return false;
+      if (product.renewal) return Boolean(product.subscription_id) && quantity === 1;
+      return !product.email && !product.password
+        && services.some((service) => service.id === product.id && service.automatic_delivery
+          && !service.manual_out_of_stock && !service.requires_email && !service.requires_password);
+    });
 
   const binanceVerification = user ? (
     <section aria-label="Verificación automática de Binance Pay" className="space-y-3">
