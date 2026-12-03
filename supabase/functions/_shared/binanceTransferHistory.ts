@@ -7,8 +7,7 @@ export function getTransferConfig() {
   const receiverId = Deno.env.get('BINANCE_TRANSFER_RECEIVER_BINANCE_ID')?.trim() ?? '';
   const apiKey = Deno.env.get('BINANCE_TRANSFER_API_KEY') ?? Deno.env.get('BINANCE_API_KEY');
   const secret = Deno.env.get('BINANCE_TRANSFER_API_SECRET') ?? Deno.env.get('BINANCE_API_SECRET');
-  if (!/^\d{5,32}$/.test(payId) || !/^\d{5,32}$/.test(receiverId) || !apiKey || !secret
-    || !Deno.env.get('BINANCE_TRANSFER_WORKER_SECRET')) return null;
+  if (!/^\d{5,32}$/.test(payId) || !/^\d{5,32}$/.test(receiverId) || !apiKey || !secret) return null;
   return { payId, receiverId, apiKey, secret };
 }
 

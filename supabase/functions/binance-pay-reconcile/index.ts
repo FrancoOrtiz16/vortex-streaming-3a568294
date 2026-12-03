@@ -1,11 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { authenticateCronRequest } from '../_shared/cron-auth.ts';
 import { fetchBinanceTransfers, getTransferConfig } from '../_shared/binanceTransferHistory.ts';
 
 Deno.serve(async (req) => {
-  const secret = Deno.env.get('BINANCE_TRANSFER_WORKER_SECRET');
-  if (req.method !== 'POST' || !secret || req.headers.get('x-worker-secret') !== secret) {
-    return Response.json({ error: 'No autorizado' }, { status: 401 });
-  }
+  if (req.method !== 'POST') return Response.json({ error: 'No autorizado' }, { status: 401 });
+  const denied = authenticateCronRequest(req);
+  if (denied) return denied;
   const config = getTransferConfig();
   if (!config) return Response.json({ error: 'Conciliación sin configurar' }, { status: 503 });
 
