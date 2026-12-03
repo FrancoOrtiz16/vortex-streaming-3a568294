@@ -20,3 +20,11 @@ export function binanceCartFingerprint(items: CartItem[]) {
 export function isTransferCheckoutObserved(paymentId: string) {
   return observedCheckouts.has(paymentId);
 }
+
+export function hasPendingBinanceCheckout(userId: string): boolean {
+  try {
+    return Boolean(JSON.parse(localStorage.getItem(`vortex:binance-checkout:${userId}`) ?? 'null')?.id);
+  } catch {
+    return false;
+  }
+}

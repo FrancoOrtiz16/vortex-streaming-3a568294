@@ -35,6 +35,7 @@ import {
 import { useAppliedPromo } from './usePromoCode';
 import { useReceiptUpload } from './useReceiptUpload';
 import { submitCheckoutOrder, CheckoutSubmissionError } from './submitOrder';
+import { hasPendingBinanceCheckout } from '@/lib/shop/binanceTransferCheckout';
 import { BinanceMerchantCheckout } from './BinanceMerchantCheckout';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 import { releaseOneStockUnit } from '@/lib/shop/stockReservations';
@@ -59,6 +60,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [merchantPaymentOpen, setMerchantPaymentOpen] = useState(false);
+  const [binanceManual, setBinanceManual] = useState(false);
   const [selectedMethod, setSelectedMethod] = useState<PMType | null>(null);
   const [pendingMethod, setPendingMethod] = useState<PMType | null>(null);
   const {
@@ -92,6 +94,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
   }, [open, ownerCreditPercentage, ownerCreditDecision, appliedPromo, applyOwnerCredit]);
 
   const isBinancePay = isBinancePayMethod(selectedMethod);
+  const showBinanceVerification = isBinancePay && !binanceManual;
   // PayPal cobra comisión por pagos internacionales de bienes y servicios:
   // se suma acá (recién con el método ya elegido) para que a la tienda le
   // siga llegando el precio completo del catálogo — ver paymentFees.ts.
@@ -109,6 +112,8 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
     if (!open) return;
 
     const restoreState = () => {
+      setBinanceManual(false);
+      setMerchantPaymentOpen(false);
       const persisted = loadPersistedCheckoutState();
       if (persisted) {
         setSelectedMethod(persisted.selectedMethod);
@@ -236,9 +241,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
       return;
     }
 
-    // SECURITY: Require receipt before confirming (también en Binance Pay:
-    // la cuenta es personal, así que la verificación es manual).
-    if (merchantPaymentOpen) {
+    if (merchantPaymentOpen || hasPendingBinanceCheckout(user.id)) {
       isSubmittingRef.current = false;
       toast.error('Verifica el pago de Binance que ya está en proceso.');
       return;
@@ -393,6 +396,8 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
   };
 
   const handleChangeMethod = () => {
+    setBinanceManual(false);
+    setMerchantPaymentOpen(false);
     setPendingMethod(selectedMethod);
     setSelectedMethod(null);
     resetReceipt();
@@ -401,7 +406,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
 
   const STEPS = [
     { key: 'metodo', label: 'Método' },
-    { key: 'comprobante', label: 'Comprobante' },
+    { key: 'comprobante', label: showBinanceVerification ? 'Verificación' : 'Comprobante' },
     { key: 'confirmacion', label: 'Confirmación' },
   ];
   const activeStepIndex = selectedMethod ? 1 : 0;
@@ -554,28 +559,54 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
               />
   ) : null;
 
+  const binanceEligible = hasPhone && !appliedPromo && discountBreakdown.length === 0
+    && items.length > 0 && items.every(({ product }) =>
+      product.product_type !== 'gaming_topup' && !product.email && !product.password
+      && services.some((service) => service.id === product.id && service.automatic_delivery
+        && !service.manual_out_of_stock && !service.requires_email && !service.requires_password));
+
+  const binanceVerification = user ? (
+    <section aria-label="Verificación automática de Binance Pay" className="space-y-3">
+      <div>
+        <h3 className="font-display font-semibold">Verificación automática</h3>
+        <p className="text-sm text-muted-foreground">Paga con Binance Pay y verifica el estado de tu orden aquí.</p>
+      </div>
+      {phoneLoading ? (
+        <p role="status" className="text-sm text-muted-foreground">Cargando tus datos…</p>
+      ) : !hasPhone ? (
+        <button type="button" className="admin-btn" onClick={() => setShowWhatsAppGate(true)}>Agregar WhatsApp</button>
+      ) : !binanceEligible && !merchantPaymentOpen ? (
+        <p className="text-sm text-muted-foreground">La verificación automática no está disponible para este carrito.</p>
+      ) : null}
+      <BinanceMerchantCheckout key={user.id} userId={user.id} items={items} total={total}
+        eligible={binanceEligible}
+        onLockChange={setMerchantPaymentOpen}
+        onDelivered={(sameCart) => {
+          if (sameCart) clear();
+          onOpenChange(false);
+          toast.success(sameCart && items.length > 0 && items.every(({ product }) => product.renewal)
+            ? 'Tu renovación se completó'
+            : 'Tus accesos están listos');
+          navigate(isReseller ? '/reseller' : '/dashboard');
+        }} />
+
+      <div className="flex flex-wrap gap-3 text-sm">
+        <button type="button" className="text-primary underline underline-offset-4" onClick={handleChangeMethod}>
+          Cambiar método
+        </button>
+        {!merchantPaymentOpen && (
+          <button type="button" className="text-muted-foreground underline underline-offset-4"
+            onClick={() => setBinanceManual(true)}>Pagar con comprobante</button>
+        )}
+      </div>
+    </section>
+  ) : null;
+
   const content = (
     <>
       <BusinessHoursNotice />
 
       {stepsBar}
-
-      {user && (
-        <BinanceMerchantCheckout key={user.id} userId={user.id} items={items} total={total}
-          eligible={isBinancePay && !!profilePhone && !appliedPromo && discountBreakdown.length === 0
-            && items.length > 0 && items.every(({ product }) => product.product_type !== 'gaming_topup'
-              && !product.email && !product.password && services.some((service) => service.id === product.id
-                && service.automatic_delivery && !service.manual_out_of_stock && !service.requires_email && !service.requires_password))}
-          onLockChange={setMerchantPaymentOpen}
-          onDelivered={(sameCart) => {
-            if (sameCart) clear();
-            onOpenChange(false);
-            toast.success(sameCart && items.length > 0 && items.every(({ product }) => product.renewal)
-              ? 'Tu renovación se completó'
-              : 'Tus accesos están listos');
-            navigate(isReseller ? '/reseller' : '/dashboard');
-          }} />
-      )}
 
       {discountBreakdown.length > 0 && (
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
@@ -591,14 +622,21 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
         </div>
       )}
 
-      {!selectedMethod ? (
+      {showBinanceVerification ? binanceVerification : !selectedMethod ? (
         <div className="space-y-4">
           {inline && (
             <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#98a1b3]">Elige cómo vas a pagar</p>
           )}
           <PaymentMethods
             selectedId={pendingMethod?.id ?? null}
-            onSelect={(m) => setPendingMethod(m)}
+            onSelect={(method) => {
+              setPendingMethod(method);
+              if (isBinancePayMethod(method)) {
+                setBinanceManual(false);
+                setSelectedMethod(method);
+                setCurrency('USD');
+              }
+            }}
             compact={inline}
           />
 
@@ -644,7 +682,11 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
             {/* Binance Pay: cuenta personal, verificación manual */}
             {isBinancePay && (
               <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 space-y-3">
-                <p className="text-sm font-semibold text-amber-200">Pagar con Binance Pay</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-amber-200">Pagar con comprobante</p>
+                  <button type="button" className="text-xs text-primary underline underline-offset-4"
+                    onClick={() => setBinanceManual(false)}>Volver a verificación automática</button>
+                </div>
                 <p className="text-xs text-muted-foreground">
                   Abre Binance, envía el monto en USDT al Pay ID indicado arriba y luego sube la captura
                   del comprobante. Verificamos el pago y entregamos tus credenciales.
@@ -694,7 +736,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
         >
           Continuar
         </button>
-      ) : (
+      ) : showBinanceVerification ? null : (
         <button
           onClick={handleConfirm}
           disabled={!canSubmit || merchantPaymentOpen}
@@ -712,7 +754,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
           {confirmLabel}
         </button>
       )}
-      {selectedMethod && !hasPhone && !phoneLoading && (
+      {selectedMethod && !showBinanceVerification && !hasPhone && !phoneLoading && (
         <div className="mt-2 text-xs text-amber-300 text-center">Necesitas agregar tu WhatsApp para poder confirmar el pago.</div>
       )}
     </>
@@ -763,7 +805,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
                 <div className="min-w-0">
                   <DialogTitle className="font-display text-lg leading-tight">Confirmar pago</DialogTitle>
                   <DialogDescription className="text-xs">
-                    {selectedMethod ? 'Paga por fuera y sube el comprobante' : 'Elige tu método de pago'}
+                    {showBinanceVerification ? 'Binance Pay' : selectedMethod ? 'Paga por fuera y sube el comprobante' : 'Elige tu método de pago'}
                   </DialogDescription>
                 </div>
               </div>
