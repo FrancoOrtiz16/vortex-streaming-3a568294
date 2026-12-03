@@ -5,8 +5,8 @@ const parse = jsonBigint({ storeAsString: true, strict: true }).parse;
 export function getTransferConfig() {
   const payId = Deno.env.get('BINANCE_TRANSFER_PAY_ID')?.trim() ?? '';
   const receiverId = Deno.env.get('BINANCE_TRANSFER_RECEIVER_BINANCE_ID')?.trim() ?? '';
-  const apiKey = Deno.env.get('BINANCE_TRANSFER_API_KEY');
-  const secret = Deno.env.get('BINANCE_TRANSFER_API_SECRET');
+  const apiKey = Deno.env.get('BINANCE_TRANSFER_API_KEY') ?? Deno.env.get('BINANCE_API_KEY');
+  const secret = Deno.env.get('BINANCE_TRANSFER_API_SECRET') ?? Deno.env.get('BINANCE_API_SECRET');
   if (!/^\d{5,32}$/.test(payId) || !/^\d{5,32}$/.test(receiverId) || !apiKey || !secret
     || !Deno.env.get('BINANCE_TRANSFER_WORKER_SECRET')) return null;
   return { payId, receiverId, apiKey, secret };
