@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeadersFor, isAllowedOrigin } from '../_shared/cors.ts';
-import { isBinanceRelayNeeded } from '../_shared/binanceRegion.ts';
-import { getTransferConfig } from '../_shared/binanceTransferHistory.ts';
+import { readOnlyCheckoutDetails } from '../_shared/binanceCheckoutDetails.ts';
+import { getReadOnlyReceiver, getTransferConfig } from '../_shared/binanceTransferHistory.ts';
 
 interface CreateBody {
   action?: 'availability';
@@ -48,14 +48,22 @@ Deno.serve(async (req) => {
       return json({ error: 'Cuerpo de solicitud inválido' }, 400);
     }
 
-    const config = getTransferConfig();
-    const configured = Boolean(config) && (!isBinanceRelayNeeded() ||
-      (Deno.env.get('BINANCE_PAY_REGION_RELAY_SECRET')?.length ?? 0) >= 32);
-    if (body.action === 'availability' || (body.channel === 'transfer' && !body.requestId)) {
-      const { error } = await adminClient.from('binance_payments').select('read_only_reference_required').limit(1);
-      return json({ available: configured && !error, readOnly: true });
+    const receiver = getReadOnlyReceiver();
+    const config = getTransferConfig(receiver);
+    const availability = body.action === 'availability' || (body.channel === 'transfer' && !body.requestId);
+    if (!receiver || !config) {
+      console.warn('[binance-pay-create:configuration]', receiver
+        ? 'read_only_credentials_or_binance_id_invalid' : 'receiver_missing_or_invalid');
+      const code = 'configuration_unavailable';
+      return availability
+        ? json({ available: false, readOnly: Boolean(receiver), code })
+        : json({ code, error: 'Binance Pay por Pay ID no está disponible en este momento.' }, 503);
     }
-    if (!config || !configured) return json({ error: 'Binance Pay por Pay ID no está disponible.' }, 400);
+    if (availability) {
+      const { error } = await adminClient.from('binance_payments').select('read_only_reference_required').limit(1);
+      if (error) console.error('[binance-pay-create:availability]', error.code);
+      return json({ available: !error, readOnly: true, ...(error ? { code: 'checkout_unavailable' } : {}) });
+    }
     // Límite básico: máximo 5 intentos de creación de orden por minuto por
     // usuario, antes de gastar una llamada saliente contra la API de Binance.
     const { data: allowed, error: rateLimitError } = await adminClient.rpc('check_and_increment_rate_limit', {
@@ -74,15 +82,12 @@ Deno.serve(async (req) => {
       return json({ error: 'Carrito inválido' }, 400);
     }
     const { data: prepared, error } = await adminClient.rpc('reserve_read_only_binance_checkout', {
-      p_id: body.requestId, p_lines: body.lines, p_total: body.total, p_pay_id: config.payId, p_buyer: user.id,
+      p_id: body.requestId, p_lines: body.lines, p_total: body.total, p_pay_id: receiver, p_buyer: user.id,
     });
     if (error) return json({ error: error.message.replace(' o envía un comprobante', '') }, 400);
     const payment = Array.isArray(prepared) ? prepared[0] : prepared;
-    return json({
-      paymentId: payment.id, receiver: payment.recipient_pay_id, payId: payment.recipient_pay_id,
-      amount: payment.amount, expiresAt: payment.transfer_expires_at,
-      referenceRequired: payment.read_only_reference_required, channel: 'transfer',
-    });
+    const readOnly = readOnlyCheckoutDetails(payment);
+    return json({ paymentId: payment.id, channel: 'transfer', readOnly, ...readOnly, payId: readOnly.receiver });
   } catch (error) {
     console.error('[binance-pay-create]', error instanceof Error ? error.message : 'Error desconocido');
     return json({ error: 'No se pudo iniciar Binance Pay.' }, 500);

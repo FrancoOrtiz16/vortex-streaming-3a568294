@@ -1,4 +1,4 @@
-import { fetchRegionalBinanceTransfers } from './binanceRegion.ts';
+import { fetchRegionalBinanceTransfers, getBinanceRelayToken } from './binanceRegion.ts';
 
 Deno.test('routes US and HTTP 451 requests once through the regional relay in the same project', async () => {
   const values = {
@@ -37,6 +37,26 @@ Deno.test('routes US and HTTP 451 requests once through the regional relay in th
     for (const [key, value] of old) {
       if (value === undefined) Deno.env.delete(key);
       else Deno.env.set(key, value);
+    }
+  }
+});
+
+Deno.test('derives a dedicated regional relay credential when the custom secret is absent', async () => {
+  const names = ['BINANCE_PAY_REGION_RELAY_SECRET', 'SUPABASE_SERVICE_ROLE_KEY'];
+  const old = names.map((name) => [name, Deno.env.get(name)] as const);
+  try {
+    Deno.env.delete(names[0]);
+    Deno.env.set(names[1], 'fixture-service-role-key');
+    const token = await getBinanceRelayToken();
+    if (!token || !/^[0-9a-f]{64}$/.test(token) || token !== await getBinanceRelayToken()) {
+      throw new Error('No consistent scoped relay credential was generated');
+    }
+    Deno.env.set(names[1], 'other-project-key');
+    if (token === await getBinanceRelayToken()) throw new Error('Project key did not scope the relay credential');
+  } finally {
+    for (const [name, value] of old) {
+      if (value === undefined) Deno.env.delete(name);
+      else Deno.env.set(name, value);
     }
   }
 });

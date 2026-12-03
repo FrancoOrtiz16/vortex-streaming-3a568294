@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { Copy, ExternalLink, Loader2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
@@ -22,17 +22,24 @@ interface Payment {
   delivery?: 'pending' | 'manual';
 }
 
-function readPaymentDetails(data: {
-  channel?: string; receiver?: string; payId?: string; amount?: number | string;
-  expiresAt?: string; checkoutUrl?: string;
+interface ReadOnlyDetails {
+  receiver?: string;
+  amount?: number | string;
+  expiresAt?: string;
+}
+
+function readPaymentDetails(data: ReadOnlyDetails & {
+  channel?: string; readOnly?: ReadOnlyDetails; payId?: string; checkoutUrl?: string;
 }, payment: Payment): Payment {
   if (data.channel === 'transfer') {
-    const payId = data.receiver ?? data.payId;
-    const amount = String(data.amount ?? '');
-    if (!payId || !/^\d+(?:\.\d+)?$/.test(amount) || !data.expiresAt || !Number.isFinite(Date.parse(data.expiresAt))) {
+    const details = data.readOnly ?? { ...data, receiver: data.receiver ?? data.payId };
+    const { receiver, expiresAt } = details;
+    const amount = String(details.amount ?? '');
+    if (typeof receiver !== 'string' || !/^[0-9]{5,20}$/.test(receiver)
+      || !/^\d+(?:\.\d+)?$/.test(amount) || !expiresAt || !Number.isFinite(Date.parse(expiresAt))) {
       throw new Error('Binance Pay no devolvió los datos de la transferencia.');
     }
-    return { ...payment, channel: 'transfer', payId, amount, expiresAt: data.expiresAt, startedAt: Date.now() };
+    return { ...payment, channel: 'transfer', payId: receiver, amount, expiresAt, startedAt: Date.now() };
   }
   if (!data.checkoutUrl) {
     if (data.channel === 'merchant') return { ...payment, channel: 'merchant' };
@@ -78,7 +85,7 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
   const cart = binanceCartFingerprint(items);
   const expiration = Date.parse(payment?.expiresAt ?? '');
   const hasTransferDetails = payment?.channel === 'transfer'
-    && Boolean(payment.payId && payment.amount && Number.isFinite(expiration));
+    && /^[0-9]{5,20}$/.test(payment.payId ?? '') && Boolean(payment.amount) && Number.isFinite(expiration);
   const canVerify = Boolean(payment && (hasTransferDetails || payment.channel === 'merchant' || payment.url || payment.delivery));
   const transferExpired = hasTransferDetails && (remaining === 0 || expiration <= Date.now());
 
@@ -112,7 +119,7 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
     });
     if (error || data?.paymentId !== draft.id) {
       const details = await error?.context?.json?.().catch(() => null);
-      if (error?.context?.status === 400) remember(null);
+      if (details?.code === 'configuration_unavailable' || error?.context?.status === 400) remember(null);
       throw new Error(details?.error ?? 'No se pudo preparar el pago de Binance. Intenta de nuevo.');
     }
     if (data.channel !== 'transfer') throw new Error('Binance Pay no devolvió los datos de la transferencia.');
@@ -294,11 +301,14 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
       {hasTransferDetails && payment && !transferExpired && !deliveryPending && !review && (
         <div className="space-y-2 text-sm">
           <p>En Binance Pay, envía el monto exacto al Pay ID de la tienda. Confirmaremos el pago automáticamente.</p>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>Pay ID <strong>{payment.payId}</strong></span>
-            <button type="button" className="admin-btn" onClick={() => void copyPaymentValue(payment.payId!)}>
-              Copiar Pay ID
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background/40 p-3">
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">Pay ID del destinatario</p>
+              <p className="break-all font-mono text-base font-semibold tabular-nums">{payment.payId}</p>
+            </div>
+            <Button type="button" size="sm" variant="outline" onClick={() => void copyPaymentValue(payment.payId!)}>
+              <Copy aria-hidden="true" /> Copiar Pay ID
+            </Button>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>Monto exacto <strong>{payment.amount} USDT</strong></span>

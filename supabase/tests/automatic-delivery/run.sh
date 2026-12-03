@@ -66,3 +66,8 @@ db --quiet < supabase/tests/automatic-delivery/assert.sql
   cat supabase/migrations/20261203030000_binance_renewals_without_immediate_delivery.sql
   cat supabase/tests/automatic-delivery/renewal-assert.sql
 } | db --quiet
+
+{
+  cat supabase/migrations/20261203040000_binance_read_only_exact_window.sql
+  cat supabase/tests/automatic-delivery/exact-window-assert.sql
+} | db --quiet

@@ -1,12 +1,12 @@
 import { timingSafeEqual } from 'node:crypto';
-import { isBinanceRelayNeeded } from '../_shared/binanceRegion.ts';
+import { getBinanceRelayToken, isBinanceRelayNeeded } from '../_shared/binanceRegion.ts';
 import { fetchBinanceTransfers, getTransferConfig } from '../_shared/binanceTransferHistory.ts';
 
 Deno.serve(async (req) => {
   const json = (body: unknown, status = 200) => Response.json(body, { status });
   if (req.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
-  const secret = Deno.env.get('BINANCE_PAY_REGION_RELAY_SECRET');
-  if (!secret || secret.length < 32) return json({ error: 'Relay sin configurar' }, 503);
+  const secret = await getBinanceRelayToken();
+  if (!secret) return json({ error: 'Relay sin configurar' }, 503);
   const encoder = new TextEncoder();
   const expected = encoder.encode(`Bearer ${secret}`);
   const supplied = encoder.encode(req.headers.get('Authorization') ?? '');

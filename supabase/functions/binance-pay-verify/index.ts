@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeadersFor, isAllowedOrigin } from '../_shared/cors.ts';
+import { readOnlyCheckoutDetails } from '../_shared/binanceCheckoutDetails.ts';
 import { queryBinanceOrder, mapBinanceStatus } from '../_shared/binancePay.ts';
 import { fetchRegionalBinanceTransfers } from '../_shared/binanceRegion.ts';
 import { getTransferConfig } from '../_shared/binanceTransferHistory.ts';
@@ -41,7 +42,7 @@ Deno.serve(async (req) => {
     const adminClient = createClient(supabaseUrl, serviceKey);
     const { data: payment, error: paymentError } = await adminClient
       .from('binance_payments')
-      .select('id, user_id, merchant_trade_no, status, payment_channel, transfer_state, created_at, transfer_expires_at, recipient_pay_id, amount, checkout_url, delivery_status')
+      .select('id, user_id, merchant_trade_no, status, payment_channel, transfer_state, created_at, transfer_expires_at, recipient_pay_id, amount, checkout_url, delivery_status, read_only_reference_required')
       .eq('id', paymentId)
       .maybeSingle();
 
@@ -59,6 +60,7 @@ Deno.serve(async (req) => {
       return data;
     };
     if (payload.action === 'resume') {
+      const readOnly = payment.payment_channel === 'transfer' ? readOnlyCheckoutDetails(payment) : undefined;
       return json({
         paymentId: payment.id,
         status: payment.status,
@@ -66,6 +68,7 @@ Deno.serve(async (req) => {
         receiver: payment.recipient_pay_id,
         expiresAt: payment.transfer_expires_at,
         amount: payment.amount,
+        readOnly,
         checkoutUrl: payment.checkout_url,
         delivery: payment.delivery_status ?? 'manual',
       });
@@ -93,7 +96,7 @@ Deno.serve(async (req) => {
       if (limitError || !allowed) return json({ error: 'Espera un momento antes de consultar nuevamente.' }, 429);
       const checkedAt = Date.now();
       const start = Date.parse(payment.created_at);
-      const end = Math.min(checkedAt, Date.parse(payment.transfer_expires_at) + 30000);
+      const end = Math.min(checkedAt, Date.parse(payment.transfer_expires_at));
       let history;
       try {
         history = await fetchRegionalBinanceTransfers(config, start, end);

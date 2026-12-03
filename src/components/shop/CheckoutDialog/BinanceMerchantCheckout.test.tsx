@@ -44,9 +44,12 @@ describe('BinanceMerchantCheckout', () => {
     expect(endpoint).toBe('binance-pay-create');
     expect(request.body).toMatchObject({ channel: 'transfer', total: 0.01 });
 
-    finishCreate({ data: transferDetails(request.body.requestId), error: null });
+    const { receiver, amount, expiresAt, ...order } = transferDetails(request.body.requestId);
+    finishCreate({ data: { ...order, readOnly: { receiver, amount, expiresAt, referenceRequired: false } }, error: null });
 
     await screen.findByText('123456789');
+    expect(screen.getByText('Pay ID del destinatario')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Copiar Pay ID' })).toBeVisible();
     expect(screen.getByText('0.01 USDT')).toBeVisible();
     expect(screen.getByRole('link', { name: /Abrir Binance Pay/ })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Consultar pago' })).toBeVisible();
@@ -88,11 +91,15 @@ describe('BinanceMerchantCheckout', () => {
 
   it('shows the server error and a retry when payment preparation fails', async () => {
     invoke.mockResolvedValueOnce({
-      data: null, error: { context: { status: 400, json: async () => ({ error: 'Binance Pay por Pay ID no está disponible.' }) } },
+      data: null,
+      error: { context: { status: 503, json: async () => ({
+        code: 'configuration_unavailable', error: 'Binance Pay por Pay ID no está disponible.',
+      }) } },
     });
     showCheckout(true);
 
     await screen.findByText('Binance Pay por Pay ID no está disponible.');
+    expect(localStorage.getItem(storageKey)).toBeNull();
     expect(screen.getByRole('button', { name: 'Iniciar pago' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Consultar pago' })).toBeNull();
   });

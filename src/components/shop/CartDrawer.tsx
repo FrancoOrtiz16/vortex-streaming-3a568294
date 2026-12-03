@@ -84,7 +84,7 @@ const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
                   {items.length > 0 && (
                     <p className="text-xs text-[#647086]">
                       {inCheckout
-                        ? 'Paga por fuera y sube el comprobante'
+                        ? 'Elige cómo quieres pagar'
                         : `${items.length} servicio${items.length !== 1 ? 's' : ''} · ${count} unidad${count !== 1 ? 'es' : ''}`}
                     </p>
                   )}
