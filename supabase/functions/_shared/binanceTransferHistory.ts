@@ -66,7 +66,8 @@ function quoteUnsafeIntegers(text: string): string {
 }
 
 export function getReadOnlyReceiver(): string | null {
-  const receiver = Deno.env.get('BINANCE_PAY_RECEIVER_ID')?.trim() ?? '';
+  const receiver = (Deno.env.get('BINANCE_PAY_RECEIVER_ID')?.trim()
+    || Deno.env.get('BINANCE_TRANSFER_PAY_ID')?.trim()) ?? '';
   return /^[0-9]{5,20}$/.test(receiver) ? receiver : null;
 }
 
