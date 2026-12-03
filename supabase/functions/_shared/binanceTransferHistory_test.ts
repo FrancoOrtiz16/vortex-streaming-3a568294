@@ -24,6 +24,8 @@ const config = { apiKey: 'fixture-key', secret: 'fixture-secret', payId: '123456
 Deno.test('reads the canonical Pay ID as an exact decimal identifier', () => {
   const name = 'BINANCE_PAY_RECEIVER_ID';
   const original = Deno.env.get(name);
+  const fallback = Deno.env.get('BINANCE_TRANSFER_PAY_ID');
+  Deno.env.delete('BINANCE_TRANSFER_PAY_ID');
   try {
     Deno.env.delete(name);
     if (getReadOnlyReceiver() !== null) throw new Error('Missing Pay ID was accepted');
@@ -39,6 +41,7 @@ Deno.test('reads the canonical Pay ID as an exact decimal identifier', () => {
   } finally {
     if (original === undefined) Deno.env.delete(name);
     else Deno.env.set(name, original);
+    if (fallback !== undefined) Deno.env.set('BINANCE_TRANSFER_PAY_ID', fallback);
   }
 });
 

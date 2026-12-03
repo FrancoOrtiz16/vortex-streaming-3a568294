@@ -103,7 +103,10 @@ interface PayMovement {
 }
 
 function matchPayMovement(row: PayMovement | null, config: Config, startTime: number, endTime: number) {
-  if (!row || row.orderType !== 'C2C' || row.currency !== 'USDT' || row.payerInfo?.binanceId != null) return null;
+  if (!row || row.orderType !== 'C2C' || row.currency !== 'USDT') return null;
+  // Incoming transfers carry the sender's Binance ID; only our own ID marks an outgoing one.
+  const payerId = row.payerInfo?.binanceId == null ? null : String(row.payerInfo.binanceId);
+  if (payerId !== null && (payerId === config.receiverId || payerId === config.payId)) return null;
 
   const receiverId = row.receiverInfo?.binanceId;
   const payId = row.receiverInfo?.payId;
@@ -150,6 +153,11 @@ export async function fetchBinanceTransfers(config: Config, startTime: number, e
   // Binance provides no cursor. A full page is not proof of a unique match.
   if (result.data.length >= 100) throw new Error('Historial incompleto: se alcanzó el límite de Binance');
 
+  console.log('[binance-history]', JSON.stringify(result.data.map((r: PayMovement | null) => ({
+    type: r?.orderType, cur: r?.currency, amt: r?.amount, st: r?.status, t: r?.transactionTime,
+    rx: r?.receiverInfo?.binanceId != null, rxMatch: String(r?.receiverInfo?.binanceId ?? '') === config.receiverId,
+    payMatch: String(r?.receiverInfo?.payId ?? '') === config.payId, payer: r?.payerInfo?.binanceId != null,
+  }))));
   return result.data.flatMap((row: PayMovement | null) => {
     const movement = matchPayMovement(row, config, startTime, endTime);
     return movement ? [movement] : [];
