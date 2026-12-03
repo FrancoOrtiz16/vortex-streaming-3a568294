@@ -51,7 +51,9 @@ describe('BinanceMerchantCheckout', () => {
     expect(screen.getByRole('link', { name: /Abrir Binance Pay/ })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Consultar pago' })).toBeVisible();
     await waitFor(() => expect(invoke).toHaveBeenCalledWith(
-      'binance-pay-verify', { body: { paymentId: request.body.requestId, retryDelivery: false } },
+      'binance-pay-verify', {
+        body: { paymentId: request.body.requestId, retryDelivery: false }, signal: expect.any(AbortSignal),
+      },
     ));
   });
 
@@ -93,6 +95,58 @@ describe('BinanceMerchantCheckout', () => {
     await screen.findByText('Binance Pay por Pay ID no está disponible.');
     expect(screen.getByRole('button', { name: 'Iniciar pago' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Consultar pago' })).toBeNull();
+  });
+
+  it('prioritizes cancellation over a running poll and clears the order only after server confirmation', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      ...transferDetails(id), id, payId: '123456789', cart: '[]',
+    }));
+    let finishPoll!: (result: unknown) => void;
+    let finishCancel!: (result: unknown) => void;
+    invoke
+      .mockImplementationOnce(() => new Promise((resolve) => { finishPoll = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishCancel = resolve; }));
+    const onCancelled = vi.fn();
+    render(<BinanceMerchantCheckout userId="buyer" total={0.01} items={[]} eligible
+      onDelivered={vi.fn()} onLockChange={vi.fn()} onCancelled={onCancelled} />);
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar orden' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cancelación' }));
+
+    expect(screen.getByRole('button', { name: 'Cancelando…' })).toBeDisabled();
+    expect(invoke.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(invoke.mock.calls[1]).toEqual([
+      'binance-pay-verify', { body: { paymentId: id, retryDelivery: true, action: 'cancel' } },
+    ]);
+    expect(onCancelled).not.toHaveBeenCalled();
+    expect(localStorage.getItem(storageKey)).not.toBeNull();
+
+    finishCancel({ data: { status: 'cancelled' }, error: null });
+    await waitFor(() => expect(onCancelled).toHaveBeenCalledWith(true));
+    expect(localStorage.getItem(storageKey)).toBeNull();
+
+    finishPoll({ data: { status: 'pending' }, error: null });
+    expect(await screen.findByText('Orden cancelada.')).toBeVisible();
+  });
+
+  it('keeps the active order when Binance finds a transfer during cancellation', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      ...transferDetails(id), id, payId: '123456789', cart: '[]',
+    }));
+    invoke
+      .mockResolvedValueOnce({ data: { status: 'pending' }, error: null })
+      .mockResolvedValueOnce({ data: { status: 'pending', verificationIssue: 'payment_detected' }, error: null });
+    const onCancelled = vi.fn();
+    render(<BinanceMerchantCheckout userId="buyer" total={0.01} items={[]} eligible
+      onDelivered={vi.fn()} onLockChange={vi.fn()} onCancelled={onCancelled} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar orden' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cancelación' }));
+
+    expect(await screen.findByText('Ya existe un pago registrado. Consulta el estado del pago.')).toBeVisible();
+    expect(onCancelled).not.toHaveBeenCalled();
+    expect(localStorage.getItem(storageKey)).not.toBeNull();
   });
 
   it('resumes a confirmed payment and retries delivery using the same payment ID', async () => {

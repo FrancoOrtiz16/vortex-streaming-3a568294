@@ -67,7 +67,7 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
   const [remaining, setRemaining] = useState<number | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const inFlight = useRef(false);
+  const inFlight = useRef<{ controller: AbortController; background: boolean } | null>(null);
   const opened = useRef(false);
   const [verificationIssue, setVerificationIssue] = useState('');
   const [orderId, setOrderId] = useState('');
@@ -119,11 +119,15 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
   }
 
   async function run(action: 'start' | 'resume' | 'verify' | 'cancel', reference?: string, background = false) {
-    if (inFlight.current) return;
-    inFlight.current = true;
+    if (inFlight.current) {
+      if (action !== 'cancel' || !inFlight.current.background) return;
+      inFlight.current.controller.abort();
+    }
+    const controller = new AbortController();
+    inFlight.current = { controller, background };
     if (!background) {
       setBusy(true);
-      setStatus('');
+      setStatus(action === 'cancel' ? 'Comprobando el pago antes de cancelar…' : '');
     }
     try {
       if (action === 'start') {
@@ -133,13 +137,15 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
 
       if (!payment) return;
       const { data, error } = await supabase.functions.invoke('binance-pay-verify', {
+        ...(background ? { signal: controller.signal } : {}),
         body: action === 'resume' ? { paymentId: payment.id, action } : {
           paymentId: payment.id, retryDelivery: !background,
           ...(reference ? { reference } : {}), ...(action === 'cancel' ? { action } : {}),
         },
       });
+      if (controller.signal.aborted) return;
       if (error) {
-        if (error.context?.status === 404) {
+        if (error.context?.status === 404 && action !== 'cancel') {
           remember(null);
           if (action === 'resume' && eligible && (payment.cart === cart || !payment.cart)) {
             await startPayment({ id: payment.id, cart, channel: 'transfer' });
@@ -147,7 +153,9 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
           }
         }
         const details = await error.context?.json?.().catch(() => null);
-        throw new Error(details?.error ?? 'No se pudo consultar el pago de Binance. Intenta de nuevo.');
+        throw new Error(details?.error ?? (action === 'cancel'
+          ? 'No se pudo cancelar la orden. Intenta de nuevo.'
+          : 'No se pudo consultar el pago de Binance. Intenta de nuevo.'));
       }
       if (action === 'cancel') {
         setCancelOpen(false);
@@ -161,7 +169,9 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
           onCancelled?.(payment.cart === cart);
           return;
         }
-        setStatus('Podrás cancelar un minuto después de que venza la orden, si Binance no registra un pago.');
+        setStatus(data?.verificationIssue === 'window_open'
+          ? 'La orden sigue activa. Si no has transferido, vuelve a intentar después de vencer el plazo.'
+          : 'Binance Pay no confirmó la cancelación. La orden sigue activa.');
         return;
       }
       if (action === 'resume' && data?.status === 'pending') {
@@ -206,10 +216,11 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
         setStatus('Binance todavía está procesando el pago.');
       }
     } catch (error) {
+      if (controller.signal.aborted) return;
       if (!background) setStatus(error instanceof Error ? error.message : 'No se pudo consultar Binance Pay.');
       else setStatus('La consulta automática no está disponible en este momento. Tu orden sigue pendiente.');
     } finally {
-      inFlight.current = false;
+      if (inFlight.current?.controller === controller) inFlight.current = null;
       if (!background) setBusy(false);
     }
   }
@@ -229,9 +240,10 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
   });
   const needsRecovery = Boolean(payment && !canVerify);
   useEffect(() => {
-    if (opened.current || (!needsRecovery && (!eligible || payment))) return;
+    if (opened.current || (!payment && !eligible)) return;
     opened.current = true;
-    void runLatest.current(needsRecovery ? 'resume' : 'start');
+    if (needsRecovery) void runLatest.current('resume');
+    else if (!payment) void runLatest.current('start');
   }, [eligible, needsRecovery, payment]);
 
   const watching = hasTransferDetails && !review && !deliveryPending;
@@ -252,7 +264,9 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
     const stopTimer = setVisibleInterval(() => { void runLatest.current('verify', undefined, true); }, 4000);
     const stopWindow = setTimeout(() => {
       stopTimer(); stopObserving();
-      setStatus('La verificación automática terminó. Si ya pagaste, usa «Consultar pago».');
+      if (!inFlight.current || inFlight.current.background) {
+        setStatus('La verificación automática terminó. Si ya pagaste, usa «Consultar pago».');
+      }
     }, windowEnd - Date.now());
     return () => { stopObserving(); stopTimer(); clearTimeout(stopWindow); };
   }, [watching, payment?.id]);
@@ -337,10 +351,10 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
         <div className="border-t border-border pt-3">
           {cancelOpen ? (
             <div className="space-y-2 text-sm">
-              <p>¿Cancelar esta orden? Comprobaremos primero el historial de Binance.</p>
+              <p>Comprobaremos el historial antes de cancelar. Si ya transferiste, usa «Consultar pago».</p>
               <button type="button" className="admin-btn" disabled={busy}
-                onClick={() => void run('cancel')}>Confirmar cancelación</button>
-              <button type="button" className="admin-btn" onClick={() => setCancelOpen(false)}>Volver</button>
+                onClick={() => void run('cancel')}>{busy ? 'Cancelando…' : 'Confirmar cancelación'}</button>
+              <button type="button" className="admin-btn" disabled={busy} onClick={() => setCancelOpen(false)}>Volver</button>
             </div>
           ) : (
             <button type="button" className="admin-btn" disabled={busy} onClick={() => setCancelOpen(true)}>Cancelar orden</button>

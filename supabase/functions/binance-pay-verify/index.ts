@@ -85,8 +85,10 @@ Deno.serve(async (req) => {
       if (reference !== null && (typeof reference !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(reference))) {
         return json({ error: 'Referencia de Binance inválida' }, 400);
       }
+      const cancelling = payload.action === 'cancel';
       const { data: allowed, error: limitError } = await adminClient.rpc('check_and_increment_rate_limit', {
-        _key: `binance-pay-verify:${userData.user.id}`, _max_count: 16, _window_seconds: 60,
+        _key: `binance-pay-${cancelling ? 'cancel' : 'verify'}:${userData.user.id}`,
+        _max_count: cancelling ? 5 : 16, _window_seconds: 60,
       });
       if (limitError || !allowed) return json({ error: 'Espera un momento antes de consultar nuevamente.' }, 429);
       const checkedAt = Date.now();
@@ -101,7 +103,7 @@ Deno.serve(async (req) => {
       }
       const { data, error } = await adminClient.rpc('check_read_only_binance_payment', {
         p_payment_id: payment.id, p_transfers: history, p_checked_through: new Date(checkedAt).toISOString(),
-        p_reference: reference, p_cancel: payload.action === 'cancel',
+        p_reference: reference, p_cancel: cancelling,
       });
       if (error) throw error;
       return json(data);
