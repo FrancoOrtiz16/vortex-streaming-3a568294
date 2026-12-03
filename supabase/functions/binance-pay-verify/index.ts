@@ -1,19 +1,16 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { corsHeaders } from '../_shared/cors.ts';
+import { corsHeadersFor, isAllowedOrigin } from '../_shared/cors.ts';
 import { queryBinanceOrder, mapBinanceStatus } from '../_shared/binancePay.ts';
-import { reconcilePendingTransfers } from '../_shared/binanceTransferReconcile.ts';
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  });
-}
+import { fetchRegionalBinanceTransfers } from '../_shared/binanceRegion.ts';
+import { getTransferConfig } from '../_shared/binanceTransferHistory.ts';
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
-  }
+  const headers = corsHeadersFor(req);
+  const json = (body: unknown, status = 200) => Response.json(body, { status, headers });
+  const origin = req.headers.get('Origin');
+  if (origin && !isAllowedOrigin(origin)) return json({ error: 'Origen no permitido' }, 403);
+  if (req.method === 'OPTIONS') return new Response('ok', { headers });
+  if (req.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
 
   try {
     const authHeader = req.headers.get('Authorization');
@@ -29,7 +26,7 @@ Deno.serve(async (req) => {
     const { data: userData, error: userError } = await userClient.auth.getUser();
     if (userError || !userData?.user) return json({ error: 'Sesión inválida' }, 401);
 
-    let payload: { paymentId?: string; retryDelivery?: boolean; binanceOrderId?: string };
+    let payload: { paymentId?: string; retryDelivery?: boolean; binanceOrderId?: string; reference?: string; action?: 'cancel' };
     try {
       payload = await req.json();
     } catch {
@@ -44,7 +41,7 @@ Deno.serve(async (req) => {
     const adminClient = createClient(supabaseUrl, serviceKey);
     const { data: payment, error: paymentError } = await adminClient
       .from('binance_payments')
-      .select('id, user_id, merchant_trade_no, status, payment_channel, transfer_state')
+      .select('id, user_id, merchant_trade_no, status, payment_channel, transfer_state, created_at, transfer_expires_at, recipient_pay_id')
       .eq('id', paymentId)
       .maybeSingle();
 
@@ -66,34 +63,43 @@ Deno.serve(async (req) => {
       if (error) throw error;
       return data;
     };
+    if (payment.status === 'paid' && payload.action === 'cancel') {
+      return json({ status: 'paid', verificationIssue: 'payment_detected' });
+    }
     if (payment.status === 'paid') {
       return json({ status: 'paid', alreadyConfirmed: true, delivery: await getDelivery(payload.retryDelivery === true) });
     }
 
     if (payment.payment_channel === 'transfer') {
-      if (payload.binanceOrderId !== undefined) {
-        if (!/^[0-9]{18}$/.test(payload.binanceOrderId) || !['ambiguous', 'used'].includes(payment.transfer_state)) {
-          return json({ error: 'El Id. de orden solo se solicita cuando hay coincidencias ambiguas.' }, 400);
-        }
-        const { error } = await adminClient.from('binance_payments')
-          .update({ requested_binance_order_id: payload.binanceOrderId })
-          .eq('id', payment.id).eq('status', 'pending').in('transfer_state', ['ambiguous', 'used']);
-        if (error) throw error;
+      if (payment.status !== 'pending') return json({ status: payment.status });
+      const config = getTransferConfig();
+      if (!config || config.payId !== payment.recipient_pay_id) return json({ error: 'Pay ID sin configurar' }, 503);
+      const reference = payload.reference ?? payload.binanceOrderId ?? null;
+      if (reference !== null && (typeof reference !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(reference))) {
+        return json({ error: 'Referencia de Binance inválida' }, 400);
       }
-      // On-demand check: only runs while a buyer is waiting on this payment.
+      const { data: allowed, error: limitError } = await adminClient.rpc('check_and_increment_rate_limit', {
+        _key: `binance-pay-verify:${userData.user.id}`, _max_count: 16, _window_seconds: 60,
+      });
+      if (limitError || !allowed) return json({ error: 'Espera un momento antes de consultar nuevamente.' }, 429);
+      const checkedAt = Date.now();
+      const start = Date.parse(payment.created_at);
+      const end = Math.min(checkedAt, Date.parse(payment.transfer_expires_at) + 30000);
+      let history;
       try {
-        await reconcilePendingTransfers(adminClient);
-      } catch (error) {
-        console.error('[binance-pay-verify:transfer]', error instanceof Error ? error.message : error);
+        history = await fetchRegionalBinanceTransfers(config, start, end);
+      } catch (err) {
+        console.error('[binance-pay-verify:history]', err instanceof Error ? err.message : 'error');
+        return json({ error: 'El historial de Binance no está disponible. Tu orden sigue pendiente.' }, 503);
       }
-      const { data: fresh, error: freshError } = await adminClient.from('binance_payments')
-        .select('status, transfer_state').eq('id', payment.id).single();
-      if (freshError) throw freshError;
-      if (fresh.status === 'paid') {
-        return json({ status: 'paid', delivery: await getDelivery(true) });
-      }
-      return json({ status: fresh.status, transferState: fresh.transfer_state });
+      const { data, error } = await adminClient.rpc('check_read_only_binance_payment', {
+        p_payment_id: payment.id, p_transfers: history, p_checked_through: new Date(checkedAt).toISOString(),
+        p_reference: reference, p_cancel: payload.action === 'cancel',
+      });
+      if (error) throw error;
+      return json(data);
     }
+    if (payload.action === 'cancel') return json({ error: 'Esta orden no admite cancelación por Pay ID' }, 400);
 
     const remote = await queryBinanceOrder(payment.merchant_trade_no);
     const mapped = mapBinanceStatus(remote?.status ?? '');

@@ -22,7 +22,7 @@ describe('BinanceMerchantCheckout', () => {
     render(<BinanceMerchantCheckout userId="buyer" total={10} items={[]} eligible={false}
       onDelivered={onDelivered} onLockChange={onLockChange} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Verificar pago' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar pago' }));
     await screen.findByText('Pago confirmado · entrega pendiente');
     expect(onLockChange).toHaveBeenLastCalledWith(true);
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar entrega' }));

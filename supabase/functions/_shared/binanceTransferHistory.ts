@@ -3,11 +3,11 @@ import jsonBigint from 'npm:json-bigint@1.0.0';
 const parse = jsonBigint({ storeAsString: true, strict: true }).parse;
 
 export function getTransferConfig() {
-  const payId = Deno.env.get('BINANCE_TRANSFER_PAY_ID')?.trim() ?? '';
-  const receiverId = Deno.env.get('BINANCE_TRANSFER_RECEIVER_BINANCE_ID')?.trim() ?? '';
-  const apiKey = Deno.env.get('BINANCE_TRANSFER_API_KEY') ?? Deno.env.get('BINANCE_API_KEY');
-  const secret = Deno.env.get('BINANCE_TRANSFER_API_SECRET') ?? Deno.env.get('BINANCE_API_SECRET');
-  if (!/^\d{5,32}$/.test(payId) || !/^\d{5,32}$/.test(receiverId) || !apiKey || !secret) return null;
+  const payId = (Deno.env.get('BINANCE_PAY_RECEIVER_ID') ?? Deno.env.get('BINANCE_TRANSFER_PAY_ID'))?.trim() ?? '';
+  const receiverId = Deno.env.get('BINANCE_TRANSFER_RECEIVER_BINANCE_ID')?.trim() || payId;
+  const apiKey = Deno.env.get('BINANCE_PAY_API_KEY') ?? Deno.env.get('BINANCE_TRANSFER_API_KEY') ?? Deno.env.get('BINANCE_API_KEY');
+  const secret = Deno.env.get('BINANCE_PAY_SECRET_KEY') ?? Deno.env.get('BINANCE_TRANSFER_API_SECRET') ?? Deno.env.get('BINANCE_API_SECRET');
+  if (!/^\d{5,20}$/.test(payId) || !/^\d{5,32}$/.test(receiverId) || !apiKey || !secret) return null;
   return { payId, receiverId, apiKey, secret };
 }
 

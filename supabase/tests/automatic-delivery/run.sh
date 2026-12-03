@@ -51,3 +51,8 @@ db --quiet < supabase/tests/automatic-delivery/assert.sql
   cat supabase/migrations/20261203000000_binance_transfer_reconciliation.sql
   cat supabase/tests/automatic-delivery/transfer-assert.sql
 } | db --quiet
+
+{
+  cat supabase/migrations/20261203010000_binance_read_only_checkout.sql
+  cat supabase/tests/automatic-delivery/read-only-assert.sql
+} | db --quiet

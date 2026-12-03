@@ -1,18 +1,16 @@
-# Conciliación de transferencias por Binance Pay ID
-
-El flujo por Pay ID se habilita mediante la configuración del servidor. Usa la misma orden de pago para compras de streaming y renovaciones. El historial de Binance se consulta desde una tarea programada y el carrito consulta el estado de su orden.
+# Conciliación de Binance Pay por Pay ID
 
 ## Configuración en Supabase
 
-1. Aplica la migración `20261203000000_binance_transfer_reconciliation.sql`. Despliega `binance-pay-create`, `binance-pay-verify`, `binance-pay-webhook` y `binance-pay-reconcile`.
-2. Configura los secretos de Edge Functions `BINANCE_TRANSFER_API_KEY`, `BINANCE_TRANSFER_API_SECRET`, `BINANCE_TRANSFER_PAY_ID`, `BINANCE_TRANSFER_RECEIVER_BINANCE_ID` y `BINANCE_TRANSFER_WORKER_SECRET`. La clave del historial debe pertenecer a la cuenta receptora y tener permiso de lectura. El Pay ID que ve el cliente y el Binance ID que devuelve el historial deben corresponder a esa misma cuenta.
-3. En Vault, registra `binance_transfer_project_url` con la URL del proyecto Supabase y `binance_transfer_worker_secret` con el mismo secreto del trabajador. El job `binance-pay-reconcile` se ejecuta cada minuto mediante `pg_cron` y `pg_net`.
-4. Verifica los logs de la Edge Function y confirma con una operación de prueba de un plan habilitado. Un HTTP 451 o un historial incompleto detiene la conciliación de esa ejecución. Ejecuta el trabajador desde infraestructura autorizada por Binance para esa cuenta.
+1. Aplica en orden las migraciones `20261203000000_binance_transfer_reconciliation.sql` y `20261203010000_binance_read_only_checkout.sql`, después de las migraciones de entrega automática.
+2. Configura `BINANCE_PAY_API_KEY`, `BINANCE_PAY_SECRET_KEY` y `BINANCE_PAY_RECEIVER_ID` en los secretos de Edge Functions. Usa una clave con permiso de lectura para la cuenta receptora. Si el Binance ID devuelto en el historial difiere del Pay ID, configura también `BINANCE_TRANSFER_RECEIVER_BINANCE_ID`.
+3. Despliega `binance-pay-create`, `binance-pay-verify` y `binance-pay-history`. El relay interno necesita `BINANCE_PAY_REGION_RELAY_SECRET`, un secreto aleatorio de al menos 32 caracteres. El verificador solicita la región `sa-east-1` al gateway de Supabase mediante `x-region` cuando se ejecuta en EE. UU. o cuando la consulta directa devuelve HTTP 451. El relay valida su secreto y consulta Binance una sola vez. Comprueba que el gateway ejecute el relay en la región solicitada y que Binance acepte su IP para esa cuenta antes de habilitar el método.
+4. Confirma la conectividad y la identificación del destinatario con una transferencia de prueba. Un HTTP 451, un error del relay o una página completa de historial mantienen la orden pendiente.
 
 ## Emparejamiento
 
-El plazo mostrado es de 15 minutos. El trabajador admite cinco minutos adicionales de gracia y deja otros cinco para que el movimiento aparezca antes de expirar una orden sin coincidencias. Una transferencia se aplica únicamente si el monto decimal, la moneda, el destinatario y la ventana corresponden a la orden. El registro de identificadores consumidos también incluye el histórico de pagos de comercio que tengan identificadores almacenados.
+El carrito consulta la orden cada cuatro segundos mientras la pestaña está activa y transcurren los cinco minutos disponibles para pagar. «Consultar pago» permite consultar después. El servidor admite 30 segundos de tolerancia en el timestamp del movimiento. Para cancelar, lee primero el historial y espera un minuto desde el vencimiento para cubrir retrasos de publicación.
 
-Si el historial no proporciona `orderId`, un movimiento inequívoco se confirma con `transactionId`. Los empates sin un `orderId` verificable quedan en revisión. Las recargas de gaming siguen su flujo actual de entrega.
+La conciliación compara los decimales en PostgreSQL y exige USDT, destinatario y ventana coincidentes. Guarda los identificadores consumidos de forma permanente. Si varias transferencias coinciden o una sola coincide con varias órdenes, solicita el Id. de orden de 18 dígitos o el ID interno de la transferencia. La confirmación invoca en la misma transacción al motor de entrega existente. Si falta stock, el pago queda confirmado con entrega pendiente y se puede reintentar sin duplicar la asignación.
 
 [Historial oficial de Binance Pay](https://developers.binance.info/en/docs/catalog/investment-and-services-pay/api/rest-api/)

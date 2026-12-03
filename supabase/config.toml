@@ -22,3 +22,7 @@ verify_jwt = false
 
 [functions.binance-pay-reconcile]
 verify_jwt = false
+
+# Relay interno. La función valida un secreto exclusivo para el historial.
+[functions.binance-pay-history]
+verify_jwt = false

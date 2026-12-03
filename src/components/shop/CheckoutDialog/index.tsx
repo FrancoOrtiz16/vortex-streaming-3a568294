@@ -583,6 +583,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
       <BinanceMerchantCheckout key={user.id} userId={user.id} items={items} total={total}
         eligible={binanceEligible}
         onLockChange={setMerchantPaymentOpen}
+        onCancelled={(sameCart) => { if (sameCart) clear(); onOpenChange(false); }}
         onDelivered={(sameCart) => {
           if (sameCart) clear();
           onOpenChange(false);

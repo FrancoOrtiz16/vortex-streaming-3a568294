@@ -5,7 +5,7 @@ CREATE SCHEMA auth;
 CREATE SCHEMA private;
 CREATE SCHEMA extensions;
 CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
-CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('test.uid', true), '')::uuid $$;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''), nullif(current_setting('test.uid', true), ''))::uuid $$;
 CREATE FUNCTION public.has_role(uuid, text) RETURNS boolean LANGUAGE sql AS $$
  SELECT ($1 = '00000000-0000-0000-0000-000000000001'::uuid AND $2 = 'admin')
  OR ($1 = '00000000-0000-0000-0000-000000000009'::uuid AND $2 = 'reseller')
