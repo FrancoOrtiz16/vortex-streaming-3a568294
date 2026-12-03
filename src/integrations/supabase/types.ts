@@ -163,6 +163,8 @@ export type Database = {
       binance_payments: {
         Row: {
           amount: number
+          binance_order_id: string | null
+          binance_transaction_id: string | null
           checkout_url: string | null
           created_at: string
           currency: string
@@ -174,17 +176,25 @@ export type Database = {
           notified_at: string | null
           order_id: string | null
           paid_at: string | null
+          payment_channel: string
           prepay_id: string | null
           qr_content: string | null
           raw: Json | null
+          recipient_pay_id: string | null
+          requested_binance_order_id: string | null
           status: string
           subscription_ids: string[]
+          transfer_expires_at: string | null
+          transfer_state: string | null
+          transferred_at: string | null
           updated_at: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
           amount: number
+          binance_order_id?: string | null
+          binance_transaction_id?: string | null
           checkout_url?: string | null
           created_at?: string
           currency?: string
@@ -196,16 +206,24 @@ export type Database = {
           notified_at?: string | null
           order_id?: string | null
           paid_at?: string | null
+          payment_channel?: string
           prepay_id?: string | null
           qr_content?: string | null
           raw?: Json | null
+          recipient_pay_id?: string | null
+          requested_binance_order_id?: string | null
           status?: string
           subscription_ids?: string[]
+          transfer_expires_at?: string | null
+          transfer_state?: string | null
+          transferred_at?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
           amount?: number
+          binance_order_id?: string | null
+          binance_transaction_id?: string | null
           checkout_url?: string | null
           created_at?: string
           currency?: string
@@ -217,11 +235,17 @@ export type Database = {
           notified_at?: string | null
           order_id?: string | null
           paid_at?: string | null
+          payment_channel?: string
           prepay_id?: string | null
           qr_content?: string | null
           raw?: Json | null
+          recipient_pay_id?: string | null
+          requested_binance_order_id?: string | null
           status?: string
           subscription_ids?: string[]
+          transfer_expires_at?: string | null
+          transfer_state?: string | null
+          transferred_at?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -2646,10 +2670,6 @@ export type Database = {
           available: number
         }[]
       }
-      admin_recent_binance_transfer_deliveries: {
-        Args: Record<PropertyKey, never>
-        Returns: { payment_id: string; paid_at: string; amount: number; currency: string; is_renewal: boolean }[]
-      }
       admin_pending_automatic_deliveries: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -2670,6 +2690,16 @@ export type Database = {
           slot: number
           status: string
           subscription_code: string
+        }[]
+      }
+      admin_recent_binance_transfer_deliveries: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          amount: number
+          currency: string
+          is_renewal: boolean
+          paid_at: string
+          payment_id: string
         }[]
       }
       admin_restore_deleted_record: { Args: { p_id: string }; Returns: string }
@@ -3001,19 +3031,24 @@ export type Database = {
         Returns: boolean
       }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      my_recent_binance_transfer_deliveries: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          is_renewal: boolean
+          payment_id: string
+        }[]
+      }
       normalize_whatsapp_phone: { Args: { p_raw: string }; Returns: string }
       plan_type_days: {
         Args: { p_duration_days: number; p_plan_type: string }
         Returns: number
       }
-      my_recent_binance_transfer_deliveries: {
-        Args: Record<PropertyKey, never>
-        Returns: { payment_id: string; is_renewal: boolean }[]
-      }
       prepare_binance_checkout: {
         Args: { p_id: string; p_lines: Json; p_total: number }
         Returns: {
           amount: number
+          binance_order_id: string | null
+          binance_transaction_id: string | null
           checkout_url: string | null
           created_at: string
           currency: string
@@ -3025,11 +3060,55 @@ export type Database = {
           notified_at: string | null
           order_id: string | null
           paid_at: string | null
+          payment_channel: string
           prepay_id: string | null
           qr_content: string | null
           raw: Json | null
+          recipient_pay_id: string | null
+          requested_binance_order_id: string | null
           status: string
           subscription_ids: string[]
+          transfer_expires_at: string | null
+          transfer_state: string | null
+          transferred_at: string | null
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "binance_payments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      prepare_binance_transfer: {
+        Args: { p_id: string; p_lines: Json; p_pay_id: string; p_total: number }
+        Returns: {
+          amount: number
+          binance_order_id: string | null
+          binance_transaction_id: string | null
+          checkout_url: string | null
+          created_at: string
+          currency: string
+          delivery_lines: Json | null
+          delivery_status: string | null
+          description: string | null
+          id: string
+          merchant_trade_no: string
+          notified_at: string | null
+          order_id: string | null
+          paid_at: string | null
+          payment_channel: string
+          prepay_id: string | null
+          qr_content: string | null
+          raw: Json | null
+          recipient_pay_id: string | null
+          requested_binance_order_id: string | null
+          status: string
+          subscription_ids: string[]
+          transfer_expires_at: string | null
+          transfer_state: string | null
+          transferred_at: string | null
           updated_at: string
           user_id: string
         }
@@ -3085,6 +3164,10 @@ export type Database = {
       receipts_cleanup_clear_references: {
         Args: { p_names: string[] }
         Returns: number
+      }
+      reconcile_binance_transfers: {
+        Args: { p_checked_through: string; p_pay_id: string; p_transfers: Json }
+        Returns: string[]
       }
       redeem_promo_code: {
         Args: {
