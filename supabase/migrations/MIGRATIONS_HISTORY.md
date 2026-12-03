@@ -1471,3 +1471,8 @@ la base. SQL en `supabase/migrations/20261203050000_binance_transfer_grace_windo
 no tienen una migración de creación visible en este historial — existían ya
 en producción, creadas directamente desde el editor SQL, antes de que
 alguna migración posterior las corrigiera o las documentara.
+
+## 2026-12-03 — Binance Pay ID: tarifa 0.01 USDT y consulta ampliada
+Aplicado en vivo (drizzle/migrations/0003_binance_transfer_fee_and_extended_lookup.sql):
+- `reserve_read_only_binance_checkout` suma 0.01 USDT al monto de las nuevas órdenes Pay ID.
+- `check_read_only_binance_payment` gana `p_extended` (24 h antes de la orden) para «Consultar pago»; órdenes vencidas de otros compradores también cuentan como ambigüedad y exigen el ID de Orden.

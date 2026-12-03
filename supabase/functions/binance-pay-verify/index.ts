@@ -6,6 +6,8 @@ import { fetchRegionalBinanceTransfers } from '../_shared/binanceRegion.ts';
 import { getTransferConfig } from '../_shared/binanceTransferHistory.ts';
 
 const TRANSFER_GRACE_MS = 10 * 60 * 1000;
+// Keep in sync with check_read_only_binance_payment's 24-hour extended window.
+const EXTENDED_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 
 Deno.serve(async (req) => {
   const headers = corsHeadersFor(req);
@@ -29,7 +31,7 @@ Deno.serve(async (req) => {
     const { data: userData, error: userError } = await userClient.auth.getUser();
     if (userError || !userData?.user) return json({ error: 'Sesión inválida' }, 401);
 
-    let payload: { paymentId?: string; retryDelivery?: boolean; binanceOrderId?: string; reference?: string; action?: 'cancel' | 'resume' };
+    let payload: { paymentId?: string; retryDelivery?: boolean; binanceOrderId?: string; reference?: string; action?: 'cancel' | 'resume'; extended?: boolean };
     try {
       payload = await req.json();
     } catch {
@@ -97,7 +99,9 @@ Deno.serve(async (req) => {
       });
       if (limitError || !allowed) return json({ error: 'Espera un momento antes de consultar nuevamente.' }, 429);
       const checkedAt = Date.now();
-      const start = Date.parse(payment.created_at);
+      // «Consultar pago» (extended) also searches the 24 hours before the order, like a manual history lookup.
+      const extended = payload.extended === true && !cancelling;
+      const start = Date.parse(payment.created_at) - (extended ? EXTENDED_LOOKBACK_MS : 0);
       // Binance may list a last-second transfer late; check_read_only_binance_payment accepts 10 extra minutes.
       const end = Math.min(checkedAt, Date.parse(payment.transfer_expires_at) + TRANSFER_GRACE_MS);
       let history;
@@ -109,7 +113,7 @@ Deno.serve(async (req) => {
       }
       const { data, error } = await adminClient.rpc('check_read_only_binance_payment', {
         p_payment_id: payment.id, p_transfers: history, p_checked_through: new Date(checkedAt).toISOString(),
-        p_reference: reference, p_cancel: cancelling,
+        p_reference: reference, p_cancel: cancelling, p_extended: extended,
       });
       if (error) throw error;
       return json(data);

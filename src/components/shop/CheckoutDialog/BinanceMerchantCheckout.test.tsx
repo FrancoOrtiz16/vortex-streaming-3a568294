@@ -197,4 +197,22 @@ describe('BinanceMerchantCheckout', () => {
     await screen.findByText('La verificación automática terminó. Si ya pagaste, usa «Consultar pago».');
     expect(invoke).not.toHaveBeenCalled();
   });
+  it('«Consultar pago» searches the wider Binance history and asks for the order ID on duplicates', async () => {
+    const saved = { id, cart: '[]', channel: 'transfer', payId: '123456789', amount: '1.01' };
+    localStorage.setItem(storageKey, JSON.stringify({ ...saved, expiresAt: new Date(Date.now() - 11 * 60000).toISOString() }));
+    invoke.mockResolvedValue({ data: { status: 'pending', verificationIssue: 'reference_required', transferState: 'ambiguous' }, error: null });
+
+    showCheckout(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Consultar pago' }));
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('binance-pay-verify', {
+      body: { paymentId: id, retryDelivery: true, extended: true },
+    }));
+    const input = await screen.findByLabelText('ID de Orden (Binance)');
+    fireEvent.change(input, { target: { value: '469186915531317248' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verificar ID' }));
+    await waitFor(() => expect(invoke).toHaveBeenLastCalledWith('binance-pay-verify', {
+      body: { paymentId: id, retryDelivery: true, reference: '469186915531317248', extended: true },
+    }));
+  });
 });

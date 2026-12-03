@@ -152,6 +152,8 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
         body: action === 'resume' ? { paymentId: payment.id, action } : {
           paymentId: payment.id, retryDelivery: !background,
           ...(reference ? { reference } : {}), ...(action === 'cancel' ? { action } : {}),
+          // «Consultar pago» searches the last 24 hours of Binance history, not just the order window.
+          ...(action === 'verify' && !background && payment.channel === 'transfer' && !payment.delivery ? { extended: true } : {}),
         },
       });
       if (controller.signal.aborted) return;
@@ -212,7 +214,9 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
         setVerificationIssue(data?.verificationIssue ?? '');
         switch (data?.transferState) {
           case 'ambiguous':
-            setStatus(reference ? 'Buscando el Id. de orden indicado.' : 'Hay coincidencias ambiguas. Ingresa el Id. de orden que muestra Binance.');
+            setStatus(reference
+              ? 'No encontramos un movimiento con ese ID de Orden y el monto exacto. Revísalo e intenta de nuevo.'
+              : 'Encontramos varios movimientos con el mismo monto. Ingresa el ID de Orden (Binance) de tu pago para confirmarlo.');
             break;
           case 'review':
             setStatus('Binance no devolvió un identificador que permita distinguir estas transferencias. El pago requiere revisión.');
@@ -221,7 +225,9 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
             setStatus('Ese Id. de orden ya se aplicó a otro pago.');
             break;
           default:
-            setStatus('La transferencia aún no aparece en el historial de Binance.');
+            setStatus(background
+              ? 'La transferencia aún no aparece en el historial de Binance.'
+              : 'Revisamos tus movimientos de las últimas 24 horas y aún no aparece una transferencia por el monto exacto.');
         }
       } else {
         setStatus('Binance todavía está procesando el pago.');
@@ -324,7 +330,9 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
             </Button>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>Monto exacto <strong>{payment.amount} USDT</strong></span>
+            <span>Monto exacto <strong>{payment.amount} USDT</strong>
+              <span className="block text-xs text-muted-foreground">Incluye 0.01 USDT de tarifa de verificación.</span>
+            </span>
             <button type="button" className="admin-btn" onClick={() => void copyPaymentValue(payment.amount!)}>
               Copiar monto
             </button>
@@ -366,11 +374,11 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
           if (/^[A-Za-z0-9_-]{1,128}$/.test(orderId.trim())) void run('verify', orderId.trim());
         }}>
           <label className="text-sm">
-            Id. de orden de Binance
-            <input className="inl mt-1" value={orderId} maxLength={128} placeholder="Id. de orden de 18 dígitos o ID de transacción"
+            ID de Orden (Binance)
+            <input className="inl mt-1" value={orderId} maxLength={128} placeholder="ID de Orden de 18 dígitos o ID de transacción"
               onChange={(event) => setOrderId(event.target.value)} />
           </label>
-          <button type="submit" className="admin-btn" disabled={busy || !/^[A-Za-z0-9_-]{1,128}$/.test(orderId.trim())}>Verificar Id.</button>
+          <button type="submit" className="admin-btn" disabled={busy || !/^[A-Za-z0-9_-]{1,128}$/.test(orderId.trim())}>Verificar ID</button>
         </form>
       )}
       {hasTransferDetails && !deliveryPending && !review && (

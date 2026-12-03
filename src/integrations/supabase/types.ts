@@ -2755,6 +2755,7 @@ export type Database = {
         Args: {
           p_cancel?: boolean
           p_checked_through: string
+          p_extended?: boolean
           p_payment_id: string
           p_reference?: string
           p_transfers: Json
