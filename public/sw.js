@@ -1,5 +1,5 @@
 // Vortex Streaming — App shell service worker
-const VERSION = 'vortex-v6';
+const VERSION = 'vortex-v7';
 const APP_SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const CATALOG_CACHE = `${VERSION}-catalog`;
@@ -8,7 +8,9 @@ const APP_SHELL = ['/', '/index.html', '/icons/icon.svg?v=2'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(APP_SHELL_CACHE).then((cache) => cache.addAll(APP_SHELL)).catch(() => {}),
+    caches.open(APP_SHELL_CACHE)
+      .then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' }))))
+      .catch(() => {}),
   );
   self.skipWaiting();
 });
@@ -18,7 +20,7 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter((k) => !k.startsWith(VERSION))
+        .filter((key) => key.startsWith('vortex-v') && !key.startsWith(`${VERSION}-`))
         .map((k) => caches.delete(k)),
     );
     // Sin esto, una pestaña ya abierta sigue controlada por el Service
@@ -133,9 +135,11 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' || request.destination === 'document') {
     event.respondWith((async () => {
       try {
-        const fresh = await fetch(request);
-        const cache = await caches.open(APP_SHELL_CACHE);
-        cache.put('/index.html', fresh.clone()).catch(() => {});
+        const fresh = await fetch(request, { cache: 'no-store' });
+        if (fresh.ok) {
+          const cache = await caches.open(APP_SHELL_CACHE);
+          cache.put('/index.html', fresh.clone()).catch(() => {});
+        }
         return fresh;
       } catch {
         const cache = await caches.open(APP_SHELL_CACHE);

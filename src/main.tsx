@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import "./lib/responsiveInit";
 import "./index.css";
 import App from "./App.tsx";
+import { installAppVersionSync } from "./lib/appVersionSync";
 import { registerServiceWorker } from "./lib/registerServiceWorker";
 import { installZoomRepaintFix } from "./lib/zoomRepaintFix";
 import { installChunkLoadRecovery, clearChunkLoadRecoveryFlag } from "./lib/chunkLoadRecovery";
@@ -19,5 +20,6 @@ createRoot(document.getElementById("root")!).render(<App />);
 clearChunkLoadRecoveryFlag();
 
 registerServiceWorker();
+installAppVersionSync();
 installZoomRepaintFix();
 
