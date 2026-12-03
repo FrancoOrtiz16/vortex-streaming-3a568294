@@ -1,4 +1,23 @@
-import { fetchBinanceTransfers, getReadOnlyReceiver, getTransferConfig } from './binanceTransferHistory.ts';
+import { fetchBinanceTransfers, getReadOnlyReceiver, getTransferConfig, parseBinanceJson } from './binanceTransferHistory.ts';
+
+Deno.test('keeps an 18-digit identifier exact while leaving safe numbers numeric', () => {
+  const parsed = parseBinanceJson('{"orderId":123456789012345679,"transactionTime":1700000000000,'
+    + '"amount":"10.00000001","rate":1.25,"negative":-9007199254740993,"text":"123456789012345679",'
+    + '"list":[9007199254740993,2,1e3]}');
+  if (parsed.orderId !== '123456789012345679') throw new Error('The order ID lost precision');
+  if (parsed.negative !== '-9007199254740993') throw new Error('A negative identifier lost precision');
+  if (parsed.list[0] !== '9007199254740993') throw new Error('An identifier inside a list lost precision');
+  if (typeof parsed.transactionTime !== 'number' || parsed.transactionTime !== 1700000000000) {
+    throw new Error('A safe timestamp stopped being a number');
+  }
+  if (typeof parsed.rate !== 'number' || parsed.rate !== 1.25 || parsed.list[2] !== 1000) {
+    throw new Error('A decimal or exponent value was altered');
+  }
+  if (parsed.text !== '123456789012345679' || parsed.amount !== '10.00000001') {
+    throw new Error('A string value was altered');
+  }
+  if (parsed.list[1] !== 2) throw new Error('A small number inside a list was altered');
+});
 
 const config = { apiKey: 'fixture-key', secret: 'fixture-secret', payId: '12345678', receiverId: '87654321' };
 

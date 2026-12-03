@@ -1,6 +1,69 @@
-import jsonBigint from 'npm:json-bigint@1.0.0';
+// Binance answers with 18-digit identifiers that a JSON double cannot hold
+// exactly, so integer literals that would lose precision are quoted and kept
+// as strings before parsing. No external package is needed for this.
+export function parseBinanceJson(text: string): any {
+  return JSON.parse(quoteUnsafeIntegers(text));
+}
 
-const parse = jsonBigint({ storeAsString: true, strict: true }).parse;
+function quoteUnsafeIntegers(text: string): string {
+  let out = '';
+  let i = 0;
+  let inString = false;
+  let escaped = false;
+  let prev = '';
+
+  while (i < text.length) {
+    const ch = text[i];
+
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      i += 1;
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      prev = ch;
+      i += 1;
+      continue;
+    }
+
+    const startsNumber = ch === '-' || (ch >= '0' && ch <= '9');
+    if (startsNumber && (prev === ':' || prev === '[' || prev === ',' || prev === '')) {
+      let j = ch === '-' ? i + 1 : i;
+      while (j < text.length && text[j] >= '0' && text[j] <= '9') j += 1;
+      let integer = true;
+      if (text[j] === '.') {
+        integer = false;
+        j += 1;
+        while (j < text.length && text[j] >= '0' && text[j] <= '9') j += 1;
+      }
+      if (text[j] === 'e' || text[j] === 'E') {
+        integer = false;
+        j += 1;
+        if (text[j] === '+' || text[j] === '-') j += 1;
+        while (j < text.length && text[j] >= '0' && text[j] <= '9') j += 1;
+      }
+      const token = text.slice(i, j);
+      const digits = token.startsWith('-') ? token.slice(1) : token;
+      const unsafe = integer && digits.length > 0 && !Number.isSafeInteger(Number(token));
+      out += unsafe ? `"${token}"` : token;
+      prev = '#';
+      i = j;
+      continue;
+    }
+
+    out += ch;
+    if (ch !== ' ' && ch !== '\t' && ch !== '\n' && ch !== '\r') prev = ch;
+    i += 1;
+  }
+
+  return out;
+}
 
 export function getReadOnlyReceiver(): string | null {
   const receiver = Deno.env.get('BINANCE_PAY_RECEIVER_ID')?.trim() ?? '';
@@ -79,7 +142,7 @@ export async function fetchBinanceTransfers(config: Config, startTime: number, e
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw new Error(`Binance SAPI respondió HTTP ${response.status}`);
-  const result = parse(await response.text());
+  const result = parseBinanceJson(await response.text());
   if (result?.success !== true || result.code !== '000000' || !Array.isArray(result.data)) {
     throw new Error('Binance SAPI devolvió un historial inválido');
   }
