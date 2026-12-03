@@ -180,6 +180,7 @@ export type Database = {
           prepay_id: string | null
           qr_content: string | null
           raw: Json | null
+          read_only_reference_required: boolean
           recipient_pay_id: string | null
           requested_binance_order_id: string | null
           status: string
@@ -210,6 +211,7 @@ export type Database = {
           prepay_id?: string | null
           qr_content?: string | null
           raw?: Json | null
+          read_only_reference_required?: boolean
           recipient_pay_id?: string | null
           requested_binance_order_id?: string | null
           status?: string
@@ -239,6 +241,7 @@ export type Database = {
           prepay_id?: string | null
           qr_content?: string | null
           raw?: Json | null
+          read_only_reference_required?: boolean
           recipient_pay_id?: string | null
           requested_binance_order_id?: string | null
           status?: string
@@ -2745,6 +2748,16 @@ export type Database = {
         Args: { _key: string; _max_count: number; _window_seconds: number }
         Returns: boolean
       }
+      check_read_only_binance_payment: {
+        Args: {
+          p_cancel?: boolean
+          p_checked_through: string
+          p_payment_id: string
+          p_reference?: string
+          p_transfers: Json
+        }
+        Returns: Json
+      }
       claim_stock_unit: {
         Args: { p_service_name_key: string; p_ttl_minutes?: number }
         Returns: boolean
@@ -3064,6 +3077,7 @@ export type Database = {
           prepay_id: string | null
           qr_content: string | null
           raw: Json | null
+          read_only_reference_required: boolean
           recipient_pay_id: string | null
           requested_binance_order_id: string | null
           status: string
@@ -3102,6 +3116,7 @@ export type Database = {
           prepay_id: string | null
           qr_content: string | null
           raw: Json | null
+          read_only_reference_required: boolean
           recipient_pay_id: string | null
           requested_binance_order_id: string | null
           status: string
@@ -3192,6 +3207,51 @@ export type Database = {
       renewal_plan_variant: {
         Args: { p_base_service_id: string; p_days: number }
         Returns: string
+      }
+      reserve_read_only_binance_checkout: {
+        Args: {
+          p_buyer: string
+          p_id: string
+          p_lines: Json
+          p_pay_id: string
+          p_total: number
+        }
+        Returns: {
+          amount: number
+          binance_order_id: string | null
+          binance_transaction_id: string | null
+          checkout_url: string | null
+          created_at: string
+          currency: string
+          delivery_lines: Json | null
+          delivery_status: string | null
+          description: string | null
+          id: string
+          merchant_trade_no: string
+          notified_at: string | null
+          order_id: string | null
+          paid_at: string | null
+          payment_channel: string
+          prepay_id: string | null
+          qr_content: string | null
+          raw: Json | null
+          read_only_reference_required: boolean
+          recipient_pay_id: string | null
+          requested_binance_order_id: string | null
+          status: string
+          subscription_ids: string[]
+          transfer_expires_at: string | null
+          transfer_state: string | null
+          transferred_at: string | null
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "binance_payments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       reset_user_password: {
         Args: { new_password: string; target_user_id: string }
