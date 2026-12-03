@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { binanceCartFingerprint, observeTransferCheckout, transferDeliveryNoticeKey } from '@/lib/shop/binanceTransferCheckout';
 import type { CartItem } from '@/store/cartStore';
@@ -350,11 +351,21 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
       {hasTransferDetails && !deliveryPending && !review && (
         <div className="border-t border-border pt-3">
           {cancelOpen ? (
-            <div className="space-y-2 text-sm">
-              <p>Comprobaremos el historial antes de cancelar. Si ya transferiste, usa «Consultar pago».</p>
-              <button type="button" className="admin-btn" disabled={busy}
-                onClick={() => void run('cancel')}>{busy ? 'Cancelando…' : 'Confirmar cancelación'}</button>
-              <button type="button" className="admin-btn" disabled={busy} onClick={() => setCancelOpen(false)}>Volver</button>
+            <div className="space-y-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold">¿Cancelar esta orden?</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Revisaremos si Binance registró el pago. Si ya transferiste, vuelve y selecciona «Consultar pago».
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setCancelOpen(false)}>
+                  Volver
+                </Button>
+                <Button type="button" variant="destructive" size="sm" disabled={busy} onClick={() => void run('cancel')}>
+                  {busy ? 'Cancelando…' : 'Confirmar cancelación'}
+                </Button>
+              </div>
             </div>
           ) : (
             <button type="button" className="admin-btn" disabled={busy} onClick={() => setCancelOpen(true)}>Cancelar orden</button>
