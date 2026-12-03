@@ -5,10 +5,13 @@ import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { binanceCartFingerprint, observeTransferCheckout, transferDeliveryNoticeKey } from '@/lib/shop/binanceTransferCheckout';
 import type { CartItem } from '@/store/cartStore';
-import { setVisibleInterval } from '@/lib/pageVisibility';
+import { onPageVisible, setVisibleInterval } from '@/lib/pageVisibility';
 
 const BINANCE_SEND_URL = 'https://www.binance.com/es/my/payment/send';
 const VERIFY_WINDOW_MS = 5 * 60 * 1000;
+// Binance can list a last-second transfer late; the server accepts it for 10 more minutes.
+const TRANSFER_GRACE_MS = 10 * 60 * 1000;
+const GRACE_CHECK_MS = 15 * 1000;
 
 interface Payment {
   id: string;
@@ -258,25 +261,35 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
   useEffect(() => {
     if (!watching) return;
     const stopObserving = observeTransferCheckout(payment!.id);
-    // Auto-verification lives only for the 5-minute window after the order is created.
-    const windowEnd = Math.min(
-      (payment!.startedAt ?? Date.now()) + VERIFY_WINDOW_MS,
-      payment!.expiresAt ? new Date(payment!.expiresAt).getTime() : Infinity,
-    );
+    // Auto-verification covers the 5-minute window plus the grace period in which
+    // Binance may still list a transfer sent at the last second.
+    const expiresAt = payment!.expiresAt ? new Date(payment!.expiresAt).getTime() : NaN;
+    const windowEnd = (Number.isFinite(expiresAt) ? expiresAt : (payment!.startedAt ?? Date.now()) + VERIFY_WINDOW_MS)
+      + TRANSFER_GRACE_MS;
     if (Date.now() >= windowEnd) {
       stopObserving();
       setStatus('La verificación automática terminó. Si ya pagaste, usa «Consultar pago».');
       return;
     }
-    void runLatest.current('verify', undefined, true);
-    const stopTimer = setVisibleInterval(() => { void runLatest.current('verify', undefined, true); }, 4000);
+    let lastCheck = 0;
+    const check = (force = false) => {
+      const now = Date.now();
+      // After the transfer window, check less often while Binance lists late transfers.
+      if (!force && now >= expiresAt && now - lastCheck < GRACE_CHECK_MS) return;
+      lastCheck = now;
+      void runLatest.current('verify', undefined, true);
+    };
+    check(true);
+    const stopTimer = setVisibleInterval(() => check(), 4000);
+    // Returning from the Binance app checks right away, even late in the window.
+    const stopReturn = onPageVisible(() => check(true));
     const stopWindow = setTimeout(() => {
-      stopTimer(); stopObserving();
+      stopTimer(); stopReturn(); stopObserving();
       if (!inFlight.current || inFlight.current.background) {
         setStatus('La verificación automática terminó. Si ya pagaste, usa «Consultar pago».');
       }
     }, windowEnd - Date.now());
-    return () => { stopObserving(); stopTimer(); clearTimeout(stopWindow); };
+    return () => { stopObserving(); stopTimer(); stopReturn(); clearTimeout(stopWindow); };
   }, [watching, payment?.id]);
 
   useEffect(() => {
@@ -326,7 +339,9 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
           </a>
         </div>
       )}
-      {transferExpired && !deliveryPending && !review && <p className="text-sm">El plazo para transferir terminó.</p>}
+      {transferExpired && !deliveryPending && !review && <p className="text-sm">
+        El plazo para transferir terminó. Si ya enviaste el pago, seguimos buscándolo en Binance unos minutos más.
+      </p>}
       <div className="flex flex-wrap gap-2">
         {!busy && eligible && !payment && status && (
           <button type="button" className="admin-btn" onClick={() => void run('start')}>

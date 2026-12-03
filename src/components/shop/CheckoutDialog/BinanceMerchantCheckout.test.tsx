@@ -174,4 +174,27 @@ describe('BinanceMerchantCheckout', () => {
     ]);
     expect(localStorage.getItem(storageKey)).toBeNull();
   });
+
+  it('keeps checking a transfer sent at the last second for 10 minutes after the window', async () => {
+    const saved = { id, cart: '[]', channel: 'transfer', payId: '123456789', amount: '0.01' };
+    localStorage.setItem(storageKey, JSON.stringify({ ...saved, expiresAt: new Date(Date.now() - 60000).toISOString() }));
+    invoke.mockResolvedValue({ data: { status: 'pending' }, error: null });
+
+    showCheckout(true);
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('binance-pay-verify', {
+      body: { paymentId: id, retryDelivery: false }, signal: expect.any(AbortSignal),
+    }));
+  });
+
+  it('stops automatic checks once the 10-minute grace period has passed', async () => {
+    const saved = { id, cart: '[]', channel: 'transfer', payId: '123456789', amount: '0.01' };
+    localStorage.setItem(storageKey, JSON.stringify({ ...saved, expiresAt: new Date(Date.now() - 11 * 60000).toISOString() }));
+    invoke.mockResolvedValue({ data: { status: 'pending' }, error: null });
+
+    showCheckout(true);
+
+    await screen.findByText('La verificación automática terminó. Si ya pagaste, usa «Consultar pago».');
+    expect(invoke).not.toHaveBeenCalled();
+  });
 });

@@ -5,6 +5,8 @@ import { queryBinanceOrder, mapBinanceStatus } from '../_shared/binancePay.ts';
 import { fetchRegionalBinanceTransfers } from '../_shared/binanceRegion.ts';
 import { getTransferConfig } from '../_shared/binanceTransferHistory.ts';
 
+const TRANSFER_GRACE_MS = 10 * 60 * 1000;
+
 Deno.serve(async (req) => {
   const headers = corsHeadersFor(req);
   const json = (body: unknown, status = 200) => Response.json(body, { status, headers });
@@ -96,7 +98,8 @@ Deno.serve(async (req) => {
       if (limitError || !allowed) return json({ error: 'Espera un momento antes de consultar nuevamente.' }, 429);
       const checkedAt = Date.now();
       const start = Date.parse(payment.created_at);
-      const end = Math.min(checkedAt, Date.parse(payment.transfer_expires_at));
+      // Binance may list a last-second transfer late; check_read_only_binance_payment accepts 10 extra minutes.
+      const end = Math.min(checkedAt, Date.parse(payment.transfer_expires_at) + TRANSFER_GRACE_MS);
       let history;
       try {
         history = await fetchRegionalBinanceTransfers(config, start, end);

@@ -1456,6 +1456,13 @@ base de madrugada. Ahora corre a las 08:15 VET (`15 12 * * *` UTC), junto al
 resto de tareas diarias (08:00–09:00 VET). Ya aplicado en la base. SQL en
 `supabase/migrations/20261116010000_reschedule_cleanup_receipts_morning.sql`.
 
+### 2026-12-03 — Binance Pay ID: margen de 10 minutos tras el plazo
+`check_read_only_binance_payment()` aceptaba solo transferencias dentro de los
+5 minutos exactos de la orden, así que un pago enviado al final o que Binance
+listaba con retraso nunca se confirmaba. Ahora acepta hasta 10 minutos
+después y solo marca la orden como vencida a los 11 minutos. Ya aplicado en
+la base. SQL en `supabase/migrations/20261203050000_binance_transfer_grace_window.sql`.
+
 ---
 
 **Nota de precisión**: algunas políticas y funciones mencionadas como
