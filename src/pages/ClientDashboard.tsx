@@ -6,6 +6,7 @@ import { Clock, CheckCircle, RefreshCw, Eye, EyeOff, Loader2, AlertCircle, Chevr
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CredentialService from '@/components/services/CredentialService';
+import { ProfileNameEditor } from '@/components/services/ProfileNameEditor';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { getUserSubscriptions } from '@/integrations/supabase/subscriptions-helpers';
@@ -47,6 +48,8 @@ interface Order {
   status: string;
   total: number;
   created_at: string;
+  isRenewal?: boolean;
+  subscriptionId?: string | null;
 }
 
 interface Service {
@@ -78,7 +81,12 @@ interface ComboItemCredential {
   profile_pin: string | null;
 }
 
-const ComboCredentialButton: React.FC<{ item: ComboItemCredential }> = ({ item }) => {
+const ComboCredentialButton: React.FC<{
+  item: ComboItemCredential;
+  subscriptionId: string;
+  allowProfileEdit: boolean;
+  onProfileSaved: (name: string) => void;
+}> = ({ item, subscriptionId, allowProfileEdit, onProfileSaved }) => {
   const [open, setOpen] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showPin, setShowPin] = useState(false);
@@ -147,6 +155,10 @@ const ComboCredentialButton: React.FC<{ item: ComboItemCredential }> = ({ item }
               ) : null
             ))}
           </div>
+          {allowProfileEdit && (
+            <ProfileNameEditor subscriptionId={subscriptionId} comboItemId={item.id}
+              name={item.profile_name} onSaved={onProfileSaved} />
+          )}
         </DialogContent>
       </Dialog>
     </>
@@ -160,7 +172,7 @@ const parseOrderDisplay = (order: Order): {
   date: string;
 } => {
   const name = order.product_name || '';
-  const isRenewal = name.toLowerCase().includes('renovaci');
+  const isRenewal = order.isRenewal ?? name.toLowerCase().includes('renovaci');
 
   const cleanName = name
     .replace(/\s*\(Renovaci[oó]n:[^)]*\)/gi, '')
@@ -232,10 +244,12 @@ const ClientDashboard = () => {
 
     try {
       // CORRECCIÓN 2: LIMPIEZA QUIRÚRGICA - Eliminar lectura de tabla 'services'
-      // Solo obtener subscriptions y orders con campos vigentes del esquema.
-      const [{ data: subsData, error: subsError }, ordersRes] = await Promise.all([
+      const [{ data: subsData, error: subsError }, ordersRes, binanceHistory] = await Promise.all([
         getUserSubscriptions(user.id),
         supabase.from('orders').select('id, product_name, status, total, created_at').eq('user_id', user.id).order('created_at', { ascending: false }),
+        supabase.from('payment_history').select('id, amount, created_at, is_renewal, subscription_id')
+          .eq('user_id', user.id).eq('status', 'approved').not('merchant_payment_id', 'is', null)
+          .order('created_at', { ascending: false }),
       ]);
 
       if (!isMountedRef.current) return;
@@ -312,8 +326,18 @@ const ClientDashboard = () => {
         }
       }
 
-      // NO cargar services - se carga desde StandaloneCatalog que maneja mejor los errores
-      setOrders((ordersRes.data as Order[]) || []);
+      if (binanceHistory.error) console.warn('[ClientDashboard] Binance order history:', binanceHistory.error.code);
+      const names = new Map(((subsData as Subscription[] | null) ?? []).map((sub) => [sub.id, sub.service_name]));
+      const binanceOrders: Order[] = (binanceHistory.data ?? []).map((payment) => ({
+        id: `binance-${payment.id}`,
+        product_name: (payment.subscription_id && names.get(payment.subscription_id)) || 'Servicio pagado con Binance Pay',
+        status: 'paid',
+        total: payment.amount,
+        created_at: payment.created_at,
+        isRenewal: payment.is_renewal === true,
+        subscriptionId: payment.subscription_id,
+      }));
+      setOrders([...(ordersRes.data ?? []), ...binanceOrders].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)));
 
       if (isMountedRef.current) clearTimeout(timeoutId);
       
@@ -872,7 +896,13 @@ const ClientDashboard = () => {
                             {subComboItems.map((item) => (
                               <div key={item.id} className="flex items-center justify-between rounded-[10px] border border-[#1c2230] bg-black/30 px-2.5 py-1.5 text-xs text-[#98a1b3]">
                                 {item.service_name}
-                                <ComboCredentialButton item={item} />
+                                <ComboCredentialButton item={item} subscriptionId={sub.id}
+                                  allowProfileEdit={(isLive(sub) || sub.status === 'renewal_requested') && Boolean(sub.next_renewal && Date.parse(sub.next_renewal) > Date.now())}
+                                  onProfileSaved={(name) => setComboItemsMap((current) => ({
+                                    ...current,
+                                    [sub.id]: (current[sub.id] ?? []).map((row) =>
+                                      row.id === item.id ? { ...row, profile_name: name } : row),
+                                  }))} />
                               </div>
                             ))}
                           </div>
@@ -896,7 +926,7 @@ const ClientDashboard = () => {
                               <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                             </button>
                           ) : (
-                            <CredentialService subscriptionId={sub.id} serviceName={sub.service_name} variant="card" />
+                            <CredentialService subscriptionId={sub.id} serviceName={sub.service_name} variant="card" allowProfileEdit />
                           )}
                           {renewButton(sub)}
                         </div>
@@ -925,19 +955,19 @@ const ClientDashboard = () => {
                 <div className="overflow-hidden rounded-[18px] border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12]">
                   <div className="divide-y divide-[#1c2230]">
                     {(() => {
-                      const initialOrders = orders.filter((o) => !parseOrderDisplay(o).isRenewal);
-                      const renewalOrders = orders.filter((o) => parseOrderDisplay(o).isRenewal);
-
-                      const renewalsByService: Record<string, Order[]> = {};
-                      renewalOrders.forEach((o) => {
-                        const { serviceName } = parseOrderDisplay(o);
-                        if (!renewalsByService[serviceName]) renewalsByService[serviceName] = [];
-                        renewalsByService[serviceName].push(o);
+                      const orderGroup = (order: Order) => order.subscriptionId ?? parseOrderDisplay(order).serviceName;
+                      const purchases = new Set(orders.filter((order) => !parseOrderDisplay(order).isRenewal).map(orderGroup));
+                      const renewals = new Map<string, Order[]>();
+                      const mainOrders = orders.filter((order) => {
+                        const group = orderGroup(order);
+                        if (!parseOrderDisplay(order).isRenewal || !purchases.has(group)) return true;
+                        renewals.set(group, [...(renewals.get(group) ?? []), order]);
+                        return false;
                       });
 
-                      return initialOrders.map((order) => {
-                        const { serviceName, planType, date } = parseOrderDisplay(order);
-                        const serviceRenewals = renewalsByService[serviceName] || [];
+                      return mainOrders.map((order) => {
+                        const { serviceName, planType, date, isRenewal } = parseOrderDisplay(order);
+                        const serviceRenewals = renewals.get(orderGroup(order)) ?? [];
 
                         return (
                           <div key={order.id}>
@@ -948,7 +978,7 @@ const ClientDashboard = () => {
                                   {serviceName}
                                   {planType && <span className="ml-1 text-xs font-normal text-[#98a1b3]">({planType})</span>}
                                 </p>
-                                <p className="mt-0.5 text-xs text-[#647086]">Compra inicial · {date}</p>
+                                <p className="mt-0.5 text-xs text-[#647086]">{isRenewal ? 'Renovación' : 'Compra inicial'} · {date}</p>
                               </div>
                               <div className="text-right">
                                 <p className="font-display text-sm font-bold gold-text">${Number(order.total).toFixed(2)}</p>

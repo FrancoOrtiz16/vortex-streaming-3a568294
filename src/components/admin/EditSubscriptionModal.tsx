@@ -632,24 +632,6 @@ export function EditSubscriptionModal({
           if (error) throw error;
         }
 
-        // Si el admin cancela la suscripción, eliminar su orden del historial.
-        // Coincidencia EXACTA de product_name (antes era ilike '%name%', que
-        // también borraba el pedido de otra suscripción del mismo usuario
-        // cuyo nombre contuviera este como substring, ej. 'Netflix' dentro
-        // de 'Netflix Premium 4K'). Sigue quedando la limitación de que
-        // `orders` no guarda a qué subscription_id pertenece cada pedido —
-        // si el usuario tiene DOS suscripciones con el nombre EXACTO igual,
-        // esto puede seguir borrando el pedido equivocado; resolverlo del
-        // todo requiere agregar `orders.subscription_id` con una migración.
-        if (form.status === 'cancelled' && subscription?.user_id && subscription?.service_name) {
-          await supabase
-            .from('orders')
-            .delete()
-            .eq('user_id', subscription.user_id)
-            .eq('product_name', subscription.service_name)
-            .in('status', ['pending', 'completed', 'processing_credentials']);
-        }
-
         if (exitingReposicion && reposicionDaysToAdd > 0) {
           toast.success(`✅ Suscripción reactivada. Se repusieron ${reposicionDaysToAdd} día(s) por el tiempo en pausa.`);
         } else {
@@ -702,18 +684,6 @@ export function EditSubscriptionModal({
         _credential_password: form.credential_password || null,
       });
       if (credError) throw credError;
-
-      // Si el admin cancela la suscripción, eliminar su orden del historial.
-      // Coincidencia EXACTA (ver comentario gemelo en la rama de combo más
-      // arriba sobre por qué se dejó de usar ilike '%name%').
-      if (form.status === 'cancelled' && subscription?.user_id && subscription?.service_name) {
-        await supabase
-          .from('orders')
-          .delete()
-          .eq('user_id', subscription.user_id)
-          .eq('product_name', subscription.service_name)
-          .in('status', ['pending', 'completed', 'processing_credentials']);
-      }
 
       if (exitingReposicion && reposicionDaysToAdd > 0) {
         toast.success(`✅ Suscripción reactivada. Se repusieron ${reposicionDaysToAdd} día(s) por el tiempo en pausa.`);

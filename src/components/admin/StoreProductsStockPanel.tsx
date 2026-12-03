@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Search } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
@@ -25,25 +25,6 @@ export function StoreProductsStockPanel() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<StockFilter>('all');
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [readyIds, setReadyIds] = useState<Set<string> | null>(null);
-  const refreshReadiness = useCallback(async () => {
-    const { data, error } = await supabase.rpc('get_immediate_delivery_services');
-    const ready = error ? null : new Set(data.map((row) => row.service_id));
-    setReadyIds(ready);
-    return ready;
-  }, []);
-
-  useEffect(() => {
-    void refreshReadiness();
-    const timer = window.setInterval(() => void refreshReadiness(), 30000);
-    window.addEventListener('focus', refreshReadiness);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refreshReadiness);
-    };
-  }, [refreshReadiness]);
-
-
   const quotaOf = (service: Service): number | null => {
     const key = service.name.trim().toLowerCase();
     return stockMap.has(key) ? stockMap.get(key) ?? 0 : null;
@@ -98,35 +79,10 @@ export function StoreProductsStockPanel() {
     }
     toast.success(inStock ? `${service.name}: en stock` : `${service.name}: agotado (también los combos que lo incluyen)`);
     void refetchServices('full');
-    void refreshReadiness();
   };
-
-  async function setAutomaticDelivery(service: Service, enabled: boolean) {
-    setSavingId(service.id);
-    try {
-      const { error } = await supabase.from('services')
-        .update({ automatic_delivery: enabled }).eq('id', service.id)
-        .select('automatic_delivery').single();
-      if (error) throw error;
-      const [, ready] = await Promise.all([refetchServices('full'), refreshReadiness()]);
-      if (!enabled) toast.success('Entrega manual seleccionada');
-      else if (ready?.has(service.id)) toast.success('Entrega inmediata disponible');
-      else toast.info('Entrega automática activada. Verifica los cupos y las condiciones del plan.');
-
-    } catch (error) {
-      toast.error((error as { message?: string }).message ?? 'No se pudo guardar el modo de entrega');
-    } finally {
-      setSavingId(null);
-    }
-  }
 
   return (
     <div className="space-y-4">
-      {!loading && services.length > 0 && !services.some((service) => service.automatic_delivery) && (
-        <p className="admin-card p-3 text-sm text-muted-foreground">
-          Activa la entrega automática en los planes que venderás con perfiles de proveedor. El catálogo los muestra como inmediatos cuando tienen cupo vigente.
-        </p>
-      )}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap gap-2">
           <FilterChip active={filter === 'all'} onClick={() => setFilter('all')}>Todos ({counts.all})</FilterChip>
@@ -179,19 +135,6 @@ export function StoreProductsStockPanel() {
                         )}
                       </div>
                     </div>
-                    {service.automatic_delivery !== undefined && (
-                      <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <span>
-                          Entrega automática
-                          {service.automatic_delivery && readyIds && (
-                            <span className="block">{readyIds.has(service.id) ? 'Disponible ahora' : 'Sin disponibilidad inmediata'}</span>
-                          )}
-                        </span>
-                        <Switch checked={service.automatic_delivery} disabled={savingId === service.id}
-                          onCheckedChange={(checked) => void setAutomaticDelivery(service, checked)}
-                          aria-label={`Entrega automática de ${service.name}`} />
-                      </label>
-                    )}
                     <span className={`status-chip shrink-0 ${inStock ? 'success' : 'danger'}`}>
                       {inStock ? 'En stock' : 'Agotado'}
                     </span>

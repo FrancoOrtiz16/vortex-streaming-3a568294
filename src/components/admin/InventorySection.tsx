@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Plus, Pencil, Trash2, Loader2, Search, Tag, Image, Layers, Boxes, Palette, ShoppingCart, ChevronDown } from 'lucide-react';
+import { Plus, Pencil, Trash2, Loader2, Search, Tag, Image, Layers, Boxes, Palette, ShoppingCart, ChevronDown, Zap } from 'lucide-react';
 import { getServiceStyles } from '@/lib/serviceStyles';
 import ServiceLogo from '@/components/shop/ServiceLogo';
 import { supabase } from '@/integrations/supabase/client';
@@ -75,6 +75,7 @@ export function InventorySection() {
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [editing, setEditing] = useState<EditableService | null>(null);
   const [saving, setSaving] = useState(false);
+  const [automaticDeliveryAvailable, setAutomaticDeliveryAvailable] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [invFilter, setInvFilter] = useState<InvFilter>('all');
   // Agotados a mano (se marcan en Stock): solo para mostrarlo aquí.
@@ -142,7 +143,12 @@ export function InventorySection() {
 
     // Promociones de precio activas: mientras dure una, `price` es el precio
     // promo y la base rechaza cambiarlo (guard_services_price_promotion).
-    const promoRegularById = await fetchPromoRegularPrices();
+    const [promoRegularById, { data: deliveryRows, error: deliveryError }] = await Promise.all([
+      fetchPromoRegularPrices(),
+      supabase.from('services').select('id, automatic_delivery'),
+    ]);
+    setAutomaticDeliveryAvailable(!deliveryError);
+    const automaticById = new Map((deliveryRows ?? []).map((row) => [row.id, row.automatic_delivery]));
     // Si la columna no existe todavía, simplemente no se marca ninguno.
     try {
       const { data: stockRows, error: stockError } = await supabase
@@ -160,6 +166,7 @@ export function InventorySection() {
         ...service,
         promo_regular_price: promoRegularById[service.id] ?? null,
         promo_ends_at: null,
+        automatic_delivery: automaticById.get(service.id),
       })),
     );
     setLoading(false);
@@ -220,6 +227,9 @@ export function InventorySection() {
         is_featured: editing.is_featured ?? false,
         is_upcoming: editing.is_upcoming ?? false,
         requires_email: editing.requires_email ?? false,
+        ...(automaticDeliveryAvailable && editing.automatic_delivery !== undefined
+          ? { automatic_delivery: editing.automatic_delivery }
+          : {}),
         ...colorPayload,
       };
       const payloadWithRenewable = { ...basePayload, is_renewable: editing.is_renewable ?? true };
@@ -701,6 +711,16 @@ export function InventorySection() {
             )}
           </>
         )}
+      </DrawerSection>
+
+      <DrawerSection icon={Zap} title="Entrega">
+        {automaticDeliveryAvailable ? switchRow(
+          'Entrega automática',
+          'Entrega los perfiles disponibles de Stock cuando se confirma el pago.',
+          Boolean(editing?.automatic_delivery),
+          () => setEditing((prev) => prev ? { ...prev, automatic_delivery: !prev.automatic_delivery } : null),
+          'green',
+        ) : <p className="full text-xs text-muted-foreground">No se pudo cargar la configuración de entrega automática.</p>}
       </DrawerSection>
 
       {isComboCategory && (

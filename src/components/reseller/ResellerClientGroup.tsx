@@ -5,6 +5,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { ProfileNameEditor } from '@/components/services/ProfileNameEditor';
 import { TEMPLATE_LABELS, type ResellerMessageTemplateType } from './resellerMessageTemplates';
 import {
   daysLabel,
@@ -55,6 +56,7 @@ interface ResellerClientGroupProps {
   draftProfitOf: (sub: ResellerSubscription) => number | null;
   onDraftChange: (id: string, field: keyof RowDraft, value: string) => void;
   onSave: (sub: ResellerSubscription) => void;
+  onComboProfileSaved: (subscriptionId: string, itemId: string, name: string) => void;
   onRenew: (sub: ResellerSubscription) => void;
   onSendMessage: (sub: ResellerSubscription, type: ResellerMessageTemplateType) => void;
   onCopy: (value: string, label: string) => void;
@@ -103,6 +105,7 @@ export function ResellerClientGroup({
   draftProfitOf,
   onDraftChange,
   onSave,
+  onComboProfileSaved,
   onRenew,
   onSendMessage,
   onCopy,
@@ -290,6 +293,14 @@ export function ResellerClientGroup({
                                   onCopy={() => onCopy(item.credential_password || '', `Contraseña de ${item.service_name}`)}
                                   last
                                 />
+                                <div className="mt-2 space-y-1">
+                                  {item.profile_name && <p className="text-xs text-[#98a1b3]">Perfil · {item.profile_name}</p>}
+                                  {['active', 'confirmed', 'renewal_requested'].includes(sub.status)
+                                    && Boolean(sub.next_renewal && Date.parse(sub.next_renewal) > Date.now()) && (
+                                    <ProfileNameEditor subscriptionId={sub.id} comboItemId={item.id} name={item.profile_name}
+                                      onSaved={(name) => onComboProfileSaved(sub.id, item.id, name)} />
+                                  )}
+                                </div>
                               </div>
                             ))}
                           </div>

@@ -1649,6 +1649,7 @@ export type Database = {
       }
       provider_profiles: {
         Row: {
+          assigned_name: string | null
           blocked: boolean
           combo_item_id: string | null
           encrypted_pin: string | null
@@ -1660,6 +1661,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          assigned_name?: string | null
           blocked?: boolean
           combo_item_id?: string | null
           encrypted_pin?: string | null
@@ -1670,6 +1672,7 @@ export type Database = {
           subscription_id?: string | null
         }
         Update: {
+          assigned_name?: string | null
           blocked?: boolean
           combo_item_id?: string | null
           encrypted_pin?: string | null
@@ -3356,6 +3359,10 @@ export type Database = {
       }
       whatsapp_bot_rotate_secret: {
         Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      update_my_subscription_profile_name: {
+        Args: { p_subscription_id: string; p_name: string; p_combo_item_id?: string }
         Returns: string
       }
     }

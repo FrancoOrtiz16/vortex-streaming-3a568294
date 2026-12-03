@@ -71,3 +71,10 @@ db --quiet < supabase/tests/automatic-delivery/assert.sql
   cat supabase/migrations/20261203040000_binance_read_only_exact_window.sql
   cat supabase/tests/automatic-delivery/exact-window-assert.sql
 } | db --quiet
+
+{
+  cat supabase/migrations/20260926000000_reseller_can_edit_profile_name_pin_sale_price.sql
+  cat supabase/tests/automatic-delivery/profile-name-fixture.sql
+  cat supabase/migrations/20261203060000_sync_assigned_profile_names.sql
+  cat supabase/tests/automatic-delivery/profile-name-assert.sql
+} | db --quiet

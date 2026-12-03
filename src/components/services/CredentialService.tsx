@@ -8,11 +8,13 @@ import { supabase } from '@/integrations/supabase/client';
 import { getDaysUntilExpiry, getTrafficLightStatus } from '@/lib/trafficLightUtils';
 import { useServices } from '@/hooks/useServices';
 import { resolveServiceTerms } from '@/lib/serviceTerms';
+import { ProfileNameEditor } from './ProfileNameEditor';
 
 interface CredentialServiceProps {
   subscriptionId?: string;
   serviceName?: string;
   triggerLabel?: string;
+  allowProfileEdit?: boolean;
   /** 'card': botón a todo el ancho con el estilo de las tarjetas del panel
    * del cliente (ClientDashboard). */
   variant?: 'button' | 'icon-only' | 'card';
@@ -33,6 +35,7 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
   subscriptionId,
   serviceName,
   triggerLabel = 'Ver credenciales',
+  allowProfileEdit = false,
   variant = 'button',
 }) => {
   const { credentials, hasCredentials, isLoading, isDecrypting, error, refetch, ensureDecrypted } = useCredentialData(subscriptionId);
@@ -383,6 +386,10 @@ const CredentialService: React.FC<CredentialServiceProps> = ({
                   icon={Lock}
                 />
               </div>
+              )}
+
+              {allowProfileEdit && (isActiveStatus || credentials.status === 'renewal_requested') && (
+                <ProfileNameEditor subscriptionId={subscriptionId} name={credentials.perfil} onSaved={() => void refetch()} />
               )}
 
               {(() => {

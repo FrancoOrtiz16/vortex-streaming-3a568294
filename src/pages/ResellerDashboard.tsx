@@ -1088,6 +1088,11 @@ const ResellerDashboard = () => {
                 draftProfitOf={draftProfitOf}
                 onDraftChange={handleDraftChange}
                 onSave={handleSave}
+                onComboProfileSaved={(subscriptionId, itemId, name) => setComboItemsBySubId((current) => ({
+                  ...current,
+                  [subscriptionId]: (current[subscriptionId] ?? []).map((item) =>
+                    item.id === itemId ? { ...item, profile_name: name } : item),
+                }))}
                 onRenew={handleRenew}
                 onSendMessage={handleSendMessage}
                 onCopy={handleCopy}
