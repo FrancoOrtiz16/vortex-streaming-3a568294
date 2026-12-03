@@ -185,6 +185,7 @@ export type Database = {
           requested_binance_order_id: string | null
           status: string
           subscription_ids: string[]
+          transfer_cancelled_at: string | null
           transfer_expires_at: string | null
           transfer_state: string | null
           transferred_at: string | null
@@ -216,6 +217,7 @@ export type Database = {
           requested_binance_order_id?: string | null
           status?: string
           subscription_ids?: string[]
+          transfer_cancelled_at?: string | null
           transfer_expires_at?: string | null
           transfer_state?: string | null
           transferred_at?: string | null
@@ -246,6 +248,7 @@ export type Database = {
           requested_binance_order_id?: string | null
           status?: string
           subscription_ids?: string[]
+          transfer_cancelled_at?: string | null
           transfer_expires_at?: string | null
           transfer_state?: string | null
           transferred_at?: string | null
@@ -3082,6 +3085,7 @@ export type Database = {
           requested_binance_order_id: string | null
           status: string
           subscription_ids: string[]
+          transfer_cancelled_at: string | null
           transfer_expires_at: string | null
           transfer_state: string | null
           transferred_at: string | null
@@ -3121,6 +3125,7 @@ export type Database = {
           requested_binance_order_id: string | null
           status: string
           subscription_ids: string[]
+          transfer_cancelled_at: string | null
           transfer_expires_at: string | null
           transfer_state: string | null
           transferred_at: string | null
@@ -3240,6 +3245,7 @@ export type Database = {
           requested_binance_order_id: string | null
           status: string
           subscription_ids: string[]
+          transfer_cancelled_at: string | null
           transfer_expires_at: string | null
           transfer_state: string | null
           transferred_at: string | null
