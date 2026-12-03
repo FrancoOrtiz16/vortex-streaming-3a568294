@@ -5,12 +5,15 @@ import { binanceCartFingerprint, observeTransferCheckout, transferDeliveryNotice
 import type { CartItem } from '@/store/cartStore';
 import { setVisibleInterval } from '@/lib/pageVisibility';
 
+const VERIFY_WINDOW_MS = 5 * 60 * 1000;
+
 interface Payment {
   id: string;
   url?: string;
   payId?: string;
   amount?: string;
   expiresAt?: string;
+  startedAt?: number;
   channel?: 'transfer';
   cart?: string;
   delivery?: 'pending' | 'manual';
@@ -108,7 +111,7 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
         }
         remember({ id: data.paymentId, url, cart: originalCart,
           payId: data.payId, expiresAt: data.expiresAt, amount: data.amount == null ? undefined : String(data.amount),
-          channel: data.channel === 'transfer' ? 'transfer' : undefined });
+          channel: data.channel === 'transfer' ? 'transfer' : undefined, startedAt: Date.now() });
         if (data.channel === 'transfer') setStatus('Buscando tu transferencia en Binance Pay.');
 
         return;
@@ -170,9 +173,23 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
   useEffect(() => {
     if (!watching) return;
     const stopObserving = observeTransferCheckout(payment!.id);
+    // Auto-verification lives only for the 5-minute window after the order is created.
+    const windowEnd = Math.min(
+      (payment!.startedAt ?? Date.now()) + VERIFY_WINDOW_MS,
+      payment!.expiresAt ? new Date(payment!.expiresAt).getTime() : Infinity,
+    );
+    if (Date.now() >= windowEnd) {
+      stopObserving();
+      setStatus('La verificación automática terminó. Si ya pagaste, pulsa verificar.');
+      return;
+    }
     checkInBackground.current();
     const stopTimer = setVisibleInterval(() => checkInBackground.current(), 15000);
-    return () => { stopObserving(); stopTimer(); };
+    const stopWindow = setTimeout(() => {
+      stopTimer(); stopObserving();
+      setStatus('La verificación automática terminó. Si ya pagaste, pulsa verificar.');
+    }, windowEnd - Date.now());
+    return () => { stopObserving(); stopTimer(); clearTimeout(stopWindow); };
   }, [watching, payment?.id]);
 
   if (!eligible && !payment && !status) return null;
