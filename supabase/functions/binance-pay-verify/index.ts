@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 import { queryBinanceOrder, mapBinanceStatus } from '../_shared/binancePay.ts';
+import { reconcilePendingTransfers } from '../_shared/binanceTransferReconcile.ts';
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -79,7 +80,19 @@ Deno.serve(async (req) => {
           .eq('id', payment.id).eq('status', 'pending').in('transfer_state', ['ambiguous', 'used']);
         if (error) throw error;
       }
-      return json({ status: payment.status, transferState: payment.transfer_state });
+      // On-demand check: only runs while a buyer is waiting on this payment.
+      try {
+        await reconcilePendingTransfers(adminClient);
+      } catch (error) {
+        console.error('[binance-pay-verify:transfer]', error instanceof Error ? error.message : error);
+      }
+      const { data: fresh, error: freshError } = await adminClient.from('binance_payments')
+        .select('status, transfer_state').eq('id', payment.id).single();
+      if (freshError) throw freshError;
+      if (fresh.status === 'paid') {
+        return json({ status: 'paid', delivery: await getDelivery(true) });
+      }
+      return json({ status: fresh.status, transferState: fresh.transfer_state });
     }
 
     const remote = await queryBinanceOrder(payment.merchant_trade_no);

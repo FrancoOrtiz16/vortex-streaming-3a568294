@@ -3,6 +3,7 @@ import { ExternalLink, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { binanceCartFingerprint, observeTransferCheckout, transferDeliveryNoticeKey } from '@/lib/shop/binanceTransferCheckout';
 import type { CartItem } from '@/store/cartStore';
+import { setVisibleInterval } from '@/lib/pageVisibility';
 
 interface Payment {
   id: string;
@@ -170,8 +171,8 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
     if (!watching) return;
     const stopObserving = observeTransferCheckout(payment!.id);
     checkInBackground.current();
-    const timer = window.setInterval(() => checkInBackground.current(), 15000);
-    return () => { stopObserving(); window.clearInterval(timer); };
+    const stopTimer = setVisibleInterval(() => checkInBackground.current(), 15000);
+    return () => { stopObserving(); stopTimer(); };
   }, [watching, payment?.id]);
 
   if (!eligible && !payment && !status) return null;
