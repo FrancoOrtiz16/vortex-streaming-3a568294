@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
         try {
           getBinanceCredentials();
         } catch {
-          return json({ error: 'Binance Pay no está disponible. Envía tu comprobante para revisión.' }, 400);
+          return json({ error: 'Binance Pay no está disponible. Intenta de nuevo o cambia de método de pago.' }, 400);
         }
       }
       const args = { p_id: body.requestId, p_lines: body.lines, p_total: body.total };

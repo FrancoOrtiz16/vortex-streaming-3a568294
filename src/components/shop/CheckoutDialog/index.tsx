@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, CreditCard, ImageIcon, CheckCircle2 as CheckCircle, Check, Copy, ExternalLink } from 'lucide-react';
+import { Loader2, CreditCard, ImageIcon, CheckCircle2 as CheckCircle, Check, Copy } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -25,7 +25,7 @@ import { useCurrencyConverter, shouldUseVES } from '@/hooks/useCurrencyConverter
 import { useCurrency } from '@/context/CurrencyContext';
 import useResellerPrice from '@/hooks/useResellerPrice';
 import useResellerGamingPrice from '@/hooks/useResellerGamingPrice';
-import { BINANCE_PAY_APP_URL, isMobileOS, isBinancePayMethod, isPayPalMethod } from './constants';
+import { isBinancePayMethod, isPayPalMethod } from './constants';
 import { PAYPAL_FEE_PERCENTAGE, PAYPAL_FEE_FIXED_USD, getPayPalFeeAmount } from '@/lib/paymentFees';
 import {
   loadPersistedCheckoutState,
@@ -60,7 +60,6 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [merchantPaymentOpen, setMerchantPaymentOpen] = useState(false);
-  const [binanceManual, setBinanceManual] = useState(false);
   const [selectedMethod, setSelectedMethod] = useState<PMType | null>(null);
   const [pendingMethod, setPendingMethod] = useState<PMType | null>(null);
   const {
@@ -94,7 +93,6 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
   }, [open, ownerCreditPercentage, ownerCreditDecision, appliedPromo, applyOwnerCredit]);
 
   const isBinancePay = isBinancePayMethod(selectedMethod);
-  const showBinanceVerification = isBinancePay && !binanceManual;
   // PayPal cobra comisión por pagos internacionales de bienes y servicios:
   // se suma acá (recién con el método ya elegido) para que a la tienda le
   // siga llegando el precio completo del catálogo — ver paymentFees.ts.
@@ -112,7 +110,6 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
     if (!open) return;
 
     const restoreState = () => {
-      setBinanceManual(false);
       setMerchantPaymentOpen(false);
       const persisted = loadPersistedCheckoutState();
       if (persisted) {
@@ -238,6 +235,12 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
     if (!selectedMethod) {
       isSubmittingRef.current = false;
       toast.error('Selecciona un método de pago');
+      return;
+    }
+
+    if (isBinancePayMethod(selectedMethod)) {
+      isSubmittingRef.current = false;
+      toast.error('Usa el apartado de verificación automática de Binance Pay.');
       return;
     }
 
@@ -396,7 +399,6 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
   };
 
   const handleChangeMethod = () => {
-    setBinanceManual(false);
     setMerchantPaymentOpen(false);
     setPendingMethod(selectedMethod);
     setSelectedMethod(null);
@@ -406,7 +408,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
 
   const STEPS = [
     { key: 'metodo', label: 'Método' },
-    { key: 'comprobante', label: showBinanceVerification ? 'Verificación' : 'Comprobante' },
+    { key: 'comprobante', label: isBinancePay ? 'Verificación' : 'Comprobante' },
     { key: 'confirmacion', label: 'Confirmación' },
   ];
   const activeStepIndex = selectedMethod ? 1 : 0;
@@ -590,15 +592,9 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
           navigate(isReseller ? '/reseller' : '/dashboard');
         }} />
 
-      <div className="flex flex-wrap gap-3 text-sm">
-        <button type="button" className="text-primary underline underline-offset-4" onClick={handleChangeMethod}>
-          Cambiar método
-        </button>
-        {!merchantPaymentOpen && (
-          <button type="button" className="text-muted-foreground underline underline-offset-4"
-            onClick={() => setBinanceManual(true)}>Pagar con comprobante</button>
-        )}
-      </div>
+      <button type="button" className="text-sm text-primary underline underline-offset-4" onClick={handleChangeMethod}>
+        Cambiar método
+      </button>
     </section>
   ) : null;
 
@@ -622,7 +618,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
         </div>
       )}
 
-      {showBinanceVerification ? binanceVerification : !selectedMethod ? (
+      {isBinancePay ? binanceVerification : !selectedMethod ? (
         <div className="space-y-4">
           {inline && (
             <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#98a1b3]">Elige cómo vas a pagar</p>
@@ -632,7 +628,6 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
             onSelect={(method) => {
               setPendingMethod(method);
               if (isBinancePayMethod(method)) {
-                setBinanceManual(false);
                 setSelectedMethod(method);
                 setCurrency('USD');
               }
@@ -679,29 +674,6 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
               </div>
             )}
 
-            {/* Binance Pay: cuenta personal, verificación manual */}
-            {isBinancePay && (
-              <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-amber-200">Pagar con comprobante</p>
-                  <button type="button" className="text-xs text-primary underline underline-offset-4"
-                    onClick={() => setBinanceManual(false)}>Volver a verificación automática</button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Abre Binance, envía el monto en USDT al Pay ID indicado arriba y luego sube la captura
-                  del comprobante. Verificamos el pago y entregamos tus credenciales.
-                </p>
-                <a
-                  href={BINANCE_PAY_APP_URL}
-                  {...(isMobileOS() ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/20 transition-colors"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Abrir Binance
-                </a>
-              </div>
-            )}
-
             {receiptUpload}
           </motion.div>
         </AnimatePresence>
@@ -736,7 +708,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
         >
           Continuar
         </button>
-      ) : showBinanceVerification ? null : (
+      ) : isBinancePay ? null : (
         <button
           onClick={handleConfirm}
           disabled={!canSubmit || merchantPaymentOpen}
@@ -754,7 +726,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
           {confirmLabel}
         </button>
       )}
-      {selectedMethod && !showBinanceVerification && !hasPhone && !phoneLoading && (
+      {selectedMethod && !isBinancePay && !hasPhone && !phoneLoading && (
         <div className="mt-2 text-xs text-amber-300 text-center">Necesitas agregar tu WhatsApp para poder confirmar el pago.</div>
       )}
     </>
@@ -805,7 +777,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
                 <div className="min-w-0">
                   <DialogTitle className="font-display text-lg leading-tight">Confirmar pago</DialogTitle>
                   <DialogDescription className="text-xs">
-                    {showBinanceVerification ? 'Binance Pay' : selectedMethod ? 'Paga por fuera y sube el comprobante' : 'Elige tu método de pago'}
+                    {isBinancePay ? 'Binance Pay' : selectedMethod ? 'Paga por fuera y sube el comprobante' : 'Elige tu método de pago'}
                   </DialogDescription>
                 </div>
               </div>

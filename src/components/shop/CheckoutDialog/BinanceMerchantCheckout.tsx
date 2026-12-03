@@ -99,7 +99,10 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
         if (error || !data?.paymentId) {
           const details = await error?.context?.json?.().catch(() => null);
           if (error?.context?.status === 400) remember(null);
-          throw new Error(details?.error ?? 'No se pudo iniciar Binance Pay. Puedes usar el comprobante.');
+          const message = typeof details?.error === 'string'
+            ? details.error.replace(/ o envía un comprobante| Envía tu comprobante para revisión\./g, '')
+            : 'No se pudo iniciar Binance Pay. Intenta de nuevo o cambia de método de pago.';
+          throw new Error(message);
         }
         let url: string | undefined;
         if (data.checkoutUrl) {
