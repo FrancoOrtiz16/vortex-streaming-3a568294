@@ -79,6 +79,7 @@ Deno.serve(async (req) => {
       .from('binance_payments')
       .select('id, status')
       .eq('merchant_trade_no', merchantTradeNo)
+      .eq('payment_channel', 'merchant')
       .maybeSingle();
 
     if (paymentError) throw paymentError;

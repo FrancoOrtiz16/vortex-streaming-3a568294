@@ -45,3 +45,9 @@ done
 wait "$first"
 cat "$output"
 db --quiet < supabase/tests/automatic-delivery/assert.sql
+
+{
+  cat supabase/tests/automatic-delivery/transfers.sql
+  cat supabase/migrations/20261203000000_binance_transfer_reconciliation.sql
+  cat supabase/tests/automatic-delivery/transfer-assert.sql
+} | db --quiet

@@ -18,6 +18,8 @@ import { FirstVisitTourModal } from '@/components/onboarding/FirstVisitTourModal
 import { WhatsAppChooserDialog } from '@/components/WhatsAppChooserDialog';
 
 // Lazy load heavy components
+import { BinanceTransferNotifications } from '@/components/shop/BinanceTransferNotifications';
+
 const ClientDashboard = lazy(() => import("./pages/ClientDashboard"));
 const AdminAccess = lazy(() => import("./pages/AdminAccess"));
 const AuthPage = lazy(() => import("./pages/AuthPage"));
@@ -70,6 +72,7 @@ function AppContent() {
       <TooltipProvider>
         <Toaster />
         <Sonner />
+        <BinanceTransferNotifications />
         <WhatsAppChooserDialog />
         <div className="app relative min-h-screen text-white">
           <div className="relative z-10">

@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
     const { data: userData, error: userError } = await userClient.auth.getUser();
     if (userError || !userData?.user) return json({ error: 'Sesión inválida' }, 401);
 
-    let payload: { paymentId?: string; retryDelivery?: boolean };
+    let payload: { paymentId?: string; retryDelivery?: boolean; binanceOrderId?: string };
     try {
       payload = await req.json();
     } catch {
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
     const adminClient = createClient(supabaseUrl, serviceKey);
     const { data: payment, error: paymentError } = await adminClient
       .from('binance_payments')
-      .select('id, user_id, merchant_trade_no, status')
+      .select('id, user_id, merchant_trade_no, status, payment_channel, transfer_state')
       .eq('id', paymentId)
       .maybeSingle();
 
@@ -67,6 +67,19 @@ Deno.serve(async (req) => {
     };
     if (payment.status === 'paid') {
       return json({ status: 'paid', alreadyConfirmed: true, delivery: await getDelivery(payload.retryDelivery === true) });
+    }
+
+    if (payment.payment_channel === 'transfer') {
+      if (payload.binanceOrderId !== undefined) {
+        if (!/^[0-9]{18}$/.test(payload.binanceOrderId) || !['ambiguous', 'used'].includes(payment.transfer_state)) {
+          return json({ error: 'El Id. de orden solo se solicita cuando hay coincidencias ambiguas.' }, 400);
+        }
+        const { error } = await adminClient.from('binance_payments')
+          .update({ requested_binance_order_id: payload.binanceOrderId })
+          .eq('id', payment.id).eq('status', 'pending').in('transfer_state', ['ambiguous', 'used']);
+        if (error) throw error;
+      }
+      return json({ status: payment.status, transferState: payment.transfer_state });
     }
 
     const remote = await queryBinanceOrder(payment.merchant_trade_no);

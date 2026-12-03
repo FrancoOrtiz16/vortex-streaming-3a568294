@@ -2646,6 +2646,10 @@ export type Database = {
           available: number
         }[]
       }
+      admin_recent_binance_transfer_deliveries: {
+        Args: Record<PropertyKey, never>
+        Returns: { payment_id: string; paid_at: string; amount: number; currency: string; is_renewal: boolean }[]
+      }
       admin_pending_automatic_deliveries: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -3001,6 +3005,10 @@ export type Database = {
       plan_type_days: {
         Args: { p_duration_days: number; p_plan_type: string }
         Returns: number
+      }
+      my_recent_binance_transfer_deliveries: {
+        Args: Record<PropertyKey, never>
+        Returns: { payment_id: string; is_renewal: boolean }[]
       }
       prepare_binance_checkout: {
         Args: { p_id: string; p_lines: Json; p_total: number }

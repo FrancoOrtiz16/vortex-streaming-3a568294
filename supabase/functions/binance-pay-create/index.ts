@@ -2,11 +2,14 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 import { binancePayRequest, getBinanceCredentials, queryBinanceOrder } from '../_shared/binancePay.ts';
 
+import { getTransferConfig } from '../_shared/binanceTransferHistory.ts';
+
 interface CreateBody {
   description?: string;
   subscriptionIds?: string[];
   returnUrl?: string;
   requestId?: string;
+  channel?: 'merchant' | 'transfer';
   lines?: unknown[];
   total?: number;
 }
@@ -40,6 +43,15 @@ Deno.serve(async (req) => {
 
     const adminClient = createClient(supabaseUrl, serviceKey);
 
+    let body: CreateBody;
+    try {
+      body = await req.json();
+    } catch {
+      return json({ error: 'Cuerpo de solicitud inválido' }, 400);
+    }
+
+    if (body.channel === 'transfer' && !body.requestId) return json({ available: Boolean(getTransferConfig()) });
+
     // Límite básico: máximo 5 intentos de creación de orden por minuto por
     // usuario, antes de gastar una llamada saliente contra la API de Binance.
     const { data: allowed, error: rateLimitError } = await adminClient.rpc('check_and_increment_rate_limit', {
@@ -53,28 +65,32 @@ Deno.serve(async (req) => {
       return json({ error: 'Demasiados intentos. Espera un momento antes de volver a intentarlo.' }, 429);
     }
 
-    let body: CreateBody;
-    try {
-      body = await req.json();
-    } catch {
-      return json({ error: 'Cuerpo de solicitud inválido' }, 400);
-    }
-
     if (body.requestId) {
-      try {
-        getBinanceCredentials();
-      } catch {
-        return json({ error: 'Binance Pay no está disponible. Envía tu comprobante para revisión.' }, 400);
-      }
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId)
         || !Array.isArray(body.lines) || typeof body.total !== 'number' || !Number.isFinite(body.total)) {
         return json({ error: 'Carrito inválido' }, 400);
       }
-      const { data: prepared, error } = await userClient.rpc('prepare_binance_checkout', {
-        p_id: body.requestId, p_lines: body.lines, p_total: body.total,
-      });
+      const config = getTransferConfig();
+      const transfer = body.channel === 'transfer';
+      if (transfer && !config) return json({ error: 'La verificación por Pay ID no está disponible.' }, 400);
+      if (!transfer) {
+        try {
+          getBinanceCredentials();
+        } catch {
+          return json({ error: 'Binance Pay no está disponible. Envía tu comprobante para revisión.' }, 400);
+        }
+      }
+      const args = { p_id: body.requestId, p_lines: body.lines, p_total: body.total };
+      const { data: prepared, error } = transfer
+        ? await userClient.rpc('prepare_binance_transfer', { ...args, p_pay_id: config!.payId })
+        : await userClient.rpc('prepare_binance_checkout', args);
       if (error) return json({ error: error.message }, 400);
       const payment = Array.isArray(prepared) ? prepared[0] : prepared;
+      if (payment.payment_channel === 'transfer') {
+        return json({ paymentId: payment.id, payId: payment.recipient_pay_id, channel: 'transfer',
+          expiresAt: payment.transfer_expires_at, amount: payment.amount });
+      }
+
       if (payment.status !== 'pending' || payment.checkout_url) {
         return json({ paymentId: payment.id, checkoutUrl: payment.checkout_url, amount: payment.amount });
       }

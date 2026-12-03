@@ -570,7 +570,9 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
           onDelivered={(sameCart) => {
             if (sameCart) clear();
             onOpenChange(false);
-            toast.success('Tus accesos están listos');
+            toast.success(sameCart && items.length > 0 && items.every(({ product }) => product.renewal)
+              ? 'Tu renovación se completó'
+              : 'Tus accesos están listos');
             navigate(isReseller ? '/reseller' : '/dashboard');
           }} />
       )}

@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { binanceCartFingerprint, observeTransferCheckout, transferDeliveryNoticeKey } from '@/lib/shop/binanceTransferCheckout';
 import type { CartItem } from '@/store/cartStore';
 
 interface Payment {
   id: string;
   url?: string;
+  payId?: string;
+  amount?: string;
+  expiresAt?: string;
+  channel?: 'transfer';
   cart?: string;
   delivery?: 'pending' | 'manual';
 }
@@ -30,16 +35,27 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
     }
   });
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const [transferAvailable, setTransferAvailable] = useState(false);
+  const [transferState, setTransferState] = useState('');
+  const [orderId, setOrderId] = useState('');
   const [status, setStatus] = useState('');
   const deliveryPending = payment?.delivery === 'pending';
   const review = payment?.delivery === 'manual';
-  const cart = JSON.stringify(items.map(({ product, quantity }) => [
-    product.cart_key ?? product.id, quantity, product.purchase_days, product.renewal_days,
-  ]));
+  const cart = binanceCartFingerprint(items);
 
   useEffect(() => {
     onLockChange(Boolean(payment));
   }, [payment, onLockChange]);
+
+  useEffect(() => {
+    if (!eligible) return;
+    let active = true;
+    void supabase.functions.invoke('binance-pay-create', { body: { channel: 'transfer' } }).then(({ data }) => {
+      if (active) setTransferAvailable(data?.available === true);
+    });
+    return () => { active = false; };
+  }, [eligible]);
 
   function remember(next: Payment | null) {
     setPayment(next);
@@ -51,17 +67,23 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
     }
   }
 
-  async function run(start: boolean) {
-    setBusy(true);
-    setStatus('');
+  async function run(start: boolean, channel?: 'transfer', submittedOrderId?: string, background = false) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    if (!background) {
+      setBusy(true);
+      setStatus('');
+    }
     try {
       if (start) {
+        setTransferState('');
+        setOrderId('');
         const id = payment?.id ?? crypto.randomUUID();
         const originalCart = payment?.cart ?? cart;
-        remember({ id, cart: originalCart });
+        remember({ id, cart: originalCart, channel });
         const { data, error } = await supabase.functions.invoke('binance-pay-create', {
           body: {
-            requestId: id, total: Number(total.toFixed(2)),
+            requestId: id, channel, total: Number(total.toFixed(2)),
             lines: items.map(({ product, quantity }) => ({
               service_id: product.id,
               subscription_id: product.renewal ? product.subscription_id : undefined,
@@ -83,19 +105,27 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
           }
           url = href.href;
         }
-        remember({ id: data.paymentId, url, cart: originalCart });
+        remember({ id: data.paymentId, url, cart: originalCart,
+          payId: data.payId, expiresAt: data.expiresAt, amount: data.amount == null ? undefined : String(data.amount),
+          channel: data.channel === 'transfer' ? 'transfer' : undefined });
+        if (data.channel === 'transfer') setStatus('Buscando tu transferencia en Binance Pay.');
+
         return;
       }
 
       if (!payment) return;
       const { data, error } = await supabase.functions.invoke('binance-pay-verify', {
-        body: { paymentId: payment.id, retryDelivery: true },
+        body: { paymentId: payment.id, retryDelivery: !background,
+          ...(submittedOrderId ? { binanceOrderId: submittedOrderId } : {}) },
       });
       if (error) {
         if (error.context?.status === 404) remember(null);
         throw new Error('No se pudo verificar el pago. Vuelve a intentarlo.');
       }
       if (data?.status === 'paid' && data.delivery === 'delivered') {
+        if (payment.channel === 'transfer') {
+          try { localStorage.setItem(transferDeliveryNoticeKey(userId, payment.id), '1'); } catch { /* optional storage */ }
+        }
         remember(null);
         onDelivered(payment.cart === cart);
       } else if (data?.status === 'paid') {
@@ -105,15 +135,44 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
       } else if (data?.status === 'expired' || data?.status === 'failed') {
         remember(null);
         setStatus('El pago venció o fue rechazado.');
+      } else if (payment.channel === 'transfer') {
+        setTransferState(data?.transferState ?? '');
+        switch (data?.transferState) {
+          case 'ambiguous':
+            setStatus(submittedOrderId ? 'Buscando el Id. de orden indicado.' : 'Hay coincidencias ambiguas. Ingresa el Id. de orden que muestra Binance.');
+            break;
+          case 'review':
+            setStatus('Binance no devolvió un identificador que permita distinguir estas transferencias. El pago requiere revisión.');
+            break;
+          case 'used':
+            setStatus('Ese Id. de orden ya se aplicó a otro pago.');
+            break;
+          default:
+            setStatus('La transferencia aún no aparece en el historial de Binance.');
+        }
       } else {
         setStatus('Binance todavía está procesando el pago.');
       }
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'No se pudo consultar Binance Pay.');
+      if (!background) setStatus(error instanceof Error ? error.message : 'No se pudo consultar Binance Pay.');
     } finally {
-      setBusy(false);
+      inFlight.current = false;
+      if (!background) setBusy(false);
     }
   }
+
+  const checkInBackground = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    checkInBackground.current = () => { void run(false, undefined, undefined, true); };
+  });
+  const watching = payment?.channel === 'transfer' && Boolean(payment.payId) && !review;
+  useEffect(() => {
+    if (!watching) return;
+    const stopObserving = observeTransferCheckout(payment!.id);
+    checkInBackground.current();
+    const timer = window.setInterval(() => checkInBackground.current(), 15000);
+    return () => { stopObserving(); window.clearInterval(timer); };
+  }, [watching, payment?.id]);
 
   if (!eligible && !payment && !status) return null;
 
@@ -126,10 +185,30 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
           <ExternalLink className="h-4 w-4" /> Pagar en Binance
         </a>
       )}
+      {payment?.payId && !deliveryPending && !review && (
+        <div className="space-y-1 text-sm">
+          <p>Envía exactamente <strong>{payment.amount} USDT</strong> al Pay ID <strong>{payment.payId}</strong>.</p>
+          {payment.expiresAt && <p className="text-muted-foreground">
+            La orden vence a las {new Intl.DateTimeFormat('es-VE', {
+              timeZone: 'America/Caracas', hour: 'numeric', minute: '2-digit',
+            }).format(new Date(payment.expiresAt))} (Venezuela).
+          </p>}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
-        {eligible && !payment?.url && !deliveryPending && !review && (
+        {eligible && !payment?.url && !payment?.payId && payment?.channel !== 'transfer' && !deliveryPending && !review && (
           <button type="button" className="admin-btn" disabled={busy} onClick={() => void run(true)}>
             {payment ? 'Recuperar enlace de pago' : 'Generar enlace de pago'}
+          </button>
+        )}
+        {eligible && transferAvailable && !payment && (
+          <button type="button" className="admin-btn" disabled={busy} onClick={() => void run(true, 'transfer')}>
+            Pagar por Pay ID
+          </button>
+        )}
+        {payment?.channel === 'transfer' && !payment.payId && (
+          <button type="button" className="admin-btn" disabled={busy} onClick={() => void run(true, 'transfer')}>
+            Recuperar Pay ID
           </button>
         )}
         {payment && !review && (
@@ -139,6 +218,19 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
         )}
         {busy && <Loader2 className="h-4 w-4 animate-spin" />}
       </div>
+      {payment?.channel === 'transfer' && ['ambiguous', 'used'].includes(transferState) && !deliveryPending && !review && (
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+          event.preventDefault();
+          if (/^\d{18}$/.test(orderId)) void run(false, undefined, orderId);
+        }}>
+          <label className="text-sm">
+            Id. de orden de Binance
+            <input className="inl mt-1" value={orderId} inputMode="numeric" maxLength={18}
+              onChange={(event) => setOrderId(event.target.value.replace(/\D/g, ''))} />
+          </label>
+          <button type="submit" className="admin-btn" disabled={busy || !/^\d{18}$/.test(orderId)}>Verificar Id.</button>
+        </form>
+      )}
       {(status || deliveryPending || review) && <p role="status" className="text-sm text-muted-foreground">
         {status || (review ? 'Pago confirmado · requiere revisión' : 'Pago confirmado · entrega pendiente')}
       </p>}

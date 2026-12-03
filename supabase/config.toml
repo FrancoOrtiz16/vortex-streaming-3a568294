@@ -19,3 +19,6 @@ verify_jwt = false
 # "Actualizar ahora" (ver su index.ts).
 [functions.update-usdt-rate]
 verify_jwt = false
+
+[functions.binance-pay-reconcile]
+verify_jwt = false

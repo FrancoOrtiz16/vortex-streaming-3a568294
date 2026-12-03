@@ -41,6 +41,8 @@ const READ_ONLY_RPCS = new Set([
   'admin_automatic_stock_counts',
   'admin_automatic_delivery_margins',
   'admin_pending_automatic_deliveries',
+  'admin_recent_binance_transfer_deliveries',
+  'my_recent_binance_transfer_deliveries',
   'get_public_store_stats',
   'get_reseller_demo_prices',
   'get_subscription_credentials',
