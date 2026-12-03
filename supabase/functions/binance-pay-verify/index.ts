@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
     const { data: userData, error: userError } = await userClient.auth.getUser();
     if (userError || !userData?.user) return json({ error: 'Sesión inválida' }, 401);
 
-    let payload: { paymentId?: string; retryDelivery?: boolean; binanceOrderId?: string; reference?: string; action?: 'cancel' };
+    let payload: { paymentId?: string; retryDelivery?: boolean; binanceOrderId?: string; reference?: string; action?: 'cancel' | 'resume' };
     try {
       payload = await req.json();
     } catch {
@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
     const adminClient = createClient(supabaseUrl, serviceKey);
     const { data: payment, error: paymentError } = await adminClient
       .from('binance_payments')
-      .select('id, user_id, merchant_trade_no, status, payment_channel, transfer_state, created_at, transfer_expires_at, recipient_pay_id')
+      .select('id, user_id, merchant_trade_no, status, payment_channel, transfer_state, created_at, transfer_expires_at, recipient_pay_id, amount, checkout_url, delivery_status')
       .eq('id', paymentId)
       .maybeSingle();
 
@@ -53,16 +53,23 @@ Deno.serve(async (req) => {
     if (payment.user_id !== userData.user.id) return json({ error: 'No autorizado' }, 403);
 
     const getDelivery = async (retry: boolean) => {
-      if (!retry) {
-        const { data, error } = await adminClient.from('binance_payments')
-          .select('delivery_status').eq('id', payment.id).single();
-        if (error) throw error;
-        return data.delivery_status ?? 'manual';
-      }
+      if (!retry) return payment.delivery_status ?? 'manual';
       const { data, error } = await adminClient.rpc('retry_binance_delivery', { p_payment_id: payment.id });
       if (error) throw error;
       return data;
     };
+    if (payload.action === 'resume') {
+      return json({
+        paymentId: payment.id,
+        status: payment.status,
+        channel: payment.payment_channel,
+        receiver: payment.recipient_pay_id,
+        expiresAt: payment.transfer_expires_at,
+        amount: payment.amount,
+        checkoutUrl: payment.checkout_url,
+        delivery: payment.delivery_status ?? 'manual',
+      });
+    }
     if (payment.status === 'paid' && payload.action === 'cancel') {
       return json({ status: 'paid', verificationIssue: 'payment_detected' });
     }

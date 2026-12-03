@@ -408,7 +408,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
 
   const STEPS = [
     { key: 'metodo', label: 'Método' },
-    { key: 'comprobante', label: isBinancePay ? 'Verificación' : 'Comprobante' },
+    { key: 'comprobante', label: isBinancePay ? 'Pago automático' : 'Comprobante' },
     { key: 'confirmacion', label: 'Confirmación' },
   ];
   const activeStepIndex = selectedMethod ? 1 : 0;
@@ -569,10 +569,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
 
   const binanceVerification = user ? (
     <section aria-label="Verificación automática de Binance Pay" className="space-y-3">
-      <div>
-        <h3 className="font-display font-semibold">Verificación automática</h3>
-        <p className="text-sm text-muted-foreground">Paga con Binance Pay y verifica el estado de tu orden aquí.</p>
-      </div>
+      <h3 className="font-display font-semibold">Pagar con Binance Pay</h3>
       {phoneLoading ? (
         <p role="status" className="text-sm text-muted-foreground">Cargando tus datos…</p>
       ) : !hasPhone ? (
