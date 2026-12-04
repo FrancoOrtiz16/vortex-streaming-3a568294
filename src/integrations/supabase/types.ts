@@ -1633,6 +1633,9 @@ export type Database = {
       }
       provider_portals: {
         Row: {
+          api_key_created_at: string | null
+          api_key_hash: string | null
+          api_last_synced_at: string | null
           created_at: string
           id: string
           is_active: boolean
@@ -1642,6 +1645,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          api_key_created_at?: string | null
+          api_key_hash?: string | null
+          api_last_synced_at?: string | null
           created_at?: string
           id?: string
           is_active?: boolean
@@ -1650,6 +1656,9 @@ export type Database = {
           token?: string
         }
         Update: {
+          api_key_created_at?: string | null
+          api_key_hash?: string | null
+          api_last_synced_at?: string | null
           created_at?: string
           id?: string
           is_active?: boolean
@@ -1805,10 +1814,12 @@ export type Database = {
       }
       providers: {
         Row: {
+          api_source_updated_at: string | null
           available_qty: number | null
           contact_phone: string | null
           cost_per_account: number
           created_at: string
+          external_sku: string | null
           id: string
           is_active: boolean
           name: string
@@ -1825,10 +1836,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          api_source_updated_at?: string | null
           available_qty?: number | null
           contact_phone?: string | null
           cost_per_account?: number
           created_at?: string
+          external_sku?: string | null
           id?: string
           is_active?: boolean
           name: string
@@ -1844,10 +1857,12 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          api_source_updated_at?: string | null
           available_qty?: number | null
           contact_phone?: string | null
           cost_per_account?: number
           created_at?: string
+          external_sku?: string | null
           id?: string
           is_active?: boolean
           name?: string
@@ -2702,6 +2717,7 @@ export type Database = {
           payment_id: string
         }[]
       }
+      admin_provider_api_key: { Args: { p_portal_id: string; p_revoke?: boolean }; Returns: string | null }
       admin_provider_profiles: {
         Args: { p_account: string }
         Returns: {
@@ -3181,6 +3197,10 @@ export type Database = {
           credential_email: string
           id: string
         }[]
+      }
+      ingest_provider_stock_prices: {
+        Args: { p_key_hash: string; p_observed_at: string; p_products: Json }
+        Returns: Json
       }
       provider_portal_get: { Args: { _token: string }; Returns: Json }
       provider_portal_submit: {

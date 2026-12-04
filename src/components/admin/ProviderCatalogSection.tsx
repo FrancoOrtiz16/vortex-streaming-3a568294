@@ -6,6 +6,7 @@ import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 import { ProviderSubmissionsPanel } from './ProviderSubmissionsPanel';
+import { ProviderApiConnection } from './ProviderApiConnection';
 import { formatShortDate, formatUsd, isPromoActive, providerPortalUrl, stockLabel } from '@/lib/providerPortal';
 import { openWhatsApp } from '@/lib/whatsappChooser';
 
@@ -59,6 +60,8 @@ interface ProviderForm {
   profiles_per_account: number;
   notes: string;
   contact_phone: string;
+  external_sku?: string;
+  initial_cost_per_account?: number;
 }
 
 const emptyProvider: ProviderForm = {
@@ -123,23 +126,31 @@ export function ProviderCatalogSection() {
   const [portals, setPortals] = useState<ProviderPortalRow[]>([]);
   const [promos, setPromos] = useState<Record<string, ProviderPromo>>({});
   const [stock, setStock] = useState<Record<string, { qty: number | null; at: string | null }>>({});
+  const [apiSkus, setApiSkus] = useState<Record<string, string> | null>(null);
   const [portalFor, setPortalFor] = useState<string | null>(null);
   const [portalBusy, setPortalBusy] = useState(false);
 
   const fetchPortals = async () => {
-    const [portalRes, promoRes] = await Promise.all([
+    const [portalRes, promoRes, stockRes, skuRes] = await Promise.all([
       supabase.from('provider_portals' as never).select('id, provider_name, token, is_active, last_used_at'),
       supabase.from('providers').select('id, promo_cost, promo_starts_at, promo_ends_at' as never).not('promo_ends_at' as never, 'is', null),
+      supabase.from('providers').select('id, available_qty, stock_updated_at').not('available_qty', 'is', null),
+      supabase.from('providers').select('id, external_sku').not('external_sku', 'is', null).eq('is_active', true),
     ]);
     if (!portalRes.error) setPortals((portalRes.data as unknown as ProviderPortalRow[]) ?? []);
-    // Stock informado por el proveedor (columna del SQL de stock del portal).
-    const stockRes = await supabase.from('providers').select('id, available_qty, stock_updated_at' as never).not('available_qty' as never, 'is', null);
     if (!stockRes.error) {
       const map: Record<string, { qty: number | null; at: string | null }> = {};
-      ((stockRes.data as unknown as Array<{ id: string; available_qty: number | null; stock_updated_at: string | null }>) ?? []).forEach((row) => {
+      (stockRes.data ?? []).forEach((row) => {
         map[row.id] = { qty: row.available_qty, at: row.stock_updated_at };
       });
       setStock(map);
+    }
+    if (!skuRes.error) {
+      const skus: Record<string, string> = {};
+      for (const { id, external_sku } of skuRes.data ?? []) {
+        if (external_sku) skus[id] = external_sku;
+      }
+      setApiSkus(skus);
     }
     if (!promoRes.error) {
       const map: Record<string, ProviderPromo> = {};
@@ -268,6 +279,7 @@ export function ProviderCatalogSection() {
       product_name: provider.product_name,
       service_id: provider.service_id,
       cost_per_account: provider.cost_per_account,
+      initial_cost_per_account: provider.cost_per_account,
       profiles_per_account: provider.profiles_per_account,
       notes: provider.notes || '',
       contact_phone: provider.contact_phone || '',
@@ -292,9 +304,12 @@ export function ProviderCatalogSection() {
         name,
         product_name: editingProvider.product_name.trim(),
         service_id: editingProvider.service_id,
-        cost_per_account: editingProvider.cost_per_account,
+        // Guardar otro campo no debe pisar un costo recibido por la API mientras el formulario estaba abierto.
+        ...(editingProvider.cost_per_account !== editingProvider.initial_cost_per_account
+          && { cost_per_account: editingProvider.cost_per_account }),
         profiles_per_account: Math.max(1, editingProvider.profiles_per_account),
         notes: editingProvider.notes || null,
+        ...(editingProvider.external_sku !== undefined && { external_sku: editingProvider.external_sku.trim() || null }),
       };
       const contactPhone = editingProvider.contact_phone.trim() || null;
       const payloadWithPhone = { ...payload, contact_phone: contactPhone };
@@ -330,10 +345,15 @@ export function ProviderCatalogSection() {
       }
 
       await fetchProviders();
+      void fetchPortals();
       closeProviderForm();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al guardar el proveedor';
-      toast.error(message);
+      if (err && typeof err === 'object' && 'code' in err && err.code === '23505'
+        && 'message' in err && String(err.message).includes('providers_active_external_sku_idx')) {
+        toast.error('Ya hay un producto activo con ese SKU para este proveedor');
+      } else {
+        toast.error(err instanceof Error ? err.message : 'Error al guardar el proveedor');
+      }
     } finally {
       setSavingProvider(false);
     }
@@ -359,7 +379,7 @@ export function ProviderCatalogSection() {
         <div>
           <h2 className="font-display font-bold text-xl">Proveedores</h2>
           <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
-            Lo que te cobra cada proveedor por producto. Si cambias un precio aquí, se actualiza solo en todos los costos vinculados. Con "Enlace", cada proveedor puede proponerte productos, precios, promociones y combos; nada se aplica sin tu aprobación.
+            Gestiona proveedores, sus costos y su stock. En «Enlace» puedes recibir propuestas para aprobar o conectar su API.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -452,6 +472,7 @@ export function ProviderCatalogSection() {
                     <div className="col-span-2 md:col-span-1 min-w-0">
                       <div className="text-sm font-medium text-foreground truncate">{provider.product_name}</div>
                       {provider.notes && <div className="text-[11px] text-muted-foreground truncate">{provider.notes}</div>}
+                      {apiSkus?.[provider.id] && <div className="truncate text-[11px] text-muted-foreground">SKU API · {apiSkus[provider.id]}</div>}
                       {stock[provider.id] && (
                         <span className={`mt-1 mr-1 inline-flex rounded-full border px-2 py-px text-[10px] font-semibold ${stock[provider.id].qty === 0 ? 'border-red-400/30 bg-red-400/[0.08] text-red-300' : 'border-border text-muted-foreground'}`}>
                           {stockLabel(stock[provider.id].qty)}{stock[provider.id].at ? ` · ${formatShortDate(stock[provider.id].at)}` : ''}
@@ -647,6 +668,7 @@ export function ProviderCatalogSection() {
                 </div>
                 <p className="full text-xs text-[#647086]">Si el enlace se filtra, genera uno nuevo: el anterior deja de funcionar.</p>
               </DrawerSection>
+              <ProviderApiConnection key={portal.id} portalId={portal.id} isActive={portal.is_active} />
             </>
           );
         })()}
@@ -726,6 +748,17 @@ export function ProviderCatalogSection() {
                       : 'Hereda la duración y el tipo de cuenta del servicio.'}
                   </p>
                 </DrawerField>
+                {apiSkus && (
+                  <DrawerField label="SKU del proveedor (API)" full>
+                    <input
+                      value={editingProvider.external_sku ?? (editingProvider.id ? apiSkus[editingProvider.id] ?? '' : '')}
+                      onChange={(e) => setEditingProvider((prev) => prev && ({ ...prev, external_sku: e.target.value }))}
+                      placeholder="Identificador exacto en su catálogo"
+                      maxLength={100}
+                      autoComplete="off"
+                    />
+                  </DrawerField>
+                )}
               </DrawerSection>
 
               <DrawerSection icon={DollarSign} title="Costo">

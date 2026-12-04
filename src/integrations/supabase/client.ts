@@ -28,6 +28,7 @@ export const supabaseIsConfigured = isValidHttpUrl(envSupabaseUrl) && hasValidSu
 
 const SUPABASE_URL = supabaseIsConfigured ? envSupabaseUrl : 'https://invalid.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = supabaseIsConfigured ? envSupabaseKey : 'invalid';
+export const supabaseFunctionsUrl = `${SUPABASE_URL.replace(/\/+$/, '')}/functions/v1`;
 
 if (!supabaseIsConfigured) {
   console.error('[Supabase] Configuración incompleta o inválida. Revisa VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.');

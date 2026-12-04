@@ -26,3 +26,7 @@ verify_jwt = false
 # Relay interno. La función valida un secreto exclusivo para el historial.
 [functions.binance-pay-history]
 verify_jwt = false
+
+# Las llamadas entre servidores usan la clave individual del proveedor.
+[functions.provider-stock-price-api]
+verify_jwt = false
