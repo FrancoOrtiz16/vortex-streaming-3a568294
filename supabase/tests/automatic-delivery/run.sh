@@ -78,3 +78,9 @@ db --quiet < supabase/tests/automatic-delivery/assert.sql
   cat supabase/migrations/20261203060000_sync_assigned_profile_names.sql
   cat supabase/tests/automatic-delivery/profile-name-assert.sql
 } | db --quiet
+
+{
+  printf '%s\n' 'CREATE TABLE public.app_settings (key text PRIMARY KEY, value text NOT NULL);'
+  cat supabase/migrations/20261204000000_binance_pay_discount.sql
+  cat supabase/tests/automatic-delivery/binance-discount-assert.sql
+} | db --quiet

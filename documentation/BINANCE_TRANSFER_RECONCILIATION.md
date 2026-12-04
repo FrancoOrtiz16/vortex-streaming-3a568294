@@ -16,3 +16,5 @@ El backend devuelve el destinatario, el monto, la expiración y el indicador de 
 Las renovaciones de suscripciones elegibles usan el mismo pago por Pay ID. La entrega inmediata configura las compras nuevas. Una renovación conserva el acceso asignado y suma el plazo comprado al vencimiento vigente, o a la fecha de renovación si ya venció. Si se liberó un perfil de inventario, el pago queda confirmado con entrega pendiente hasta que haya un perfil disponible.
 
 [Historial oficial de Binance Pay](https://developers.binance.info/en/docs/catalog/investment-and-services-pay/api/rest-api/)
+
+En **Admin → Ajustes → Pagos y descuentos** se puede fijar el porcentaje de Binance Pay. El servidor aplica el mayor entre el descuento del método y el de cantidad, cuando corresponda, y suma 0.01 USDT de verificación. `20261204000000_binance_pay_discount.sql` conserva la cotización, el descuento y el cobro por línea para que el historial coincida con el importe aplicado. Tras la migración, despliega `binance-pay-create` y `binance-pay-verify`.

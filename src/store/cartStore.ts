@@ -257,11 +257,12 @@ async function loadDiscountSettings() {
   const byKey: Record<string, string> = {};
   ((data as any[] | null) ?? []).forEach(row => { byKey[row.key] = row.value; });
 
+  const percentage = Number(byKey.discount_percentage ?? 10);
   discountSettings = {
     active: byKey.discount_active !== undefined ? String(byKey.discount_active).toLowerCase() === 'true' : true,
     appliesToResellers: byKey.discount_enabled !== undefined ? String(byKey.discount_enabled).toLowerCase() === 'true' : true,
     minItems: Number(byKey.discount_min_items ?? 2) || 2,
-    percentage: Number(byKey.discount_percentage ?? 10) || 10,
+    percentage: Number.isFinite(percentage) && percentage >= 0 && percentage <= 100 ? percentage : 10,
   };
   notify();
 }

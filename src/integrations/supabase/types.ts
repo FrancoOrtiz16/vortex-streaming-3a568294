@@ -186,6 +186,9 @@ export type Database = {
           status: string
           subscription_ids: string[]
           transfer_cancelled_at: string | null
+          transfer_discount_amount: number
+          transfer_discount_percentage: number
+          transfer_discount_source: string
           transfer_expires_at: string | null
           transfer_state: string | null
           transferred_at: string | null
@@ -218,6 +221,9 @@ export type Database = {
           status?: string
           subscription_ids?: string[]
           transfer_cancelled_at?: string | null
+          transfer_discount_amount?: number
+          transfer_discount_percentage?: number
+          transfer_discount_source?: string
           transfer_expires_at?: string | null
           transfer_state?: string | null
           transferred_at?: string | null
@@ -249,6 +255,9 @@ export type Database = {
           status?: string
           subscription_ids?: string[]
           transfer_cancelled_at?: string | null
+          transfer_discount_amount?: number
+          transfer_discount_percentage?: number
+          transfer_discount_source?: string
           transfer_expires_at?: string | null
           transfer_state?: string | null
           transferred_at?: string | null

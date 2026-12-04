@@ -60,6 +60,25 @@ describe('BinanceMerchantCheckout', () => {
     ));
   });
 
+  it('shows the server discount alongside the exact payable amount', async () => {
+    invoke.mockImplementationOnce((_endpoint, request) => Promise.resolve({
+      data: {
+        ...transferDetails(request.body.requestId),
+        readOnly: {
+          receiver: '123456789', amount: 8.76, expiresAt: new Date(Date.now() + 300000).toISOString(),
+          discountPercentage: 12.5, discountAmount: 1.25, discountSource: 'binance',
+        },
+      },
+      error: null,
+    })).mockResolvedValue({ data: { status: 'pending' }, error: null });
+
+    render(<BinanceMerchantCheckout userId="buyer" total={10} items={[]} eligible
+      onDelivered={vi.fn()} onLockChange={vi.fn()} />);
+    expect(await screen.findByText('8.76 USDT')).toBeVisible();
+    expect(screen.getByText('Descuento Binance Pay (12.5%) · −1.25 USDT')).toBeVisible();
+    expect(invoke.mock.calls[0][1].body.total).toBe(10);
+  });
+
   it('recovers complete transfer details for a saved ID without creating a second order', async () => {
     localStorage.setItem(storageKey, JSON.stringify({ id, cart: '[]' }));
     invoke

@@ -1,3 +1,4 @@
+import { fetchAdminMessage } from '@/lib/adminMessageTemplates';
 import { Check, ChevronDown, Eye, Pencil, Trash2, MessageCircle, ArrowRightLeft, Loader2 } from 'lucide-react';
 import { getServiceStyles } from '@/lib/serviceStyles';
 import { toast } from 'sonner';
@@ -108,37 +109,20 @@ export function UserSubscriptionGroupComponent({
           ? '🔸 ' + credentialEmail + ' | 🗓️ Exp: ' + expiryDate
           : '🔸 Sin correo registrado | 🗓️ Exp: ' + expiryDate);
 
-    let message = '';
-
-    if (daysLeft !== null && daysLeft === 0) {
-      message = '⏳ *Ultima Oportunidad Para Renovar* ⏳\n\n'
-        + 'Hola estimado(a) *' + clientName + '*, queremos recordarle que su servicio de *' + serviceName + '* esta por expirar.\n\n'
-        + '📧 *Cuenta:*\n'
-        + credentialLine + '\n\n'
-        + '🚨 Su servicio vence hoy. No pierda su historial de series, peliculas y musica.\n'
-        + '🔄 Renueve ahora mismo antes de perder el acceso.\n\n'
-        + '💳 Renueve ahora en nuestra web: vortexstreaming.online' + destinationPath + '\n\n'
-        + '📌 Gracias por su tiempo. 🙌';
-
-    } else if (daysLeft !== null && daysLeft === 1) {
-      message = '⏳ *Recordatorio de renovacion* ⏳\n\n'
-        + 'Hola estimado(a) *' + clientName + '*, queremos recordarle que su servicio de *' + serviceName + '* esta por expirar.\n\n'
-        + '📧 *Cuenta:*\n'
-        + credentialLine + '\n\n'
-        + '🚨 Su servicio vencera mañana. No pierda su historial de series, peliculas y musica.\n'
-        + '🔄 Mañana vence, renueve antes de que expire.\n\n'
-        + '💳 Renueve ahora en nuestra web: vortexstreaming.online' + destinationPath + '\n\n'
-        + '📌 Gracias por su tiempo. 🙌';
-
-    } else {
-      message = '⏳ *Recordatorio de renovacion* ⏳\n\n'
-        + 'Hola estimado(a) *' + clientName + '*, queremos recordarle que su servicio de *' + serviceName + '* esta por expirar.\n\n'
-        + '📧 *Cuenta:*\n'
-        + credentialLine + '\n\n'
-        + '🚨 Su servicio vencera pronto. No pierda su historial de series, peliculas y musica.\n'
-        + '🔄 Renueve antes de que expire.\n\n'
-        + '💳 Renueve ahora en nuestra web: vortexstreaming.online' + destinationPath + '\n\n'
-        + '📌 Gracias por su tiempo. 🙌';
+    const when = isWaitingReplacement ? 'está en espera de reposición'
+      : daysLeft === null ? 'está por vencer'
+        : daysLeft <= 0 ? (daysLeft === 0 ? 'vence hoy' : 'ya venció')
+          : daysLeft === 1 ? 'vence mañana' : `vence en ${daysLeft} días`;
+    let message: string;
+    try {
+      message = await fetchAdminMessage(daysLeft !== null && daysLeft < 0 && !isWaitingReplacement ? 'expired' : 'renewal_reminder', {
+        cliente: clientName, servicio: serviceName, fecha: isWaitingReplacement ? '' : expiryDate,
+        vencimiento: when, correo: credentialEmail, cuentas: credentialLine,
+        enlace: `https://vortexstreaming.online${destinationPath}`,
+      });
+    } catch {
+      toast.error('No se pudo cargar la plantilla del recordatorio.');
+      return;
     }
 
     // Regla compartida con EditSubscriptionModal

@@ -5,6 +5,7 @@ import { Lock, CalendarClock, Send, AlertTriangle, Loader2, Copy, Eye, EyeOff, R
 import { useAuth } from '@/hooks/useAuth';
 import { formatUTCDate, formatUTCDateLong, getDaysUntilExpiry } from '@/lib/trafficLightUtils';
 import { getServiceStyles } from '@/lib/serviceStyles';
+import { fetchAdminMessage, type AdminMessageType } from '@/lib/adminMessageTemplates';
 import { fetchCredentialTerms } from '@/lib/serviceTerms';
 import ServiceLogo from '@/components/shop/ServiceLogo';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
@@ -726,323 +727,110 @@ export function EditSubscriptionModal({
     return normalizePhone(chosen) || null;
   };
 
-  const loadMessageTerms = async (): Promise<string | null> => {
-    if (!subscription) return null;
-    try {
-      return await fetchCredentialTerms(subscription, isCombo ? comboItems : []);
-    } catch {
-      toast.error('No se pudieron consultar los términos del producto. Intenta enviar de nuevo.');
-      return null;
-    }
+  const messageValues = (items: ComboItemForm[] = isCombo ? comboItems : []) => {
+    const correo = form.credential_email || '—';
+    const contrasena = form.credential_password || '—';
+    const perfil = form.profile_name || '—';
+    const pin = form.profile_pin || '—';
+    const details = (email: string, password: string, profile: string, profilePin: string) =>
+      `📧 Correo: ${email}
+🔑 Contraseña: ${password}
+👤 Perfil: ${profile}
+🔢 PIN: ${profilePin}`;
+    return {
+      cliente: clientDisplayName || subscription.profile_display_name || subscription.client_label || 'Cliente',
+      servicio: subscription.service_name || 'tu servicio',
+      fecha: formatExpiryDateLong(subscription.next_renewal),
+      duracion: getDurationLabel(durationDays) || '—',
+      correo: items.length ? items.map((item) => `${item.service_name}: ${item.credential_email || 'Pendiente'}`).join('\n') : correo,
+      contrasena, perfil, pin,
+      cuentas: items.length
+        ? items.map((item) => `📧 ${item.service_name}: ${item.credential_email || 'Pendiente'}`).join('\n')
+        : `📧 Correo: ${correo}`,
+      detalle_acceso: items.length
+        ? items.map((item) => `▶️ ${item.service_name}
+${details(
+            item.credential_email || 'Pendiente', item.credential_password || 'Pendiente',
+            item.profile_name || 'Pendiente', item.profile_pin || 'Pendiente',
+          )}`).join('\n\n')
+        : details(correo, contrasena, perfil, pin),
+    };
   };
 
-  const handleSendCredentials = async () => {
-    if (!subscription || !getMessagingPhone()) {
-      toast.error('No se encontró un teléfono válido del cliente');
-      return;
-    }
-    const serviceTerms = await loadMessageTerms();
-    if (serviceTerms === null) return;
-    if (isCombo && comboItems.length > 0) {
-      const cleanPhone = getMessagingPhone();
-      if (!cleanPhone) { toast.error('No se encontró un teléfono válido del cliente'); return; }
-      const expiryDate = formatExpiryDateLong(subscription.next_renewal);
-      let message = '📦 INFORMACIÓN DE SU PEDIDO\n';
-      message += '🛒 Combo: ' + subscription.service_name + '\n';
-      message += '📅 Fecha de expiración: ' + expiryDate + '\n\n';
-      for (const item of comboItems) {
-        message += '▶️ ' + item.service_name + '\n';
-        message += '📧 Correo: ' + (item.credential_email || 'Pendiente') + '\n';
-        message += '🔑 Contraseña: ' + (item.credential_password || 'Pendiente') + '\n';
-        message += '👤 Perfil: ' + (item.profile_name || 'Pendiente') + '\n';
-        message += '🔢 PIN: ' + (item.profile_pin || 'Pendiente') + '\n\n';
-      }
-      message += '📜 Términos y Condiciones:\n' + serviceTerms;
-      const encoded = encodeURIComponent(message);
-      openWhatsApp('whatsapp://send?phone=' + cleanPhone + '&text=' + encoded);
-      return;
-    }
-
+  const sendAdminMessage = async (type: AdminMessageType, values: Record<string, string>) => {
     const cleanPhone = getMessagingPhone();
     if (!cleanPhone) {
       toast.error('No se encontró un teléfono válido del cliente');
       return;
     }
+    const message = await fetchAdminMessage(type, values);
+    openWhatsApp(`whatsapp://send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`);
+  };
 
-    const serviceNameLower = (subscription.service_name || '').toLowerCase();
-    const isFullAccount = !serviceNameLower.includes('perfil');
-    const tipoServicio = isFullAccount ? 'Cuenta Completa' : 'Perfil';
-    const isCanva = serviceNameLower.includes('canva');
-    if (isCanva) {
-      const expiryDateLong = formatExpiryDateLong(subscription.next_renewal);
-      const message =
-        '*✅ ¡TU PEDIDO HA SIDO COMPLETADO! ✅*\n' +
-        '📦 *DETALLES DE TU PEDIDO*\n' +
-        '🛒 *Servicio:* ' + (subscription.service_name || '') + '\n' +
-        '📧 *Correo:* ' + (form.credential_email || '') + '\n' +
-        '🔑 *Contraseña:* ' + (form.credential_password || '') + '\n' +
-        '📺 *Tipo de servicio:* ' + tipoServicio + '\n' +
-        '📅 *Fecha de expiración:* ' + expiryDateLong + '\n' +
-        '🔄 *Renovable:* Sí\n' +
-        '🎉 *¡GRACIAS POR TU COMPRA!*\n' +
-        '📜 *Términos y Condiciones:*\n' +
-        serviceTerms;
-
-      const encoded = encodeURIComponent(message);
-      const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
-
-      const anchor = document.createElement('a');
-      anchor.href = whatsappUrl;
-      anchor.target = '_blank';
-      anchor.rel = 'noreferrer noopener';
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      return;
+  const handleSendCredentials = async () => {
+    if (!subscription) return;
+    try {
+      const terminos = await fetchCredentialTerms(subscription, isCombo ? comboItems : []);
+      await sendAdminMessage('credentials', { ...messageValues(), terminos });
+    } catch {
+      toast.error('No se pudieron cargar la plantilla o los términos del producto.');
     }
-
-    const terminosYCondiciones = serviceTerms;
-
-    const expiryDate = formatExpiryDateLong(subscription.next_renewal);
-    const message =
-      '\u{1F4E6} INFORMACIÓN DE SU PEDIDO\n' +
-      '\u{1F6D2} Servicio: ' + (subscription.service_name || '') + '\n' +
-      '\u{1F4E7} Correo: ' + (form.credential_email || '') + '\n' +
-      '\u{1F511} Contraseña: ' + (form.credential_password || '') + '\n' +
-      '\u{1F4FA} Tipo de servicio: ' + tipoServicio + '\n' + 
-      '\u{1F4C5} Fecha de expiración: ' + expiryDate + '\n' +
-      '\u{1F504} Renovable: Sí\n' +
-      '\u{1F464} PERFIL Asignado\n' +
-      '\u{1F194} Nombre: ' + (subscription.profile_name || '') + '\n' +
-      '\u{1F194} PIN: ' + (subscription.profile_pin || '') + '\n' +
-      '\u{1F389} ¡GRACIAS POR TU COMPRA!\n' +
-      '\u{1F4DC} Términos y Condiciones:\n' +
-      '\u{1F4DC} ' + terminosYCondiciones;
-
-    const encoded = encodeURIComponent(message);
-    const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
-
-    const anchor = document.createElement('a');
-    anchor.href = whatsappUrl;
-    anchor.target = '_blank';
-    anchor.rel = 'noreferrer noopener';
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
   };
 
   const handleCredentialChangeNotification = async () => {
     if (!subscription?.id) return;
-    const serviceTerms = await loadMessageTerms();
-    if (serviceTerms === null) return;
-
-    // For combos: build message from combo_subscription_items
-    if (isCombo && comboItems.length > 0) {
-      const cleanPhone = getMessagingPhone();
-      if (!cleanPhone) { toast.error('No se encontró un teléfono válido del cliente'); return; }
-      // Solo los servicios del combo que cambiaron, en este orden:
-      // 1) los que el admin editó en este formulario y todavía no guardó
-      //    (o guardó sin cerrar), comparando contra cómo estaban al abrir;
-      // 2) si no hay, los del último guardado (mismo credentials_changed_at
-      //    más reciente);
-      // 3) si tampoco hay registro (cambios viejos o columna sin crear),
-      //    todos, como antes.
-      const editedIds = new Set(getChangedComboItemIds(comboItems, originalComboItems));
-      const latestChangedAt = Object.values(comboChangedAtById)
-        .filter((value): value is string => Boolean(value))
-        .sort()
-        .pop();
-      let itemsToNotify = comboItems.filter((item) => editedIds.has(item.id));
-      if (itemsToNotify.length === 0 && latestChangedAt) {
-        itemsToNotify = comboItems.filter((item) => comboChangedAtById[item.id] === latestChangedAt);
-      }
-      if (itemsToNotify.length === 0) itemsToNotify = comboItems;
-
-      const expiryDate = formatExpiryDateLong(subscription.next_renewal);
-      let message = '🔐 ACTUALIZACIÓN DE CREDENCIALES\n\n';
-      message += '🛒 Combo: ' + subscription.service_name + '\n';
-      message += '📅 Fecha de expiración: ' + expiryDate + '\n\n';
-      for (const item of itemsToNotify) {
-        message += '▶️ ' + item.service_name + '\n';
-        message += '📧 Correo: ' + (item.credential_email || 'Pendiente') + '\n';
-        message += '🔑 Contraseña: ' + (item.credential_password || 'Pendiente') + '\n';
-        message += '👤 Perfil: ' + (item.profile_name || 'Pendiente') + '\n';
-        message += '🔢 PIN: ' + (item.profile_pin || 'Pendiente') + '\n\n';
-      }
-      message += '📜 Términos y Condiciones:\n' + serviceTerms;
-      const anchor = document.createElement('a');
-      const encoded = encodeURIComponent(message);
-      anchor.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
-      anchor.target = '_blank';
-      anchor.rel = 'noreferrer noopener';
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      return;
-    }
-
     try {
-      const { data: credentialChangeData, error: credentialError } = await supabase
-        .rpc('get_latest_credential_change', { _subscription_id: subscription.id });
+      if (isCombo && comboItems.length > 0) {
+        const editedIds = new Set(getChangedComboItemIds(comboItems, originalComboItems));
+        const latestChangedAt = Object.values(comboChangedAtById)
+          .filter((value): value is string => Boolean(value)).sort().pop();
+        const edited = comboItems.filter((item) => editedIds.has(item.id));
+        const latest = latestChangedAt ? comboItems.filter((item) => comboChangedAtById[item.id] === latestChangedAt) : [];
+        await sendAdminMessage('credential_change', messageValues(edited.length ? edited : latest.length ? latest : comboItems));
+        return;
+      }
 
-      if (credentialError) throw credentialError;
-      const credentialChange = Array.isArray(credentialChangeData) ? credentialChangeData[0] : credentialChangeData;
-      if (!credentialChange) {
+      const { data, error } = await supabase.rpc('get_latest_credential_change', { _subscription_id: subscription.id });
+      if (error) throw error;
+      const change = Array.isArray(data) ? data[0] : data;
+      if (!change) {
         toast.error('No se encontró un registro de cambios de credenciales');
         return;
       }
-
-      const cleanPhone = getMessagingPhone();
-      if (!cleanPhone) {
-        toast.error('No se encontró un teléfono válido del cliente');
-        return;
-      }
-
-      const expiryDate = formatExpiryDateLong(subscription.next_renewal);
-      const oldEmail = credentialChange.old_email || '';
-      const newEmail = credentialChange.new_email || '';
-      const credentialEmail = newEmail || form.credential_email || oldEmail;
-      const password = credentialChange.new_password || '';
-
-      let message =
-        '\u{1F512} NUEVAS CREDENCIALES \u{1F512}\n\n' +
-        'Hola estimado(a), le informamos que las credenciales de su servicio ' +
-        (subscription.service_name || '') + ' han sido actualizadas.\n';
-
-      if (oldEmail && newEmail && oldEmail !== newEmail) {
-        message +=
-          '\u{1F4E7} Correo Viejo: ' + oldEmail + '\n' +
-          '\u{1F4E7} Correo Nuevo: ' + newEmail + '\n';
-      } else {
-        message += '\u{1F4E7} Correo: ' + credentialEmail + '\n';
-      }
-
-      message +=
-        '\u{1F511} Nueva contraseña: ' + password + '\n' +
-        '\u26A0\uFE0F IMPORTANTE: Su nombre de perfil y su PIN siguen siendo los mismos.\n' +
-        '\u{1F5A4} INFORMACIÓN DEL PERFIL\n' +
-        '\u{1F464} Perfil: ' + (subscription.profile_name || '') + '\n' +
-        '\u{1F522} PIN: ' + (subscription.profile_pin || '') + '\n\n' +
-        '\u{1F4C5} Fecha de expiración: ' + expiryDate + '.\n\n' +
-        '\u{1F504} Para seguir disfrutando de su servicio, renueve antes de la fecha de expiración contactando a su proveedor.\n' +
-        '\u2705 ¡Gracias por su comprensión!\n\n' +
-        '📜 Términos y Condiciones:\n' + serviceTerms;
-
-      const encoded = encodeURIComponent(message);
-      const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
-      const anchor = document.createElement('a');
-      anchor.href = whatsappUrl;
-      anchor.target = '_blank';
-      anchor.rel = 'noreferrer noopener';
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-    } catch (err: any) {
-      toast.error(err?.message || 'Error enviando notificación de cambio de credenciales');
-    }
-  };
-
-  const handleNotifyCancellation = () => {
-    const cleanPhone = getMessagingPhone();
-    if (!cleanPhone) {
-      toast.error('No se encontró un teléfono válido del cliente');
-      return;
-    }
-
-    const isExpired = form.status === 'expired';
-    const header = isExpired ? '⏰ SERVICIO VENCIDO ⏰' : '🚫 SERVICIO CANCELADO 🚫';
-    const reasonLine = isExpired ? 'venció y ya no está activo.' : 'ha sido cortado por expiración.';
-    let message = '';
-
-    if (isCombo && comboItems.length > 0) {
-      message = header + '\n' +
-        'Hola ' + (clientDisplayName || subscription.client_label || '') + ',\n' +
-        'Su combo ' + (subscription.service_name || '').toUpperCase() + '\n' +
-        reasonLine + '\n\n';
-      comboItems.forEach((item) => {
-        message += '▶️ ' + item.service_name + '\n';
-        message += '📧 Cuenta: ' + (item.credential_email || '-') + '\n\n';
+      const values = messageValues();
+      const email = change.new_email || form.credential_email || change.old_email || '—';
+      const password = change.new_password || '—';
+      const priorEmail = change.old_email && change.old_email !== email
+        ? `📧 Correo anterior: ${change.old_email}
+` : '';
+      await sendAdminMessage('credential_change', {
+        ...values, correo: email, correo_anterior: change.old_email || '', contrasena: password,
+        detalle_acceso: `${priorEmail}📧 Correo: ${email}
+🔑 Contraseña: ${password}
+👤 Perfil: ${values.perfil}
+🔢 PIN: ${values.pin}`,
       });
-      message += 'Para renovar, póngase en contacto con su proveedor.';
-    } else {
-      message = header + '\n' +
-        'Hola ' + (subscription.profile_name || '') + ',\n' +
-        'Su servicio de ' + (subscription.service_name || '').toUpperCase() + '\n' +
-        reasonLine + '\n' +
-        '📧 Cuenta: ' + (form.credential_email || '') + '\n' +
-        'Para renovar, póngase en contacto con su proveedor.';
+    } catch {
+      toast.error('No se pudo preparar el aviso de cambio de credenciales.');
     }
-
-    const encoded = encodeURIComponent(message);
-    const nativeUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
-
-    openWhatsApp(nativeUrl);
   };
 
-  const handleNotifyRenewal = () => {
+  const handleNotifyCancellation = async () => {
     if (!subscription) return;
-
-    // For combos: include all services in renewal message
-    if (isCombo && comboItems.length > 0) {
-      const cleanPhone = getMessagingPhone();
-      if (!cleanPhone) { toast.error('No se encontró un teléfono válido del cliente'); return; }
-      const clientName = clientDisplayName || subscription.client_label || 'Cliente';
-      const durationLabel = getDurationLabel(durationDays) || 'N/A';
-      const expiryDate = formatExpiryDateLong(subscription.next_renewal) || 'N/A';
-      let message = '♻️ ¡RENOVACIÓN EXITOSA! ♻️\n\n';
-      message += 'Hola ' + clientName + ', tu renovación se ha procesado correctamente.\n\n';
-      message += '📌 DETALLE DEL COMBO:\n';
-      message += '🎥 Combo: ' + (subscription.service_name || '') + '\n';
-      message += '📅 Tiempo: ' + durationLabel + '\n';
-      message += '📆 Nueva Exp: ' + expiryDate + '\n\n';
-      for (const item of comboItems) {
-        message += '▶️ ' + item.service_name + '\n';
-        message += '📧 Correo: ' + (item.credential_email || '') + '\n';
-        message += '🔑 Contraseña: ' + (item.credential_password || '') + '\n\n';
-      }
-      message += '✨ ¡Gracias por tu preferencia!';
-      const anchor = document.createElement('a');
-      const encoded = encodeURIComponent(message);
-      anchor.href = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
-      anchor.target = '_blank';
-      anchor.rel = 'noreferrer noopener';
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      return;
+    try {
+      await sendAdminMessage(form.status === 'expired' ? 'expired' : 'cancelled', messageValues());
+    } catch {
+      toast.error('No se pudo cargar la plantilla del aviso.');
     }
+  };
 
-    const cleanPhone = getMessagingPhone();
-    if (!cleanPhone) {
-      toast.error('No se encontró un teléfono válido del cliente');
-      return;
+  const handleNotifyRenewal = async () => {
+    if (!subscription) return;
+    try {
+      await sendAdminMessage('renewal_confirmed', messageValues());
+    } catch {
+      toast.error('No se pudo cargar la plantilla de renovación.');
     }
-
-    const clientName = clientDisplayName || subscription.profile_display_name || subscription.client_label || subscription.user_id || 'Cliente';
-    const durationLabel = getDurationLabel(durationDays) || 'N/A';
-    const expiryDate = formatExpiryDateLong(subscription.next_renewal) || 'N/A';
-
-    const message = `♻️ ¡RENOVACIÓN EXITOSA! ♻️
-
-  Hola ${clientName}, tu renovación se ha procesado correctamente.
-
-  📌 DETALLE DEL SERVICIO:
-  🎥 Servicio: ${subscription.service_name || ''}
-  📧 Correo: ${form.credential_email || ''}
-  📅 Tiempo: ${durationLabel}
-  📆 Nueva Exp: ${expiryDate}
-
-  ✨ ¡Gracias por tu preferencia!`;
-
-    const encoded = encodeURIComponent(message);
-    const whatsappUrl = 'whatsapp://send?phone=' + cleanPhone + '&text=' + encoded;
-    const anchor = document.createElement('a');
-    anchor.href = whatsappUrl;
-    anchor.target = '_blank';
-    anchor.rel = 'noreferrer noopener';
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
   };
 
   const handleChangePlan = async (newServiceId: string, newServiceName: string, newPrice: number) => {

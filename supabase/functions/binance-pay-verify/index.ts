@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     const adminClient = createClient(supabaseUrl, serviceKey);
     const { data: payment, error: paymentError } = await adminClient
       .from('binance_payments')
-      .select('id, user_id, merchant_trade_no, status, payment_channel, transfer_state, created_at, transfer_expires_at, recipient_pay_id, amount, checkout_url, delivery_status, read_only_reference_required')
+      .select('id, user_id, merchant_trade_no, status, payment_channel, transfer_state, created_at, transfer_expires_at, recipient_pay_id, amount, checkout_url, delivery_status, read_only_reference_required, transfer_discount_percentage, transfer_discount_amount, transfer_discount_source')
       .eq('id', paymentId)
       .maybeSingle();
 

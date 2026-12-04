@@ -53,7 +53,7 @@ interface CheckoutDialogProps {
 const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDialogProps) => {
   const { user, isAdmin } = useAuth();
   const { services } = useServices();
-  const { items, count, streamingCount, total, discount, discountBreakdown, discountSettings, clear, removeItem, setQuantity, refreshPrices, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit } = useCart();
+  const { items, count, streamingCount, subtotal, total, discount, discountBreakdown, discountSettings, clear, removeItem, setQuantity, refreshPrices, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { loading: resellerGamingPriceLoading, getPrice: getResellerGamingPrice } = useResellerGamingPrice();
   const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
@@ -561,7 +561,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
               />
   ) : null;
 
-  const binanceEligible = hasPhone && !appliedPromo && discountBreakdown.length === 0
+  const binanceEligible = hasPhone && !appliedPromo && discountBreakdown.every((line) => line.key === 'quantity')
     && items.length > 0 && items.every(({ product, quantity }) => {
       if (product.product_type === 'gaming_topup') return false;
       if (product.renewal) return Boolean(product.subscription_id) && quantity === 1;
@@ -580,7 +580,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
       ) : !binanceEligible && !merchantPaymentOpen ? (
         <p className="text-sm text-muted-foreground">La verificación automática no está disponible para este carrito.</p>
       ) : null}
-      <BinanceMerchantCheckout key={user.id} userId={user.id} items={items} total={total}
+      <BinanceMerchantCheckout key={user.id} userId={user.id} items={items} total={subtotal}
         eligible={binanceEligible}
         onLockChange={setMerchantPaymentOpen}
         onCancelled={(sameCart) => {
@@ -609,7 +609,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
 
       {stepsBar}
 
-      {discountBreakdown.length > 0 && (
+      {!isBinancePay && discountBreakdown.length > 0 && (
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
           <p className="text-[10px] font-semibold uppercase tracking-widest text-emerald-300/80">
             Por qué pagas menos
@@ -692,9 +692,11 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
     <>
       <div className={`flex items-center justify-between text-sm ${inline ? 'mb-2.5' : 'pt-3 border-t border-border'}`}>
         <span className="text-muted-foreground">{servicesLabel}</span>
-        <span className={`font-display font-bold ${inline ? 'text-lg gold-text' : ''}`}>
-          {selectedMethod ? totalConvertedFormatted : formatMoney(total, 'USD')}
-        </span>
+        {!isBinancePay && (
+          <span className={`font-display font-bold ${inline ? 'text-lg gold-text' : ''}`}>
+            {selectedMethod ? totalConvertedFormatted : formatMoney(total, 'USD')}
+          </span>
+        )}
       </div>
 
       {!selectedMethod ? (

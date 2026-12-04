@@ -18,6 +18,9 @@ interface Payment {
   url?: string;
   payId?: string;
   amount?: string;
+  discountPercentage?: number;
+  discountAmount?: number | string;
+  discountSource?: 'binance' | 'quantity';
   expiresAt?: string;
   startedAt?: number;
   channel?: 'transfer' | 'merchant';
@@ -28,6 +31,9 @@ interface Payment {
 interface ReadOnlyDetails {
   receiver?: string;
   amount?: number | string;
+  discountPercentage?: number;
+  discountAmount?: number | string;
+  discountSource?: 'binance' | 'quantity';
   expiresAt?: string;
 }
 
@@ -42,7 +48,12 @@ function readPaymentDetails(data: ReadOnlyDetails & {
       || !/^\d+(?:\.\d+)?$/.test(amount) || !expiresAt || !Number.isFinite(Date.parse(expiresAt))) {
       throw new Error('Binance Pay no devolvió los datos de la transferencia.');
     }
-    return { ...payment, channel: 'transfer', payId: receiver, amount, expiresAt, startedAt: Date.now() };
+    return {
+      ...payment, channel: 'transfer', payId: receiver, amount, expiresAt, startedAt: Date.now(),
+      discountPercentage: details.discountPercentage,
+      discountAmount: Number(details.discountAmount ?? 0),
+      discountSource: details.discountSource,
+    };
   }
   if (!data.checkoutUrl) {
     if (data.channel === 'merchant') return { ...payment, channel: 'merchant' };
@@ -331,6 +342,11 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>Monto exacto <strong>{payment.amount} USDT</strong>
+              {Number(payment.discountAmount) > 0 && (
+                <span className="block text-xs text-emerald-300">
+                  {payment.discountSource === 'quantity' ? 'Descuento por cantidad' : 'Descuento Binance Pay'} ({payment.discountPercentage}%) · −{Number(payment.discountAmount).toFixed(2)} USDT
+                </span>
+              )}
               <span className="block text-xs text-muted-foreground">Incluye 0.01 USDT de tarifa de verificación.</span>
             </span>
             <button type="button" className="admin-btn" onClick={() => void copyPaymentValue(payment.amount!)}>

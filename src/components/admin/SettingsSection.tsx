@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { Settings, Save, Loader2, DollarSign, RefreshCw, MessageCircle, Tag, Bell, Send, ScrollText, Users, User, Wrench, Clock } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { AdminMessageTemplates } from '@/components/admin/AdminMessageTemplates';
 import { Switch } from '@/components/ui/switch';
 import { AdminPushCard } from '@/components/admin/AdminPushCard';
 import { TwoFactorSection } from '@/components/admin/TwoFactorSection';
@@ -29,6 +32,8 @@ export function SettingsSection() {
   const [discountMinItems, setDiscountMinItems] = useState('2');
   const [discountPercentage, setDiscountPercentage] = useState('10');
   const [savingDiscount, setSavingDiscount] = useState(false);
+  const [binanceDiscount, setBinanceDiscount] = useState('0');
+  const [savingBinanceDiscount, setSavingBinanceDiscount] = useState(false);
   const [discountActive, setDiscountActive] = useState(true);
   const [savingDiscountActive, setSavingDiscountActive] = useState(false);
   const [discountEnabled, setDiscountEnabled] = useState(true);
@@ -54,7 +59,7 @@ export function SettingsSection() {
       const { data, error } = await supabase
         .from('app_settings' as any)
         .select('key,value')
-        .in('key', ['usd_ves_rate', 'usd_ves_rate_auto', 'usd_ves_rate_offset', 'usdt_ves_market', 'usd_ves_rate_source', 'usd_ves_rate_updated_at', 'usd_ves_rate_last_error', 'admin_whatsapp', 'discount_active', 'discount_min_items', 'discount_percentage', 'discount_enabled', 'terms_and_conditions', 'maintenance_mode', 'business_hours_enabled', 'business_hours_open', 'business_hours_close']);
+        .in('key', ['usd_ves_rate', 'usd_ves_rate_auto', 'usd_ves_rate_offset', 'usdt_ves_market', 'usd_ves_rate_source', 'usd_ves_rate_updated_at', 'usd_ves_rate_last_error', 'admin_whatsapp', 'discount_active', 'discount_min_items', 'discount_percentage', 'discount_enabled', 'binance_pay_discount_percentage', 'terms_and_conditions', 'maintenance_mode', 'business_hours_enabled', 'business_hours_open', 'business_hours_close']);
 
       const rows = (data as any[] | null) || [];
       if (!error && rows.length) {
@@ -75,6 +80,7 @@ export function SettingsSection() {
         const termsRow = rows.find((row: any) => row.key === 'terms_and_conditions');
         setDiscountMinItems(discountMinRow?.value ?? '2');
         setDiscountPercentage(discountPctRow?.value  ?? '10');
+        setBinanceDiscount(valueOf('binance_pay_discount_percentage') || '0');
         const discountActiveRow = rows.find((row: any) => row.key === 'discount_active');
         setDiscountActive(String(discountActiveRow?.value ?? 'true').toLowerCase() === 'true');
         const discountEnabledRow = rows.find((row: any) => row.key === 'discount_enabled');
@@ -224,15 +230,42 @@ export function SettingsSection() {
   };
 
   const handleSaveDiscount = async () => {
+    const minimum = Number(discountMinItems);
+    const input = discountPercentage.trim().replace(',', '.');
+    const percentage = Number(input);
+    if (!Number.isSafeInteger(minimum) || minimum < 1 || !/^\d{1,3}(?:\.\d{1,2})?$/.test(input)
+      || percentage > 100) {
+      toast.error('Indica un mínimo válido y un porcentaje entre 0 y 100, con hasta dos decimales.');
+      return;
+    }
     setSavingDiscount(true);
-    const e1 = await updateSetting('discount_min_items', discountMinItems);
-    const e2 = await updateSetting('discount_percentage', discountPercentage);
-    if (e1 || e2) {
-      toast.error('Error al guardar configuración de descuento');
-    } else {
+    const { error } = await supabase.from('app_settings').upsert([
+      { key: 'discount_min_items', value: String(minimum), updated_at: new Date().toISOString() },
+      { key: 'discount_percentage', value: String(percentage), updated_at: new Date().toISOString() },
+    ], { onConflict: 'key' });
+    if (error) toast.error('Error al guardar la configuración de descuento');
+    else {
+      setDiscountPercentage(String(percentage));
       toast.success('Descuento actualizado');
     }
     setSavingDiscount(false);
+  };
+
+  const handleSaveBinanceDiscount = async () => {
+    const input = binanceDiscount.trim().replace(',', '.');
+    const percentage = Number(input);
+    if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(input) || percentage > 100) {
+      toast.error('Indica un porcentaje entre 0 y 100, con hasta dos decimales.');
+      return;
+    }
+    setSavingBinanceDiscount(true);
+    const error = await updateSetting('binance_pay_discount_percentage', String(percentage));
+    if (error) toast.error('No se pudo guardar el descuento de Binance Pay');
+    else {
+      setBinanceDiscount(String(percentage));
+      toast.success('Descuento de Binance Pay actualizado');
+    }
+    setSavingBinanceDiscount(false);
   };
 
   const handleSaveTerms = async () => {
@@ -359,9 +392,15 @@ export function SettingsSection() {
         <h2 className="font-display font-bold text-xl">Ajustes</h2>
       </div>
 
-      <TwoFactorSection />
+      <Tabs defaultValue="general">
+        <TabsList className="mb-4 flex h-auto w-full flex-wrap justify-start gap-1">
+          <TabsTrigger value="general">General</TabsTrigger>
+          <TabsTrigger value="payments">Pagos y descuentos</TabsTrigger>
+          <TabsTrigger value="messages">Mensajes</TabsTrigger>
+          <TabsTrigger value="security">Seguridad</TabsTrigger>
+        </TabsList>
 
-
+        <TabsContent value="general" className="space-y-4">
       <div
         className={`admin-card rounded-2xl transition-colors ${
           maintenanceMode ? 'border-amber-500/60 bg-amber-500/10' : ''
@@ -459,7 +498,41 @@ export function SettingsSection() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="admin-card lg:col-span-2">
+          <div className="flex items-start gap-3 mb-4">
+            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#a78bfa] shrink-0">
+              <ScrollText className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display font-semibold text-sm text-white">Términos y Condiciones</h3>
+              <p className="text-xs text-white/50 leading-relaxed mt-1">
+                Este texto se mostrará al registrarse y en el catálogo de servicios.
+              </p>
+            </div>
+          </div>
+          <div className="space-y-3">
+            <textarea
+              value={terms}
+              onChange={e => setTerms(e.target.value)}
+              placeholder="Escribe aquí los términos y condiciones del servicio..."
+              rows={10}
+              className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors resize-none"
+            />
+            <button
+              type="button"
+              onClick={handleSaveTerms}
+              disabled={savingTerms}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-gradient-to-r from-[#1a6fff] to-[#6d8bff] text-white text-sm font-semibold shadow-lg shadow-[#1a6fff]/20 hover:from-[#1e76ff] hover:to-[#8ba6ff] transition-colors disabled:opacity-50"
+            >
+              {savingTerms ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              Guardar
+            </button>
+          </div>
+        </div>
+
+        </TabsContent>
+
+        <TabsContent value="payments" className="grid gap-4 lg:grid-cols-2">
         <div className="admin-card">
           <div className="flex items-start gap-3 mb-4">
             <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#1a6fff] shrink-0">
@@ -565,45 +638,6 @@ export function SettingsSection() {
 
         <div className="admin-card">
           <div className="flex items-start gap-3 mb-4">
-            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#22c55e] shrink-0">
-              <MessageCircle className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-display font-semibold text-sm text-white">WhatsApp Admin</h3>
-              <p className="text-xs text-white/50 leading-relaxed mt-1">
-                Se usa en todos los botones de WhatsApp: soporte, comprobantes y activación de reseller.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs font-medium text-white/60 mb-2 block">Número</label>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-white/60 w-6">+</span>
-                <input
-                  type="tel"
-                  placeholder="58XXXXXXXXXX"
-                  value={whatsapp}
-                  onChange={e => setWhatsApp(e.target.value)}
-                  className="flex-1 bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
-                />
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleSaveWhatsapp}
-              disabled={savingWhatsapp}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
-            >
-              {savingWhatsapp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              Guardar
-            </button>
-          </div>
-        </div>
-
-        <div className="admin-card">
-          <div className="flex items-start gap-3 mb-4">
             <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#f59e0b] shrink-0">
               <Tag className="w-5 h-5" />
             </div>
@@ -639,10 +673,11 @@ export function SettingsSection() {
             </div>
 
             <div>
-              <label className="text-xs font-medium text-white/60 mb-2 block">
+              <label htmlFor="discount-min-items" className="text-xs font-medium text-white/60 mb-2 block">
                 Mínimo de productos para activar descuento
               </label>
               <input
+                id="discount-min-items"
                 type="number"
                 min="1"
                 step="1"
@@ -654,15 +689,16 @@ export function SettingsSection() {
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-white/60 mb-2 block">
+              <label htmlFor="discount-percentage" className="text-xs font-medium text-white/60 mb-2 block">
                 Porcentaje de descuento (%)
               </label>
               <div className="flex items-center gap-2">
                 <input
+                  id="discount-percentage"
                   type="number"
                   min="0"
                   max="100"
-                  step="1"
+                  step="0.01"
                   value={discountPercentage}
                   onChange={e => setDiscountPercentage(e.target.value)}
                   placeholder="10"
@@ -708,33 +744,65 @@ export function SettingsSection() {
           </div>
         </div>
 
-        <div className="admin-card lg:col-span-2">
+          <section className="admin-card space-y-3">
+            <h3 className="flex items-center gap-2 font-semibold text-sm text-white">
+              <Tag className="h-4 w-4 text-amber-400" aria-hidden="true" /> Descuento por pagar con Binance Pay
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Se aplica a compras y renovaciones elegibles. Si coincide con el descuento por cantidad, se aplica el mayor. Introduce 0 para desactivar el descuento de este método.
+            </p>
+            <label className="block space-y-1 text-sm">
+              <span>Descuento Binance Pay (%)</span>
+              <input className="inl" inputMode="decimal" value={binanceDiscount}
+                onChange={(event) => setBinanceDiscount(event.target.value)} />
+            </label>
+            <button type="button" className="admin-btn" disabled={savingBinanceDiscount} onClick={() => void handleSaveBinanceDiscount()}>
+              {savingBinanceDiscount ? 'Guardando…' : 'Guardar descuento de Binance Pay'}
+            </button>
+          </section>
+          <div className="admin-card">
+            <Link to="/admin-access/promo-codes" className="text-sm font-semibold text-primary hover:underline">
+              Administrar códigos promocionales y crédito acumulado
+            </Link>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="messages" className="grid gap-4 lg:grid-cols-2">
+          <AdminMessageTemplates />
+        <div className="admin-card">
           <div className="flex items-start gap-3 mb-4">
-            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#a78bfa] shrink-0">
-              <ScrollText className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-[#22c55e] shrink-0">
+              <MessageCircle className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-display font-semibold text-sm text-white">Términos y Condiciones</h3>
+              <h3 className="font-display font-semibold text-sm text-white">WhatsApp Admin</h3>
               <p className="text-xs text-white/50 leading-relaxed mt-1">
-                Este texto se mostrará al registrarse y en el catálogo de servicios.
+                Se usa en todos los botones de WhatsApp: soporte, comprobantes y activación de reseller.
               </p>
             </div>
           </div>
+
           <div className="space-y-3">
-            <textarea
-              value={terms}
-              onChange={e => setTerms(e.target.value)}
-              placeholder="Escribe aquí los términos y condiciones del servicio..."
-              rows={10}
-              className="w-full bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors resize-none"
-            />
+            <div>
+              <label className="text-xs font-medium text-white/60 mb-2 block">Número</label>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-white/60 w-6">+</span>
+                <input
+                  type="tel"
+                  placeholder="58XXXXXXXXXX"
+                  value={whatsapp}
+                  onChange={e => setWhatsApp(e.target.value)}
+                  className="flex-1 bg-[#080810] border border-[rgba(255,255,255,0.1)] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#1a6fff] transition-colors"
+                />
+              </div>
+            </div>
             <button
               type="button"
-              onClick={handleSaveTerms}
-              disabled={savingTerms}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-gradient-to-r from-[#1a6fff] to-[#6d8bff] text-white text-sm font-semibold shadow-lg shadow-[#1a6fff]/20 hover:from-[#1e76ff] hover:to-[#8ba6ff] transition-colors disabled:opacity-50"
+              onClick={handleSaveWhatsapp}
+              disabled={savingWhatsapp}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
-              {savingTerms ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              {savingWhatsapp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               Guardar
             </button>
           </div>
@@ -856,7 +924,10 @@ export function SettingsSection() {
           </div>
         </div>
 
-      </div>
+        </TabsContent>
+
+        <TabsContent value="security"><TwoFactorSection /></TabsContent>
+      </Tabs>
     </div>
   );
 }
