@@ -1389,6 +1389,7 @@ export type Database = {
           code: string
           created_at: string
           created_by: string | null
+          deleted_at: string | null
           id: string
           is_active: boolean
           max_uses: number
@@ -1402,6 +1403,7 @@ export type Database = {
           code: string
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
           id?: string
           is_active?: boolean
           max_uses: number
@@ -1414,6 +1416,7 @@ export type Database = {
           code?: string
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
           id?: string
           is_active?: boolean
           max_uses?: number
@@ -2688,6 +2691,7 @@ export type Database = {
           available: number
         }[]
       }
+      admin_delete_promo_code: { Args: { p_id: string }; Returns: undefined }
       admin_pending_automatic_deliveries: {
         Args: Record<PropertyKey, never>
         Returns: {

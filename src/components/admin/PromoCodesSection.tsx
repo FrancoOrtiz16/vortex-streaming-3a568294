@@ -4,16 +4,19 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import type { PromoCode } from '@/lib/promoCodes';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
 import { MetricTile } from './MetricTile';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
-
-/**
- * Las tablas `promo_codes`/`promo_code_redemptions` son nuevas y todavía no
- * están en los tipos generados de Supabase (requieren correr
- * supabase/promo_codes_setup.sql en el proyecto real primero) — de ahí los
- * casts `as any`, igual que el resto del código ya trata a `app_settings`.
- */
 
 const emptyCode: Partial<PromoCode> = {
   code: '',
@@ -27,7 +30,9 @@ type EmailStatus = 'idle' | 'searching' | 'found' | 'not_found' | 'invalid';
 export function PromoCodesSection() {
   const { user } = useAuth();
   const [codes, setCodes] = useState<PromoCode[]>([]);
-  const deletingIdsRef = useRef<Set<string>>(new Set());
+  const [codeToDelete, setCodeToDelete] = useState<PromoCode | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const fetchDataVersion = useRef(0);
   const [ownerNames, setOwnerNames] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<Partial<PromoCode> | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
@@ -49,17 +54,25 @@ export function PromoCodesSection() {
   const searchTimeoutRef = useRef<number | null>(null);
 
   const fetchData = async () => {
-    const { data, error } = await (supabase.from('promo_codes' as any) as any)
+    const version = ++fetchDataVersion.current;
+    let { data, error } = await supabase.from('promo_codes')
       .select('*')
+      .is('deleted_at', null)
       .order('created_at', { ascending: false });
 
+    // Lovable puede publicar el frontend antes de que se ejecute el SQL.
+    if (error?.code === '42703') {
+      ({ data, error } = await supabase.from('promo_codes').select('*').order('created_at', { ascending: false }));
+    }
+
+    if (version !== fetchDataVersion.current) return;
     if (error) {
       toast.error('Error cargando códigos promocionales');
       setCodes([]);
       return;
     }
 
-    const rows = (data as PromoCode[]) || [];
+    const rows = data ?? [];
     setCodes(rows);
 
     const ownerIds = Array.from(new Set(rows.map((r) => r.owner_user_id).filter(Boolean)));
@@ -68,6 +81,7 @@ export function PromoCodesSection() {
         .from('profiles')
         .select('user_id, display_name, email')
         .in('user_id', ownerIds);
+      if (version !== fetchDataVersion.current) return;
       const map: Record<string, string> = {};
       (profs || []).forEach((p: { user_id: string; display_name: string | null; email: string | null }) => {
         map[p.user_id] = p.display_name || p.email || p.user_id;
@@ -200,7 +214,7 @@ export function PromoCodesSection() {
           is_active: editing.is_active ?? true,
           created_by: user?.id ?? null,
         };
-        const { error } = await (supabase.from('promo_codes' as any) as any).insert(payload);
+        const { error } = await supabase.from('promo_codes').insert(payload);
         if (error) throw error;
         toast.success('Código creado');
       } else {
@@ -209,7 +223,13 @@ export function PromoCodesSection() {
           max_uses: editing.max_uses,
           is_active: editing.is_active ?? true,
         };
-        const { error } = await (supabase.from('promo_codes' as any) as any).update(payload).eq('id', editing.id);
+        const { data, error } = await supabase.from('promo_codes').update(payload).eq('id', editing.id).select('id').maybeSingle();
+        if (error?.code === '55000' || (!error && !data)) {
+          toast.error('Este código promocional ya fue eliminado');
+          handleCancel();
+          void fetchData();
+          return;
+        }
         if (error) throw error;
 
         // Solo se llama si el admin tocó el campo "Usos ya utilizados": el
@@ -218,7 +238,7 @@ export function PromoCodesSection() {
         // viejo por guardar otro campo (ej. reward_percentage) podía
         // revertir un canje legítimo hecho mientras el drawer seguía abierto.
         if (usesCountTouched) {
-          const { error: usesError } = await (supabase.rpc as any)('admin_set_promo_uses', {
+          const { error: usesError } = await supabase.rpc('admin_set_promo_uses', {
             p_promo_code_id: editing.id,
             p_uses_count: editing.uses_count ?? 0,
             p_sync_redemptions: true,
@@ -236,20 +256,29 @@ export function PromoCodesSection() {
     }
   };
 
-  const handleDelete = async (row: PromoCode) => {
-    if (deletingIdsRef.current.has(row.id)) return;
-    if (!window.confirm(`¿Eliminar el código "${row.code}"?`)) return;
-    deletingIdsRef.current.add(row.id);
+  const handleDelete = async () => {
+    if (!codeToDelete || deleting) return;
+    const { id } = codeToDelete;
+    setDeleting(true);
     try {
-      const { error } = await (supabase.from('promo_codes' as any) as any).delete().eq('id', row.id);
-      if (error) {
-        toast.error('No se pudo eliminar');
-        return;
-      }
+      const { error } = await supabase.rpc('admin_delete_promo_code', { p_id: id });
+      if (error) throw error;
+
+      setCodes((current) => current.filter((row) => row.id !== id));
+      setCodeToDelete(null);
       toast.success('Código eliminado');
-      await fetchData();
+      void fetchData();
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
+      if (code === '42501') {
+        toast.error('Solo un administrador puede eliminar códigos promocionales');
+      } else if (code === 'PGRST202') {
+        toast.error('Aplica la migración de eliminación de códigos en Supabase para habilitar esta opción');
+      } else {
+        toast.error('No se pudo eliminar el código. Intenta de nuevo.');
+      }
     } finally {
-      deletingIdsRef.current.delete(row.id);
+      setDeleting(false);
     }
   };
 
@@ -315,7 +344,7 @@ export function PromoCodesSection() {
 
       <div className="kpis">
         <MetricTile label="Códigos activos" value={activeCodes} color="var(--admin-green)" />
-        <MetricTile label="Canjes totales" value={totalUses} />
+        <MetricTile label="Canjes de códigos listados" value={totalUses} />
       </div>
 
       <div className="rounded-xl border border-border bg-secondary/30 p-4 mb-6 flex flex-col sm:flex-row sm:items-end gap-3">
@@ -570,7 +599,7 @@ export function PromoCodesSection() {
                       <button type="button" onClick={() => handleEditRow(row)} className="icon-btn" title="Editar código">
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
-                      <button type="button" onClick={() => handleDelete(row)} className="icon-btn danger" title="Eliminar código">
+                      <button type="button" onClick={() => setCodeToDelete(row)} className="icon-btn danger" title="Eliminar código" aria-label={`Eliminar ${row.code}`}>
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -581,6 +610,23 @@ export function PromoCodesSection() {
           </tbody>
         </table>
       </div>
+
+      <AlertDialog open={codeToDelete !== null} onOpenChange={(open) => { if (!open && !deleting) setCodeToDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar el código {codeToDelete?.code}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              El código dejará de estar disponible para nuevas compras. Los canjes y descuentos ya aplicados se conservarán.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Volver</AlertDialogCancel>
+            <Button type="button" variant="destructive" disabled={deleting} onClick={handleDelete}>
+              {deleting ? 'Eliminando…' : 'Eliminar código'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
