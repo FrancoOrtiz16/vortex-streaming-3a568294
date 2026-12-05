@@ -16,6 +16,7 @@ import { isApprovedSalesStatus } from '@/hooks/sales/useSalesData';
 import { getPeriodRange } from '@/hooks/sales/useMonthlyMetrics';
 import { DAYS, getCurrentWeekRange, getWeekDayLabel } from '@/hooks/sales/useWeeklyTrend';
 import { RecentSubscriptionsTable } from './sales/RecentSubscriptionsTable';
+import { RecentPayIdDeliveries } from './sales/RecentPayIdDeliveries';
 import { useBusinessSummary } from '@/hooks/sales/useBusinessSummary';
 import type { SalesSubscription } from '@/hooks/sales/useSalesData';
 
@@ -213,8 +214,8 @@ export function SalesSection() {
             </span>
           </p>
         </div>
-        <div className="flex w-full gap-2 sm:w-auto">
-          <div className="relative flex-1 sm:flex-none">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <div className="relative min-w-[8rem] flex-1 sm:flex-none">
             <select
               value={monthlyMetrics.selectedMonth}
               onChange={(e) => monthlyMetrics.setSelectedMonth(e.target.value)}
@@ -236,6 +237,7 @@ export function SalesSection() {
             {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Excel
           </button>
+          <RecentPayIdDeliveries />
         </div>
       </div>
 

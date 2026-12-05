@@ -3,22 +3,14 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
 
-type TransferDelivery = Database['public']['Functions']['admin_recent_binance_transfer_deliveries']['Returns'][number];
-
 type PendingPayment = Database['public']['Functions']['admin_pending_automatic_deliveries']['Returns'][number];
 
 export function PendingAutomaticDeliveries() {
   const [payments, setPayments] = useState<PendingPayment[]>([]);
-  const [completed, setCompleted] = useState<TransferDelivery[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const refresh = useCallback(async () => {
-    const [pending, recent] = await Promise.all([
-      supabase.rpc('admin_pending_automatic_deliveries'),
-      supabase.rpc('admin_recent_binance_transfer_deliveries'),
-    ]);
-    if (!pending.error) setPayments(pending.data);
-    if (!recent.error) setCompleted(recent.data);
-
+    const { data, error } = await supabase.rpc('admin_pending_automatic_deliveries');
+    if (!error) setPayments(data);
   }, []);
 
   useEffect(() => {
@@ -41,11 +33,11 @@ export function PendingAutomaticDeliveries() {
     }
   }
 
-  if (payments.length === 0 && completed.length === 0) return null;
+  if (payments.length === 0) return null;
 
   return (
     <section className="admin-table-card mb-6">
-      {payments.length > 0 && <div className="card-header font-semibold">Pagos pendientes de atención</div>}
+      <div className="card-header font-semibold">Pagos pendientes de atención</div>
       <ul className="divide-y divide-border">
         {payments.map((payment) => (
           <li key={payment.payment_id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
@@ -62,19 +54,6 @@ export function PendingAutomaticDeliveries() {
           </li>
         ))}
       </ul>
-      {completed.length > 0 && (
-        <>
-          <div className="card-header font-semibold">Entregas recientes por Pay ID</div>
-          <ul className="divide-y divide-border">
-            {completed.map((payment) => (
-              <li key={payment.payment_id} className="p-3 text-sm">
-                {payment.is_renewal ? 'Renovación completada' : 'Entrega completada'} · {payment.amount} {payment.currency}
-                <p className="text-xs text-muted-foreground">{new Date(payment.paid_at).toLocaleString('es-VE')}</p>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
     </section>
   );
 }

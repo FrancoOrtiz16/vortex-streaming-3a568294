@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
 
 interface AdminDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: ReactNode;
+  trigger?: ReactNode;
   context?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
@@ -15,9 +16,10 @@ interface AdminDrawerProps {
  * Slide-over panel used instead of a centered modal for record edition —
  * the list behind it stays visible, so context isn't lost mid-edit.
  */
-export function AdminDrawer({ open, onOpenChange, title, context, footer, children }: AdminDrawerProps) {
+export function AdminDrawer({ open, onOpenChange, title, trigger, context, footer, children }: AdminDrawerProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
+      {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
       <SheetContent
         side="right"
         className="admin-drawer !w-[480px] !max-w-full p-0 gap-0 border-0 shadow-none sm:!max-w-[480px]"
