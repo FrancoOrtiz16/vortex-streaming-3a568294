@@ -3,9 +3,15 @@ ALTER TABLE public.combo_subscription_items ADD COLUMN status text DEFAULT 'acti
 ALTER TABLE public.provider_profiles ADD COLUMN subscription_id uuid;
 ALTER TABLE public.provider_costs ADD COLUMN provider_id uuid, ADD COLUMN created_at timestamptz DEFAULT now(),
   ADD COLUMN purchase_amount numeric, ADD COLUMN purchase_currency text, ADD COLUMN purchase_usd_rate numeric, ADD COLUMN purchase_provider text;
+ALTER TABLE public.provider_costs ADD COLUMN sale_price_per_profile numeric, ADD COLUMN notes text,
+  ADD FOREIGN KEY (linked_subscription_id) REFERENCES public.subscriptions(id) ON DELETE SET NULL;
 ALTER TABLE public.payment_history ADD COLUMN user_id uuid, ADD COLUMN gaming_order_id uuid, ADD COLUMN amount numeric,
   ADD COLUMN notes text, ADD COLUMN is_renewal boolean DEFAULT false;
 CREATE TABLE public.provider_accounts (id uuid PRIMARY KEY, service_name text, is_active boolean DEFAULT true);
+CREATE TABLE public.providers (
+  id uuid PRIMARY KEY, service_id uuid, is_active boolean, cost_per_account numeric, profiles_per_account integer,
+  created_at timestamptz DEFAULT now()
+);
 CREATE FUNCTION private.stock_accounts_by_access(text, text) RETURNS uuid[] LANGUAGE sql AS $$ SELECT ARRAY[]::uuid[] $$;
 CREATE FUNCTION public.archive_deleted_row() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN OLD; END $$;
 
