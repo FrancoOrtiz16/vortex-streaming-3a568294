@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { formatUTCDate, formatUTCDateLong, getDaysUntilExpiry } from '@/lib/trafficLightUtils';
 import { getServiceStyles } from '@/lib/serviceStyles';
 import { fetchAdminMessage, type AdminMessageType } from '@/lib/adminMessageTemplates';
+import { formatAccessDetails, getComboChangeMessageValues, getEditedComboAccesses, getLatestSavedComboAccesses, type ComboAccess } from '@/lib/comboCredentialChanges';
 import { fetchCredentialTerms } from '@/lib/serviceTerms';
 import ServiceLogo from '@/components/shop/ServiceLogo';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
@@ -26,33 +27,10 @@ interface EditSubscriptionModalProps {
   onSuccess: () => void;
 }
 
-type ComboItemForm = {
-  id: string;
+type ComboItemForm = ComboAccess & {
   service_id?: string | null;
-  service_name: string;
-  credential_email: string;
-  credential_password: string;
-  profile_name: string;
-  profile_pin: string;
   status: string;
 };
-
-/** Ítems del combo cuyo correo, contraseña, perfil o PIN difieren de cómo estaban al abrir el formulario. */
-function getChangedComboItemIds(current: ComboItemForm[], original: ComboItemForm[]): string[] {
-  const originalById = new Map(original.map((item) => [item.id, item]));
-  return current
-    .filter((item) => {
-      const before = originalById.get(item.id);
-      if (!before) return false;
-      return (
-        item.credential_email.trim() !== before.credential_email.trim() ||
-        item.credential_password.trim() !== before.credential_password.trim() ||
-        item.profile_name.trim() !== before.profile_name.trim() ||
-        item.profile_pin.trim() !== before.profile_pin.trim()
-      );
-    })
-    .map((item) => item.id);
-}
 
 // Estados de una suscripción: los tres primeros son los de todos los días y se
 // muestran siempre; el resto aparece con "Más estados".
@@ -107,9 +85,8 @@ export function EditSubscriptionModal({
   // incluso para combos).
   const [comboLoading, setComboLoading] = useState(false);
   const [comboItems, setComboItems] = useState<ComboItemForm[]>([]);
-  // Cómo estaban los ítems del combo al abrir el formulario, para saber
-  // cuáles cambió el admin (ver getChangedComboItemIds).
   const [originalComboItems, setOriginalComboItems] = useState<ComboItemForm[]>([]);
+  const [editedComboAccessIds, setEditedComboAccessIds] = useState<ReadonlySet<string>>(new Set());
   // Último cambio de credenciales registrado por ítem (columna
   // combo_subscription_items.credentials_changed_at). Sirve para que el
   // aviso de "Cambio de credenciales" incluya solo el servicio que cambió
@@ -176,6 +153,7 @@ export function EditSubscriptionModal({
       setIsCombo(false);
       setComboItems([]);
       setOriginalComboItems([]);
+      setEditedComboAccessIds(new Set());
       setComboChangedAtById({});
       setForm({
         credential_email: subscription.requested_email?.trim() || '',
@@ -416,19 +394,15 @@ export function EditSubscriptionModal({
             setComboItems(loadedItems);
             setOriginalComboItems(loadedItems);
 
-            // Select aparte y tolerante: si la columna todavía no existe en
-            // la base (migración 20261004010000 sin correr), el resto del
-            // formulario sigue funcionando y el aviso cae al comportamiento
-            // anterior (todos los servicios del combo).
             const { data: changedRows, error: changedError } = await supabase
               .from('combo_subscription_items')
-              .select('id, credentials_changed_at' as 'id')
+              .select('id, credentials_changed_at')
               .eq('subscription_id', subscription.id);
             if (changedError) {
               console.warn('[EditSubscriptionModal] credentials_changed_at no disponible:', changedError.message);
             } else {
               const changedAtById: Record<string, string | null> = {};
-              ((changedRows || []) as unknown as Array<{ id: string; credentials_changed_at: string | null }>).forEach((row) => {
+              (changedRows ?? []).forEach((row) => {
                 changedAtById[row.id] = row.credentials_changed_at;
               });
               setComboChangedAtById(changedAtById);
@@ -527,6 +501,7 @@ export function EditSubscriptionModal({
       setIsCombo(false);
       setComboItems([]);
       setOriginalComboItems([]);
+      setEditedComboAccessIds(new Set());
       setComboChangedAtById({});
       setProviderAccountsPool([]);
       setProviderCatalog([]);
@@ -566,7 +541,7 @@ export function EditSubscriptionModal({
         // eligió un estado puntual distinto para alguno en el mismo
         // guardado, ese valor explícito sea el que quede al final.
         const cancellingCombo = form.status === 'cancelled' || form.status === 'expired';
-        const changedComboItemIds = getChangedComboItemIds(comboItems, originalComboItems);
+        const changedComboItemIds = getEditedComboAccesses(comboItems, originalComboItems, editedComboAccessIds).map((item) => item.id);
 
         for (const item of comboItems) {
           // Cancelar/expirar el combo entero manda sobre el status puntual
@@ -599,7 +574,7 @@ export function EditSubscriptionModal({
         if (changedComboItemIds.length > 0) {
           const { error: changedAtError } = await supabase
             .from('combo_subscription_items')
-            .update({ credentials_changed_at: new Date().toISOString() } as never)
+            .update({ credentials_changed_at: new Date().toISOString() })
             .in('id', changedComboItemIds);
           if (changedAtError) {
             console.warn('[EditSubscriptionModal] No se pudo registrar credentials_changed_at:', changedAtError.message);
@@ -732,21 +707,21 @@ export function EditSubscriptionModal({
     return normalizePhone(chosen) || null;
   };
 
-  const messageValues = (items: ComboItemForm[] = isCombo ? comboItems : []) => {
+  const messageContext = () => ({
+    cliente: clientDisplayName || subscription.profile_display_name || subscription.client_label || 'Cliente',
+    servicio: subscription.service_name || 'tu servicio',
+    fecha: formatExpiryDateLong(subscription.next_renewal),
+    duracion: getDurationLabel(durationDays) || '—',
+  });
+
+  const messageValues = () => {
+    const items = isCombo ? comboItems : [];
     const correo = form.credential_email || '—';
     const contrasena = form.credential_password || '—';
     const perfil = form.profile_name || '—';
     const pin = form.profile_pin || '—';
-    const details = (email: string, password: string, profile: string, profilePin: string) =>
-      `📧 Correo: ${email}
-🔑 Contraseña: ${password}
-👤 Perfil: ${profile}
-🔢 PIN: ${profilePin}`;
     return {
-      cliente: clientDisplayName || subscription.profile_display_name || subscription.client_label || 'Cliente',
-      servicio: subscription.service_name || 'tu servicio',
-      fecha: formatExpiryDateLong(subscription.next_renewal),
-      duracion: getDurationLabel(durationDays) || '—',
+      ...messageContext(),
       correo: items.length ? items.map((item) => `${item.service_name}: ${item.credential_email || 'Pendiente'}`).join('\n') : correo,
       contrasena, perfil, pin,
       cuentas: items.length
@@ -754,11 +729,11 @@ export function EditSubscriptionModal({
         : `📧 Correo: ${correo}`,
       detalle_acceso: items.length
         ? items.map((item) => `▶️ ${item.service_name}
-${details(
+${formatAccessDetails(
             item.credential_email || 'Pendiente', item.credential_password || 'Pendiente',
             item.profile_name || 'Pendiente', item.profile_pin || 'Pendiente',
           )}`).join('\n\n')
-        : details(correo, contrasena, perfil, pin),
+        : formatAccessDetails(correo, contrasena, perfil, pin),
     };
   };
 
@@ -783,15 +758,17 @@ ${details(
   };
 
   const handleCredentialChangeNotification = async () => {
-    if (!subscription?.id) return;
+    if (!subscription?.id || comboLoading || saving) return;
     try {
       if (isCombo && comboItems.length > 0) {
-        const editedIds = new Set(getChangedComboItemIds(comboItems, originalComboItems));
-        const latestChangedAt = Object.values(comboChangedAtById)
-          .filter((value): value is string => Boolean(value)).sort().pop();
-        const edited = comboItems.filter((item) => editedIds.has(item.id));
-        const latest = latestChangedAt ? comboItems.filter((item) => comboChangedAtById[item.id] === latestChangedAt) : [];
-        await sendAdminMessage('credential_change', messageValues(edited.length ? edited : latest.length ? latest : comboItems));
+        const changed = editedComboAccessIds.size > 0
+          ? getEditedComboAccesses(comboItems, originalComboItems, editedComboAccessIds)
+          : getLatestSavedComboAccesses(originalComboItems, comboChangedAtById);
+        if (changed.length === 0) {
+          toast.error('No hay cambios de acceso identificados en este combo.');
+          return;
+        }
+        await sendAdminMessage('credential_change', { ...messageContext(), ...getComboChangeMessageValues(changed) });
         return;
       }
 
@@ -1315,6 +1292,10 @@ ${details(
             const savedItem = originalComboItems.find((original) => original.id === item.id);
             const updateItem = (patch: Partial<typeof item>) =>
               setComboItems(prev => prev.map((ci, i) => (i === idx ? { ...ci, ...patch } : ci)));
+            const updateAccess = (patch: Partial<ComboAccess>) => {
+              setEditedComboAccessIds((prev) => prev.has(item.id) ? prev : new Set(prev).add(item.id));
+              updateItem(patch);
+            };
             return (
             <DrawerSection icon={Layers} title="Acceso por servicio" aside={`${comboItems.length} servicios`}>
               <div className="full -mt-1 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -1342,13 +1323,13 @@ ${details(
                 </div>
               )}
               {renderProviderAccountPicker(item.service_name, (email, password) => {
-                updateItem({ credential_email: email, credential_password: password });
+                updateAccess({ credential_email: email, credential_password: password });
               })}
               <DrawerField full label={<>Email de acceso {itemRequiresClientEmail && subscription?.requested_email && item.credential_email.trim() === subscription.requested_email.trim() && clientTag}</>}>
-                {emailInput(item.credential_email, (v) => updateItem({ credential_email: v }))}
+                {emailInput(item.credential_email, (v) => updateAccess({ credential_email: v }))}
               </DrawerField>
               <DrawerField full label={<>Contraseña {itemRequiresClientPassword && requestedPasswordDecrypted && item.credential_password === requestedPasswordDecrypted && clientTag}</>}>
-                {passwordInput(item.credential_password, (v) => updateItem({ credential_password: v }))}
+                {passwordInput(item.credential_password, (v) => updateAccess({ credential_password: v }))}
               </DrawerField>
               {canReplaceAccess && savedItem?.credential_email.trim() && !ENDED_STATUSES.includes(savedItem.status)
                 && !((itemRequiresClientEmail || itemRequiresClientPassword) && isRequestedAccess(savedItem.credential_email)) && (
@@ -1356,10 +1337,10 @@ ${details(
                   service={item.service_name} currentEmail={savedItem.credential_email} disabled={saving} onReplaced={onSuccess} />
               )}
               <DrawerField label="Nombre del perfil">
-                <input className={inputClass} placeholder="Perfil 1" value={item.profile_name} onChange={e => updateItem({ profile_name: e.target.value })} />
+                <input className={inputClass} placeholder="Perfil 1" value={item.profile_name} onChange={e => updateAccess({ profile_name: e.target.value })} />
               </DrawerField>
               <DrawerField label="PIN">
-                <input className={inputClass} placeholder="1234" value={item.profile_pin} onChange={e => updateItem({ profile_pin: e.target.value })} />
+                <input className={inputClass} placeholder="1234" value={item.profile_pin} onChange={e => updateAccess({ profile_pin: e.target.value })} />
               </DrawerField>
               <DrawerField full label="Estado de este servicio">
                 <select className={inputClass} value={item.status} onChange={e => updateItem({ status: e.target.value })}>
@@ -1413,7 +1394,7 @@ ${details(
         <div className="full grid gap-2 sm:grid-cols-[repeat(3,minmax(0,1fr))]">
           {[
             { onClick: handleSendCredentials, emoji: '📦', title: 'Credenciales', hint: 'Enviar acceso' },
-            { onClick: handleCredentialChangeNotification, emoji: '🔐', title: 'Cambio de clave', hint: 'Avisar cambio' },
+            { onClick: handleCredentialChangeNotification, emoji: '🔐', title: 'Cambio de acceso', hint: 'Avisar cambio' },
             { onClick: handleNotifyRenewal, emoji: '♻️', title: 'Renovación', hint: 'Confirmar' },
           ].map((action) => (
             <button
