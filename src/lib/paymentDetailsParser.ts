@@ -3,6 +3,17 @@ export interface PaymentDetail {
   value: string;
 }
 
+/** Only explicit HTTPS payment links may become checkout navigation. */
+export function getPaymentDetailLink(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Parsea `account_info` (texto libre, una línea o dato por coma/salto de
  * línea) y separa los datos conocidos (cédula, teléfono, banco, etc.) en
@@ -11,7 +22,7 @@ export interface PaymentDetail {
  */
 export function parsePaymentDetails(accountInfo: string): PaymentDetail[] {
   const rawFields = accountInfo
-    .split(/\n|,/) // soporta líneas y comas como separadores
+    .split(accountInfo.includes('\n') ? /\n/ : /,/) // conserva comas dentro de direcciones multilínea
     .map((field) => field.trim())
     .filter(Boolean);
 
@@ -33,6 +44,13 @@ export function parsePaymentDetails(accountInfo: string): PaymentDetail[] {
     const labelCandidate = keyRaw.trim();
     const valueCandidate = rest.length > 0 ? rest.join(':').trim() : normalizedField;
     const lower = normalizedField.toLowerCase();
+
+    // Labels that contain "bank" or "account" but are not the bank name
+    // or account number must remain separate, including both addresses.
+    if (rest.length > 0 && /^(direcci[oó]n\b|address\b|tipo de cuenta$|account type$|moneda\b|currency$|routing\b)/i.test(labelCandidate)) {
+      generic.push({ label: labelCandidate, value: valueCandidate });
+      return;
+    }
 
     const trySet = (key: string, label: string, value: string) => {
       if (!normalized[key]) {

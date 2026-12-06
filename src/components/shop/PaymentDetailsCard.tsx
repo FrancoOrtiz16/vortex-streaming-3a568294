@@ -1,7 +1,8 @@
-import { Copy, CheckCircle2 } from 'lucide-react';
+import { Copy, CheckCircle2, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { parsePaymentDetails } from '@/lib/paymentDetailsParser';
+import { getPaymentDetailLink, parsePaymentDetails } from '@/lib/paymentDetailsParser';
+import { Button } from '@/components/ui/button';
 
 interface PaymentDetailsCardProps {
   methodName: string;
@@ -61,6 +62,15 @@ const PaymentDetailsCard = ({
           </button>
         )}
       </div>
+
+      {details.filter((detail) => getPaymentDetailLink(detail.value)).map((detail) => (
+        <Button key={`link-${detail.value}`} asChild className="w-full">
+          <a href={getPaymentDetailLink(detail.value) ?? undefined} target="_blank" rel="noopener noreferrer">
+            <ExternalLink className="h-4 w-4" />
+            {methodType.toLowerCase() === 'airtm' ? 'Pagar en Airtm' : 'Abrir enlace de pago'}
+          </a>
+        </Button>
+      ))}
 
       {/* Detalles estructurados */}
       <div className="space-y-1.5">
