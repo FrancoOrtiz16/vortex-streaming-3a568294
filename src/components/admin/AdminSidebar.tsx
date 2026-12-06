@@ -14,7 +14,8 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 
-type PendingCountKey = Exclude<keyof AdminPendingCounts, 'loading'>;
+type PendingCountKey = Exclude<keyof AdminPendingCounts, 'loading'> | 'supportOrders' | 'supportReceipts' | 'supportGaming';
+export type PanelBadges = Partial<Record<PendingCountKey, number>>;
 
 export interface SidebarNavItem {
   title: string;
@@ -90,7 +91,7 @@ interface AdminSidebarProps {
   onSignOut: () => void;
   sections: typeof sidebarSections;
   role: 'admin' | 'support';
-  pendingCounts: AdminPendingCounts;
+  pendingCounts: PanelBadges;
 }
 
 import './admin.css';
@@ -152,7 +153,7 @@ export function AdminSidebar({ onSignOut, sections, role, pendingCounts }: Admin
               {!collapsed && <div className="group-label">{section.label}</div>}
               <SidebarMenu className="space-y-1 px-1">
                 {section.items.map((item) => {
-                  const badgeCount = item.badgeKey ? pendingCounts[item.badgeKey] : 0;
+                  const badgeCount = item.badgeKey ? pendingCounts[item.badgeKey] ?? 0 : 0;
                   const badgeClass = `nav-item-badge${item.badgeRequiresAction ? ' rq' : ''}${collapsed ? ' rail' : ''}`;
                   return (
                     <SidebarMenuItem key={item.title}>
@@ -160,6 +161,7 @@ export function AdminSidebar({ onSignOut, sections, role, pendingCounts }: Admin
                         <NavLink
                           to={item.url}
                           aria-label={item.title}
+                          aria-description={badgeCount > 0 ? badgeCount + ' pendientes' : undefined}
                           end
                           className="nav-item"
                           activeClassName="active"
@@ -171,7 +173,7 @@ export function AdminSidebar({ onSignOut, sections, role, pendingCounts }: Admin
                         >
                           <item.icon className="w-4 h-4 shrink-0" />
                           {!collapsed && <span className="flex-1 min-w-0 truncate">{item.title}</span>}
-                          {badgeCount > 0 && <span className={badgeClass}>{badgeCount}</span>}
+                          {badgeCount > 0 && <span className={badgeClass} aria-hidden="true">{badgeCount > 99 ? '99+' : badgeCount}</span>}
                         </NavLink>
                       </SidebarMenuButton>
                     </SidebarMenuItem>

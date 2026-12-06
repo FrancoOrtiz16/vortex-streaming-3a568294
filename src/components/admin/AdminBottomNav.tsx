@@ -1,8 +1,7 @@
 import { Home, BarChart3, CalendarClock, Gamepad2, Menu } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useSidebar } from '@/components/ui/sidebar';
-import type { AdminPendingCounts } from '@/hooks/admin/useAdminPendingCounts';
-import type { SidebarNavItem } from '@/components/admin/AdminSidebar';
+import type { PanelBadges, SidebarNavItem } from '@/components/admin/AdminSidebar';
 
 // Lo que más se usa en el día a día; el resto está en "Más" (el menú
 // lateral completo). Antes "Pagos" llevaba a la configuración de métodos de
@@ -17,19 +16,19 @@ export const adminBottomDestinations: SidebarNavItem[] = [
 
 export function AdminBottomNav({ destinations, pendingCounts }: {
   destinations: SidebarNavItem[];
-  pendingCounts: AdminPendingCounts;
+  pendingCounts: PanelBadges;
 }) {
   const { setOpenMobile } = useSidebar();
 
   return (
     <nav className="admin-bottom-nav" aria-label="Navegación rápida del panel">
       {destinations.map((item) => {
-        const badgeCount = item.badgeKey ? pendingCounts[item.badgeKey] : 0;
+        const badgeCount = item.badgeKey ? pendingCounts[item.badgeKey] ?? 0 : 0;
         return (
-          <NavLink key={item.url} to={item.url} activeClassName="active" end>
+          <NavLink key={item.url} to={item.url} activeClassName="active" end aria-description={badgeCount > 0 ? badgeCount + ' pendientes' : undefined}>
             <item.icon className="w-[18px] h-[18px]" />
             <span>{item.title}</span>
-            {badgeCount > 0 && <span className="bn-badge">{badgeCount}</span>}
+            {badgeCount > 0 && <span className="bn-badge" aria-hidden="true">{badgeCount > 99 ? '99+' : badgeCount}</span>}
           </NavLink>
         );
       })}

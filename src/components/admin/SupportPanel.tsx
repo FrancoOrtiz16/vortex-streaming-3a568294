@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, Eye, EyeOff, KeyRound, ReceiptText, RefreshCw, Search } from 'lucide-react';
 import { AdminDrawer, DrawerField, DrawerSection } from '@/components/admin/AdminDrawer';
 import { ReceiptPreviewModal } from '@/components/admin/ReceiptPreviewModal';
-import { resolveReceiptPublicUrl } from '@/components/admin/receiptPreviewUtils';
+import { SupportReceiptThumbnail, useSupportReceipt, type SupportReceipt } from './SupportReceiptThumbnail';
+import { SupportOverview } from './SupportOverview';
+import type { SupportWorkspace } from '@/hooks/admin/useSupportWorkspace';
 import { supportPages, type SupportSection } from '@/components/admin/supportNavigation';
 import { supabase } from '@/integrations/supabase/client';
 import type { Database, Json } from '@/integrations/supabase/types';
@@ -24,14 +26,36 @@ const statusLabels: Record<string, string> = {
   customer_active: 'Cuenta activa', customer_inactive: 'Cuenta inactiva',
 };
 const statusTones: Record<string, string> = {
-  pending: 'warning', pending_approval: 'warning', renewal_requested: 'warning', esperando_reposicion: 'warning',
+  pending: 'warning', pending_approval: 'warning', renewal_requested: 'warning', esperando_reposicion: 'danger',
   approved: 'success', active: 'success', confirmed: 'success', completed: 'success', delivered: 'success',
-  processing_credentials: 'info', procesando_credenciales: 'info', processing: 'info',
+  processing_credentials: 'warning', procesando_credenciales: 'warning', processing: 'info',
   expired: 'danger', cancelled: 'danger', rejected: 'danger', customer_active: 'success', customer_inactive: 'danger',
 };
 const dateFormat = new Intl.DateTimeFormat('es-VE', { dateStyle: 'medium', timeZone: 'America/Caracas' });
 const amountFormat = new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const subscriptionFilters = ['', 'procesando_credenciales', 'esperando_reposicion', 'pending_approval', 'active', 'expired'];
+const subscriptionTabs = {
+  all: 'Todas',
+  pending_approval: 'Por aprobar',
+  procesando_credenciales: 'Por entregar credenciales',
+  esperando_reposicion: 'En reposición',
+  active: 'Activas',
+  expired: 'Vencidas',
+} as const;
+type SubscriptionTab = keyof typeof subscriptionTabs;
+type QueueSection = Exclude<SupportSection, 'overview'>;
+interface SubscriptionList {
+  counts: Record<SubscriptionTab, number>;
+  rows: {
+    id: string;
+    user_id: string;
+    service_name: string;
+    subscription_code: string | null;
+    status: string;
+    next_renewal: string | null;
+    customer_name: string | null;
+    customer_email: string | null;
+  }[];
+}
 
 function paymentAmount(amount: number, notes: string | null) {
   let currency: string | undefined;
@@ -51,22 +75,27 @@ interface Row {
   status?: string;
   link?: { to: string; label: string };
   action?: { label: string; edit: Editor };
-  receipt?: { path: string; userId: string } | null;
+  receipt?: SupportReceipt | null;
+  payment?: { method: string; amount: string };
+  details?: GamingDetail[];
 }
 
+type GamingDetail = { label: string; value: string };
+
 type Editor =
-  | { kind: 'confirm'; id: string; title: string; prompt: string; action: Action }
-  | { kind: 'gift'; id: string; title: string }
-  | { kind: 'access'; id: string; title: string }
+  | { kind: 'confirm'; id: string; title: string; prompt: string; action: Action; details?: GamingDetail[] }
+  | { kind: 'gift'; id: string; title: string; details: GamingDetail[] }
+  | { kind: 'access'; id: string; title: string; status: string }
   | { kind: 'customer'; id: string; title: string; customer: Customer };
 
-async function loadRows(section: SupportSection, offset: number, customer: string | null, gaming: string | null, search: string, filter: string): Promise<Row[]> {
+async function loadRows(section: Exclude<QueueSection, 'subscriptions'>, offset: number, customer: string | null, gaming: string | null, search: string, filter: string, focus: string | null): Promise<Row[]> {
   const end = offset + pageSize - 1;
   if (section === 'orders') {
-    const { data, error } = await supabase.from('orders')
+    let query = supabase.from('orders')
       .select('id, user_id, product_name, customer_email, status, created_at')
-      .in('status', ['pending', 'pending_approval', 'processing_credentials'])
-      .order('created_at', { ascending: false }).order('id').range(offset, end);
+      .in('status', ['pending', 'pending_approval', 'processing_credentials']);
+    if (focus) query = query.eq('id', focus);
+    const { data, error } = await query.order('created_at', { ascending: false }).order('id').range(offset, end);
     if (error) throw error;
     return data.map((order) => ({
       id: order.id, title: order.product_name, summary: order.customer_email,
@@ -80,6 +109,8 @@ async function loadRows(section: SupportSection, offset: number, customer: strin
     let query = supabase.from('payment_history').select(
       'id, user_id, method, amount, notes, status, is_renewal, receipt_url, created_at, subscription_id, gaming_order_id, gaming_topup_orders(product_name, receipt_url)',
     ).eq('status', filter === 'approved' ? 'approved' : 'pending_approval');
+    if (filter !== 'approved') query = query.is('merchant_payment_id', null);
+    if (focus) query = query.eq('id', focus);
     if (gaming) query = query.eq('gaming_order_id', gaming);
     if (customer) query = query.eq('user_id', customer);
     const { data, error } = await query.order('created_at', { ascending: false }).order('id').range(offset, end);
@@ -96,43 +127,53 @@ async function loadRows(section: SupportSection, offset: number, customer: strin
       const receipt = proof ? { path: proof, userId: payment.user_id } : null;
       return {
         id: payment.id, title, status: payment.status, receipt,
-        summary: [payment.method, paymentAmount(payment.amount, payment.notes), dateFormat.format(new Date(payment.created_at)), payment.is_renewal ? 'Renovación' : ''].filter(Boolean).join(' · '),
+        summary: [dateFormat.format(new Date(payment.created_at)), payment.is_renewal ? 'Renovación' : ''].filter(Boolean).join(' · '),
+        payment: { method: payment.method || 'Método sin indicar', amount: paymentAmount(payment.amount, payment.notes) },
         action: payment.status === 'pending_approval' && receipt
           ? { label: 'Aprobar pago', edit: { kind: 'confirm', id: payment.id, title,
             prompt: 'Verifica el comprobante y confirma que se recibió el monto indicado.', action: 'approve_receipt' } } : undefined,
       };
     });
   }
-  if (section === 'subscriptions') {
-    let query = supabase.from('subscriptions').select('id, service_name, subscription_code, status, next_renewal');
-    if (customer) query = query.eq('user_id', customer);
-    if (filter && subscriptionFilters.includes(filter)) query = query.eq('status', filter);
+  if (section === 'gaming-orders') {
+    let query = supabase.from('gaming_topup_orders')
+      .select('id, user_id, category, product_name, player_id, server_id, quantity, status, order_code, receipt_url, gaming_products(package_name, denomination_amount)')
+      .in('status', ['pending_approval', 'processing']);
+    if (focus) query = query.eq('id', focus);
     const { data, error } = await query.order('created_at', { ascending: false }).order('id').range(offset, end);
     if (error) throw error;
-    return data.map((sub) => ({
-      id: sub.id, title: sub.service_name, status: sub.status,
-      summary: [sub.subscription_code, sub.next_renewal ? 'Vence ' + dateFormat.format(new Date(sub.next_renewal)) : ''].filter(Boolean).join(' · '),
-      action: ['active', 'confirmed', 'procesando_credenciales', 'esperando_reposicion'].includes(sub.status)
-        ? { label: 'Gestionar accesos', edit: { kind: 'access', id: sub.id, title: sub.service_name } } : undefined,
-    }));
-  }
-  if (section === 'gaming-orders') {
-    const { data, error } = await supabase.from('gaming_topup_orders')
-      .select('id, category, product_name, player_id, server_id, quantity, status, order_code')
-      .in('status', ['pending_approval', 'processing'])
-      .order('created_at', { ascending: false }).order('id').range(offset, end);
-    if (error) throw error;
-    return data.map((order) => ({
-      id: order.id, title: order.product_name, status: order.status,
-      summary: [order.order_code, 'Cantidad ' + order.quantity, order.player_id && 'Jugador ' + order.player_id, order.server_id && 'Servidor ' + order.server_id].filter(Boolean).join(' · '),
-      link: order.status === 'pending_approval'
-        ? { to: '/admin-access/receipts?gaming=' + order.id, label: 'Revisar comprobante' } : undefined,
-      action: order.status === 'processing' ? {
-        label: 'Entregar recarga',
-        edit: order.category === 'gift_card' ? { kind: 'gift', id: order.id, title: order.product_name }
-          : { kind: 'confirm', id: order.id, title: order.product_name, prompt: 'Confirma que la recarga ya llegó a la cuenta del jugador.', action: 'deliver_gaming' },
-      } : undefined,
-    }));
+    const idsWithoutProof = data.filter((order) => !order.receipt_url).map((order) => order.id);
+    const proofs = idsWithoutProof.length
+      ? await supabase.from('payment_history').select('gaming_order_id, receipt_url')
+        .in('gaming_order_id', idsWithoutProof).in('status', ['pending_approval', 'approved'])
+        .not('receipt_url', 'is', null).order('created_at')
+      : null;
+    if (proofs?.error) throw proofs.error;
+    const paymentProofs = new Map(proofs?.data.map((proof) => [proof.gaming_order_id, proof.receipt_url]));
+    return data.map((order) => {
+      const path = order.receipt_url || paymentProofs.get(order.id);
+      const denomination = order.gaming_products?.denomination_amount ?? order.gaming_products?.package_name;
+      const details = [
+        { label: 'ID de jugador', value: order.player_id || 'Sin ID' },
+        { label: 'Servidor', value: order.server_id || 'Sin servidor' },
+        { label: 'Denominación', value: denomination == null ? order.product_name : String(denomination) },
+        { label: 'Cantidad', value: String(order.quantity) },
+      ];
+      return {
+        id: order.id, title: order.product_name, status: order.status,
+        summary: order.order_code ?? '',
+        receipt: path ? { path, userId: order.user_id } : null,
+        details,
+        link: order.status === 'pending_approval'
+          ? { to: '/admin-access/receipts?gaming=' + order.id, label: 'Revisar comprobante' } : undefined,
+        action: order.status === 'processing' ? {
+          label: 'Entregar recarga',
+          edit: order.category === 'gift_card' ? { kind: 'gift', id: order.id, title: order.product_name, details }
+            : { kind: 'confirm', id: order.id, title: order.product_name, details,
+              prompt: 'Confirma que la recarga ya llegó a la cuenta del jugador.', action: 'deliver_gaming' },
+        } : undefined,
+      };
+    });
   }
   const { data, error } = await supabase.rpc('support_customers', { p_search: search, p_offset: offset });
   if (error) throw error;
@@ -145,10 +186,8 @@ async function loadRows(section: SupportSection, offset: number, customer: strin
   }));
 }
 
-export function SupportPanel({ section, userId }: { section: SupportSection; userId: string }) {
+export function SupportPanel({ section, userId, workspace }: { section: SupportSection; userId: string; workspace: UseQueryResult<SupportWorkspace> }) {
   const location = useLocation();
-  const queryClient = useQueryClient();
-  useEffect(() => () => queryClient.removeQueries({ queryKey: ['support', userId] }), [queryClient, userId]);
 
   return (
     <div className="space-y-4">
@@ -159,12 +198,14 @@ export function SupportPanel({ section, userId }: { section: SupportSection; use
         </p>
       )}
       <h2 id="support-section-title" className="font-display font-bold text-xl">{supportPages[section].title}</h2>
-      <SupportQueue key={userId + location.pathname + location.search} section={section} userId={userId} />
+      {section === 'overview'
+        ? <SupportOverview workspace={workspace} />
+        : <SupportQueue key={userId + ':' + section} section={section} userId={userId} />}
     </div>
   );
 }
 
-function SupportQueue({ section, userId }: { section: SupportSection; userId: string }) {
+function SupportQueue({ section, userId }: { section: QueueSection; userId: string }) {
   const [params, setParams] = useSearchParams();
   const requestedPage = Number(params.get('page'));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 1 && requestedPage <= 50000 ? requestedPage : 1;
@@ -173,28 +214,55 @@ function SupportQueue({ section, userId }: { section: SupportSection; userId: st
   const gaming = params.get('gaming');
   const search = params.get('q') ?? '';
   const filter = params.get('status') ?? '';
+  const focusParam = params.get('focus');
+  const focus = focusParam && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(focusParam) ? focusParam : null;
+  const [searchText, setSearchText] = useState(search);
+  const [searchTerm, setSearchTerm] = useState(search);
+  useEffect(() => {
+    if (section !== 'subscriptions') return;
+    const timer = setTimeout(() => setSearchTerm(searchText.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [searchText, section]);
+
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [preview, setPreview] = useState<{ path: string; userId: string; title: string } | null>(null);
-  const receipt = useQuery({
-    enabled: preview !== null,
-    queryKey: ['support', userId, 'receipt', preview?.path, preview?.userId],
-    queryFn: async () => {
-      if (!preview) return null;
-      const url = await resolveReceiptPublicUrl(preview.path, preview.userId);
-      if (!url || new URL(url).origin !== new URL(import.meta.env.VITE_SUPABASE_URL).origin) return null;
-      return url;
-    },
-    gcTime: 0,
-    retry: false,
-  });
+  const [preview, setPreview] = useState<(SupportReceipt & { title: string }) | null>(null);
+  const receipt = useSupportReceipt(userId, preview);
   const queryClient = useQueryClient();
-  const { data, error, isPending, isFetching, refetch } = useQuery({
-    queryKey: ['support', userId, 'queue', section, offset, customer, gaming, search, filter],
-    queryFn: () => loadRows(section, offset, customer, gaming, search, filter),
+  const queue = useQuery({
+    enabled: section !== 'subscriptions',
+    queryKey: ['support', userId, 'queue', section, offset, customer, gaming, search, filter, focus],
+    queryFn: () => section !== 'subscriptions' ? loadRows(section, offset, customer, gaming, search, filter, focus) : [],
   });
+  const tab = Object.prototype.hasOwnProperty.call(subscriptionTabs, filter) ? filter as SubscriptionTab : 'all';
+  const subscriptions = useQuery({
+    enabled: section === 'subscriptions',
+    queryKey: ['support', userId, 'queue', 'subscriptions', 'search', searchTerm, tab, offset, customer, focus],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('support_subscription_queue', {
+        p_search: searchTerm, p_status: tab === 'all' ? '' : tab, p_offset: offset,
+        ...(customer && { p_customer: customer }), ...(focus && { p_id: focus }),
+      });
+      if (error) throw error;
+      return data as unknown as SubscriptionList;
+    },
+  });
+  const state = section === 'subscriptions' ? subscriptions : queue;
+  const { error, isPending, isFetching, refetch } = state;
+  const data = section === 'subscriptions'
+    ? subscriptions.data?.rows.map<Row>((sub) => ({
+      id: sub.id, title: sub.service_name, status: sub.status,
+      summary: [sub.customer_name, sub.customer_email, sub.subscription_code,
+        sub.next_renewal ? 'Vence ' + dateFormat.format(new Date(sub.next_renewal)) : null].filter(Boolean).join(' · '),
+      action: ['active', 'procesando_credenciales', 'esperando_reposicion'].includes(sub.status)
+        ? { label: sub.status === 'procesando_credenciales' ? 'Asignar credenciales' : 'Gestionar accesos',
+          edit: { kind: 'access', id: sub.id, title: sub.service_name, status: sub.status } }
+        : undefined,
+      link: sub.status === 'pending_approval' ? { to: '/admin-access/receipts?customer=' + sub.user_id, label: 'Revisar pagos' } : undefined,
+    }))
+    : queue.data;
 
   function changeFilter(status: string) {
-    setParams((current) => { current.set('status', status); current.delete('page'); return current; });
+    setParams((current) => { current.set('status', status); current.delete('page'); current.delete('focus'); return current; });
   }
 
   function changePage(page: number) {
@@ -206,9 +274,27 @@ function SupportQueue({ section, userId }: { section: SupportSection; userId: st
   const hasPrevious = page > 1;
   const rowCount = data?.length ?? 0;
   const hasNext = rowCount === pageSize;
+  const showCards = ['subscriptions', 'receipts', 'gaming-orders'].includes(section);
+  const openReceipt = (row: Row) => {
+    if (row.receipt) setPreview({ ...row.receipt, title: row.title });
+  };
+  const clearScope = () => {
+    setSearchText('');
+    setSearchTerm('');
+    setParams(filter ? { status: filter } : {});
+  };
 
   return (
     <section className="admin-table-card" aria-labelledby="support-section-title">
+      {section === 'subscriptions' && (
+        <div className="support-filter-tabs" role="group" aria-label="Estados de suscripción">
+          {(Object.entries(subscriptionTabs) as [SubscriptionTab, string][]).map(([key, label]) => (
+            <button type="button" key={key} className={'fchip' + (tab === key ? ' active' : '')} aria-pressed={tab === key} onClick={() => changeFilter(key)}>
+              {label} <span className="support-tab-count">{subscriptions.data?.counts[key] ?? '—'}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="search-row support-toolbar">
         {section === 'customers' && (
           <form className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none" onSubmit={(event) => {
@@ -223,16 +309,22 @@ function SupportQueue({ section, userId }: { section: SupportSection; userId: st
           </form>
         )}
         {section === 'subscriptions' && (
-          <select className="inl support-filter" aria-label="Estado de suscripción" value={filter} onChange={(event) => changeFilter(event.target.value)}>
-            {subscriptionFilters.map((status) => <option key={status} value={status}>{statusLabels[status] ?? 'Todas las suscripciones'}</option>)}
-          </select>
+          <div className="relative min-w-0 flex-1 sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <input className="inl support-search" type="search" value={searchText} maxLength={120}
+              aria-label="Buscar suscripciones" placeholder="Cliente, correo o servicio"
+              onChange={(event) => {
+                setSearchText(event.target.value);
+                if (offset > 0 || focus) setParams((current) => { current.delete('page'); current.delete('focus'); return current; }, { replace: true });
+              }} />
+          </div>
         )}
         {section === 'receipts' && (
           <select className="inl support-filter" aria-label="Estado del comprobante" value={filter} onChange={(event) => changeFilter(event.target.value)}>
             <option value="">Por aprobar</option><option value="approved">Aprobados</option>
           </select>
         )}
-        {(gaming || customer) && <Link className="admin-btn" to={'/admin-access/' + section}>Ver todos</Link>}
+        {(gaming || customer || focus) && <button type="button" className="admin-btn" onClick={clearScope}>Ver todos</button>}
         <button type="button" className="admin-btn ml-auto" onClick={() => void refetch()} disabled={isFetching}>
           <RefreshCw className={'h-3.5 w-3.5' + (isFetching ? ' animate-spin motion-reduce:animate-none' : '')} aria-hidden="true" />
           Actualizar
@@ -241,7 +333,33 @@ function SupportQueue({ section, userId }: { section: SupportSection; userId: st
       {isPending && <p role="status" className="support-table-message">Cargando…</p>}
       {error && <p role="alert" className="support-table-message text-rose-300">No se pudo cargar esta sección. Vuelve a intentarlo.</p>}
       {data?.length === 0 && <p className="support-table-message text-slate-400">No hay registros en esta vista.</p>}
-      {data && data.length > 0 && (
+      {showCards && data && data.length > 0 && (
+        <div className={'support-work-cards' + (section === 'receipts' ? ' support-receipt-grid' : '')}>
+          {data.map((row) => (
+            <article key={row.id} className="support-work-card">
+              {section === 'receipts' && (
+                row.receipt
+                  ? <SupportReceiptThumbnail operatorId={userId} receipt={row.receipt} title={row.title} onOpen={() => openReceipt(row)} />
+                  : <div className="support-receipt-thumbnail"><ReceiptText className="h-5 w-5" aria-hidden="true" /><span>Sin archivo adjunto</span></div>
+              )}
+              <div className="support-work-card-main">
+                <div className="support-record">
+                  {section !== 'receipts' && <span className="support-record-icon" aria-hidden="true"><SectionIcon className="h-4 w-4" /></span>}
+                  <div className="support-record-label flex-1">
+                    <h3 className="font-semibold">{row.title}</h3>
+                    {row.summary && <p className="support-record-summary">{row.summary}</p>}
+                  </div>
+                  <span className={'status-chip ' + (statusTones[row.status ?? ''] ?? 'neutral')}>{statusLabels[row.status ?? ''] ?? row.status}</span>
+                </div>
+                {row.payment && <div className="support-payment"><span>{row.payment.method}</span><strong>{row.payment.amount}</strong></div>}
+                {row.details && <GamingDetails details={row.details} />}
+                <QueueActions row={row} openReceipt={openReceipt} edit={setEditor} />
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+      {!showCards && data && data.length > 0 && (
         <table className="support-table" aria-labelledby="support-section-title">
           <thead>
             <tr>
@@ -274,24 +392,7 @@ function SupportQueue({ section, userId }: { section: SupportSection; userId: st
                   </span>
                 </td>
                 <td data-l="">
-                  <div className="support-actions">
-                    {row.receipt && (
-                      <button type="button" className="admin-btn" onClick={() => row.receipt && setPreview({ ...row.receipt, title: row.title })}>
-                        Ver comprobante
-                      </button>
-                    )}
-                    {row.link && (
-                      <Link className="admin-btn" to={row.link.to}>
-                        {row.link.label}
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    )}
-                    {row.action && (
-                      <button type="button" className="admin-btn primary" onClick={() => setEditor(row.action.edit)}>
-                        {row.action.label}
-                      </button>
-                    )}
-                  </div>
+                  <QueueActions row={row} openReceipt={openReceipt} edit={setEditor} />
                 </td>
               </tr>
             ))}
@@ -310,8 +411,28 @@ function SupportQueue({ section, userId }: { section: SupportSection; userId: st
       {preview && <ReceiptPreviewModal isOpen loading={receipt.isPending}
         error={!receipt.isPending && !receipt.data ? 'No se pudo abrir el comprobante.' : null}
         receiptUrl={receipt.data ?? null} ownerLabel={preview.title} onClose={() => setPreview(null)} />}
-      {editor && <SupportEditor userId={userId} editor={editor} close={() => setEditor(null)} refresh={() => queryClient.invalidateQueries({ queryKey: ['support', userId, 'queue'] })} />}
+      {editor && <SupportEditor userId={userId} editor={editor} close={() => setEditor(null)} refresh={async () => {
+        await Promise.all(['queue', 'workspace'].map((key) => queryClient.invalidateQueries({ queryKey: ['support', userId, key] })));
+      }} />}
     </section>
+  );
+}
+
+function QueueActions({ row, openReceipt, edit }: { row: Row; openReceipt: (row: Row) => void; edit: (editor: Editor) => void }) {
+  return (
+    <div className="support-actions">
+      {row.receipt && <button type="button" className="admin-btn" onClick={() => openReceipt(row)}>Ver comprobante</button>}
+      {row.link && <Link to={row.link.to} className="admin-btn">{row.link.label}<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" /></Link>}
+      {row.action && <button type="button" className="admin-btn primary" onClick={() => edit(row.action.edit)}>{row.action.label}</button>}
+    </div>
+  );
+}
+
+function GamingDetails({ details }: { details: GamingDetail[] }) {
+  return (
+    <dl className="support-gaming-details">
+      {details.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
   );
 }
 
@@ -327,13 +448,18 @@ function SupportEditor({ editor, close, refresh, userId }: { userId: string; edi
       return data;
     },
   });
-  const selected: Access | undefined = access.data?.find((item) => item.item_id === accessId) ?? access.data?.[0];
+  const selected: Access | undefined = (accessId ? access.data?.find((item) => item.item_id === accessId) : undefined)
+    ?? (editor.kind === 'access' ? access.data?.find((item) => item.status === editor.status) : undefined)
+    ?? access.data?.[0];
   const queryClient = useQueryClient();
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
+    void save(new FormData(event.currentTarget));
+  }
+
+  async function save(values: FormData, restock = false) {
+    if (busy) return;
     setBusy(true);
     try {
       if (editor.kind === 'customer') {
@@ -342,11 +468,13 @@ function SupportEditor({ editor, close, refresh, userId }: { userId: string; edi
         });
         if (error) throw error;
       } else {
-        const detail: Record<string, Json> = Object.fromEntries([...values].map(([key, value]) => [key, String(value)]));
+        const detail: Record<string, Json> = restock
+          ? {}
+          : Object.fromEntries([...values].map(([key, value]) => [key, String(value)]));
         if (selected?.item_id) detail.item_id = selected.item_id;
         const operation = editor.kind === 'confirm' ? editor.action
           : editor.kind === 'gift' ? 'deliver_gaming'
-          : action === 'waiting_restock' ? 'waiting_restock' : 'deliver_subscription';
+          : restock ? 'waiting_restock' : 'deliver_subscription';
         const { error } = await supabase.rpc('support_operate', { p_action: operation, p_id: editor.id, p_detail: detail });
         if (error) throw error;
       }
@@ -361,9 +489,11 @@ function SupportEditor({ editor, close, refresh, userId }: { userId: string; edi
   }
 
   return (
-    <AdminDrawer open onOpenChange={(open) => { if (!open && !busy) close(); }} title={editor.title} context="Acciones de soporte">
+    <AdminDrawer open onOpenChange={(open) => { if (!open && !busy) close(); }} title={editor.title}
+      context={editor.kind === 'access' && selected ? statusLabels[selected.status] ?? selected.status : 'Acciones de soporte'}>
       <form className="space-y-3" onSubmit={submit}>
-        <DrawerSection title={editor.kind === 'access' ? 'Datos de acceso' : 'Confirmar cambios'}>
+        {'details' in editor && editor.details && <GamingDetails details={editor.details} />}
+        <DrawerSection title={editor.kind === 'access' ? 'Datos de acceso' : 'Confirmar cambios'} icon={editor.kind === 'access' ? KeyRound : undefined}>
           {editor.kind === 'confirm' && <p className="full text-sm">{editor.prompt}</p>}
           {editor.kind === 'gift' && <DrawerField label={<span id="gift-label">Código de la tarjeta</span>} full><textarea name="gift_card_data" aria-labelledby="gift-label" maxLength={4000} required /></DrawerField>}
           {editor.kind === 'customer' && <>
@@ -381,9 +511,7 @@ function SupportEditor({ editor, close, refresh, userId }: { userId: string; edi
             <DrawerField key={'email-' + selected.item_id + '-' + selected.access_email} label={<span id="access-label">Correo de acceso</span>} full>
               <input aria-labelledby="access-label" name="email" type="email" defaultValue={selected.access_email ?? ''} maxLength={320} />
             </DrawerField>
-            <DrawerField key={'password-' + selected.item_id + '-' + access.dataUpdatedAt} label={<span id="password-label">Nueva contraseña</span>} full>
-              <input aria-labelledby="password-label" name="password" type="password" autoComplete="new-password" maxLength={1024} placeholder={selected.has_password ? 'Vacío para conservar la contraseña' : 'Contraseña de la cuenta'} />
-            </DrawerField>
+            <SupportPasswordField key={'password-' + selected.item_id + '-' + access.dataUpdatedAt} hasPassword={selected.has_password} />
             <DrawerField key={'profile-' + selected.item_id + '-' + selected.profile_name} label={<span id="profile-label">Nombre del perfil</span>}>
               <input aria-labelledby="profile-label" name="profile_name" defaultValue={selected.profile_name ?? ''} maxLength={120} />
             </DrawerField>
@@ -396,10 +524,25 @@ function SupportEditor({ editor, close, refresh, userId }: { userId: string; edi
           <button type="submit" className="admin-btn primary" disabled={busy || (editor.kind === 'access' && !selected)}>
             {editor.kind === 'access' ? 'Guardar y entregar' : editor.kind === 'confirm' ? 'Confirmar' : 'Guardar'}
           </button>
-          {editor.kind === 'access' && <button type="submit" className="admin-btn" value="waiting_restock" formNoValidate disabled={busy || !selected || selected.status === 'esperando_reposicion'}>Poner en reposición</button>}
+          {editor.kind === 'access' && <button type="button" className="admin-btn" onClick={() => void save(new FormData(), true)} disabled={busy || !selected || selected.status === 'esperando_reposicion'}>Poner en reposición</button>}
           <button type="button" className="admin-btn" disabled={busy} onClick={close}>Cerrar</button>
         </div>
       </form>
     </AdminDrawer>
+  );
+}
+
+function SupportPasswordField({ hasPassword }: { hasPassword: boolean }) {
+  const [visible, setVisible] = useState(false);
+  const Icon = visible ? EyeOff : Eye;
+  return (
+    <DrawerField label={<span id="password-label">Nueva contraseña</span>} full>
+      <div className="support-password-field">
+        <input aria-labelledby="password-label" name="password" type={visible ? 'text' : 'password'}
+          autoComplete="new-password" maxLength={1024} placeholder={hasPassword ? 'Vacío para conservar la contraseña' : 'Contraseña de la cuenta'} />
+        <button type="button" className="icon-btn" aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+          onClick={() => setVisible((previous) => !previous)}><Icon className="h-4 w-4" aria-hidden="true" /></button>
+      </div>
+    </DrawerField>
   );
 }

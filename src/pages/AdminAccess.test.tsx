@@ -1,14 +1,19 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminAccess from './AdminAccess';
 
-const { from, rpc } = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+const { from, rpc, channel, createSignedUrl } = vi.hoisted(() => ({
+  from: vi.fn(), rpc: vi.fn(), channel: vi.fn(), createSignedUrl: vi.fn(),
+}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabaseFunctionsUrl: 'https://example.test/functions/v1',
   supabase: {
     from,
     rpc,
+    channel,
+    removeChannel: vi.fn(),
+    storage: { from: () => ({ createSignedUrl }) },
     auth: { mfa: { getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1', nextLevel: 'aal1' } }) } },
   },
 }));
@@ -35,25 +40,30 @@ function renderSupport(path: string) {
   );
 }
 
+const emptyWorkspace = { orders: 0, receipts: 0, restock: 0, gaming: 0, priority: [] };
+
+beforeEach(() => {
+  from.mockReset();
+  rpc.mockReset().mockResolvedValue({ data: emptyWorkspace, error: null });
+  channel.mockReset().mockReturnValue({ on: vi.fn().mockReturnThis(), subscribe: vi.fn() });
+});
+
 describe('AdminAccess support routes', () => {
   it.each(['/admin-access/providers', '/admin-access/settings'])('redirects restricted routes to the operating queue (%s)', async (path) => {
-    const query = { select: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
-      range: vi.fn().mockResolvedValue({ data: [], error: null }) };
-    from.mockClear().mockReturnValue(query);
     renderSupport(path);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Acceso restringido');
-    expect(screen.getByLabelText('Ruta')).toHaveTextContent('/admin-access/orders');
+    expect(screen.getByLabelText('Ruta')).toHaveTextContent('/admin-access/overview');
     const navigation = within(screen.getByRole('navigation', { name: 'Secciones del panel' }));
     expect(navigation.getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Pedidos pendientes', 'Comprobantes', 'Suscripciones', 'Recargas Gaming', 'Gestión de Clientes',
+      'Inicio', 'Pedidos pendientes', 'Comprobantes', 'Recargas Gaming', 'Suscripciones', 'Gestión de Clientes',
     ]);
     const mobileNav = within(screen.getByRole('navigation', { name: 'Navegación rápida del panel', hidden: true }));
     expect(mobileNav.getAllByRole('link', { hidden: true }).map((link) => link.getAttribute('href'))).toEqual([
-      '/admin-access/orders', '/admin-access/receipts', '/admin-access/subscriptions', '/admin-access/gaming-orders',
+      '/admin-access/overview', '/admin-access/orders', '/admin-access/receipts', '/admin-access/gaming-orders',
     ]);
-    await screen.findByText('No hay registros en esta vista.');
-    expect(from.mock.calls).toEqual([['orders']]);
+    await screen.findByText('No hay solicitudes pendientes.');
+    expect(from).not.toHaveBeenCalled();
   });
 
   it('lets support complete a pending order from the shared dashboard table', async () => {
@@ -66,7 +76,7 @@ describe('AdminAccess support routes', () => {
       range: vi.fn().mockResolvedValueOnce({ data: [order], error: null }).mockResolvedValue({ data: [], error: null }),
     };
     from.mockClear().mockReturnValue(query);
-    rpc.mockClear().mockResolvedValue({ data: null, error: null });
+    rpc.mockImplementation(async (name) => ({ data: name === 'support_workspace' ? emptyWorkspace : null, error: null }));
 
     renderSupport('/admin-access/orders');
 
@@ -80,5 +90,80 @@ describe('AdminAccess support routes', () => {
       p_action: 'complete_order', p_id: 'order-test', p_detail: {},
     }));
     expect(await screen.findByText('No hay registros en esta vista.')).toBeInTheDocument();
+  });
+
+  it('updates operational badges from the private signal and links the oldest requests to the right queue', async () => {
+    const changed = {
+      ...emptyWorkspace, receipts: 1, gaming: 2,
+      priority: [{ kind: 'receipts', id: '00000000-0000-0000-0000-000000000003', title: 'Pago pendiente', since: '2026-12-05T13:00:00Z' }],
+    };
+    rpc.mockResolvedValueOnce({ data: emptyWorkspace, error: null })
+      .mockResolvedValue({ data: changed, error: null });
+
+    renderSupport('/admin-access');
+    await screen.findByText('No hay solicitudes pendientes.');
+    expect(channel).toHaveBeenCalledWith('support-operations', { config: { private: true } });
+    const onChanged = channel.mock.results[0].value.on.mock.calls[0][2];
+    onChanged();
+
+    const priority = await screen.findByRole('link', { name: /Pago pendiente/ });
+    expect(priority).toHaveAttribute('href', '/admin-access/receipts?focus=00000000-0000-0000-0000-000000000003');
+    const navigation = within(screen.getByRole('navigation', { name: 'Secciones del panel' }));
+    expect(navigation.getByRole('link', { name: 'Recargas Gaming' })).toHaveTextContent('2');
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it('searches subscriptions live and puts an access in restock without sending unsaved credentials', async () => {
+    const page = {
+      counts: { all: 1, pending_approval: 0, procesando_credenciales: 1, esperando_reposicion: 0, active: 0, expired: 0 },
+      rows: [{ id: 'subscription-test', user_id: 'customer-test', service_name: 'Servicio prueba', status: 'procesando_credenciales',
+        customer_name: 'Cliente Especial', customer_email: 'cliente@example.test', subscription_code: 'REF-001' }],
+    };
+    rpc.mockImplementation(async (name) => {
+      if (name === 'support_subscription_queue') return { data: page, error: null };
+      if (name === 'support_subscription_access') return {
+        data: [{ item_id: null, status: 'procesando_credenciales', access_email: '', profile_name: '', has_password: false, has_pin: false }],
+        error: null,
+      };
+      return { data: name === 'support_workspace' ? emptyWorkspace : null, error: null };
+    });
+    renderSupport('/admin-access/subscriptions');
+
+    await screen.findByText('Servicio prueba');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar suscripciones' }), { target: { value: 'cliente@example.test' } });
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('support_subscription_queue', expect.objectContaining({ p_search: 'cliente@example.test' })));
+    fireEvent.click(screen.getByRole('button', { name: /Por entregar credenciales/ }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('support_subscription_queue', expect.objectContaining({ p_status: 'procesando_credenciales' })));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Asignar credenciales' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Servicio prueba' }));
+    const password = await dialog.findByLabelText('Nueva contraseña');
+    fireEvent.change(password, { target: { value: 'contraseña-sin-guardar' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Mostrar contraseña' }));
+    expect(password).toHaveAttribute('type', 'text');
+    fireEvent.click(dialog.getByRole('button', { name: 'Poner en reposición' }));
+
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('support_operate', {
+      p_action: 'waiting_restock', p_id: 'subscription-test', p_detail: {},
+    }));
+  });
+
+  it('previews the receipt from the project storage and retains the approval action', async () => {
+    const proof = { id: 'receipt-test', user_id: 'customer-test', receipt_url: 'customer-test/proof.png',
+      status: 'pending_approval', created_at: '2026-12-06T14:00:00Z', method: 'Pago Móvil', amount: 1200, notes: '{"payment_currency":"VES"}' };
+    const query = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({ data: [proof], error: null }),
+    };
+    from.mockReturnValue(query);
+    createSignedUrl.mockResolvedValue({ data: { signedUrl: 'https://example.test/storage/v1/object/sign/receipts/customer-test/proof.png?token=fixture' }, error: null });
+    const rendered = renderSupport('/admin-access/receipts');
+
+    expect(await screen.findByText('Pago Móvil')).toBeInTheDocument();
+    expect(screen.getByText(/1\.200,00 VES|1200,00 VES/)).toBeInTheDocument();
+    await waitFor(() => expect(rendered.container.querySelector('.support-receipt-thumbnail img')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar pago' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Pago' })).getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('support_operate', { p_action: 'approve_receipt', p_id: 'receipt-test', p_detail: {} }));
   });
 });

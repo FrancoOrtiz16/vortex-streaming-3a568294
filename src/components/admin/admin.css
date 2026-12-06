@@ -577,3 +577,66 @@
   .support-table .support-actions .admin-btn { min-height: 34px; }
   .support-toolbar form { width: 100%; }
 }
+
+.support-overview-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.support-metric {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px;
+  color: var(--admin-text); text-decoration: none; transition: border-color var(--admin-dur-color), background var(--admin-dur-color);
+}
+.support-metric:hover, .support-metric:focus-visible { border-color: #3a78ae; }
+.support-metric .kpi-value, .support-metric-label { grid-column: 1 / -1; }
+.support-metric-label { font-size: 12px; color: #b6c1d3; line-height: 1.4; }
+.support-priority-list li + li { border-top: 1px solid var(--admin-border); }
+.support-priority-item {
+  display: flex; align-items: center; gap: 12px; padding: 11px 15px; color: var(--admin-text);
+  font-size: 13px; transition: background var(--admin-dur-color);
+}
+.support-priority-item:hover, .support-priority-item:focus-visible { background: rgba(26,140,255,0.07); }
+
+.support-filter-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--admin-border); }
+.support-tab-count { font-size: 10px; padding: 1px 5px; background: rgba(255,255,255,0.12); border-radius: 999px; font-variant-numeric: tabular-nums; }
+.support-work-cards { display: grid; gap: 10px; padding: 12px; }
+.support-receipt-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.support-work-card {
+  min-width: 0; overflow: hidden; border: 1px solid #222b3a; border-radius: 12px; background: #020617;
+  transition: border-color var(--admin-dur-color), background var(--admin-dur-color);
+}
+.support-work-card:hover, .support-work-card:focus-within { border-color: #34547a; background: #070e20; }
+.support-work-card-main { display: grid; gap: 11px; padding: 12px 14px; color: #e6edf7; font-size: 13px; }
+.support-work-card .support-record { flex-wrap: wrap; }
+.support-work-card .support-record > .status-chip { white-space: normal; max-width: 100%; }
+.support-payment { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #b6c1d3; }
+.support-payment strong { color: #e6edf7; font-variant-numeric: tabular-nums; }
+.support-receipt-thumbnail {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 128px;
+  border-bottom: 1px solid #222b3a; background: #0c1424; color: #a0aec0; font-size: 12px;
+}
+.support-receipt-thumbnail img { display: block; width: 100%; height: 100%; object-fit: contain; }
+button.support-receipt-thumbnail:hover { background: #14213a; }
+button.support-receipt-thumbnail:focus-visible { outline: 2px solid #5aaeff; outline-offset: -2px; }
+.support-gaming-details { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.support-gaming-details > div { min-width: 0; padding: 7px 9px; border-radius: 8px; background: rgba(148,163,184,0.07); }
+.support-gaming-details dt { color: #9aa8bb; font-size: 11px; }
+.support-gaming-details dd { margin-top: 2px; font-family: var(--font-mono, monospace); overflow-wrap: anywhere; }
+.support-password-field { position: relative; }
+.admin-drawer .support-password-field input { padding-right: 44px; }
+.support-password-field .icon-btn { position: absolute; right: 6px; top: 5px; }
+@media (max-width: 1100px) {
+  .support-receipt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  .support-overview-metrics, .support-gaming-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .support-overview-metrics { gap: 8px; }
+  .support-priority-item { flex-wrap: wrap; padding: 10px; gap: 8px; }
+  .support-priority-item .support-record-label { flex-basis: calc(100% - 44px); }
+  .support-priority-item .status-chip { margin-left: 42px; }
+  .support-filter-tabs { padding: 9px; gap: 6px; }
+  .support-filter-tabs .fchip { padding: 0 9px; font-size: 11.5px; }
+  .support-work-cards { padding: 8px; }
+  .support-work-card .support-record { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 5px 10px; }
+  .support-work-card .support-record-icon { grid-row: span 2; }
+  .support-work-card .support-record > .status-chip { grid-column: 2; justify-self: start; }
+  .support-receipt-grid .support-record { grid-template-columns: minmax(0, 1fr); }
+  .support-receipt-grid .support-record > .status-chip { grid-column: 1; }
+  .support-receipt-grid { grid-template-columns: minmax(0, 1fr); }
+}

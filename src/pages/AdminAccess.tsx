@@ -11,6 +11,7 @@
   import { AdminSidebar, sidebarSections } from '@/components/admin/AdminSidebar';
   import { AdminAlertsBanner } from '@/components/admin/AdminAlertsBanner';
   import { AdminBottomNav, adminBottomDestinations } from '@/components/admin/AdminBottomNav';
+  import { useSupportWorkspace } from '@/hooks/admin/useSupportWorkspace';
   import { useAdminPendingCounts } from '@/hooks/admin/useAdminPendingCounts';
   import { NetworkBackground } from '@/components/admin/NetworkBackground';
   import '@/components/admin/admin.css';
@@ -144,7 +145,14 @@
       };
     }, [user?.id, canAccess, aalRetryToken]);
 
-    const pendingCounts = useAdminPendingCounts(Boolean(user && isAdmin && !loading && checkedUserId === user.id && !aalError && !needsMfaChallenge));
+    const verified = user && canAccess && !loading && checkedUserId === user.id && !aalError && !needsMfaChallenge;
+    const pendingCounts = useAdminPendingCounts(Boolean(verified && isAdmin));
+    const workspace = useSupportWorkspace(verified && !isAdmin ? user.id : undefined);
+    const badges = isAdmin ? pendingCounts : {
+      supportOrders: workspace.data?.orders,
+      supportReceipts: workspace.data?.receipts,
+      supportGaming: workspace.data?.gaming,
+    };
 
     if (loading || (user && canAccess && checkedUserId !== user.id)) {
       return (
@@ -187,10 +195,12 @@
     const supportKey = pageKey.slice('/admin-access/'.length);
     const supportSection = !isAdmin && isSupportSection(supportKey) ? supportKey : null;
     if (!isAdmin && !supportSection) {
-      return <Navigate to="/admin-access/orders" replace state={{ restricted: pageKey !== '/admin-access' }} />;
+      return <Navigate to="/admin-access/overview" replace state={{ restricted: pageKey !== '/admin-access' }} />;
     }
 
     const sections = isAdmin ? sidebarSections : supportSidebarSections;
+    const syncStatus = isAdmin || (!workspace.isPending && !workspace.isError) ? 'Sincronizado'
+      : workspace.isError ? 'Sin sincronizar' : 'Sincronizando';
     const pageConfig = (supportSection ? supportPages[supportSection] : adminPageConfig[pageKey]) ?? {
       title: 'Panel',
       subtitle: 'Administración del sistema',
@@ -201,7 +211,7 @@
       <SidebarProvider style={{ '--sidebar-width': '216px', '--sidebar-width-icon': '60px' } as CSSProperties}>
         <div className="admin-root w-full">
           <NetworkBackground />
-          <AdminSidebar onSignOut={signOut} sections={sections} role={isAdmin ? 'admin' : 'support'} pendingCounts={pendingCounts} />
+          <AdminSidebar onSignOut={signOut} sections={sections} role={isAdmin ? 'admin' : 'support'} pendingCounts={badges} />
           <div className="flex-1 flex flex-col min-w-0 min-h-0 relative z-10">
             <InstallPWABanner />
             <header className="admin-topbar">
@@ -230,8 +240,8 @@
               </form>}
               <div className="right">
                 <div className="hidden sm:flex" style={{ alignItems: 'center', gap: 8 }}>
-                  <div className={`w-1.5 h-1.5 rounded-full ${'bg-green-500'}`} />
-                  <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>Sincronizado</span>
+                  <div className={`w-1.5 h-1.5 rounded-full ${syncStatus === 'Sincronizado' ? 'bg-green-500' : 'bg-amber-400'}`} />
+                  <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>{syncStatus}</span>
                 </div>
                 <a href="/" className="admin-store-link hidden sm:inline-flex" title="Ver la tienda">
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -252,7 +262,7 @@
                 return group ? <p className="admin-eyebrow">{group.label}</p> : null;
               })()}
               {supportSection ? (
-                <SupportPanel section={supportSection} userId={user.id} />
+                <SupportPanel section={supportSection} userId={user.id} workspace={workspace} />
               ) : <Routes>
                 <Route index element={<Navigate to="overview" replace />} />
                 <Route path="overview" element={<OverviewSection />} />
@@ -282,7 +292,7 @@
                 <Route path="deleted-records" element={<DeletedRecordsSection />} />
               </Routes>}
             </main>
-            <AdminBottomNav destinations={isAdmin ? adminBottomDestinations : supportBottomDestinations} pendingCounts={pendingCounts} />
+            <AdminBottomNav destinations={isAdmin ? adminBottomDestinations : supportBottomDestinations} pendingCounts={badges} />
           </div>
         </div>
       </SidebarProvider>

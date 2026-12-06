@@ -53,3 +53,6 @@ fi
 wait "$reader"
 run_sql "$operations_migration"
 run_sql supabase/tests/support/operations.sql
+run_sql supabase/tests/support/workspace_fixture.sql
+run_sql supabase/migrations/20261206050000_support_workspace.sql
+run_sql supabase/tests/support/workspace.sql

@@ -3464,6 +3464,11 @@ export type Database = {
       }
       is_admin_or_support: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_support_only: { Args: Record<PropertyKey, never>; Returns: boolean }
+      support_workspace: { Args: Record<PropertyKey, never>; Returns: Json }
+      support_subscription_queue: {
+        Args: { p_search?: string; p_status?: string; p_offset?: number; p_customer?: string; p_id?: string }
+        Returns: Json
+      }
       support_customers: {
         Args: { p_search?: string; p_offset?: number }
         Returns: { user_id: string; display_name: string | null; email: string | null; phone: string | null; is_active: boolean | null }[]

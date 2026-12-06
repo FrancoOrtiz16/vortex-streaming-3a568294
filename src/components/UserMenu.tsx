@@ -92,7 +92,7 @@ export const AccountMenuContent = ({ side = 'bottom', align = 'end', supportPane
         )}
         {!supportPanel && (isAdmin || (isSupport && !isBanned)) && (
           <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
-            <Link to={isAdmin ? "/admin-access" : "/admin-access/orders"} className="flex items-center gap-2">
+            <Link to="/admin-access" className="flex items-center gap-2">
               <Shield className="w-4 h-4" />
               {isAdmin ? "Panel Admin" : "Panel de Soporte"}
             </Link>
