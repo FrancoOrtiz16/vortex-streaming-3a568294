@@ -1,4 +1,5 @@
   import { useEffect, useState, type CSSProperties } from 'react';
+  import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
   import { useSEO } from '@/hooks/useSEO';
   import { motion } from 'framer-motion';
   import { Shield, Lock, AlertTriangle, Search, ExternalLink } from 'lucide-react';
@@ -75,6 +76,16 @@
 
 
   export default function AdminAccess() {
+    const [queryClient] = useState(() => new QueryClient());
+
+    return (
+      <QueryClientProvider client={queryClient}>
+        <AdminAccessContent />
+      </QueryClientProvider>
+    );
+  }
+
+  function AdminAccessContent() {
     useSEO({
       title: 'Panel de administración | Vortex',
       description: 'Panel de administración de Vortex.',
