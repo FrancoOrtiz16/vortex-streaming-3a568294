@@ -2,11 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Use the body font's ampersand in display text. */
+@font-face {
+  font-family: "Inter Ampersand";
+  src: url("https://fonts.gstatic.com/l/font?kit=UcC73FwrK3iLTeHuS_nVMrMxCp50SjIq14D_Vw&skey=c491285d6722e4fa&v=v20") format("woff2");
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  unicode-range: U+0026;
+}
+
 /* Vortex Streaming type system — exactly the two families the product loads.
    Space Grotesk = display (headings, prices, brand). Inter = body/UI.
    Monospace is only used for credential values and profit figures. */
 :root {
-  --font-display: "Space Grotesk", sans-serif; /* @kind font */
+  --font-display: "Inter Ampersand", "Space Grotesk", sans-serif; /* @kind font */
   --font-body: Inter, sans-serif; /* @kind font */
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace; /* @kind font */
 
