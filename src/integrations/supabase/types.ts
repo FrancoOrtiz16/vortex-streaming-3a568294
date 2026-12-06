@@ -2871,6 +2871,21 @@ export type Database = {
         Args: { p_portal_id: string; p_revoke?: boolean }
         Returns: string
       }
+      admin_provider_profile_payments: {
+        Args: { p_cost_ids: string[] }
+        Returns: {
+          applied_cost_usd: number
+          approved_at: string
+          configured_price: number
+          cost_id: string
+          is_combo_component: boolean
+          is_renewal: boolean
+          payment_id: string
+          revenue_usd: number
+          subscription_id: string
+          subscription_status: string
+        }[]
+      }
       admin_provider_profiles: {
         Args: { p_account: string }
         Returns: {

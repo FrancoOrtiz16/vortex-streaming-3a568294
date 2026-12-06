@@ -119,7 +119,7 @@ export function resolveServiceCostPerProfile(
 
   const account = generic.find((cost) => cost.tipo === 'account' && (
     cost.service_id === serviceId || (!cost.service_id && name && cost.service_name.trim().toLowerCase() === name)
-  ) && (cost.cost_per_profile != null || (cost.cost_per_account != null && cost.profiles_per_account > 0)));
+  ) && (cost.cost_per_profile != null || (cost.cost_per_account != null && (cost.profiles_per_account ?? 0) > 0)));
   if (!account) return null;
   return account.cost_per_profile != null ? Number(account.cost_per_profile) : Number(account.cost_per_account) / Number(account.profiles_per_account);
 }

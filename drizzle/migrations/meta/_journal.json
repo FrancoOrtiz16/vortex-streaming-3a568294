@@ -29,6 +29,13 @@
       "when": 1796322668420,
       "tag": "0003_binance_transfer_fee_and_extended_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796588977398,
+      "tag": "0004_provider_profile_payment_margins",
+      "breakpoints": true
     }
   ]
 }
