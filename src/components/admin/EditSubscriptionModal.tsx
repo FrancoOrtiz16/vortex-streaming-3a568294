@@ -7,6 +7,7 @@ import { formatUTCDate, formatUTCDateLong, getDaysUntilExpiry } from '@/lib/traf
 import { getServiceStyles } from '@/lib/serviceStyles';
 import { fetchAdminMessage, type AdminMessageType } from '@/lib/adminMessageTemplates';
 import { formatAccessDetails, getComboChangeMessageValues, getEditedComboAccesses, getLatestSavedComboAccesses, type ComboAccess } from '@/lib/comboCredentialChanges';
+import { fetchComboAccess } from '@/lib/comboAccess';
 import { fetchCredentialTerms } from '@/lib/serviceTerms';
 import ServiceLogo from '@/components/shop/ServiceLogo';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
@@ -84,6 +85,7 @@ export function EditSubscriptionModal({
   // sigue en vuelo (antes se veía siempre la vista normal por un instante,
   // incluso para combos).
   const [comboLoading, setComboLoading] = useState(false);
+  const [comboLoadError, setComboLoadError] = useState(false);
   const [comboItems, setComboItems] = useState<ComboItemForm[]>([]);
   const [originalComboItems, setOriginalComboItems] = useState<ComboItemForm[]>([]);
   const [editedComboAccessIds, setEditedComboAccessIds] = useState<ReadonlySet<string>>(new Set());
@@ -146,15 +148,21 @@ export function EditSubscriptionModal({
   }>>([]);
 
   useEffect(() => {
+    let current = true;
     if (subscription) {
       setCredIssue(null);
       setSavedAccessEmail('');
       setComboLoading(true);
+      setComboLoadError(false);
       setIsCombo(false);
       setComboItems([]);
       setOriginalComboItems([]);
       setEditedComboAccessIds(new Set());
       setComboChangedAtById({});
+      setPhone(null);
+      setOwnerIsReseller(false);
+      setClientPhone('');
+      setClientDisplayName(null);
       setForm({
         credential_email: subscription.requested_email?.trim() || '',
         credential_password: '',
@@ -172,6 +180,7 @@ export function EditSubscriptionModal({
       supabase
         .rpc('get_subscription_requested_password', { _subscription_id: subscription.id })
         .then(({ data, error }) => {
+          if (!current) return;
           if (error) {
             console.error('[EditSubscriptionModal] Error al descifrar la contraseña pedida por el cliente:', error);
             return;
@@ -186,6 +195,7 @@ export function EditSubscriptionModal({
       supabase
         .rpc('get_subscription_credentials', { _subscription_id: subscription.id })
         .then(({ data, error }) => {
+          if (!current) return;
           if (error) {
             console.error('[EditSubscriptionModal] Error al descifrar credenciales:', error);
             setCredIssue('rpc_error');
@@ -303,7 +313,9 @@ export function EditSubscriptionModal({
 
       const fetchPhone = async () => {
         try {
-          void isUserReseller(subscription.user_id).then(setOwnerIsReseller);
+          void isUserReseller(subscription.user_id).then((isReseller) => {
+            if (current) setOwnerIsReseller(isReseller);
+          });
 
           const { data, error } = await supabase
             .from('profiles')
@@ -311,6 +323,7 @@ export function EditSubscriptionModal({
             .eq('user_id', subscription.user_id)
             .single();
 
+          if (!current) return;
           if (error) {
             console.warn('Error fetching profile phone:', error);
             return;
@@ -336,6 +349,7 @@ export function EditSubscriptionModal({
             .eq('id', subscription.id)
             .single();
 
+          if (!current) return;
           if (error) {
             console.warn('Error fetching client_phone:', error);
             return;
@@ -349,74 +363,40 @@ export function EditSubscriptionModal({
 
       const fetchComboItems = async () => {
         try {
-          const { data, error } = await supabase.rpc('get_combo_items_credentials', {
-            _subscription_id: subscription.id,
-          });
+          const accesses = await fetchComboAccess(subscription.id);
+          if (!current) return;
+          setIsCombo(accesses.length > 0 || Boolean(subscription.is_combo));
+          if (!accesses.length) return;
 
-          if (error) {
-            console.warn('[EditSubscriptionModal] Error fetching combo items:', error);
-            setIsCombo(false);
-            setComboItems([]);
-            return;
-          }
-
-          if (data && data.length > 0) {
-            setIsCombo(true);
-
-            // get_combo_items_credentials no trae status (RPC vieja, sin
-            // tocar); se completa con un select liviano aparte sobre la
-            // columna sin cifrar, mergeado por id.
-            const statusById: Record<string, string> = {};
-            const statusRowsForTerms = new Map<string, string | null>();
-            try {
-              const { data: statusRows } = await supabase
-                .from('combo_subscription_items')
-                .select('id, status, service_id')
-                .eq('subscription_id', subscription.id);
-              (statusRows || []).forEach((row) => {
-                statusById[row.id] = row.status || 'active';
-                statusRowsForTerms.set(row.id, row.service_id);
-              });
-            } catch (err) {
-              console.warn('[EditSubscriptionModal] Error fetching combo item status:', err);
-            }
-
-            const loadedItems: ComboItemForm[] = data.map(item => ({
-              id: item.id,
-              service_id: statusRowsForTerms.get(item.id),
-              service_name: item.service_name ?? '',
-              credential_email: item.credential_email ?? '',
-              credential_password: item.credential_password ?? '',
-              profile_name: item.profile_name ?? '',
-              profile_pin: item.profile_pin ?? '',
-              status: statusById[item.id] || 'active',
-            }));
-            setComboItems(loadedItems);
-            setOriginalComboItems(loadedItems);
-
-            const { data: changedRows, error: changedError } = await supabase
+          const [{ data: statusRows, error: statusError }, { data: changedRows, error: changedError }] = await Promise.all([
+            supabase
+              .from('combo_subscription_items')
+              .select('id, status, service_id')
+              .eq('subscription_id', subscription.id)
+              .order('sort_order', { ascending: true, nullsFirst: false }),
+            supabase
               .from('combo_subscription_items')
               .select('id, credentials_changed_at')
-              .eq('subscription_id', subscription.id);
-            if (changedError) {
-              console.warn('[EditSubscriptionModal] credentials_changed_at no disponible:', changedError.message);
-            } else {
-              const changedAtById: Record<string, string | null> = {};
-              (changedRows ?? []).forEach((row) => {
-                changedAtById[row.id] = row.credentials_changed_at;
-              });
-              setComboChangedAtById(changedAtById);
-            }
-          } else {
-            setIsCombo(false);
-            setComboItems([]);
-          }
+              .eq('subscription_id', subscription.id),
+          ]);
+          if (!current) return;
+          if (statusError) console.warn('[EditSubscriptionModal] Error fetching combo item status:', statusError.message);
+          if (changedError) console.warn('[EditSubscriptionModal] credentials_changed_at no disponible:', changedError.message);
+          const statusById = new Map((statusRows ?? []).map((item) => [item.id, item]));
+          const orderedIds = new Map((statusRows ?? []).map((item, index) => [item.id, index]));
+          const loadedItems: ComboItemForm[] = accesses.map((item) => ({
+            ...item,
+            service_id: statusById.get(item.id)?.service_id,
+            status: statusById.get(item.id)?.status || 'active',
+          })).sort((a, b) => (orderedIds.get(a.id) ?? accesses.length) - (orderedIds.get(b.id) ?? accesses.length));
+          setComboItems(loadedItems);
+          setOriginalComboItems(loadedItems);
+          setComboChangedAtById(Object.fromEntries((changedRows ?? []).map((item) => [item.id, item.credentials_changed_at])));
         } catch (err) {
           console.warn('[EditSubscriptionModal] fetchComboItems error:', err);
-          setIsCombo(false);
-          setComboItems([]);
+          if (current) setComboLoadError(true);
         } finally {
-          setComboLoading(false);
+          if (current) setComboLoading(false);
         }
       };
 
@@ -498,6 +478,7 @@ export function EditSubscriptionModal({
       setClientDisplayName(null);
       setReposicionStartedAt(null);
       setComboLoading(false);
+      setComboLoadError(false);
       setIsCombo(false);
       setComboItems([]);
       setOriginalComboItems([]);
@@ -506,9 +487,11 @@ export function EditSubscriptionModal({
       setProviderAccountsPool([]);
       setProviderCatalog([]);
     }
+    return () => { current = false; };
   }, [subscription]);
 
   const handleSave = async () => {
+    if (comboLoading || comboLoadError || (isCombo && !comboItems.length)) return;
     const wasInReposicion = subscription?.status === 'esperando_reposicion';
     const enteringReposicion = form.status === 'esperando_reposicion' && !wasInReposicion;
     const exitingReposicion = wasInReposicion && form.status !== 'esperando_reposicion';
@@ -813,9 +796,15 @@ ${formatAccessDetails(
   };
 
   const handleNotifyRenewal = async () => {
-    if (!subscription) return;
+    if (!subscription || comboLoading || comboLoadError) return;
     try {
-      await sendAdminMessage('renewal_confirmed', messageValues());
+      const values = messageValues();
+      if (canEditClientPhone) values.cliente = form.profile_name.trim() || 'Cliente';
+      if (isCombo && !comboItems.length) {
+        values.correo = '';
+        values.cuentas = '';
+      }
+      await sendAdminMessage('renewal_confirmed', values);
     } catch {
       toast.error('No se pudo cargar la plantilla de renovación.');
     }
@@ -1274,7 +1263,7 @@ ${formatAccessDetails(
       context={drawerContext}
       footer={
         <>
-          <button type="button" onClick={handleSave} disabled={saving} className="admin-btn primary">
+          <button type="button" onClick={handleSave} disabled={saving || comboLoading || comboLoadError || (isCombo && !comboItems.length)} className="admin-btn primary">
             {saving ? 'Guardando...' : 'Guardar cambios'}
           </button>
           <button type="button" onClick={onClose} className="admin-btn">Cancelar</button>
@@ -1286,9 +1275,13 @@ ${formatAccessDetails(
           <Loader2 className="h-4 w-4 animate-spin" />
           Cargando credenciales...
         </div>
+      ) : comboLoadError ? (
+        <p role="alert" className="p-5 text-sm text-red-300">No se pudieron consultar los accesos. Cierra y vuelve a abrir la suscripción para reintentar.</p>
       ) : isCombo ? (
         <>
-          {credIssueNotice}
+          {comboItems.length === 0 && (
+            <p className="p-5 text-sm text-muted-foreground">Este combo todavía no tiene servicios vinculados.</p>
+          )}
           {comboItems.length > 0 && (() => {
             const idx = Math.min(comboTab, comboItems.length - 1);
             const item = comboItems[idx];
@@ -1309,7 +1302,7 @@ ${formatAccessDetails(
                   <button
                     key={ci.id}
                     type="button"
-                    onClick={() => setComboTab(i)}
+                    onClick={() => { setComboTab(i); setShowPassword(false); }}
                     className={`h-8 shrink-0 rounded-full border px-3 text-[12.5px] font-semibold transition ${
                       i === idx ? 'border-[#2563eb] bg-[#2563eb] text-white' : 'border-[#283042] text-[#cbd5e1] hover:bg-white/[0.05]'
                     }`}

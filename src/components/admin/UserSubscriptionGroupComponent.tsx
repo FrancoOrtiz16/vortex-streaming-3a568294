@@ -8,6 +8,7 @@ import { isUserReseller } from '@/lib/userRoles';
 import { pickMessagingPhone, usesSubscriptionContact } from '@/lib/messagingPhone';
 import type { ServiceRowData } from '@/types/serviceRowData';
 import { isRecentApproval, RECENT_APPROVAL_HOURS, type RecentApproval } from '@/lib/recentApproval';
+import { fetchComboAccess } from '@/lib/comboAccess';
 
 export type UserGroup = {
   user_id: string;
@@ -80,15 +81,25 @@ export function UserSubscriptionGroupComponent({
       ? sub.profile_name?.trim() || 'Cliente'
       : group.display_name || group.email || 'Cliente';
     const serviceName = sub.service_name || 'tu servicio';
-    let credentialEmail = '';
+    let accessEmails: string[];
     try {
-      const { data: credData } = await supabase.rpc('get_subscription_credentials', {
-        _subscription_id: sub.id,
-      });
-      const row = Array.isArray(credData) ? credData[0] : credData;
-      credentialEmail = row?.credential_email || '';
-    } catch (err) {
-      console.error('[UserSubscriptionGroup] Error descifrando credencial:', err);
+      if (sub.is_combo) {
+        const accesses = await fetchComboAccess(sub.id);
+        accessEmails = accesses.flatMap((item) => {
+          const email = item.credential_email.trim();
+          return email ? [`${item.service_name}: ${email}`] : [];
+        });
+      } else {
+        const { data, error } = await supabase.rpc('get_subscription_credentials', {
+          _subscription_id: sub.id,
+        });
+        if (error) throw error;
+        const row = Array.isArray(data) ? data[0] : data;
+        accessEmails = row?.credential_email ? [row.credential_email] : [];
+      }
+    } catch {
+      toast.error('No se pudieron consultar los correos de acceso. Intenta de nuevo.');
+      return;
     }
 
     const isReseller = await isUserReseller(group.user_id);
@@ -102,13 +113,9 @@ export function UserSubscriptionGroupComponent({
       : 'proximamente';
 
     // Si la suscripción está en pausa por reposición, no incluir fecha de expiración
-    const credentialLine = isWaitingReplacement
-      ? (credentialEmail
-          ? '🔸 ' + credentialEmail
-          : '🔸 Sin correo registrado')
-      : (credentialEmail
-          ? '🔸 ' + credentialEmail + ' | 🗓️ Exp: ' + expiryDate
-          : '🔸 Sin correo registrado | 🗓️ Exp: ' + expiryDate);
+    const accountLines = accessEmails.length ? accessEmails.map((email) => `🔸 ${email}`).join('\n') : '🔸 Sin correo registrado';
+    const credentialLine = isWaitingReplacement ? accountLines
+      : `${accountLines}${accessEmails.length > 1 ? '\n' : ' | '}🗓️ Exp: ${expiryDate}`;
 
     const when = isWaitingReplacement ? 'está en espera de reposición'
       : daysLeft === null ? 'está por vencer'
@@ -118,7 +125,7 @@ export function UserSubscriptionGroupComponent({
     try {
       message = await fetchAdminMessage(daysLeft !== null && daysLeft < 0 && !isWaitingReplacement ? 'expired' : 'renewal_reminder', {
         cliente: clientName, servicio: serviceName, fecha: isWaitingReplacement ? '' : expiryDate,
-        vencimiento: when, correo: credentialEmail, cuentas: credentialLine,
+        vencimiento: when, correo: accessEmails.join('\n'), cuentas: credentialLine,
         enlace: `https://vortexstreaming.online${destinationPath}`,
       });
     } catch {
@@ -347,6 +354,17 @@ export function UserSubscriptionGroupComponent({
     </>
   );
 
+  const comboAccessButton = (sub: ServiceRowData) => (
+    <button
+      type="button"
+      onClick={() => onEditSubscription(sub)}
+      className="text-xs font-medium text-sky-300 hover:underline"
+      aria-label={`Ver accesos de ${sub.service_name}`}
+    >
+      {sub.combo_access_count ? `Ver ${sub.combo_access_count} ${sub.combo_access_count === 1 ? 'acceso' : 'accesos'}` : 'Ver accesos del combo'}
+    </button>
+  );
+
   const soon = group.soonestDays;
 
   return (
@@ -404,7 +422,7 @@ export function UserSubscriptionGroupComponent({
                   <th className="px-4 py-2.5 font-semibold">Servicio</th>
                   <th className="px-4 py-2.5 font-semibold">Estado</th>
                   <th className="px-4 py-2.5 font-semibold">Renovación</th>
-                  <th className="px-4 py-2.5 font-semibold">Contraseña</th>
+                  <th className="px-4 py-2.5 font-semibold">Credenciales</th>
                   <th className="px-4 py-2.5 text-right font-semibold">Acciones</th>
                 </tr>
               </thead>
@@ -437,7 +455,9 @@ export function UserSubscriptionGroupComponent({
                           <span className="block text-[10px] text-sky-300/80">Vencimiento actual — al aprobar se suman los días del plan</span>
                         )}
                       </td>
-                      <td className="px-4 py-2.5 text-xs text-[#98a1b3]">{sub.credential_password ? '••••••••' : 'No disponible'}</td>
+                      <td className="px-4 py-2.5 text-xs text-[#98a1b3]">
+                        {sub.is_combo ? comboAccessButton(sub) : sub.credential_password ? '••••••••' : 'No disponible'}
+                      </td>
                       <td className="px-4 py-2.5">
                         <div className="flex items-center justify-end gap-1.5">
                           {primaryAction(sub, info)}
@@ -466,6 +486,7 @@ export function UserSubscriptionGroupComponent({
                     <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${info.statusClass}`}>{info.statusLabel}</span>
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">{serviceBadges(sub, info)}</div>
+                  {sub.is_combo && <div className="mt-1.5">{comboAccessButton(sub)}</div>}
                   <div className="my-2 flex items-center justify-between text-xs text-[#98a1b3]">
                     <span>{info.isFrozen && !info.isPendingRenewal ? 'Sin fecha' : `Renueva ${formatDate(sub.next_renewal)}`}</span>
                     {daysBadge(info)}

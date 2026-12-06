@@ -80,7 +80,17 @@ export default function AdminSubscriptionsNew() {
   }, [data.rows]);
 
   const rowsWithProfit = useMemo(() => {
-    return data.rows.map((row) => {
+    const comboPlanIds = new Set(data.comboItems.map((item) => item.combo_service_id));
+    data.services.forEach((service) => {
+      if (service.category?.trim().toLowerCase() === 'combos') comboPlanIds.add(service.id);
+    });
+    return data.rows.map((subscription) => {
+      const comboAccess = data.comboAccessBySubId[subscription.id];
+      const row = {
+        ...subscription,
+        is_combo: Boolean(comboAccess || (subscription.service_id && comboPlanIds.has(subscription.service_id))),
+        combo_access_count: comboAccess?.available,
+      };
       const sale = data.latestSaleMargins[row.id];
       if (sale) return { ...row, profit: sale.revenue_usd !== null && sale.cost_usd !== null ? sale.revenue_usd - sale.cost_usd : null };
       const resolvedAccountEmail = data.decryptedEmailBySubId[row.id] ?? null;
@@ -95,7 +105,7 @@ export default function AdminSubscriptionsNew() {
       );
       return { ...row, profit, profit_is_estimated: true };
     });
-  }, [data.rows, data.providerCosts, data.resellerPrices, data.services, data.comboItems, data.decryptedEmailBySubId, data.comboCosts, data.latestSaleMargins]);
+  }, [data.rows, data.providerCosts, data.resellerPrices, data.services, data.comboItems, data.decryptedEmailBySubId, data.comboCosts, data.latestSaleMargins, data.comboAccessBySubId]);
 
   const { syncing, handleSyncOrders } = useOrderSync(data.fetchAll);
 
@@ -210,7 +220,7 @@ export default function AdminSubscriptionsNew() {
         const credentialEmail = data.decryptedEmailBySubId[r.id] || '';
         // Un combo no tiene credential_email propio: sus correos viven en
         // combo_subscription_items, uno por cada servicio incluido.
-        const comboEmails = data.comboCredentialEmailsBySubId[r.id] || [];
+        const comboEmails = data.comboAccessBySubId[r.id]?.emails ?? [];
         return (
           r.client_label.toLowerCase().includes(q) ||
           email.toLowerCase().includes(q) ||
@@ -221,7 +231,7 @@ export default function AdminSubscriptionsNew() {
       });
     }
     return list;
-  }, [rowsWithProfit, search, filter, data.decryptedEmailBySubId, data.comboCredentialEmailsBySubId]);
+  }, [rowsWithProfit, search, filter, data.decryptedEmailBySubId, data.comboAccessBySubId]);
 
   const groupedUsers = useMemo(() => {
     // Agrupar en un solo paso (antes se recorría `filtered` completo una

@@ -33,7 +33,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   const [comboItems, setComboItems] = useState<Array<{ combo_service_id: string; included_service_id: string }>>([]);
   const [decryptedEmailBySubId, setDecryptedEmailBySubId] = useState<Record<string, string>>({});
   /** Un combo no guarda su credencial en subscriptions.credential_email — cada servicio incluido tiene la suya en combo_subscription_items. */
-  const [comboCredentialEmailsBySubId, setComboCredentialEmailsBySubId] = useState<Record<string, string[]>>({});
+  const [comboAccessBySubId, setComboAccessBySubId] = useState<Record<string, { emails: string[]; available: number }>>({});
   const [promoCodeTextById, setPromoCodeTextById] = useState<Record<string, string>>({});
   // Aprobaciones de las últimas RECENT_APPROVAL_HOURS (marca "Aprobado" /
   // "Renovado" en cada fila, ver src/lib/recentApproval.ts).
@@ -256,12 +256,15 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
           { _subscription_ids: subIds }
         );
         if (!comboCredsError && comboCredsData) {
-          const comboEmailMap: Record<string, string[]> = {};
-          (comboCredsData as Array<{ subscription_id: string | null; credential_email: string | null }>).forEach((item) => {
-            if (!item.subscription_id || !item.credential_email) return;
-            (comboEmailMap[item.subscription_id] ??= []).push(item.credential_email);
+          const accessBySubId: typeof comboAccessBySubId = {};
+          comboCredsData.forEach((item) => {
+            if (!item.subscription_id) return;
+            const access = accessBySubId[item.subscription_id] ??= { emails: [], available: 0 };
+            const email = item.credential_email?.trim();
+            if (email) access.emails.push(email);
+            if (email || item.credential_password) access.available += 1;
           });
-          if (isMountedRef.current) setComboCredentialEmailsBySubId(comboEmailMap);
+          if (isMountedRef.current) setComboAccessBySubId(accessBySubId);
         } else if (comboCredsError) {
           console.error('[useSubscriptionsAdminData] Error descifrando credenciales de combo:', comboCredsError);
         }
@@ -446,7 +449,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     comboCosts,
     latestSaleMargins,
     decryptedEmailBySubId,
-    comboCredentialEmailsBySubId,
+    comboAccessBySubId,
     promoCodeTextById,
     recentApprovalBySubId,
     fetchAll,

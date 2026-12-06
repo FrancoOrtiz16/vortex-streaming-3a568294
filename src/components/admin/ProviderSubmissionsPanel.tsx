@@ -167,7 +167,7 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
 
   const serviceById = useMemo(() => new Map(services.map((s) => [s.id, s])), [services]);
   const comboCategory = useMemo(
-    () => categories.find((c) => c.name.toLowerCase() === 'combos')?.id ?? 'Combos',
+    () => categories.find((c) => c.name.toLowerCase() === 'combos')?.name ?? 'Combos',
     [categories],
   );
 
@@ -186,7 +186,7 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
         [sub.id]: {
           mode: 'create',
           name: sub.product_name,
-          category: sub.kind === 'combo' ? comboCategory : categories[0]?.id ?? 'streaming',
+          category: sub.kind === 'combo' ? comboCategory : (categories[0]?.name ?? 'Streaming'),
           plan_type: guessPlan(sub.duration_label),
           account_type: sub.profiles_per_account === 1 ? 'Perfil' : '',
           group_name: '',
@@ -420,7 +420,7 @@ export function ProviderSubmissionsPanel({ onApplied }: { onApplied?: () => void
                           <select className={INPUT} value={draft.category} onChange={(e) => setDraft(sub.id, { category: e.target.value })}>
                             {categories.length === 0 && <option value={draft.category}>{draft.category}</option>}
                             {categories.map((c) => (
-                              <option key={c.id} value={c.id}>{c.name}</option>
+                              <option key={c.id} value={c.name}>{c.name}</option>
                             ))}
                           </select>
                         </label>

@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseIsConfigured } from '@/integrations/supabase/client';
 import { fallbackProducts } from '@/data/fallbackProducts';
 import { categoryDisplayName } from '@/lib/categoryDisplayName';
+import { resolveServiceCategory } from '@/lib/serviceCategory';
 import { fetchProfileRecord, saveProfileWhatsAppPhone, validateWhatsAppDigits, sanitizePhoneDigitsInput, COUNTRY_CODES } from '@/lib/profilePhone';
 import { useAuth } from '@/hooks/useAuth';
 import { useCurrency } from '@/context/CurrencyContext';
@@ -443,7 +444,12 @@ const StandaloneCatalog: React.FC = () => {
     }
   };
 
-  const priceBase = (category === 'all' ? products : products.filter(p => p.category === category)).filter((p) => {
+  const catalogProducts = useMemo(() => products.map((product) => ({
+    ...product,
+    category: resolveServiceCategory(product.category, categories),
+  })), [products, categories]);
+
+  const priceBase = (category === 'all' ? catalogProducts : catalogProducts.filter(p => p.category === category)).filter((p) => {
     const needle = searchTerm.trim().toLowerCase();
     if (!needle) return true;
     return [p.name, p.description, p.badge, p.plan_type].some((field) =>
@@ -491,9 +497,10 @@ const StandaloneCatalog: React.FC = () => {
 
     filtered.forEach(p => {
       if (p.group_name) {
-        const existing = map.get(p.group_name) || [];
+        const key = JSON.stringify([p.category, p.group_name]);
+        const existing = map.get(key) || [];
         existing.push(p);
-        map.set(p.group_name, existing);
+        map.set(key, existing);
       } else {
         singles.push(p);
       }
@@ -535,18 +542,18 @@ const StandaloneCatalog: React.FC = () => {
   // Cantidad de tarjetas por pestaña (misma agrupación por group_name que el
   // catálogo; las recargas se agrupan por juego como en GamingTopupGrid).
   const tabCounts = useMemo(() => {
-    const cardsIn = (list: Product[]) => new Set(list.map((p) => p.group_name || p.id)).size;
+    const cardsIn = (list: Product[]) => new Set(list.map((p) => p.group_name ? JSON.stringify([p.category, p.group_name]) : p.id)).size;
     const gamesIn = (list: typeof gamingProducts) => new Set(list.map((p) => p.game_name)).size;
     const counts: Record<string, number> = {
       [GAMING_TOPUPS_TAB]: gamesIn(gamingTopupProducts),
       [GIFT_CARDS_TAB]: gamesIn(giftCardProducts),
     };
     categories.forEach((c) => {
-      counts[c.name] = cardsIn(products.filter((p) => p.category === c.name));
+      counts[c.name] = cardsIn(catalogProducts.filter((p) => p.category === c.name));
     });
-    counts.all = cardsIn(products) + counts[GAMING_TOPUPS_TAB] + counts[GIFT_CARDS_TAB];
+    counts.all = cardsIn(catalogProducts) + counts[GAMING_TOPUPS_TAB] + counts[GIFT_CARDS_TAB];
     return counts;
-  }, [products, categories, gamingTopupProducts, giftCardProducts]);
+  }, [catalogProducts, categories, gamingTopupProducts, giftCardProducts]);
 
   const selectCategory = (value: string) => {
     setCategory(value);

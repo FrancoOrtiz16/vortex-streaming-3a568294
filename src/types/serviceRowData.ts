@@ -22,6 +22,8 @@ export interface ServiceRowData {
   renewal_requested_at?: string | null;
   credential_email: string | null;
   credential_password: string | null;
+  is_combo?: boolean;
+  combo_access_count?: number;
   requested_email?: string | null;
   profile_name: string | null;
   profile_pin: string | null;

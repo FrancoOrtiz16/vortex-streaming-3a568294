@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Plus, Pencil, Trash2, Loader2, Search, Tag, Image, Layers, Boxes, Palette, ShoppingCart, ChevronDown, Zap } from 'lucide-react';
 import { getServiceStyles } from '@/lib/serviceStyles';
 import ServiceLogo from '@/components/shop/ServiceLogo';
@@ -17,6 +17,7 @@ import { ProviderSubmissionsPanel } from './ProviderSubmissionsPanel';
 import { fetchPromoRegularPrices } from '@/lib/servicePricePromotions';
 import { defaultServiceTerms, fetchServiceTermsMap } from '@/lib/serviceTerms';
 import { refetchServices } from '@/lib/shop/servicesStore';
+import { resolveServiceCategory } from '@/lib/serviceCategory';
 import { ScrollText } from 'lucide-react';
 
 type Category = {
@@ -210,7 +211,7 @@ export function InventorySection() {
         name: editing.name,
         description: editing.description,
         price: editing.price,
-        category: editing.category,
+        category: resolveServiceCategory(editing.category, categories),
         image_url: editing.image_url,
         badge: editing.badge,
         plan_type: editing.plan_type,
@@ -370,12 +371,11 @@ export function InventorySection() {
     return { label, background: '#334155' };
   };
 
-  const categoryLabel = (value: string) => {
+  const categoryLabel = useCallback((value: string) => {
     if (value === 'gaming_subscription') return 'Gaming';
-    const match = categories.find((cat) => cat.id === value || cat.name === value);
-    const name = match?.name ?? value;
+    const name = resolveServiceCategory(value, categories);
     return name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Sin categoría';
-  };
+  }, [categories]);
 
   const filteredServices = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -387,11 +387,10 @@ export function InventorySection() {
     else if (invFilter.startsWith('cat:')) list = list.filter((s) => categoryLabel(s.category) === invFilter.slice(4));
     if (!query) return list;
     return list.filter((service) =>
-      [service.name, service.group_name, service.category, service.account_type, service.tier_name, service.plan_type]
+      [service.name, service.group_name, categoryLabel(service.category), service.account_type, service.tier_name, service.plan_type]
         .some((v) => (v || '').toLowerCase().includes(query)),
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, services, invFilter, outOfStockIds, categories]);
+  }, [searchQuery, services, invFilter, outOfStockIds, categoryLabel]);
 
   // Planes agrupados por producto (group_name o, si no tiene, su nombre),
   // en el orden del catálogo.
@@ -399,7 +398,7 @@ export function InventorySection() {
     const map = new Map<string, { key: string; name: string; plans: Service[]; order: number }>();
     filteredServices.forEach((service) => {
       const name = service.group_name || service.name;
-      const key = name.toLowerCase();
+      const key = JSON.stringify([categoryLabel(service.category), name.toLowerCase()]);
       const existing = map.get(key);
       if (existing) {
         existing.plans.push(service);
@@ -411,7 +410,7 @@ export function InventorySection() {
     return Array.from(map.values())
       .map((g) => ({ ...g, plans: [...g.plans].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.price - b.price) }))
       .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-  }, [filteredServices]);
+  }, [filteredServices, categoryLabel]);
 
   const productCount = useMemo(() => new Set(services.map((s) => (s.group_name || s.name).toLowerCase())).size, [services]);
   const visibleTotal = services.filter((s) => s.is_available).length;
@@ -436,17 +435,12 @@ export function InventorySection() {
       { value: 'hidden' as InvFilter, label: 'Ocultos', count: services.length - services.filter((s) => s.is_available).length },
       { value: 'out' as InvFilter, label: 'Agotados', count: outOfStockIds.size },
     ];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [services, categories, outOfStockIds]);
+  }, [services, categoryLabel, outOfStockIds]);
 
 
   const isComboCategory = useMemo(() => {
     if (!editing) return false;
-    if (editing.category === 'Combos') return true;
-    const categoryItem = categories.find((categoryItem) =>
-      categoryItem.id === editing.category || categoryItem.name === editing.category,
-    );
-    return categoryItem?.name === 'Combos';
+    return resolveServiceCategory(editing.category, categories).toLowerCase() === 'combos';
   }, [categories, editing]);
 
   const inputClass = "w-full px-3 py-2 rounded-xl bg-secondary text-sm border border-border focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors";
@@ -495,6 +489,7 @@ export function InventorySection() {
     const editingStyle = getServiceStyles(editing?.name || '', editing?.color, isComboCategory ? editing?.secondary_color : null);
     const editingInitials = (editing?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
     const currentPlan = editing?.plan_type || '1 Mes';
+    const currentCategory = resolveServiceCategory(editing?.category ?? emptyService.category, categories);
     const planIsListed = PLAN_DURATION_OPTIONS.some((option) => option.label === currentPlan);
     const colorPreview = isComboCategory
       ? `linear-gradient(135deg, ${editing?.color || DEFAULT_COLOR}, ${editing?.secondary_color || DEFAULT_SECONDARY_COLOR})`
@@ -581,12 +576,17 @@ export function InventorySection() {
         </DrawerField>
         <DrawerField label="Categoría">
           <select
-            value={editing?.category ?? categories[0]?.id ?? 'streaming'}
+            aria-label="Categoría"
+            value={currentCategory}
+            disabled={categoriesLoading}
             onChange={e => setEditing(prev => prev ? { ...prev, category: e.target.value } : null)}
             className={inputClass}
           >
+            {!categories.some((item) => item.name === currentCategory) && (
+              <option value={currentCategory}>{categoryLabel(currentCategory)}</option>
+            )}
             {categories.map((categoryItem) => (
-              <option key={categoryItem.id} value={categoryItem.id}>
+              <option key={categoryItem.id} value={categoryItem.name}>
                 {categoryItem.name}
               </option>
             ))}
@@ -1046,7 +1046,7 @@ export function InventorySection() {
                       {group.plans.length} {group.plans.length === 1 ? 'plan' : 'planes'} · {visibleCount} {visibleCount === 1 ? 'visible' : 'visibles'}
                     </p>
                   </div>
-                  <span className="hidden whitespace-nowrap rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-[#98a1b3] sm:inline">
+                  <span className="max-w-[35%] truncate rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-[#98a1b3]" title={categoryLabel(first.category)}>
                     {categoryLabel(first.category)}
                   </span>
                   <button

@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserSubscriptionGroupComponent, type UserGroup } from './UserSubscriptionGroupComponent';
 import { CLIENT_PHONE_OWNER_EMAIL } from '@/lib/messagingPhone';
 import type { ServiceRowData } from '@/types/serviceRowData';
 
+const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
-    rpc: async () => ({ data: [], error: null }),
+    rpc,
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
   },
 }));
@@ -27,18 +28,20 @@ function renderGroup(email: string, subscriptions: ServiceRowData[]) {
     activeSubscriptionCount: subscriptions.length, anyExpiringSoon: true, pendingCount: 0, soonestDays: 2,
   };
 
+  const openAccess = vi.fn();
   render(<UserSubscriptionGroupComponent
     group={group}
     isOpen
     onToggleExpand={vi.fn()}
     formatDate={() => 'Fecha de vencimiento'}
     openReceiptModal={vi.fn()}
-    onEditSubscription={vi.fn()}
+    onEditSubscription={openAccess}
     onDeleteSubscription={vi.fn()}
     onApprovePayment={vi.fn()}
     onTransferSubscription={vi.fn()}
     isAdmin
   />);
+  return openAccess;
 }
 
 function captureWhatsApp() {
@@ -55,8 +58,47 @@ function clickReminder(service: string) {
 }
 
 afterEach(() => vi.restoreAllMocks());
+beforeEach(() => rpc.mockReset().mockResolvedValue({ data: [], error: null }));
 
 describe('WhatsApp renewal reminders', () => {
+  it('uses the saved emails of a combo and keeps passwords out of the reminder', async () => {
+    const sent = captureWhatsApp();
+    const combo = { ...subscription('combo', 'Netflix y Disney+', 'Ana'), is_combo: true, combo_access_count: 2 };
+    const openAccess = renderGroup(CLIENT_PHONE_OWNER_EMAIL, [combo]);
+    rpc.mockResolvedValueOnce({
+      data: [
+        { id: 'netflix', service_name: 'Netflix', credential_email: 'netflix@example.test', credential_password: 'password-a' },
+        { id: 'disney', service_name: 'Disney+', credential_email: 'disney@example.test', credential_password: 'password-b' },
+      ], error: null,
+    });
+
+    const row = within(screen.getByRole('row', { name: /Netflix y Disney/ }));
+    expect(row.queryByText('No disponible')).not.toBeInTheDocument();
+    fireEvent.click(row.getByRole('button', { name: 'Ver accesos de Netflix y Disney+' }));
+    expect(openAccess).toHaveBeenCalledWith(combo);
+    clickReminder('Netflix y Disney');
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const message = sent[0].searchParams.get('text');
+    expect(message).toContain('Hola Ana,');
+    expect(message).toContain('Netflix: netflix@example.test');
+    expect(message).toContain('Disney+: disney@example.test');
+    expect(message).not.toContain('password-');
+    expect(rpc).toHaveBeenCalledWith('get_combo_items_credentials_batch', { _subscription_ids: ['combo'] });
+    expect(rpc).not.toHaveBeenCalledWith('get_subscription_credentials', expect.anything());
+  });
+
+  it('supports the legacy combo RPC without using the parent credential', async () => {
+    const sent = captureWhatsApp();
+    renderGroup('owner@example.test', [{ ...subscription('combo', 'Combo anterior', null), is_combo: true }]);
+    rpc
+      .mockResolvedValueOnce({ data: [{ id: 'part', credential_email: 'access@example.test' }], error: null })
+      .mockResolvedValueOnce({ data: [{ id: 'part', service_name: 'Max', credential_email: 'access@example.test' }], error: null });
+    clickReminder('Combo anterior');
+    await waitFor(() => expect(sent[0]?.searchParams.get('text')).toContain('Max: access@example.test'));
+    expect(rpc).toHaveBeenLastCalledWith('get_combo_items_credentials', { _subscription_id: 'combo' });
+  });
+
   it('uses the saved name of the selected subscription under the shared account', async () => {
     const sent = captureWhatsApp();
     renderGroup(' ' + CLIENT_PHONE_OWNER_EMAIL.toUpperCase() + ' ', [
