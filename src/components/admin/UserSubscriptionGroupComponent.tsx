@@ -278,7 +278,7 @@ export function UserSubscriptionGroupComponent({
       const color = cents === 0 ? 'text-muted-foreground' : sub.profit > 0 ? 'text-emerald-400' : 'text-destructive';
       return (
         <span className={`block text-[11px] font-semibold ${color}`}>
-          Ganancia {sign}${(cents / 100).toFixed(2)}
+          {sub.profit_is_estimated ? 'Ganancia estimada' : 'Ganancia'} {sign}${(cents / 100).toFixed(2)}
         </span>
       );
     }

@@ -15,7 +15,7 @@ import { useCurrency } from '@/context/CurrencyContext';
 import { isApprovedSalesStatus } from '@/hooks/sales/useSalesData';
 import { getPeriodRange } from '@/hooks/sales/useMonthlyMetrics';
 import { DAYS, getCurrentWeekRange, getWeekDayLabel } from '@/hooks/sales/useWeeklyTrend';
-import { RecentSubscriptionsTable } from './sales/RecentSubscriptionsTable';
+import { StreamingSaleMargins } from './sales/StreamingSaleMargins';
 import { RecentPayIdDeliveries } from './sales/RecentPayIdDeliveries';
 import { useBusinessSummary } from '@/hooks/sales/useBusinessSummary';
 import type { SalesSubscription } from '@/hooks/sales/useSalesData';
@@ -34,7 +34,6 @@ export function SalesSection() {
     totalProfit,
     totalMargin,
     top3Services,
-    recentSubscriptions,
     gamingSales,
   } = useBusinessSummary();
   const { convertToVES } = useCurrency();
@@ -197,6 +196,7 @@ export function SalesSection() {
   const ticket = monthStats.count > 0 ? monthStats.revenue / monthStats.count : 0;
   const topMax = Math.max(1, ...top3Services.map((s) => s.profit));
   const card = 'rounded-[18px] border border-[#283042] bg-gradient-to-b from-[#0f131b] to-[#080b12] p-4 sm:px-[18px]';
+  const salePeriod = getPeriodRange(monthlyMetrics.selectedMonth);
   const monthLabel = monthlyMetrics.monthOptions.find((o) => o.value === monthlyMetrics.selectedMonth)?.label ?? '';
 
   return (
@@ -254,7 +254,7 @@ export function SalesSection() {
           <p className="truncate text-xs text-[#98a1b3]">{activeProviderCostsCount} servicios activos</p>
         </div>
         <div className={`${card} border-emerald-400/30 bg-[radial-gradient(120%_80%_at_0_0,rgba(74,222,128,0.10),transparent_60%)]`}>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]">Ganancia real</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#647086]">Ganancia operativa</p>
           <p className="mt-1 font-display text-[21px] font-bold leading-tight text-emerald-400 tnum sm:text-[26px]">${totalProfit.toFixed(2)}</p>
           <p className="text-xs text-[#98a1b3]">Margen {totalMargin.toFixed(0)}%</p>
         </div>
@@ -369,13 +369,7 @@ export function SalesSection() {
         </div>
       </div>
 
-      <RecentSubscriptionsTable
-        subscriptions={recentSubscriptions}
-        profileMap={salesData.profileMap}
-        getSubscriptionValue={getSubscriptionValue}
-        getProviderCost={getProviderCost}
-        promoCodeTextById={salesData.promoCodeTextById}
-      />
+      <StreamingSaleMargins key={monthlyMetrics.selectedMonth} start={salePeriod.startDate} end={salePeriod.endDate} />
     </div>
   );
 }

@@ -81,6 +81,8 @@ export default function AdminSubscriptionsNew() {
 
   const rowsWithProfit = useMemo(() => {
     return data.rows.map((row) => {
+      const sale = data.latestSaleMargins[row.id];
+      if (sale) return { ...row, profit: sale.revenue_usd !== null && sale.cost_usd !== null ? sale.revenue_usd - sale.cost_usd : null };
       const resolvedAccountEmail = data.decryptedEmailBySubId[row.id] ?? null;
       const profit = calculateSubscriptionProfit(
         row,
@@ -91,9 +93,9 @@ export default function AdminSubscriptionsNew() {
         resolvedAccountEmail,
         data.comboCosts,
       );
-      return { ...row, profit };
+      return { ...row, profit, profit_is_estimated: true };
     });
-  }, [data.rows, data.providerCosts, data.resellerPrices, data.services, data.comboItems, data.decryptedEmailBySubId, data.comboCosts]);
+  }, [data.rows, data.providerCosts, data.resellerPrices, data.services, data.comboItems, data.decryptedEmailBySubId, data.comboCosts, data.latestSaleMargins]);
 
   const { syncing, handleSyncOrders } = useOrderSync(data.fetchAll);
 

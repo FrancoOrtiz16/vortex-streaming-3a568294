@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { StockCostReconciliation } from './StockCostReconciliation';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   Plus,
@@ -16,7 +18,6 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { AutomaticDeliveryMargins } from './AutomaticDeliveryMargins';
 import { MetricTile } from './MetricTile';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { FilterChip } from './FilterChip';
@@ -34,6 +35,9 @@ interface ProviderCost {
   is_active: boolean;
   created_at: string;
   tipo: string;
+  purchase_amount?: number | null;
+  purchase_usd_rate?: number | null;
+  inventory_profile_id?: string | null;
   account_email?: string | null;
   service_id?: string | null;
   sale_price_per_profile?: number | null;
@@ -156,6 +160,15 @@ const gainPillStyle = (profit: number | null): CSSProperties => ({
   border: profit < 0 ? '0.5px solid rgba(239,68,68,0.4)' : '0.5px solid transparent',
 });
 
+function paidOrLegacyCost(cost: ProviderCost) {
+  return cost.purchase_amount == null ? cost.cost_per_account
+    : cost.purchase_amount * (cost.purchase_usd_rate ?? 1);
+}
+
+function purchasedCostPerProfile(cost: ProviderCost) {
+  return paidOrLegacyCost(cost) / Math.max(1, cost.profiles_per_account);
+}
+
 // Costo real, perfiles activos/libres y ganancia por perfil: una sola
 // definición usada por la tabla de escritorio, las tarjetas móviles y
 // cualquier otro lugar que necesite estos números por fila.
@@ -181,7 +194,7 @@ function computeProfileEconomics(
       active: isActive ? 1 : 0,
       free: isActive ? 0 : 1,
       realCostPerProfile: null,
-      profit: effectiveSalePrice - (cost.cost_per_profile || 0),
+      profit: effectiveSalePrice - purchasedCostPerProfile(cost),
       pricedCount: linked ? 1 : 0,
       estimatedCount: linked ? 0 : (isActive ? 1 : 0),
       priceSource: linked?.source ?? 'manual',
@@ -192,12 +205,8 @@ function computeProfileEconomics(
   const active = email ? activeCounts[email] || 0 : 0;
   const totalProfiles = cost.profiles_per_account || 0;
   const free = Math.max(0, totalProfiles - active);
-  const realCostPerProfile = active > 0 ? cost.cost_per_account / active : null;
-  // Con 0 perfiles activos no hay un costo real por perfil que restarle a la
-  // venta (dividir el costo de TODA la cuenta entre 1 inflaba una "pérdida"
-  // que no era real, solo por no tener ventas activas en este momento) — se
-  // deja sin dato, igual que realCostPerProfile.
-  const perProfileCostForProfit = active > 0 ? (cost.cost_per_account || 0) / active : null;
+  const realCostPerProfile = active > 0 ? paidOrLegacyCost(cost) / active : null;
+  const perProfileCostForProfit = active > 0 ? purchasedCostPerProfile(cost) : null;
 
   // Perfiles vendidos directo o por reseller pagan precios distintos: se usa
   // el ingreso real (payment_history) donde existe y, para el resto (p.ej.
@@ -328,7 +337,7 @@ export function ProviderCostsSection() {
     setLoading(true);
     const { data, error } = await supabase
       .from('provider_costs')
-      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id, sale_price_per_profile, linked_subscription_id, provider_id, provider_account_id')
+      .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id, sale_price_per_profile, linked_subscription_id, provider_id, provider_account_id, inventory_profile_id, purchase_amount, purchase_usd_rate')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -670,28 +679,13 @@ export function ProviderCostsSection() {
 
   const kpiStats = useMemo(() => {
     const count = activeCosts.length;
-    const total = activeCosts.reduce((sum, cost) => sum + cost.cost_per_account, 0);
+    const total = activeCosts.reduce((sum, cost) => sum + paidOrLegacyCost(cost), 0);
 
-    // Promedio ponderado por perfiles activos: refleja el costo real del mes
-    // en vez de promediar filas planas sin importar cuántos perfiles venden.
-    let weightedSum = 0;
-    let weightTotal = 0;
-    activeCosts.forEach((cost) => {
-      const econ = computeProfileEconomics(cost, activeCounts, linkedActiveMap, revenueByEmail);
-      const perProfileCost = econ.realCostPerProfile ?? cost.cost_per_profile;
-      if (econ.active > 0) {
-        weightedSum += perProfileCost * econ.active;
-        weightTotal += econ.active;
-      }
-    });
-    const avg = weightTotal > 0
-      ? weightedSum / weightTotal
-      : activeCosts.length
-        ? activeCosts.reduce((sum, cost) => sum + cost.cost_per_profile, 0) / activeCosts.length
-        : 0;
+    const purchasedProfiles = activeCosts.reduce((sum, cost) => sum + Math.max(1, cost.profiles_per_account), 0);
+    const avg = purchasedProfiles > 0 ? total / purchasedProfiles : 0;
 
     return { count, total, avg };
-  }, [activeCosts, activeCounts, linkedActiveMap, revenueByEmail]);
+  }, [activeCosts]);
 
   // Mismo criterio que el autocompletado de "Precio de venta por perfil":
   // resuelve el servicio del catálogo de una fila por su service_id (ya
@@ -912,7 +906,7 @@ export function ProviderCostsSection() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
           <h2 className="font-display font-bold text-xl">Costos de Proveedor</h2>
-          <p className="text-sm text-muted-foreground mt-1">Registra lo que pagas al proveedor por cada servicio</p>
+          <p className="text-sm text-muted-foreground mt-1">Compras registradas en Stock, costos anteriores y ocupación por cuenta</p>
         </div>
         <button
           type="button"
@@ -920,11 +914,15 @@ export function ProviderCostsSection() {
           className="inline-flex w-full items-center justify-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors sm:w-auto"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Nuevo costo</span>
+          <span>Nuevo costo manual</span>
         </button>
       </div>
 
-      <AutomaticDeliveryMargins />
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Link className="admin-btn primary" to="/admin-access/stock">Registrar compra en Stock</Link>
+        <StockCostReconciliation />
+        <Link className="admin-btn" to="/admin-access/sales">Ganancia por venta</Link>
+      </div>
 
       <div className="mb-6 relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -954,8 +952,8 @@ export function ProviderCostsSection() {
 
       <div className="kpis">
         <MetricTile label="Servicios registrados" value={kpiStats.count} />
-        <MetricTile label="Costo total mensual" value={formatMoney(kpiStats.total)} color="var(--admin-red)" />
-        <MetricTile label="Costo promedio por perfil" value={formatMoney(kpiStats.avg)} color="var(--admin-red)" />
+        <MetricTile label="Costo del inventario activo" value={formatMoney(kpiStats.total)} color="var(--admin-red)" />
+        <MetricTile label="Costo por perfil comprado" value={formatMoney(kpiStats.avg)} color="var(--admin-red)" />
       </div>
 
       <AdminDrawer
@@ -1248,21 +1246,21 @@ export function ProviderCostsSection() {
                   <th className="hidden md:table-cell" style={{ borderLeft: '1px solid rgba(255,255,255,0.12)' }}>Costo/Cuenta</th>
                   <th className="hidden md:table-cell">
                     <span className="inline-flex items-center gap-1">
-                      Costo real/perfil
-                      <span title="Calculado a partir de los perfiles activos reales de la cuenta">
+                      Recuperación por perfil activo
+                      <span title="Costo de la cuenta repartido entre sus perfiles activos">
                         <Info className="w-2.5 h-2.5 opacity-45" />
                       </span>
                     </span>
                   </th>
                   <th className="hidden md:table-cell">
                     <span className="inline-flex items-center gap-1">
-                      Costo/Perfil
-                      <span title="Valor cargado manualmente al registrar el costo">
+                      Costo de compra por perfil
+                      <span title="Costo de la compra repartido entre los perfiles comprados">
                         <Info className="w-2.5 h-2.5 opacity-45" />
                       </span>
                     </span>
                   </th>
-                  <th className="hidden md:table-cell">Ganancia/perfil</th>
+                  <th className="hidden md:table-cell">Margen promedio estimado</th>
                   <th className="hidden md:table-cell" style={{ borderLeft: '1px solid rgba(255,255,255,0.12)' }}>Notas</th>
                   <th>Acciones</th>
                 </tr>
@@ -1339,10 +1337,10 @@ export function ProviderCostsSection() {
                         {cost.tipo === 'profile' ? (
                           <span style={{ color: 'var(--admin-text-hint, rgba(255,255,255,0.25))' }}>&mdash;</span>
                         ) : (
-                          <span className="text-emerald-400 font-semibold">{formatMoney(cost.cost_per_account)}</span>
+                          <span className="text-emerald-400 font-semibold">{formatMoney(paidOrLegacyCost(cost))}</span>
                         )}
                       </td>
-                      <td className="hidden md:table-cell tnum" data-l="Costo real/perfil">
+                      <td className="hidden md:table-cell tnum" data-l="Recuperación por perfil activo">
                         {econ.realCostPerProfile === null ? (
                           <span style={{ color: 'var(--admin-text-hint, rgba(255,255,255,0.25))' }}>&mdash;</span>
                         ) : (
@@ -1352,16 +1350,16 @@ export function ProviderCostsSection() {
                           </span>
                         )}
                       </td>
-                      <td className="hidden md:table-cell tnum" data-l="Costo/Perfil">
+                      <td className="hidden md:table-cell tnum" data-l="Costo de compra por perfil">
                         <span
                           className="inline-flex items-center gap-1 text-[rgba(255,255,255,0.55)]"
                           style={{ borderBottom: '1px dashed rgba(255,255,255,0.25)', paddingBottom: 1 }}
                         >
                           <Pencil className="w-2.5 h-2.5 opacity-55" />
-                          {formatMoney(cost.cost_per_profile)}
+                          {formatMoney(purchasedCostPerProfile(cost))}
                         </span>
                       </td>
-                      <td className="hidden md:table-cell" data-l="Ganancia/perfil">
+                      <td className="hidden md:table-cell" data-l="Margen promedio estimado">
                         <span className="tnum" style={gainPillStyle(econ.profit)}>{formatGain(econ.profit)}</span>
                         {cost.tipo !== 'profile' && (
                           <div className="text-[11px] text-muted-foreground mt-1">{econ.active} activos / {econ.free} libres</div>
@@ -1393,11 +1391,15 @@ export function ProviderCostsSection() {
                       </td>
                       <td data-l="">
                         <div className="acts flex items-center gap-2 justify-end">
+                          {cost.purchase_amount != null && cost.provider_account_id && (
+                            <Link className="admin-btn" to={'/admin-access/stock?account=' + cost.provider_account_id}>Editar en Stock</Link>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleEdit(cost)}
                             className="icon-btn"
-                            title="Editar costo"
+                            disabled={cost.purchase_amount != null}
+                            title={cost.purchase_amount != null ? 'Edita la compra en Stock' : 'Editar costo'}
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
@@ -1405,6 +1407,7 @@ export function ProviderCostsSection() {
                             type="button"
                             onClick={() => toggleActive(cost)}
                             className="icon-btn"
+                            disabled={cost.purchase_amount != null}
                             title={cost.is_active ? 'Desactivar costo' : 'Activar costo'}
                           >
                             {cost.is_active ? <ToggleLeft className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
@@ -1413,6 +1416,7 @@ export function ProviderCostsSection() {
                             type="button"
                             onClick={() => handleDelete(cost.id)}
                             className="icon-btn danger"
+                            disabled={cost.purchase_amount != null}
                             title="Eliminar costo"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -1490,7 +1494,7 @@ export function ProviderCostsSection() {
                   <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
                     <div className="rounded-lg bg-secondary/50 p-2">
                       <div className="text-[11px] text-muted-foreground">Costo/Cuenta</div>
-                      <div className="font-semibold text-emerald-400">{formatMoney(cost.cost_per_account)}</div>
+                      <div className="font-semibold text-emerald-400">{formatMoney(paidOrLegacyCost(cost))}</div>
                     </div>
                     <div className="rounded-lg bg-secondary/50 p-2">
                       <div className="text-[11px] text-muted-foreground">Perfiles</div>
@@ -1509,7 +1513,7 @@ export function ProviderCostsSection() {
 
                 <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
                   <div className="rounded-lg bg-secondary/40 p-2">
-                    <div className="text-[11px] text-muted-foreground">Costo real/perfil</div>
+                    <div className="text-[11px] text-muted-foreground">Recuperación por perfil activo</div>
                     <div className="font-semibold text-sky-400 inline-flex items-center gap-1">
                       {realCost === null ? '—' : (
                         <>
@@ -1520,17 +1524,17 @@ export function ProviderCostsSection() {
                     </div>
                   </div>
                   <div className="rounded-lg bg-secondary/40 p-2">
-                    <div className="text-[11px] text-muted-foreground">Costo/perfil</div>
+                    <div className="text-[11px] text-muted-foreground">Costo de compra por perfil</div>
                     <div
                       className="font-semibold text-[rgba(255,255,255,0.55)] inline-flex items-center gap-1"
                       style={{ borderBottom: '1px dashed rgba(255,255,255,0.25)', paddingBottom: 1 }}
                     >
                       <Pencil className="w-2.5 h-2.5 opacity-55" />
-                      {formatMoney(cost.cost_per_profile)}
+                      {formatMoney(purchasedCostPerProfile(cost))}
                     </div>
                   </div>
                   <div className="rounded-lg bg-secondary/40 p-2">
-                    <div className="text-[11px] text-muted-foreground">Ganancia/perfil</div>
+                    <div className="text-[11px] text-muted-foreground">Margen promedio estimado</div>
                     <span style={{ ...gainPillStyle(profit), fontSize: 12, padding: '3px 8px' }}>{formatGain(profit)}</span>
                     {cost.tipo !== 'profile' && pricedCount > 0 && (
                       <div className="text-[10px] text-muted-foreground mt-0.5">
@@ -1551,11 +1555,15 @@ export function ProviderCostsSection() {
                 </div>
 
                 <div className="mt-3 flex items-center justify-end gap-2">
+                  {cost.purchase_amount != null && cost.provider_account_id && (
+                    <Link className="admin-btn" to={'/admin-access/stock?account=' + cost.provider_account_id}>Editar en Stock</Link>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleEdit(cost)}
                     className="icon-btn"
-                    title="Editar costo"
+                    disabled={cost.purchase_amount != null}
+                    title={cost.purchase_amount != null ? 'Edita la compra en Stock' : 'Editar costo'}
                   >
                     <Pencil className="w-4 h-4" />
                   </button>
@@ -1563,6 +1571,7 @@ export function ProviderCostsSection() {
                     type="button"
                     onClick={() => toggleActive(cost)}
                     className="icon-btn"
+                    disabled={cost.purchase_amount != null}
                     title={cost.is_active ? 'Desactivar costo' : 'Activar costo'}
                   >
                     {cost.is_active ? <ToggleLeft className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
@@ -1571,6 +1580,7 @@ export function ProviderCostsSection() {
                     type="button"
                     onClick={() => handleDelete(cost.id)}
                     className="icon-btn danger"
+                    disabled={cost.purchase_amount != null}
                     title="Eliminar costo"
                   >
                     <Trash2 className="w-4 h-4" />

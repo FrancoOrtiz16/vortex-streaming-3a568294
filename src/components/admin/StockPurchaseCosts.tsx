@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { DollarSign } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
@@ -143,6 +144,13 @@ export function StockPurchaseCostFields({ purchase, serviceName, services, suppl
             onChange={(event) => change({ provider: event.target.value })} maxLength={160} />
         </DrawerField>
       )}
+      {supplier && (
+        <div className="full flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>Tarifa vigente {Number(withSupplierCost(purchase, supplier).amount).toFixed(2)} USD</span>
+          <button type="button" className="admin-btn" disabled={disabled}
+            onClick={() => onChange(withSupplierCost(purchase, supplier))}>Usar tarifa vigente</button>
+        </div>
+      )}
       <DrawerField label="Monto pagado">
         <input aria-label="Monto pagado" type="number" min="0" step="any" value={purchase.amount} disabled={disabled}
           onChange={(event) => change({ amount: event.target.value })} />
@@ -203,6 +211,18 @@ export function StockPurchaseCosts({ accountId, serviceName, capacity, services,
     return () => { active = false; };
   }, [accountId]);
 
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const history = useQuery({
+    enabled: historyOpen,
+    queryKey: ['stock-purchase-history', accountId],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('admin_stock_purchase_history', { p_account: accountId });
+      if (error) throw error;
+      return data;
+    },
+  });
+  const historyDate = new Intl.DateTimeFormat('es-VE', { timeZone: 'America/Caracas', dateStyle: 'medium' });
+
   const selectedPurchase = { ...purchase, serviceId: purchase.serviceId || fallbackService };
 
   function select(profileSlot: number | null) {
@@ -224,6 +244,7 @@ export function StockPurchaseCosts({ accountId, serviceName, capacity, services,
       const { data, error: refreshError } = await supabase.rpc('admin_stock_costs', { p_account: accountId });
       if (refreshError) throw refreshError;
       setCosts(data ?? []);
+      if (historyOpen) void history.refetch();
       toast.success('Costo de proveedor guardado');
     } catch (error) {
       toast.error((error as { message?: string }).message ?? 'No se pudo guardar el costo');
@@ -242,6 +263,23 @@ export function StockPurchaseCosts({ accountId, serviceName, capacity, services,
             suppliers={suppliers} profiles={profiles} onChange={setPurchase} onSelectProfile={select} disabled={busy} />
           <button type="button" className="admin-btn full" onClick={() => void save()}
             disabled={busy || !isStockPurchaseValid(selectedPurchase)}>Guardar costo</button>
+          <details className="full text-sm" open={historyOpen} onToggle={(event) => setHistoryOpen(event.currentTarget.open)}>
+            <summary className="cursor-pointer">Historial de costos pagados</summary>
+            {history.isPending && historyOpen && <p className="mt-2 text-xs">Cargando historial…</p>}
+            {history.isError && <p className="mt-2 text-xs text-rose-300">No se pudo consultar el historial.</p>}
+            {history.data?.length === 0 && <p className="mt-2 text-xs text-muted-foreground">Aún no hay cambios de costo registrados.</p>}
+            {history.data && history.data.length > 0 && (
+              <ul className="mt-2 space-y-2 text-xs">
+                {history.data.map((entry) => (
+                  <li className="rounded-lg border border-[#283042] p-2" key={entry.id}>
+                    <strong>{entry.amount.toFixed(2)} {entry.currency}</strong>
+                    <span className="ml-2 text-muted-foreground">{entry.units} {entry.units === 1 ? 'perfil' : 'perfiles'} · {historyDate.format(new Date(entry.recorded_at))}</span>
+                    {entry.provider_name && <p className="mt-1 text-muted-foreground">{entry.provider_name}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </details>
         </>
       )}
     </DrawerSection>

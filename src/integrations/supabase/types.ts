@@ -2725,6 +2725,26 @@ export type Database = {
           available: number
         }[]
       }
+      admin_stock_purchase_history: {
+        Args: { p_account: string }
+        Returns: { id: string; recorded_at: string; provider_name: string | null; amount: number; currency: string; units: number }[]
+      }
+      admin_stock_cost_reconciliation: {
+        Args: { p_offset?: number }
+        Returns: { issue: string; service_name: string; account_id: string | null; cost_id: string | null; paid_usd: number | null }[]
+      }
+      admin_streaming_sale_margins: {
+        Args: { p_start: string; p_end: string; p_offset?: number }
+        Returns: { payment_id: string; subscription_id: string; user_id: string; service_name: string; sold_at: string; is_renewal: boolean; revenue_usd: number | null; cost_usd: number | null; components: Json }[]
+      }
+      admin_latest_streaming_margins: {
+        Args: { p_subscription_ids: string[] }
+        Returns: { subscription_id: string; revenue_usd: number | null; cost_usd: number | null }[]
+      }
+      admin_reconcile_streaming_sale: {
+        Args: { p_payment: string; p_expected_cost?: number }
+        Returns: { suggested_usd: number | null; components: Json; saved: boolean }[]
+      }
       admin_combo_subscription_costs: {
         Args: { p_subscription_ids: string[] }
         Returns: { subscription_id: string; cost_usd: number | null; recorded_cost_usd: number | null; component_count: number }[]

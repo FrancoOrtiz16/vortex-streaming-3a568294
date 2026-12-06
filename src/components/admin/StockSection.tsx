@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send, KeyRound, Users, Search, ChevronDown, CalendarClock, FileText, DollarSign } from 'lucide-react';
@@ -310,6 +310,19 @@ export function StockSection() {
     setExtraProfileTouched(false);
     setFormOpen(true);
   };
+
+  const requestedAccount = new URLSearchParams(window.location.search).get('account');
+  const openedAccount = useRef<string | null>(null);
+  useEffect(() => {
+    if (!requestedAccount) {
+      openedAccount.current = null;
+      return;
+    }
+    const account = accounts.find((row) => row.id === requestedAccount);
+    if (!account || !stock[account.id] || openedAccount.current === account.id) return;
+    openedAccount.current = account.id;
+    handleEdit(account);
+  }, [requestedAccount, accounts, stock]);
 
   const handleDelete = async (id: string) => {
     if (!window.confirm('¿Eliminar esta cuenta de proveedor? Esta acción no se puede deshacer.')) return;

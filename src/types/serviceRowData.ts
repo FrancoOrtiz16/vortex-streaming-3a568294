@@ -38,6 +38,7 @@ export interface ServiceRowData {
   client_phone?: string | null;
   service_id?: string | null;
   profit?: number | null;
+  profit_is_estimated?: boolean;
   custom_price?: number | null;
   /** Prueba gratuita creada manualmente desde el admin: no cuenta como
    * venta en los dashboards de ventas/ranking mientras sea true. Se limpia

@@ -19,3 +19,24 @@ export async function fetchComboSubscriptionCosts(subscriptionIds: string[]): Pr
 
   return costs;
 }
+
+
+export type LatestSaleMargins = Record<string, { revenue_usd: number | null; cost_usd: number | null }>;
+
+export async function fetchLatestSaleMargins(subscriptionIds: string[]): Promise<LatestSaleMargins> {
+  const margins: LatestSaleMargins = {};
+  const chunkSize = 250;
+
+  for (let offset = 0; offset < subscriptionIds.length; offset += chunkSize) {
+    const { data, error } = await supabase.rpc('admin_latest_streaming_margins', {
+      p_subscription_ids: subscriptionIds.slice(offset, offset + chunkSize),
+    });
+    if (error) {
+      if (error.code !== 'PGRST202') console.error('Error cargando márgenes registrados', error.code);
+      break;
+    }
+    for (const row of data ?? []) margins[row.subscription_id] = row;
+  }
+
+  return margins;
+}

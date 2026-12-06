@@ -345,6 +345,21 @@ Deno.serve(async (req: Request) => {
       warnings.push('No se pudieron cargar todos los costos de los perfiles de combos.');
     }
 
+    type FrozenMargin = { payment_id: string; revenue_usd: number | null; cost_usd: number | null; sold_at: string };
+    const frozenMargins = new Map<string, FrozenMargin>();
+    try {
+      const receipts = await fetchByIds<FrozenMargin>(salePayments.map((sale) => sale.id), async (chunk) => {
+        const { data, error } = await admin.from('streaming_sale_margins')
+          .select('payment_id, revenue_usd, cost_usd, sold_at').in('payment_id', chunk);
+        if (error) throw error;
+        return data ?? [];
+      });
+      receipts.forEach((margin) => frozenMargins.set(margin.payment_id, margin));
+    } catch (error) {
+      console.error('[profit-api] No se pudieron consultar márgenes guardados:', error);
+      warnings.push('No se pudieron consultar los márgenes registrados por pago.');
+    }
+
     type Sale = {
       id: string;
       type: 'subscription' | 'subscription_renewal' | 'gaming';
@@ -361,15 +376,17 @@ Deno.serve(async (req: Request) => {
       const sub = subById.get(p.subscription_id);
       const combo = comboCostBySub.get(p.subscription_id);
       const snapshot = snapshotByPaymentAndSub.get(p.merchant_payment_id + ':' + p.subscription_id);
-      const cost = combo
+      const frozen = frozenMargins.get(p.id);
+      const fallbackCost = combo
         ? (snapshot && snapshot.componentCount === combo.component_count ? snapshot.cost : null) ?? combo.cost_usd
         : sub ? getSubscriptionProviderCost(sub, providerCosts, decryptedEmailById, comboItems, serviceNameById) : null;
-      const revenue = Number(p.amount) || 0;
+      const cost = frozen ? (frozen.revenue_usd === null ? null : frozen.cost_usd) : fallbackCost;
+      const revenue = frozen ? Number(frozen.revenue_usd ?? 0) : Number(p.amount) || 0;
       sales.push({
         id: `payment:${p.id}`,
         type: p.is_renewal ? 'subscription_renewal' : 'subscription',
         source_id: p.subscription_id,
-        approved_at: p.created_at,
+        approved_at: frozen?.sold_at ?? p.created_at,
         revenue,
         cost,
         profit: cost === null ? null : revenue - cost,

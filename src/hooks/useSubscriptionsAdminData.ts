@@ -4,7 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { ServiceRowData } from '@/types/serviceRowData';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
-import { fetchComboSubscriptionCosts } from '@/lib/subscriptionComboCosts';
+import { fetchComboSubscriptionCosts, fetchLatestSaleMargins, type LatestSaleMargins } from '@/lib/subscriptionComboCosts';
 import type { ComboCostsBySubscription } from '../../supabase/functions/_shared/profitCore';
 import { getPromoCodeTextsByIds } from '@/lib/promoCodes';
 
@@ -28,6 +28,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   const [providerCosts, setProviderCosts] = useState<Array<{ id: string; service_name: string; cost_per_account: number | null; cost_per_profile: number | null; profiles_per_account: number | null; tipo: string | null; is_active: boolean; service_id?: string | null; account_email?: string | null; linked_subscription_id?: string | null }>>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [resellerPrices, setResellerPrices] = useState<Array<{ user_id: string; service_id: string; custom_price: number | null }>>([]);
+  const [latestSaleMargins, setLatestSaleMargins] = useState<LatestSaleMargins>({});
   const [comboCosts, setComboCosts] = useState<ComboCostsBySubscription>({});
   const [comboItems, setComboItems] = useState<Array<{ combo_service_id: string; included_service_id: string }>>([]);
   const [decryptedEmailBySubId, setDecryptedEmailBySubId] = useState<Record<string, string>>({});
@@ -189,9 +190,14 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
         return mapSubscriptionRow(s, prof);
       });
 
-      const costsBySubscription = await fetchComboSubscriptionCosts(mapped.map((row) => row.id));
+      const mappedIds = mapped.map((row) => row.id);
+      const [costsBySubscription, margins] = await Promise.all([
+        fetchComboSubscriptionCosts(mappedIds),
+        fetchLatestSaleMargins(mappedIds),
+      ]);
       if (isMountedRef.current) {
         setComboCosts(costsBySubscription);
+        setLatestSaleMargins(margins);
         setRows(mapped);
         onRowsLoaded?.(mapped);
       }
@@ -438,6 +444,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     resellerPrices,
     comboItems,
     comboCosts,
+    latestSaleMargins,
     decryptedEmailBySubId,
     comboCredentialEmailsBySubId,
     promoCodeTextById,
