@@ -1,7 +1,7 @@
 import type { ServiceRowData } from '@/types/serviceRowData';
 import {
-  classifySubscriptionCost,
-  resolveServiceCostPerProfile,
+  getSubscriptionProviderCost,
+  type ComboCostsBySubscription,
   type ComboItemEntry,
   type ProviderCostEntry,
 } from '../../supabase/functions/_shared/profitCore';
@@ -89,40 +89,15 @@ export function calculateSubscriptionProfit(
   services: ServiceCatalogEntry[],
   comboItems: ComboItemEntry[] = [],
   resolvedAccountEmail?: string | null,
+  comboCosts: ComboCostsBySubscription = {},
 ): number | null {
-  if (!subscription.service_id) return null;
-
-  const includedServiceIds = comboItems
-    .filter((ci) => ci.combo_service_id === subscription.service_id)
-    .map((ci) => ci.included_service_id);
-
-  let costPerProfile: number;
-
-  if (includedServiceIds.length > 0) {
-    // Es un combo: el costo real es la suma del costo por perfil de cada
-    // servicio que lo compone (ya registrados por separado en Costos de
-    // Proveedor), no un número aparte que haya que anotar y mantener a mano.
-    let total = 0;
-    for (const includedId of includedServiceIds) {
-      const includedName = services.find((s) => s.id === includedId)?.name ?? '';
-      const perProfile = resolveServiceCostPerProfile(includedId, includedName, providerCosts);
-      // Si falta el costo de algún componente, no se puede calcular el
-      // costo real del combo — mejor no mostrar nada que mostrar un
-      // número incompleto.
-      if (perProfile === null) return null;
-      total += perProfile;
-    }
-    costPerProfile = total;
-  } else {
-    const classified = classifySubscriptionCost(
-      subscription.id,
-      subscription.service_id,
-      resolvedAccountEmail,
-      providerCosts
-    );
-    if (!classified) return null;
-    costPerProfile = classified.costPerProfile;
-  }
+  const needsCatalog = !comboCosts[subscription.id] && comboItems.some((item) => item.combo_service_id === subscription.service_id);
+  const serviceNames = needsCatalog ? Object.fromEntries(services.map((service) => [service.id, service.name])) : {};
+  const costPerProfile = getSubscriptionProviderCost(
+    subscription, providerCosts, resolvedAccountEmail ? { [subscription.id]: resolvedAccountEmail } : {},
+    comboItems, serviceNames, comboCosts,
+  );
+  if (costPerProfile === null) return null;
 
   // Prueba gratuita: la ganancia es directamente el costo en negativo, sin
   // importar custom_price/tarifa de reseller/catálogo — no es una venta

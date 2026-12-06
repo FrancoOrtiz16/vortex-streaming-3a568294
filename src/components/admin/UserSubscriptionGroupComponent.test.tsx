@@ -91,3 +91,15 @@ describe('WhatsApp renewal reminders', () => {
     expect(sent[0]?.searchParams.get('phone')).toBe('584121111111');
   });
 });
+
+it('displays the margin in dollars and a rounded zero without a negative sign', () => {
+  renderGroup('cliente@example.test', [
+    { ...subscription('one', 'Combo principal', null), profit: 2.45 },
+    { ...subscription('two', 'Combo de ejemplo', null), profit: -0.00001 },
+  ]);
+
+  const mainCombo = within(screen.getByRole('row', { name: /Combo principal/ }));
+  const zeroCombo = within(screen.getByRole('row', { name: /Combo de ejemplo/ }));
+  expect(mainCombo.getByText('Ganancia +$2.45')).toBeInTheDocument();
+  expect(zeroCombo.getByText('Ganancia $0.00')).toBeInTheDocument();
+});

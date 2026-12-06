@@ -27,12 +27,14 @@ export function useBusinessSummary() {
       salesData.decryptedEmailById,
       salesData.comboItems,
       salesData.serviceNameById,
+      salesData.comboCosts,
     ),
     [
       salesData.providerCosts,
       salesData.decryptedEmailById,
       salesData.comboItems,
       salesData.serviceNameById,
+      salesData.comboCosts,
     ]
   );
 

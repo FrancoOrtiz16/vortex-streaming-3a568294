@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateSubscriptionProfit, classifySubscriptionCost, findProviderCostForSubscription } from './subscriptionCostUtils';
+import { calculateSubscriptionProfit, classifySubscriptionCost, findProviderCostForSubscription, resolveServiceCostPerProfile } from './subscriptionCostUtils';
 import type { ServiceRowData } from '@/types/serviceRowData';
 
 describe('subscriptionCostUtils', () => {
@@ -158,5 +158,28 @@ describe('subscriptionCostUtils', () => {
     const result = calculateSubscriptionProfit(frozenSubscription, providerCosts, resellerPrices, services);
 
     expect(result).toBe(12);
+  });
+
+  it('subtracts the full recorded combo cost from the charged price, including cents and discounts', () => {
+    const combo = { ...subscription, custom_price: 4.75 };
+    const costs = { [combo.id]: { subscription_id: combo.id, cost_usd: 2.60, recorded_cost_usd: 1.65, component_count: 2 } };
+    expect(calculateSubscriptionProfit(combo, [], [], [], [], null, costs)).toBeCloseTo(3.10);
+    expect(calculateSubscriptionProfit(combo, [], [], [], [], null, {
+      [combo.id]: { ...costs[combo.id], cost_usd: null, recorded_cost_usd: null },
+    })).toBeNull();
+  });
+
+  it('uses only generic costs for a combo component without access information', () => {
+    const base = { service_name: 'Perfil correct', service_id: 'component-1', profiles_per_account: 1, cost_per_account: 6,
+      cost_per_profile: 6, tipo: 'profile', is_active: true };
+    const costs = [
+      { ...base, id: 'other-sale', linked_subscription_id: 'other-sale' },
+      { ...base, id: 'other-inventory', inventory_profile_id: 'other-profile' },
+      { ...base, id: 'other-account', tipo: 'account', provider_account_id: 'other-account' },
+    ];
+    expect(resolveServiceCostPerProfile('component-1', 'Perfil correct', costs)).toBeNull();
+    expect(resolveServiceCostPerProfile('component-1', 'Perfil correct', [
+      ...costs, { ...base, id: 'generic', tipo: 'account', cost_per_account: 9, cost_per_profile: null, profiles_per_account: 6 },
+    ])).toBeCloseTo(1.50);
   });
 });

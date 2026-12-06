@@ -4,6 +4,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { ServiceRowData } from '@/types/serviceRowData';
 import { getDaysUntilExpiry } from '@/lib/trafficLightUtils';
+import { fetchComboSubscriptionCosts } from '@/lib/subscriptionComboCosts';
+import type { ComboCostsBySubscription } from '../../supabase/functions/_shared/profitCore';
 import { getPromoCodeTextsByIds } from '@/lib/promoCodes';
 
 // Cada cuánto se revisan las suscripciones activas por si ya vencieron,
@@ -26,6 +28,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
   const [providerCosts, setProviderCosts] = useState<Array<{ id: string; service_name: string; cost_per_account: number | null; cost_per_profile: number | null; profiles_per_account: number | null; tipo: string | null; is_active: boolean; service_id?: string | null; account_email?: string | null; linked_subscription_id?: string | null }>>([]);
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [resellerPrices, setResellerPrices] = useState<Array<{ user_id: string; service_id: string; custom_price: number | null }>>([]);
+  const [comboCosts, setComboCosts] = useState<ComboCostsBySubscription>({});
   const [comboItems, setComboItems] = useState<Array<{ combo_service_id: string; included_service_id: string }>>([]);
   const [decryptedEmailBySubId, setDecryptedEmailBySubId] = useState<Record<string, string>>({});
   /** Un combo no guarda su credencial en subscriptions.credential_email — cada servicio incluido tiene la suya en combo_subscription_items. */
@@ -155,7 +158,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
           .select('id, user_id, service_name, status, next_renewal, last_renewal, renewal_requested_at, credential_email, credential_password, requested_email, profile_name, profile_pin, client_phone, receipt_url, service_id, custom_price, discount_percentage, promo_code_id')
           .order('created_at', { ascending: false }),
         supabase.from('profiles').select('user_id, display_name, email, phone, profile_phone'),
-        supabase.from('provider_costs').select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, tipo, is_active, service_id, account_email, linked_subscription_id'),
+        supabase.from('provider_costs').select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, tipo, is_active, service_id, account_email, linked_subscription_id, inventory_profile_id, provider_account_id'),
         supabase.rpc('get_provider_accounts_decrypted'),
         supabase.from('reseller_prices').select('user_id:reseller_id, service_id, custom_price'),
         supabase.from('combo_items').select('combo_service_id, included_service_id'),
@@ -186,7 +189,9 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
         return mapSubscriptionRow(s, prof);
       });
 
+      const costsBySubscription = await fetchComboSubscriptionCosts(mapped.map((row) => row.id));
       if (isMountedRef.current) {
+        setComboCosts(costsBySubscription);
         setRows(mapped);
         onRowsLoaded?.(mapped);
       }
@@ -411,6 +416,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_history' }, handlePaymentHistoryChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, handlePaymentHistoryChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'combo_subscription_items' }, handlePaymentHistoryChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_costs' }, handlePaymentHistoryChange)
       .subscribe();
 
     return () => {
@@ -431,6 +437,7 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
     providerAccounts,
     resellerPrices,
     comboItems,
+    comboCosts,
     decryptedEmailBySubId,
     comboCredentialEmailsBySubId,
     promoCodeTextById,

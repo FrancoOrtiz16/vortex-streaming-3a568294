@@ -3,7 +3,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { getPromoCodeTextsByIds } from '@/lib/promoCodes';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
-import { APPROVED_SALES_STATUSES } from '../../../supabase/functions/_shared/profitCore';
+import { fetchComboSubscriptionCosts } from '@/lib/subscriptionComboCosts';
+import { APPROVED_SALES_STATUSES, type ComboCostsBySubscription } from '../../../supabase/functions/_shared/profitCore';
 
 export interface SalesSubscription {
   id: string;
@@ -60,6 +61,7 @@ export function useSalesData() {
   const [providerAccounts, setProviderAccounts] = useState<Array<{ service_name: string; credential_email: string | null }>>([]);
   const [decryptedEmailById, setDecryptedEmailById] = useState<Record<string, string>>({});
   const [serviceNameById, setServiceNameById] = useState<Record<string, string>>({});
+  const [comboCosts, setComboCosts] = useState<ComboCostsBySubscription>({});
   const [comboItems, setComboItems] = useState<Array<{ combo_service_id: string; included_service_id: string }>>([]);
   const [resellerPriceMap, setResellerPriceMap] = useState<Record<string, number>>({});
   const [promoCodeTextById, setPromoCodeTextById] = useState<Record<string, string>>({});
@@ -107,7 +109,7 @@ export function useSalesData() {
         // is_trial al aprobar esa renovación).
         supabase.from('subscriptions').select('id, user_id, service_name, status, next_renewal, created_at, service_id, discount_percentage, promo_code_id, custom_price, is_trial').in('status', [...APPROVED_SALES_STATUSES]).eq('is_trial', false).order('created_at', { ascending: false }),
         supabase.from('services').select('id, name, price'),
-        supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id, account_email'),
+        supabase.from('provider_costs').select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id, account_email, inventory_profile_id, provider_account_id'),
         supabase.from('profiles').select('user_id, display_name, email'),
         supabase.rpc('get_provider_accounts_decrypted'),
         supabase.from('reseller_prices').select('reseller_id, service_id, custom_price'),
@@ -122,8 +124,10 @@ export function useSalesData() {
       if (resellerPricesError) throw resellerPricesError;
       if (comboItemsError) throw comboItemsError;
 
+      const costsBySubscription = await fetchComboSubscriptionCosts((subsData ?? []).map((sub) => sub.id));
       if (isMountedRef.current) {
         clearTimeout(timeoutId);
+        setComboCosts(costsBySubscription);
 
         type SubscriptionRow = {
           id: string;
@@ -243,7 +247,7 @@ export function useSalesData() {
 
   useRealtimeRefresh(
     'admin-sales',
-    ['subscriptions', 'payment_history', 'provider_costs', 'services', 'profiles', 'gaming_topup_orders'],
+    ['subscriptions', 'payment_history', 'provider_costs', 'combo_subscription_items', 'services', 'profiles', 'gaming_topup_orders'],
     () => {
       void fetchSubscriptionsAndPrices();
     },
@@ -260,6 +264,7 @@ export function useSalesData() {
     decryptedEmailById,
     serviceNameById,
     comboItems,
+    comboCosts,
     resellerPriceMap,
     promoCodeTextById,
     loading,

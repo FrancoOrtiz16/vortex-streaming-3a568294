@@ -63,7 +63,7 @@ describe('credential terms resolution', () => {
     expect(await fetchCredentialTerms({ service_name: product.name })).toBe(product.terms);
   });
 
-  it('preserves combo conditions and conditions for each included product', async () => {
+  it('uses the terms configured for the combo alone', async () => {
     db.rows = [
       { id: 'combo', name: 'Combo', account_type: null, terms: 'combo-policy' },
       { id: 'capcut', name: 'Capcut Pro', account_type: null, terms: 'capcut-policy' },
@@ -73,9 +73,21 @@ describe('credential terms resolution', () => {
       { service_id: 'combo', service_name: 'Combo' },
       [{ service_id: 'capcut', service_name: 'Capcut Pro' }, { service_name: 'Canva' }],
     );
-    expect(result).toContain(db.rows[0].terms);
-    expect(result).toContain(db.rows[1].terms);
-    expect(result).toContain(resolveServiceTerms(db.rows[2]));
+    expect(result).toBe('combo-policy');
+  });
+
+  it('includes identical conditions only once for a combo without its own terms', async () => {
+    db.rows = [
+      { id: 'netflix', name: 'Netflix Perfil', account_type: null, terms: 'No compartas la clave.' },
+      { id: 'disney', name: 'Disney+ Perfil', account_type: null, terms: 'No compartas  la clave.' },
+      { id: 'canva', name: 'Canva', account_type: null, terms: 'Acepta la invitación por correo.' },
+    ];
+    const result = await fetchCredentialTerms({ service_name: 'Combo' }, [
+      { service_id: 'netflix', service_name: 'Netflix Perfil' },
+      { service_id: 'disney', service_name: 'Disney+ Perfil' },
+      { service_id: 'canva', service_name: 'Canva' },
+    ]);
+    expect(result).toBe('No compartas la clave.\n\nAcepta la invitación por correo.');
   });
 
   it('rejects failed reads instead of sending generic terms', async () => {

@@ -18,12 +18,23 @@ export interface ProviderCostEntry {
   service_id?: string | null;
   account_email?: string | null;
   linked_subscription_id?: string | null;
+  inventory_profile_id?: string | null;
+  provider_account_id?: string | null;
 }
 
 export interface ClassifiedCost {
   costPerProfile: number;
   source: 'profile-linked' | 'profile-generic' | 'account';
 }
+
+export interface ComboSubscriptionCost {
+  subscription_id: string;
+  cost_usd: number | null;
+  recorded_cost_usd: number | null;
+  component_count: number;
+}
+
+export type ComboCostsBySubscription = Record<string, ComboSubscriptionCost>;
 
 export interface ComboItemEntry {
   combo_service_id: string;
@@ -94,42 +105,23 @@ export function classifySubscriptionCost(
   return null;
 }
 
-// Costo por perfil "genérico" de un servicio, sin atarlo a una suscripción
-// puntual — se usa para sumar el costo de cada componente de un combo.
-// Prioriza una fila "Perfil directo" (tipo='profile') vinculada a ese
-// service_id; si no hay, cae a una fila "Cuenta completa" (tipo='account')
-// que matchee por nombre, dividiendo su costo entre los perfiles que
-// soporta esa cuenta.
+// Legacy combo rows without assigned access can use an unbound catalog cost.
 export function resolveServiceCostPerProfile(
   serviceId: string,
   serviceName: string,
   providerCosts: ProviderCostEntry[],
 ): number | null {
-  const profileCost = providerCosts.find(
-    (cost) => cost.is_active && cost.tipo === 'profile' && cost.service_id === serviceId
-  );
-  if (profileCost && profileCost.cost_per_profile != null) {
-    return Number(profileCost.cost_per_profile) || 0;
-  }
+  const name = serviceName.trim().toLowerCase();
+  const generic = providerCosts.filter((cost) => cost.is_active && !cost.linked_subscription_id
+    && !cost.inventory_profile_id && !cost.provider_account_id && !cost.account_email?.trim());
+  const profile = generic.find((cost) => cost.tipo === 'profile' && cost.service_id === serviceId && cost.cost_per_profile != null);
+  if (profile) return Number(profile.cost_per_profile);
 
-  const nameKey = serviceName?.toLowerCase() || '';
-  const accountCost =
-    providerCosts.find(
-      (cost) => cost.is_active && cost.tipo === 'account' && cost.service_name?.toLowerCase() === nameKey
-    ) ||
-    providerCosts.find(
-      (cost) =>
-        cost.is_active &&
-        cost.tipo === 'account' &&
-        !!cost.service_name &&
-        nameKey.includes(cost.service_name.toLowerCase())
-    );
-
-  if (accountCost && accountCost.cost_per_account != null && accountCost.profiles_per_account) {
-    return Number(accountCost.cost_per_account) / Number(accountCost.profiles_per_account);
-  }
-
-  return null;
+  const account = generic.find((cost) => cost.tipo === 'account' && (
+    cost.service_id === serviceId || (!cost.service_id && name && cost.service_name.trim().toLowerCase() === name)
+  ) && (cost.cost_per_profile != null || (cost.cost_per_account != null && cost.profiles_per_account > 0)));
+  if (!account) return null;
+  return account.cost_per_profile != null ? Number(account.cost_per_profile) : Number(account.cost_per_account) / Number(account.profiles_per_account);
 }
 
 // Devuelve el costo por perfil de ESTA venta puntual, o null si todavía no
@@ -143,7 +135,13 @@ export function getSubscriptionProviderCost(
   decryptedEmailById: Record<string, string>,
   comboItems: ComboItemEntry[] = [],
   serviceNameById: Record<string, string> = {},
+  comboCosts: ComboCostsBySubscription = {},
 ): number | null {
+  const deliveredCombo = comboCosts[subscription.id];
+  if (deliveredCombo) {
+    return deliveredCombo.recorded_cost_usd ?? deliveredCombo.cost_usd;
+  }
+
   // Combo: el costo real es la suma del costo por perfil de cada servicio
   // que lo compone, no un número aparte a mantener a mano.
   if (subscription.service_id) {

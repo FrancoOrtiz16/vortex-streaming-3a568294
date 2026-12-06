@@ -38,6 +38,7 @@ import {
   summarizeGamingSales,
   sumGamingEntriesInRange,
   type ComboItemEntry,
+  type ComboSubscriptionCost,
   type GamingCostRow,
   type GamingOrderRow,
   type ProviderCostEntry,
@@ -187,6 +188,7 @@ interface SalePaymentRow {
   amount: number;
   created_at: string;
   is_renewal: boolean | null;
+  merchant_payment_id: string | null;
 }
 
 Deno.serve(async (req: Request) => {
@@ -239,7 +241,7 @@ Deno.serve(async (req: Request) => {
         .in('status', [...APPROVED_SALES_STATUSES]).eq('is_trial', false).order('id')),
       fetchAll<{ id: string; name: string; price: number }>(() => admin.from('services').select('id, name, price').order('id')),
       fetchAll<ProviderCostEntry>(() => admin.from('provider_costs')
-        .select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id, account_email')
+        .select('id, service_name, cost_per_account, cost_per_profile, profiles_per_account, tipo, is_active, service_id, linked_subscription_id, account_email, inventory_profile_id, provider_account_id')
         .order('id')),
       fetchAll<{ reseller_id: string; service_id: string; custom_price: number | null }>(() => admin.from('reseller_prices')
         .select('reseller_id, service_id, custom_price').order('reseller_id').order('service_id')),
@@ -254,7 +256,7 @@ Deno.serve(async (req: Request) => {
       // pagos gaming también dejan fila acá (gaming_order_id): se excluyen
       // porque esas ventas salen de gaming_topup_orders, como en el panel.
       fetchAll<SalePaymentRow>(() => admin.from('payment_history')
-        .select('id, subscription_id, amount, created_at, is_renewal')
+        .select('id, subscription_id, amount, created_at, is_renewal, merchant_payment_id')
         .eq('status', 'approved').not('subscription_id', 'is', null).is('gaming_order_id', null)
         .order('created_at').order('id')),
     ]);
@@ -314,6 +316,35 @@ Deno.serve(async (req: Request) => {
       warnings.push('No se pudieron descifrar los correos de cuenta (¿falta correr la migración profit_api?); las ventas en cuentas compartidas quedan con costo pendiente.');
     }
 
+    const comboCostBySub = new Map<string, ComboSubscriptionCost>();
+    const snapshotByPaymentAndSub = new Map<string, { cost: number | null; componentCount: number }>();
+    try {
+      const comboCosts = await fetchByIds<ComboSubscriptionCost>(saleSubIds, async (chunk) => {
+        const { data, error } = await admin.rpc('admin_combo_subscription_costs', { p_subscription_ids: chunk });
+        if (error) throw error;
+        return data ?? [];
+      });
+      comboCosts.forEach((combo) => comboCostBySub.set(combo.subscription_id, combo));
+
+      const comboPaymentIds = [...new Set(salePayments.flatMap((payment) =>
+        payment.merchant_payment_id && comboCostBySub.has(payment.subscription_id) ? [payment.merchant_payment_id] : []
+      ))];
+      type CostSnapshot = { payment_id: string; subscription_id: string; cost_usd: number | null; components: unknown[] };
+      const snapshots = await fetchByIds<CostSnapshot>(comboPaymentIds, async (chunk) => {
+        const { data, error } = await admin.from('automatic_delivery_costs')
+          .select('payment_id, subscription_id, cost_usd, components').in('payment_id', chunk);
+        if (error) throw error;
+        return data ?? [];
+      });
+      snapshots.forEach((snapshot) => snapshotByPaymentAndSub.set(
+        snapshot.payment_id + ':' + snapshot.subscription_id,
+        { cost: snapshot.cost_usd, componentCount: snapshot.components.length },
+      ));
+    } catch (error) {
+      console.error('[profit-api] No se pudieron cargar costos por perfil de combos:', error);
+      warnings.push('No se pudieron cargar todos los costos de los perfiles de combos.');
+    }
+
     type Sale = {
       id: string;
       type: 'subscription' | 'subscription_renewal' | 'gaming';
@@ -328,9 +359,11 @@ Deno.serve(async (req: Request) => {
     const sales: Sale[] = [];
     salePayments.forEach((p) => {
       const sub = subById.get(p.subscription_id);
-      const cost = sub
-        ? getSubscriptionProviderCost(sub, providerCosts, decryptedEmailById, comboItems, serviceNameById)
-        : null;
+      const combo = comboCostBySub.get(p.subscription_id);
+      const snapshot = snapshotByPaymentAndSub.get(p.merchant_payment_id + ':' + p.subscription_id);
+      const cost = combo
+        ? (snapshot && snapshot.componentCount === combo.component_count ? snapshot.cost : null) ?? combo.cost_usd
+        : sub ? getSubscriptionProviderCost(sub, providerCosts, decryptedEmailById, comboItems, serviceNameById) : null;
       const revenue = Number(p.amount) || 0;
       sales.push({
         id: `payment:${p.id}`,

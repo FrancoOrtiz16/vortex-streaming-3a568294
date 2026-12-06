@@ -271,16 +271,21 @@ export function UserSubscriptionGroupComponent({
     );
   };
 
-  const profitLine = (sub: ServiceRowData, info: RowInfo) =>
-    typeof sub.profit === 'number' ? (
-      <span className={`block text-[11px] font-semibold ${sub.profit > 0 ? 'text-emerald-400' : 'text-destructive'}`}>
-        Ganancia {sub.profit > 0 ? '+' : sub.profit < 0 ? '-' : ''}${Math.abs(sub.profit).toFixed(2)}
-      </span>
-    ) : (
-      !info.isTerminal && !info.isPending && sub.service_id ? (
-        <span className="block text-[11px] font-medium text-muted-foreground/60">Ganancia sin clasificar</span>
-      ) : null
-    );
+  const profitLine = (sub: ServiceRowData, info: RowInfo) => {
+    if (typeof sub.profit === 'number') {
+      const cents = Math.round(Math.abs(sub.profit) * 100);
+      const sign = cents === 0 ? '' : sub.profit > 0 ? '+' : '-';
+      const color = cents === 0 ? 'text-muted-foreground' : sub.profit > 0 ? 'text-emerald-400' : 'text-destructive';
+      return (
+        <span className={`block text-[11px] font-semibold ${color}`}>
+          Ganancia {sign}${(cents / 100).toFixed(2)}
+        </span>
+      );
+    }
+    return !info.isTerminal && !info.isPending && sub.service_id
+      ? <span className="block text-[11px] font-medium text-muted-foreground/60">Ganancia sin clasificar</span>
+      : null;
+  };
 
   // Botón principal según el caso: aprobar el pago o avisar por WhatsApp.
   const primaryAction = (sub: ServiceRowData, info: RowInfo, wide = false) => {

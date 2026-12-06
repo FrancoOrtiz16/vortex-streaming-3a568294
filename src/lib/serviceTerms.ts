@@ -96,10 +96,15 @@ export async function fetchCredentialTerms(
   const service = findService(subscription);
   if (!comboItems.length) return resolveServiceTerms(service, subscription.service_name);
 
-  // Keep combo-specific conditions, then resolve every included product.
-  const blocks = service?.terms?.trim() ? [service.terms.trim()] : [];
+  const comboTerms = service?.terms?.trim();
+  if (comboTerms) return comboTerms;
+
+  // A combo without its own terms shares a single block of unique conditions.
+  const blocks = new Map<string, string>();
   for (const item of resolvedItems) {
-    blocks.push(`${item.service_name}:\n${resolveServiceTerms(findService(item), item.service_name)}`);
+    const terms = resolveServiceTerms(findService(item), item.service_name);
+    const key = terms.replace(/\s+/g, ' ');
+    if (!blocks.has(key)) blocks.set(key, terms);
   }
-  return [...new Set(blocks)].join('\n\n');
+  return [...blocks.values()].join('\n\n');
 }

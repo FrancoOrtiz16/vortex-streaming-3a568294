@@ -2725,6 +2725,10 @@ export type Database = {
           available: number
         }[]
       }
+      admin_combo_subscription_costs: {
+        Args: { p_subscription_ids: string[] }
+        Returns: { subscription_id: string; cost_usd: number | null; recorded_cost_usd: number | null; component_count: number }[]
+      }
       admin_create_stock_account: {
         Args: { p_request_id: string; p_account: Json; p_profiles: Json; p_purchase?: Json }
         Returns: string

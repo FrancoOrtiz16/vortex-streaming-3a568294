@@ -88,11 +88,12 @@ export default function AdminSubscriptionsNew() {
         data.resellerPrices,
         data.services,
         data.comboItems,
-        resolvedAccountEmail
+        resolvedAccountEmail,
+        data.comboCosts,
       );
       return { ...row, profit };
     });
-  }, [data.rows, data.providerCosts, data.resellerPrices, data.services, data.comboItems, data.decryptedEmailBySubId]);
+  }, [data.rows, data.providerCosts, data.resellerPrices, data.services, data.comboItems, data.decryptedEmailBySubId, data.comboCosts]);
 
   const { syncing, handleSyncOrders } = useOrderSync(data.fetchAll);
 
