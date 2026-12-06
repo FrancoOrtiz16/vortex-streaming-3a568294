@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { getDaysUntilExpiry, formatUTCDateLong, isFrozenSubscriptionStatus } from '@/lib/trafficLightUtils';
 import { supabase } from '@/integrations/supabase/client';
 import { isUserReseller } from '@/lib/userRoles';
-import { pickMessagingPhone } from '@/lib/messagingPhone';
+import { pickMessagingPhone, usesSubscriptionContact } from '@/lib/messagingPhone';
 import type { ServiceRowData } from '@/types/serviceRowData';
 import { isRecentApproval, RECENT_APPROVAL_HOURS, type RecentApproval } from '@/lib/recentApproval';
 
@@ -73,11 +73,12 @@ export function UserSubscriptionGroupComponent({
   };
   const recentApprovalCount = group.subscriptions.filter((sub) => recentApprovalOf(sub.id)).length;
 
-  // Aviso de renovación por WhatsApp: mismo mensaje y misma regla de
-  // teléfono que antes; ahora lo usan la tabla y las tarjetas de celular.
+  // La tabla y las tarjetas usan el mismo aviso por suscripción.
   const notifyWhatsApp = async (sub: ServiceRowData) => {
     const isWaitingReplacement = sub.status === 'esperando_reposicion';
-    const clientName = group.display_name || group.email || 'Cliente';
+    const clientName = usesSubscriptionContact(group.email)
+      ? sub.profile_name?.trim() || 'Cliente'
+      : group.display_name || group.email || 'Cliente';
     const serviceName = sub.service_name || 'tu servicio';
     let credentialEmail = '';
     try {

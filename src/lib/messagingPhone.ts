@@ -16,6 +16,10 @@
  */
 export const CLIENT_PHONE_OWNER_EMAIL = 'fg25012005@gmail.com';
 
+export function usesSubscriptionContact(ownerEmail?: string | null): boolean {
+  return (ownerEmail ?? '').trim().toLowerCase() === CLIENT_PHONE_OWNER_EMAIL;
+}
+
 export interface MessagingPhoneInput {
   /** Email de la cuenta dueña de la suscripción (profiles.email). */
   ownerEmail?: string | null;
@@ -38,7 +42,7 @@ export function pickMessagingPhone({
   const client = clean(clientPhone);
   const account = clean(accountPhone);
 
-  if ((ownerEmail ?? '').trim().toLowerCase() === CLIENT_PHONE_OWNER_EMAIL) {
+  if (usesSubscriptionContact(ownerEmail)) {
     return client || account;
   }
   if (ownerIsReseller) {

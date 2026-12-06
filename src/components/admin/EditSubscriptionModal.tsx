@@ -14,7 +14,7 @@ import type { ServiceRowData } from '@/types/serviceRowData';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
 import { ReplaceSharedAccessDialog } from './ReplaceSharedAccessDialog';
 import { useServices } from '@/hooks/useServices';
-import { pickMessagingPhone, CLIENT_PHONE_OWNER_EMAIL } from '@/lib/messagingPhone';
+import { pickMessagingPhone, usesSubscriptionContact } from '@/lib/messagingPhone';
 import { isUserReseller } from '@/lib/userRoles';
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { isValidWhatsAppFormat, normalizeWhatsAppPhone } from '@/components/reseller/resellerUtils';
@@ -65,7 +65,7 @@ export function EditSubscriptionModal({
   // editando pertenece a esta cuenta (la "usuario especializado" para
   // cargar clientes sin registro) — no depende de quién esté logueado
   // como admin, sino de a qué cuenta pertenece la suscripción.
-  const canEditClientPhone = (subscription?.profile_email ?? '').trim().toLowerCase() === CLIENT_PHONE_OWNER_EMAIL;
+  const canEditClientPhone = usesSubscriptionContact(subscription?.profile_email);
   const { services: catalogServices } = useServices({ includeUnavailable: true });
   const [form, setForm] = useState({
     credential_email: '',
