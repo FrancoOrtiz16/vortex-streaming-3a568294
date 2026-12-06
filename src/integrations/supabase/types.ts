@@ -2740,6 +2740,16 @@ export type Database = {
           payment_id: string
         }[]
       }
+      admin_replace_shared_subscription_access: {
+        Args: {
+          p_combo_item_id: string | null
+          p_expected_email: string
+          p_new_email: string
+          p_new_password: string | null
+          p_subscription_id: string
+        }
+        Returns: number
+      }
       admin_restore_deleted_record: { Args: { p_id: string }; Returns: string }
       admin_save_provider_profiles: {
         Args: { p_account: string; p_profiles: Json }

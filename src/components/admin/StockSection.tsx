@@ -397,7 +397,7 @@ export function StockSection() {
         closeForm();
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al guardar';
+      const message = err && typeof err === 'object' && 'message' in err ? String(err.message) : 'Error al guardar';
       toast.error(message);
     } finally {
       setSaving(false);
@@ -766,6 +766,11 @@ export function StockSection() {
                       <Copy className="h-3.5 w-3.5" />
                     </button>
                   </div>
+                  {acc && acc.credential_email.trim().toLowerCase() !== editing.credential_email.trim().toLowerCase() && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Al guardar se actualizará el correo de los accesos que comparten esta cuenta.
+                    </p>
+                  )}
                 </DrawerField>
 
                 <DrawerField label="Contraseña de la cuenta" full>

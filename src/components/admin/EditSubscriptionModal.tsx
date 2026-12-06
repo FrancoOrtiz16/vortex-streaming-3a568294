@@ -11,6 +11,7 @@ import ServiceLogo from '@/components/shop/ServiceLogo';
 import { calculateNextRenewal, planTypeToDays } from '@/lib/durationManager';
 import type { ServiceRowData } from '@/types/serviceRowData';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
+import { ReplaceSharedAccessDialog } from './ReplaceSharedAccessDialog';
 import { useServices } from '@/hooks/useServices';
 import { pickMessagingPhone, CLIENT_PHONE_OWNER_EMAIL } from '@/lib/messagingPhone';
 import { isUserReseller } from '@/lib/userRoles';
@@ -64,6 +65,7 @@ const STATUS_OPTIONS: Array<{ value: string; label: string; on: string }> = [
   { value: 'cancelled', label: 'Cancelado', on: 'border-red-400/45 bg-red-400/[0.1] text-red-300' },
 ];
 const MAIN_STATUSES = ['active', 'pending_approval', 'procesando_credenciales'];
+const ENDED_STATUSES = ['cancelled', 'expired', 'rejected'];
 const STATUS_DOT: Record<string, string> = {
   active: 'text-emerald-400 border-emerald-400/30 bg-emerald-400/[0.07]',
   pending_approval: 'text-amber-300 border-amber-400/30 bg-amber-400/[0.07]',
@@ -96,6 +98,7 @@ export function EditSubscriptionModal({
     status: 'active',
   });
   const [saving, setSaving] = useState(false);
+  const [savedAccessEmail, setSavedAccessEmail] = useState('');
   const [isCombo, setIsCombo] = useState(false);
   // Mientras esto es true, no se sabe todavía si es un combo o una
   // suscripción normal: se oculta el formulario de credenciales para no
@@ -168,6 +171,7 @@ export function EditSubscriptionModal({
   useEffect(() => {
     if (subscription) {
       setCredIssue(null);
+      setSavedAccessEmail('');
       setComboLoading(true);
       setIsCombo(false);
       setComboItems([]);
@@ -215,6 +219,7 @@ export function EditSubscriptionModal({
               setCredIssue('decrypt_failed');
             } else {
               setCredIssue(null);
+              setSavedAccessEmail(row.credential_email?.trim() || '');
             }
             setForm((f) => ({
               ...f,
@@ -1226,6 +1231,8 @@ ${details(
   // Encabezado: servicio con su logo, cliente y plan; debajo estado, vencimiento e ID.
   const catalogMatch = catalogServices.find((svc) => svc.id === subscription.service_id)
     ?? catalogServices.find((svc) => svc.name === subscription.service_name);
+  const canReplaceAccess = isAdmin && !ENDED_STATUSES.includes(subscription.status);
+  const isRequestedAccess = (email: string) => email.trim().toLowerCase() === subscription.requested_email?.trim().toLowerCase();
   const serviceStyle = getServiceStyles(subscription.service_name);
   const clientLabel = clientDisplayName || subscription.client_label || '';
   const daysLeft = subscription.next_renewal ? getDaysUntilExpiry(subscription.next_renewal) : null;
@@ -1305,6 +1312,7 @@ ${details(
             const catalogService = catalogServices.find((s) => s.name === item.service_name);
             const itemRequiresClientEmail = Boolean(catalogService?.requires_email);
             const itemRequiresClientPassword = Boolean(catalogService?.requires_password);
+            const savedItem = originalComboItems.find((original) => original.id === item.id);
             const updateItem = (patch: Partial<typeof item>) =>
               setComboItems(prev => prev.map((ci, i) => (i === idx ? { ...ci, ...patch } : ci)));
             return (
@@ -1342,6 +1350,11 @@ ${details(
               <DrawerField full label={<>Contraseña {itemRequiresClientPassword && requestedPasswordDecrypted && item.credential_password === requestedPasswordDecrypted && clientTag}</>}>
                 {passwordInput(item.credential_password, (v) => updateItem({ credential_password: v }))}
               </DrawerField>
+              {canReplaceAccess && savedItem?.credential_email.trim() && !ENDED_STATUSES.includes(savedItem.status)
+                && !((itemRequiresClientEmail || itemRequiresClientPassword) && isRequestedAccess(savedItem.credential_email)) && (
+                <ReplaceSharedAccessDialog key={item.id} subscriptionId={subscription.id} comboItemId={item.id}
+                  service={item.service_name} currentEmail={savedItem.credential_email} disabled={saving} onReplaced={onSuccess} />
+              )}
               <DrawerField label="Nombre del perfil">
                 <input className={inputClass} placeholder="Perfil 1" value={item.profile_name} onChange={e => updateItem({ profile_name: e.target.value })} />
               </DrawerField>
@@ -1377,6 +1390,11 @@ ${details(
             <DrawerField full label={<>Contraseña {requestedPasswordDecrypted && form.credential_password === requestedPasswordDecrypted && clientTag}</>}>
               {passwordInput(form.credential_password, (v) => setForm(f => ({ ...f, credential_password: v })))}
             </DrawerField>
+            {canReplaceAccess && savedAccessEmail
+              && !((catalogMatch?.requires_email || catalogMatch?.requires_password) && isRequestedAccess(savedAccessEmail)) && (
+              <ReplaceSharedAccessDialog key={subscription.id} subscriptionId={subscription.id} service={subscription.service_name}
+                currentEmail={savedAccessEmail} disabled={saving} onReplaced={onSuccess} />
+            )}
             <DrawerField label="Nombre del perfil">
               <input className={inputClass} value={form.profile_name} onChange={e => setForm(f => ({...f, profile_name: e.target.value}))} placeholder="Perfil 1" />
             </DrawerField>
