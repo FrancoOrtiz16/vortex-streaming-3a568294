@@ -139,6 +139,10 @@ function getSnapshot() {
   return sharedCounts;
 }
 
-export function useAdminPendingCounts() {
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+const disabledCounts = { ...EMPTY_COUNTS, loading: false };
+const getDisabledCounts = () => disabledCounts;
+const skipSubscribe = () => () => {};
+
+export function useAdminPendingCounts(enabled = true) {
+  return useSyncExternalStore(enabled ? subscribe : skipSubscribe, enabled ? getSnapshot : getDisabledCounts, getDisabledCounts);
 }

@@ -2385,6 +2385,22 @@ export type Database = {
         }
         Relationships: []
       }
+      support_operation_audit: {
+        Row: {
+          id: string
+          operator_id: string
+          table_name: string
+          record_id: string
+          previous_status: string
+          new_status: string
+          action: string
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       subscriptions: {
         Row: {
           client_phone: string | null
@@ -2795,6 +2811,7 @@ export type Database = {
         }
         Returns: number
       }
+      admin_set_support_role: { Args: { p_user_id: string; p_enabled: boolean }; Returns: undefined }
       admin_stock_costs: {
         Args: { p_account: string }
         Returns: {
@@ -3445,9 +3462,24 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      is_admin_or_support: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_support_only: { Args: Record<PropertyKey, never>; Returns: boolean }
+      support_customers: {
+        Args: { p_search?: string; p_offset?: number }
+        Returns: { user_id: string; display_name: string | null; email: string | null; phone: string | null; is_active: boolean | null }[]
+      }
+      support_operate: { Args: { p_action: string; p_id: string; p_detail?: Json }; Returns: undefined }
+      support_subscription_access: {
+        Args: { p_subscription_id: string }
+        Returns: { item_id: string | null; service_name: string; status: string; access_email: string | null; has_password: boolean; profile_name: string | null; has_pin: boolean }[]
+      }
+      support_update_customer_contact: {
+        Args: { p_user_id: string; p_display_name: string; p_phone: string }
+        Returns: undefined
+      }
     }
     Enums: {
-      app_role: "admin" | "moderator" | "user" | "reseller"
+      app_role: "admin" | "moderator" | "user" | "reseller" | "support"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -3575,7 +3607,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "moderator", "user", "reseller"],
+      app_role: ["admin", "moderator", "user", "reseller", "support"],
     },
   },
 } as const

@@ -14,6 +14,7 @@
   import { NetworkBackground } from '@/components/admin/NetworkBackground';
   import '@/components/admin/admin.css';
   import UserMenu from '@/components/UserMenu';
+  import { SupportPanel } from '@/components/admin/SupportPanel';
   import { UsersSection } from '@/components/admin/UsersSection';
   import { SalesSection } from '@/components/admin/SalesSection';
   import { ResellerRankingSection } from '@/components/admin/ResellerRankingSection';
@@ -80,15 +81,15 @@
       path: '/admin-access',
       noindex: true,
     });
-    const { user, loading, isAdmin, signOut } = useAuth();
+    const { user, loading, isAdmin, isSupport, isBanned, signOut } = useAuth();
+    const canAccess = isAdmin || (isSupport && !isBanned);
     const navigate = useNavigate();
     const location = useLocation();
-    const pendingCounts = useAdminPendingCounts();
 
     // Verificación en dos pasos: si el admin tiene un factor TOTP activo pero
     // la sesión actual todavía no lo verificó (aal1 en vez de aal2), se pide
     // el código antes de mostrar cualquier dato del panel.
-    const [aalChecked, setAalChecked] = useState(false);
+    const [checkedUserId, setCheckedUserId] = useState<string | null>(null);
     const [aalError, setAalError] = useState(false);
     const [needsMfaChallenge, setNeedsMfaChallenge] = useState(false);
     const [aalRetryToken, setAalRetryToken] = useState(0);
@@ -104,13 +105,13 @@
     }, [loading, user, navigate, location.pathname, location.search]);
 
     useEffect(() => {
-      if (!user || !isAdmin) {
-        setAalChecked(true);
+      if (!user || !canAccess) {
+        setCheckedUserId(null);
         setAalError(false);
         return;
       }
       let cancelled = false;
-      setAalChecked(false);
+      setCheckedUserId(null);
       supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data, error }) => {
         if (cancelled) return;
         // Fallar cerrado: si esta consulta no responde bien (red, rate limit,
@@ -119,19 +120,21 @@
         // vez de dejar pasar una sesión que podría seguir en aal1.
         if (error || !data) {
           setAalError(true);
-          setAalChecked(true);
+          setCheckedUserId(user.id);
           return;
         }
         setNeedsMfaChallenge(data.nextLevel === 'aal2' && data.currentLevel !== 'aal2');
         setAalError(false);
-        setAalChecked(true);
+        setCheckedUserId(user.id);
       });
       return () => {
         cancelled = true;
       };
-    }, [user?.id, isAdmin, aalRetryToken]);
+    }, [user?.id, canAccess, aalRetryToken]);
 
-    if (loading || (user && isAdmin && !aalChecked)) {
+    const pendingCounts = useAdminPendingCounts(Boolean(user && isAdmin && !loading && checkedUserId === user.id && !aalError && !needsMfaChallenge));
+
+    if (loading || (user && canAccess && checkedUserId !== user.id)) {
       return (
         <div className="min-h-screen flex items-center justify-center">
           <motion.div
@@ -144,11 +147,11 @@
     }
 
     // Logged in but not admin → access denied
-    if (user && !isAdmin) {
+    if (user && !canAccess) {
       return <AccessDenied />;
     }
 
-    if (user && isAdmin && aalError) {
+    if (user && canAccess && aalError) {
       return (
         <AalCheckError
           onRetry={() => setAalRetryToken((n) => n + 1)}
@@ -157,7 +160,7 @@
       );
     }
 
-    if (user && isAdmin && needsMfaChallenge) {
+    if (user && canAccess && needsMfaChallenge) {
       return (
         <MfaChallenge
           onVerified={() => setNeedsMfaChallenge(false)}
@@ -165,6 +168,9 @@
         />
       );
     }
+
+    if (!user) return null;
+    if (!isAdmin) return <SupportPanel userId={user.id} onSignOut={signOut} />;
 
     // Admin verified → show dashboard
     const pageKey = location.pathname.replace(/\/$/, '') || '/admin-access/subscriptions';

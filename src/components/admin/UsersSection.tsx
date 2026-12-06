@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Trash2, Copy, CheckCircle2, Search, MoreVertical, X, ListChecks, KeyRound } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -16,10 +17,67 @@ type Profile = Tables<'profiles'>;
 // así el número coincide con la cifra "Registrados".
 type UserFilter = 'all' | 'clients' | 'resellers' | 'noService' | 'noWhatsapp' | 'banned' | 'admins';
 
+const supportAuditTables: Record<string, string> = {
+  orders: 'Pedido',
+  payment_history: 'Pago',
+  subscriptions: 'Suscripción',
+  combo_subscription_items: 'Servicio del combo',
+  gaming_topup_orders: 'Recarga',
+};
+
+function SupportAuditDialog({ profile, close }: { profile: Profile; close: () => void }) {
+  const pageSize = 30;
+  const [page, setPage] = useState(0);
+  const [since] = useState(() => new Date(Date.now() - 7 * 86400000).toISOString());
+  const { data, isPending, error } = useQuery({
+    queryKey: ['support-audit', profile.user_id, since, page],
+    gcTime: 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('support_operation_audit')
+        .select('id, table_name, record_id, previous_status, new_status, action, created_at')
+        .eq('operator_id', profile.user_id).gte('created_at', since)
+        .order('created_at', { ascending: false }).order('id').range(page * pageSize, (page + 1) * pageSize - 1);
+      if (error) throw error;
+      return data;
+    },
+  });
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Actividad de Soporte</DialogTitle>
+          <DialogDescription>{profile.display_name || profile.email || 'Usuario'} · Últimos 7 días</DialogDescription>
+        </DialogHeader>
+        {isPending && <p role="status">Cargando actividad…</p>}
+        {error && <p role="alert" className="text-destructive">No se pudo consultar la actividad.</p>}
+        {data?.length === 0 && <p className="text-sm text-muted-foreground">No hay acciones registradas en este período.</p>}
+        {data && data.length > 0 && (
+          <ul className="max-h-[55dvh] space-y-2 overflow-auto text-sm">
+            {data.map((event) => (
+              <li key={event.id} className="rounded-lg border p-2">
+                <p>{supportAuditTables[event.table_name] ?? event.table_name} · {event.action === 'credentials_updated' ? 'Accesos actualizados' : event.previous_status + ' → ' + event.new_status}</p>
+                <p className="text-xs text-muted-foreground">{new Date(event.created_at).toLocaleString('es-VE', { timeZone: 'America/Caracas' })}</p>
+                <p className="break-all font-mono text-xs text-muted-foreground">{event.record_id}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <DialogFooter className="gap-2">
+          {page > 0 && <button className="admin-btn" type="button" onClick={() => setPage(page - 1)}>Anterior</button>}
+          {data?.length === pageSize && <button className="admin-btn" type="button" onClick={() => setPage(page + 1)}>Siguiente</button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function UsersSection() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeSubscriptionUserIds, setActiveSubscriptionUserIds] = useState<Set<string>>(new Set());
   const [resellerUserIds, setResellerUserIds] = useState<Set<string>>(new Set());
+  const [auditUser, setAuditUser] = useState<Profile | null>(null);
+  const [supportUserIds, setSupportUserIds] = useState<Set<string> | null>(null);
+  const [changingSupportId, setChangingSupportId] = useState<string | null>(null);
   const [adminUserIds, setAdminUserIds] = useState<Set<string>>(new Set());
   const [allResellerUserIds, setAllResellerUserIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -108,6 +166,33 @@ export function UsersSection() {
     } catch (error: unknown) {
       console.warn('[UsersSection] reseller roles fetch failed:', error);
       setResellerUserIds(new Set());
+    }
+  };
+
+  const fetchSupportRoles = async () => {
+    const { data, error } = await supabase.from('user_roles').select('user_id').eq('role', 'support');
+    if (!error) setSupportUserIds(new Set(data.map((row) => row.user_id)));
+  };
+
+  const toggleSupportRole = async (profile: Profile) => {
+    if (!supportUserIds || changingSupportId) return;
+    const enabled = !supportUserIds.has(profile.user_id);
+    setChangingSupportId(profile.user_id);
+    try {
+      const { error } = await supabase.rpc('admin_set_support_role', { p_user_id: profile.user_id, p_enabled: enabled });
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      setSupportUserIds((previous) => {
+        const next = new Set(previous);
+        if (enabled) next.add(profile.user_id);
+        else next.delete(profile.user_id);
+        return next;
+      });
+      toast.success(enabled ? 'Rol de Soporte asignado' : 'Rol de Soporte revocado');
+    } finally {
+      setChangingSupportId(null);
     }
   };
 
@@ -230,6 +315,7 @@ export function UsersSection() {
 
     void fetchData();
     void fetchAllAdminUserIds();
+    void fetchSupportRoles();
     void fetchAllResellerUserIds();
 
     // Restore scroll position if admin reloaded page
@@ -289,6 +375,7 @@ export function UsersSection() {
   useRealtimeRefresh('admin-users', ['user_roles', 'subscriptions'], () => {
     void fetchData();
     void fetchAllAdminUserIds();
+    void fetchSupportRoles();
     void fetchAllResellerUserIds();
   });
 
@@ -609,6 +696,8 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
   const roleChip = (userId: string) =>
     hasAdminRole(userId) ? (
       <span className="whitespace-nowrap rounded-full bg-amber-400/[0.12] px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">Admin</span>
+    ) : supportUserIds?.has(userId) ? (
+      <span className="whitespace-nowrap rounded-full bg-sky-400/[0.12] px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">Soporte</span>
     ) : hasResellerRole(userId) ? (
       <span className="whitespace-nowrap rounded-full bg-violet-400/[0.14] px-2.5 py-0.5 text-[11px] font-semibold text-violet-300">Reseller</span>
     ) : (
@@ -698,6 +787,12 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
           <DropdownMenuItem onSelect={() => toggleResellerRole(p)}>
             {hasResellerRole(p.user_id) ? 'Quitar reseller' : 'Hacer reseller'}
           </DropdownMenuItem>
+          {(!hasAdminRole(p.user_id) || supportUserIds?.has(p.user_id)) && (
+            <DropdownMenuItem disabled={!supportUserIds || changingSupportId !== null} onSelect={() => void toggleSupportRole(p)}>
+              {supportUserIds?.has(p.user_id) ? 'Revocar rol de Soporte' : 'Asignar rol de Soporte'}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={() => setAuditUser(p)}>Ver actividad de Soporte</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => toggleActive(p)}>
             {p.is_active ? '🚫 Banear usuario' : '✅ Desbanear usuario'}
           </DropdownMenuItem>
@@ -905,6 +1000,7 @@ Esta acción no se puede deshacer y el usuario podrá re-registrarse.`
         </div>
       </div>
 
+      {auditUser && <SupportAuditDialog profile={auditUser} close={() => setAuditUser(null)} />}
       <Dialog open={pwdModalOpen} onOpenChange={(open) => {
         setPwdModalOpen(open);
         if (!open) {

@@ -18,7 +18,7 @@ const LOGIN_HINT_DISMISSED_KEY = 'vortex_login_hint_dismissed';
  * muestran siempre lo mismo.
  */
 export const AccountMenuContent = ({ side = 'bottom', align = 'end' }: { side?: 'top' | 'bottom'; align?: 'start' | 'center' | 'end' }) => {
-  const { isAdmin, isReseller, signOut } = useAuth();
+  const { isAdmin, isSupport, isBanned, isReseller, signOut } = useAuth();
   const navigate = useNavigate();
 
   const handleSignOut = async () => {
@@ -84,11 +84,11 @@ export const AccountMenuContent = ({ side = 'bottom', align = 'end' }: { side?: 
             </Link>
           </DropdownMenuItem>
         )}
-        {isAdmin && (
+        {(isAdmin || (isSupport && !isBanned)) && (
           <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
-            <Link to="/admin-access" className="flex items-center gap-2">
+            <Link to={isAdmin ? "/admin-access" : "/admin-access/orders"} className="flex items-center gap-2">
               <Shield className="w-4 h-4" />
-              Panel Admin
+              {isAdmin ? "Panel Admin" : "Panel de Soporte"}
             </Link>
           </DropdownMenuItem>
         )}

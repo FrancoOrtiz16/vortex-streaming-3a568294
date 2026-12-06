@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useMemo, createElement, type ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, useMemo, createElement, type ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import type { User, Session } from '@supabase/supabase-js';
 
@@ -9,6 +9,7 @@ interface AuthContextValue {
   session: Session | null;
   loading: boolean;
   isAdmin: boolean;
+  isSupport: boolean;
   isReseller: boolean;
   isBanned: boolean;
   signOut: () => Promise<void>;
@@ -22,16 +23,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isSupport, setIsSupport] = useState(false);
+  const profileRequest = useRef(0);
   const [isReseller, setIsReseller] = useState(false);
   const [isBanned, setIsBanned] = useState(false);
 
+  const clearProfile = () => {
+    profileRequest.current++;
+    setIsAdmin(false);
+    setIsSupport(false);
+    setIsReseller(false);
+    setIsBanned(false);
+  };
+
   const refreshProfile = async (userId: string | null) => {
     if (!userId) {
-      console.debug('[Auth] No userId, clearing admin status');
-      setIsAdmin(false);
-      setIsBanned(false);
+      clearProfile();
       return;
     }
+    const request = ++profileRequest.current;
 
     try {
       console.debug('[Auth] Fetching profile for userId:', userId.slice(0, 8) + '...');
@@ -40,21 +50,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         supabase.from('profiles').select('is_active').eq('user_id', userId).maybeSingle(),
         supabase.from('user_roles').select('role').eq('user_id', userId),
       ]);
+      if (request !== profileRequest.current) return;
       const error = profileRes.error || rolesRes.error;
       const data = profileRes.data;
       const roles = (rolesRes.data || []).map((r: any) => r.role);
 
       if (error) {
         console.error('[Auth] Profile fetch error:', error);
-        setIsAdmin(false);
-        setIsBanned(false);
+        clearProfile();
         return;
       }
 
       if (!data) {
         console.warn('[Auth] No profile data found for userId:', userId.slice(0, 8) + '...');
-        setIsAdmin(false);
-        setIsBanned(false);
+        clearProfile();
         return;
       }
 
@@ -70,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       setIsAdmin(userRole === 'admin');
+      setIsSupport(roles.includes('support'));
       setIsReseller(isUserReseller);
       setIsBanned(isActive === false);
 
@@ -78,8 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch (err) {
       console.error('[Auth] refreshProfile catch error:', err);
-      setIsAdmin(false);
-      setIsBanned(false);
+      if (request === profileRequest.current) clearProfile();
     }
   };
 
@@ -91,25 +100,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const applySession = (nextSession: Session | null, isInitial = false) => {
       if (!isActive) return;
 
+      const changedUser = currentUserId !== (nextSession?.user?.id ?? null);
       currentUserId = nextSession?.user?.id ?? null;
+      if (changedUser) clearProfile();
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
 
       if (nextSession?.user) {
-        if (isInitial) setLoading(true);
+        if (isInitial || changedUser) setLoading(true);
 
+        const profileUserId = nextSession.user.id;
         const profileTimeout = window.setTimeout(() => {
-          if (isActive) setLoading(false);
+          if (isActive && currentUserId === profileUserId) setLoading(false);
         }, AUTH_READY_TIMEOUT_MS);
 
         void refreshProfile(nextSession.user.id).finally(() => {
           window.clearTimeout(profileTimeout);
-          if (isActive) setLoading(false);
+          if (isActive && currentUserId === profileUserId) setLoading(false);
         });
       } else {
-        setIsAdmin(false);
-        setIsReseller(false);
-        setIsBanned(false);
+        clearProfile();
         setLoading(false);
       }
     };
@@ -164,16 +174,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await supabase.auth.signOut();
       setUser(null);
       setSession(null);
-      setIsAdmin(false);
-      setIsBanned(false);
+      clearProfile();
     } catch (err) {
       console.error('[Auth] Sign out error:', err);
     }
   };
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, session, loading, isAdmin, isReseller, isBanned, signOut, refreshProfile }),
-    [user, session, loading, isAdmin, isReseller, isBanned],
+    () => ({ user, session, loading, isAdmin, isSupport, isReseller, isBanned, signOut, refreshProfile }),
+    [user, session, loading, isAdmin, isSupport, isReseller, isBanned],
   );
 
   return createElement(AuthContext.Provider, { value }, children);

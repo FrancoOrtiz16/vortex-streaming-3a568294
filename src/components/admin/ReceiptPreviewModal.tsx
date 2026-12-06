@@ -8,9 +8,9 @@ interface ReceiptPreviewModalProps {
   error: string | null;
   receiptUrl: string | null;
   ownerLabel: string;
-  deleting: boolean;
+  deleting?: boolean;
   onClose: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
 }
 
 const BTN_BASE =
@@ -58,7 +58,7 @@ export function ReceiptPreviewModal({
               />
             </div>
             <DialogFooter>
-              <button
+              {onDelete && <button
                 type="button"
                 onClick={onDelete}
                 disabled={deleting}
@@ -66,7 +66,7 @@ export function ReceiptPreviewModal({
               >
                 <Trash2 className="h-4 w-4" />
                 {deleting ? 'Eliminando...' : 'Eliminar comprobante'}
-              </button>
+              </button>}
               <button
                 type="button"
                 onClick={onClose}
