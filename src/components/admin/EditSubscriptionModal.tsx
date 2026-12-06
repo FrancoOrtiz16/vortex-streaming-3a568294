@@ -652,6 +652,17 @@ export function EditSubscriptionModal({
             })()
           : null;
       }
+      const saveAccess = async () => {
+        const { error } = await supabase.rpc('set_subscription_credentials', {
+          _subscription_id: subscription.id,
+          _credential_email: form.credential_email || null,
+          _credential_password: form.credential_password || null,
+        });
+        if (error) throw error;
+      };
+      const finishingDelivery = subscription.status === 'procesando_credenciales' && ['active', 'confirmed'].includes(form.status);
+      if (finishingDelivery) await saveAccess();
+
       const { error } = await supabase
         .from('subscriptions')
         .update(updatePayload)
@@ -659,12 +670,7 @@ export function EditSubscriptionModal({
 
       if (error) throw error;
 
-      const { error: credError } = await supabase.rpc('set_subscription_credentials', {
-        _subscription_id: subscription.id,
-        _credential_email: form.credential_email || null,
-        _credential_password: form.credential_password || null,
-      });
-      if (credError) throw credError;
+      if (!finishingDelivery) await saveAccess();
 
       if (exitingReposicion && reposicionDaysToAdd > 0) {
         toast.success(`✅ Suscripción reactivada. Se repusieron ${reposicionDaysToAdd} día(s) por el tiempo en pausa.`);

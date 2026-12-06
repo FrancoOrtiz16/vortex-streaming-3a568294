@@ -15,7 +15,6 @@ import { WhatsAppRequiredModal } from '../WhatsAppRequiredModal';
 import PaymentMethods, { PaymentMethod as PMType } from '../PaymentMethods';
 import PaymentDetailsCard from '../PaymentDetailsCard';
 import { canSubmitCheckout, getCheckoutActionLabel } from './checkoutFlow';
-import { useServices } from '@/hooks/useServices';
 import { useAuth } from '@/hooks/useAuth';
 import { CartServiceTerms } from '@/components/shop/CartServiceTerms';
 import { useCart } from '@/hooks/useCart';
@@ -52,7 +51,6 @@ interface CheckoutDialogProps {
 
 const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDialogProps) => {
   const { user, isAdmin } = useAuth();
-  const { services } = useServices();
   const { items, count, streamingCount, subtotal, total, discount, discountBreakdown, discountSettings, clear, removeItem, setQuantity, refreshPrices, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { loading: resellerGamingPriceLoading, getPrice: getResellerGamingPrice } = useResellerGamingPrice();
@@ -564,10 +562,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
   const binanceEligible = hasPhone && !appliedPromo && discountBreakdown.every((line) => line.key === 'quantity')
     && items.length > 0 && items.every(({ product, quantity }) => {
       if (product.product_type === 'gaming_topup') return false;
-      if (product.renewal) return Boolean(product.subscription_id) && quantity === 1;
-      return !product.email && !product.password
-        && services.some((service) => service.id === product.id && service.automatic_delivery
-          && !service.manual_out_of_stock && !service.requires_email && !service.requires_password);
+      return !product.renewal || (Boolean(product.subscription_id) && quantity === 1);
     });
 
   const binanceVerification = user ? (
@@ -587,6 +582,12 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
           if (sameCart) clear();
           onOpenChange(false);
           toast.success('Orden cancelada');
+        }}
+        onAwaitingCredentials={(sameCart) => {
+          if (sameCart) clear();
+          onOpenChange(false);
+          toast.success('Pago confirmado. Te entregaremos las credenciales en tu panel.');
+          navigate(isReseller ? '/reseller' : '/dashboard');
         }}
         onDelivered={(sameCart) => {
           if (sameCart) clear();

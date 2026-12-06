@@ -1,7 +1,8 @@
 import type { CartItem } from '@/store/cartStore';
 
-export function transferDeliveryNoticeKey(userId: string, paymentId: string) {
-  return `vortex:binance-notice:${userId}:${paymentId}`;
+export function transferDeliveryNoticeKey(userId: string, paymentId: string, status = 'delivered') {
+  const key = `vortex:binance-notice:${userId}:${paymentId}`;
+  return status === 'awaiting_credentials' ? `${key}:awaiting_credentials` : key;
 }
 
 const observedCheckouts = new Set<string>();

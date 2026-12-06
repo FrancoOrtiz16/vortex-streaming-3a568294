@@ -367,7 +367,7 @@ export default function AdminSubscriptionsNew() {
         const errorMsg = typeof result.error === 'string' ? result.error : (result.error as any)?.message || 'Error aprobando pago';
         throw new Error(errorMsg);
       }
-      toast.success('Pago aprobado correctamente');
+      toast.success(result.deliveryCompleted ? 'Entrega de credenciales confirmada' : 'Pago aprobado correctamente');
       data.fetchAll();
     } catch (err: any) {
       toast.error(err?.message || 'Error aprobando pago');

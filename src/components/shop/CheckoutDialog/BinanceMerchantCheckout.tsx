@@ -72,11 +72,12 @@ interface Props {
   total: number;
   eligible: boolean;
   onDelivered: (sameCart: boolean) => void;
+  onAwaitingCredentials?: (sameCart: boolean) => void;
   onCancelled?: (sameCart: boolean) => void;
   onLockChange: (locked: boolean) => void;
 }
 
-export function BinanceMerchantCheckout({ userId, items, total, eligible, onDelivered, onCancelled, onLockChange }: Props) {
+export function BinanceMerchantCheckout({ userId, items, total, eligible, onDelivered, onAwaitingCredentials, onCancelled, onLockChange }: Props) {
   const storageKey = `vortex:binance-checkout:${userId}`;
   const [payment, setPayment] = useState<Payment | null>(() => {
     try {
@@ -127,6 +128,8 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
           service_id: product.id,
           subscription_id: product.renewal ? product.subscription_id : undefined,
           days: product.renewal ? product.renewal_days : product.purchase_days,
+          requested_email: !product.renewal ? product.email : undefined,
+          requested_password: !product.renewal ? product.password : undefined,
           quantity,
         })),
       },
@@ -212,6 +215,11 @@ export function BinanceMerchantCheckout({ userId, items, total, eligible, onDeli
         }
         remember(null);
         onDelivered(payment.cart === cart);
+      } else if (data?.status === 'paid' && data.delivery === 'awaiting_credentials') {
+        try { localStorage.setItem(transferDeliveryNoticeKey(userId, payment.id, 'awaiting_credentials'), '1'); } catch { /* optional storage */ }
+        remember(null);
+        setStatus('Pago confirmado · esperando entrega de credenciales');
+        onAwaitingCredentials?.(payment.cart === cart);
       } else if (data?.status === 'paid') {
         const pending = data.delivery === 'pending';
         remember({ ...payment, delivery: pending ? 'pending' : 'manual' });

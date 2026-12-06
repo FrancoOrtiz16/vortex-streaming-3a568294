@@ -194,6 +194,20 @@ describe('BinanceMerchantCheckout', () => {
     expect(localStorage.getItem(storageKey)).toBeNull();
   });
 
+  it('clears the resumed checkout when Binance has paid for manual credentials', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({ id, cart: '[]', channel: 'transfer' }));
+    invoke.mockResolvedValueOnce({ data: { status: 'paid', delivery: 'awaiting_credentials' }, error: null });
+    const onAwaitingCredentials = vi.fn();
+    const onDelivered = vi.fn();
+    render(<BinanceMerchantCheckout userId="buyer" total={10} items={[]} eligible={false}
+      onDelivered={onDelivered} onAwaitingCredentials={onAwaitingCredentials} onLockChange={vi.fn()} />);
+
+    await waitFor(() => expect(onAwaitingCredentials).toHaveBeenCalledWith(true));
+    expect(onDelivered).not.toHaveBeenCalled();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('binance-pay-verify', { body: { paymentId: id, action: 'resume' } });
+  });
+
   it('keeps checking a transfer sent at the last second for 10 minutes after the window', async () => {
     const saved = { id, cart: '[]', channel: 'transfer', payId: '123456789', amount: '0.01' };
     localStorage.setItem(storageKey, JSON.stringify({ ...saved, expiresAt: new Date(Date.now() - 60000).toISOString() }));

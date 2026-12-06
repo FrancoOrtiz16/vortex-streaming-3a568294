@@ -183,6 +183,7 @@ export function UserSubscriptionGroupComponent({
     const isPending = sub.status === 'pending_approval' || sub.status === 'procesando_credenciales';
     const statusLabel = isWaitingReplacement
       ? 'Esperando reposición'
+      : sub.status === 'procesando_credenciales' ? 'Credenciales pendientes'
       : isPending
         ? 'Pago pendiente'
         : sub.status === 'active'
@@ -284,17 +285,19 @@ export function UserSubscriptionGroupComponent({
   const primaryAction = (sub: ServiceRowData, info: RowInfo, wide = false) => {
     if (info.isPending) {
       const approving = approvingSubIds?.has(sub.id) ?? false;
+      const awaitingCredentials = sub.status === 'procesando_credenciales';
       return (
         <button
           type="button"
           onClick={() => !approving && onApprovePayment(sub.id)}
           disabled={approving}
           aria-busy={approving}
-          title="Aprobar pago y activar suscripcion"
+          title={awaitingCredentials ? 'Confirmar entrega de credenciales' : 'Aprobar pago y activar suscripción'}
           className={`inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] border border-emerald-400/35 bg-emerald-400/[0.14] px-3 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-400/25 disabled:cursor-not-allowed disabled:opacity-50 ${wide ? 'flex-1' : ''}`}
         >
           {approving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-          {approving ? 'Aprobando...' : ((info.isPendingRenewal || sub.last_renewal) ? 'Aprobar renovación' : 'Aprobar pago')}
+          {approving ? 'Guardando…' : awaitingCredentials ? 'Marcar entregado'
+            : ((info.isPendingRenewal || sub.last_renewal) ? 'Aprobar renovación' : 'Aprobar pago')}
         </button>
       );
     }

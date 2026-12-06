@@ -2714,6 +2714,7 @@ export type Database = {
         Returns: string
       }
       admin_delete_promo_code: { Args: { p_id: string }; Returns: undefined }
+      admin_fulfill_binance_manual_subscription: { Args: { p_subscription_id: string }; Returns: boolean }
       admin_pending_automatic_deliveries: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -3115,6 +3116,7 @@ export type Database = {
       my_recent_binance_transfer_deliveries: {
         Args: Record<PropertyKey, never>
         Returns: {
+          delivery_status: string
           is_renewal: boolean
           payment_id: string
         }[]

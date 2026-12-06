@@ -19,7 +19,7 @@ export function BinanceTransferNotifications() {
       const { data, error } = await supabase.rpc('my_recent_binance_transfer_deliveries');
       if (!active || error) return;
       for (const payment of data) {
-        const key = transferDeliveryNoticeKey(userId!, payment.payment_id);
+        const key = transferDeliveryNoticeKey(userId!, payment.payment_id, payment.delivery_status);
         if (displayed.has(key)) continue;
         try {
           if (localStorage.getItem(key)) continue;
@@ -35,7 +35,9 @@ export function BinanceTransferNotifications() {
           // The notice remains deduplicated for the current page.
         }
         displayed.add(key);
-        toast.success(payment.is_renewal ? 'Tu renovación se completó' : 'Tu compra se entregó. Consulta tus accesos en el panel.');
+        toast.success(payment.delivery_status === 'awaiting_credentials'
+          ? 'Pago confirmado. Te entregaremos las credenciales en tu panel.'
+          : payment.is_renewal ? 'Tu renovación se completó' : 'Tu compra se entregó. Consulta tus accesos en el panel.');
       }
     }
 

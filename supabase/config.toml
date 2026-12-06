@@ -27,6 +27,11 @@ verify_jwt = false
 [functions.binance-pay-history]
 verify_jwt = false
 
+# Los triggers de pagos usan x-push-trigger-secret. Las llamadas del panel
+# validan la sesión y el rol de administrador en la función.
+[functions.send-admin-push]
+verify_jwt = false
+
 # Las llamadas entre servidores usan la clave individual del proveedor.
 [functions.provider-stock-price-api]
 verify_jwt = false

@@ -152,6 +152,7 @@ export interface OrderActionResult {
   ok: boolean;
   error?: string;
   subscriptionId?: string;
+  deliveryCompleted?: boolean;
 }
 
 /**
@@ -198,6 +199,12 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
       return { ok: true };
     }
     console.debug('[approvePayment] STEP 1.5 OK — status actual permite continuar:', currentSub.status);
+
+    if (currentSub.status === 'procesando_credenciales') {
+      const { data: completed, error } = await supabase.rpc('admin_fulfill_binance_manual_subscription', { p_subscription_id: subscriptionId });
+      if (error && error.code !== 'PGRST202') throw new Error(error.message);
+      if (completed) return { ok: true, deliveryCompleted: true };
+    }
 
     // STEP 2 — Fetch plan_type from catalog
     const { data: serviceInfo, error: serviceError } = await supabase

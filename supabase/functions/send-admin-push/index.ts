@@ -68,6 +68,24 @@ async function getCustomerName(userId: string | null, emailFallback?: string | n
 }
 
 async function buildMessage(type: string, id: string | null, fallback?: { title?: string; body?: string; url?: string }) {
+  if (type === 'binance_manual_delivery' && id) {
+    const { data: payment } = await admin.from('binance_payments')
+      .select('user_id, subscription_ids').eq('id', id).eq('status', 'paid').maybeSingle();
+    if (!payment?.subscription_ids?.length) return null;
+
+    const { data: pending } = await admin.from('subscriptions').select('service_name')
+      .eq('user_id', payment.user_id).in('id', payment.subscription_ids).eq('status', 'procesando_credenciales');
+    if (!pending?.length) return null;
+    const buyer = await getCustomerName(payment.user_id);
+    const services = [...new Set(pending.map((item) => item.service_name))].join(', ');
+    return {
+      title: 'Pago confirmado por Binance Pay',
+      body: `${buyer} · ${services}\nEntrega de credenciales pendiente`,
+      url: '/admin-access/subscriptions',
+      tag: `binance-manual-delivery-${id}`,
+    };
+  }
+
   if (type === 'review' && id) {
     const { data } = await admin
       .from('service_reviews')

@@ -84,3 +84,11 @@ db --quiet < supabase/tests/automatic-delivery/assert.sql
   cat supabase/migrations/20261204000000_binance_pay_discount.sql
   cat supabase/tests/automatic-delivery/binance-discount-assert.sql
 } | db --quiet
+
+{
+  printf '%s\n' 'ALTER TABLE public.subscriptions ADD COLUMN requested_email text;'
+  cat supabase/migrations/20260923000000_requires_password_and_requested_password.sql
+  printf '%s\n' 'CREATE TABLE public.delivered_orders_log (kind text, ref_id uuid);'
+  cat supabase/migrations/20261206020000_binance_manual_delivery.sql
+  cat supabase/tests/automatic-delivery/manual-binance-assert.sql
+} | db --quiet
