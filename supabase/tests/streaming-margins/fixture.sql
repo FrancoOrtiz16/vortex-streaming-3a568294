@@ -1,4 +1,5 @@
 ALTER TABLE public.subscriptions ADD COLUMN user_id uuid, ADD COLUMN status text, ADD COLUMN provider_account_id uuid, ADD COLUMN credential_email text;
+ALTER TABLE public.subscriptions ADD COLUMN reseller_sale_price numeric, ADD COLUMN custom_price numeric;
 ALTER TABLE public.combo_subscription_items ADD COLUMN status text DEFAULT 'active';
 ALTER TABLE public.provider_profiles ADD COLUMN subscription_id uuid;
 ALTER TABLE public.provider_costs ADD COLUMN provider_id uuid, ADD COLUMN created_at timestamptz DEFAULT now(),
@@ -6,7 +7,7 @@ ALTER TABLE public.provider_costs ADD COLUMN provider_id uuid, ADD COLUMN create
 ALTER TABLE public.provider_costs ADD COLUMN sale_price_per_profile numeric, ADD COLUMN notes text,
   ADD FOREIGN KEY (linked_subscription_id) REFERENCES public.subscriptions(id) ON DELETE SET NULL;
 ALTER TABLE public.payment_history ADD COLUMN user_id uuid, ADD COLUMN gaming_order_id uuid, ADD COLUMN amount numeric,
-  ADD COLUMN notes text, ADD COLUMN is_renewal boolean DEFAULT false;
+  ADD COLUMN notes text, ADD COLUMN is_renewal boolean DEFAULT false, ADD COLUMN updated_at timestamptz DEFAULT now();
 CREATE TABLE public.provider_accounts (id uuid PRIMARY KEY, service_name text, is_active boolean DEFAULT true);
 CREATE TABLE public.providers (
   id uuid PRIMARY KEY, service_id uuid, is_active boolean, cost_per_account numeric, profiles_per_account integer,

@@ -2737,6 +2737,21 @@ export type Database = {
         Args: { p_start: string; p_end: string; p_offset?: number }
         Returns: { payment_id: string; subscription_id: string; user_id: string; service_name: string; sold_at: string; is_renewal: boolean; revenue_usd: number | null; cost_usd: number | null; components: Json }[]
       }
+      admin_provider_profile_payments: {
+        Args: { p_cost_ids: string[] }
+        Returns: {
+          cost_id: string
+          subscription_id: string
+          subscription_status: string | null
+          configured_price: number | null
+          payment_id: string | null
+          approved_at: string | null
+          revenue_usd: number | null
+          applied_cost_usd: number | null
+          is_renewal: boolean
+          is_combo_component: boolean
+        }[]
+      }
       admin_latest_streaming_margins: {
         Args: { p_subscription_ids: string[] }
         Returns: { subscription_id: string; revenue_usd: number | null; cost_usd: number | null }[]

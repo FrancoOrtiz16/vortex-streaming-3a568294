@@ -17,6 +17,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import type { Database } from '@/integrations/supabase/types';
 import { toast } from 'sonner';
 import { MetricTile } from './MetricTile';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
@@ -88,8 +89,8 @@ interface ProfileEconomics {
   profit: number | null;
   pricedCount: number;
   estimatedCount: number;
-  /** Solo para tipo "profile": de dónde salió el precio usado para la ganancia. */
-  priceSource?: 'payment' | 'subscription' | 'manual';
+  paymentLabel?: string;
+  paymentDetail?: string;
 }
 
 interface AccountRevenue {
@@ -104,14 +105,7 @@ interface BuyerBreakdown {
   clientPriced: number;
 }
 
-/** Precio real resuelto para una suscripción vinculada a un costo tipo
- * "profile": el pago aprobado más reciente manda porque es lo que
- * realmente se cobró; si todavía no hay pago aprobado, se usa el precio
- * configurado en la suscripción (reseller_sale_price o custom_price). */
-interface LinkedSubscriptionPrice {
-  price: number;
-  source: 'payment' | 'subscription';
-}
+type LinkedProfilePayment = Database['public']['Functions']['admin_provider_profile_payments']['Returns'][number];
 
 const emptyCost: ProviderCostForm = {
   service_name: '',
@@ -136,6 +130,9 @@ const moneyFormatter = new Intl.NumberFormat('en-US', {
 });
 const formatMoney = (value: number) => moneyFormatter.format(value);
 const formatGain = (value: number | null) => value === null ? '—' : `${value > 0 ? '+' : ''}${formatMoney(value)}`;
+const paymentDateFormatter = new Intl.DateTimeFormat('es-VE', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Caracas',
+});
 
 // Nombre del cliente dueño de una suscripción (no el correo de la cuenta del
 // servicio, que es de la credencial compartida, no del comprador).
@@ -175,29 +172,47 @@ function purchasedCostPerProfile(cost: ProviderCost) {
 function computeProfileEconomics(
   cost: ProviderCost,
   activeCounts: Record<string, number>,
-  linkedActiveMap: Record<string, boolean>,
   revenueByEmail: Record<string, AccountRevenue>,
   buyerBreakdownByEmail: Record<string, BuyerBreakdown> = {},
   resellerPrice = 0,
   clientPrice = 0,
-  linkedPriceMap: Record<string, LinkedSubscriptionPrice> = {}
+  payment?: LinkedProfilePayment | null
 ): ProfileEconomics {
   const salePrice = cost.sale_price_per_profile ?? 0;
 
   if (cost.tipo === 'profile') {
-    const isActive = cost.linked_subscription_id
-      ? linkedActiveMap[cost.linked_subscription_id] || false
-      : false;
-    const linked = cost.linked_subscription_id ? linkedPriceMap[cost.linked_subscription_id] : undefined;
-    const effectiveSalePrice = linked?.price ?? salePrice;
+    const linked = payment?.subscription_id === cost.linked_subscription_id ? payment : null;
+    const isActive = linked?.subscription_status === 'active' || linked?.subscription_status === 'confirmed';
+    const unitCost = linked?.applied_cost_usd ?? purchasedCostPerProfile(cost);
+    const profile: ProfileEconomics = {
+      active: isActive ? 1 : 0, free: isActive ? 0 : 1, realCostPerProfile: null,
+      profit: null, pricedCount: 0, estimatedCount: isActive ? 1 : 0,
+    };
+    if (cost.linked_subscription_id && !linked) {
+      return { ...profile, paymentLabel: payment === null ? 'No se pudo consultar el pago' : 'Consultando el pago' };
+    }
+    if (linked?.is_combo_component) {
+      return { ...profile, paymentLabel: 'Margen del combo en Ventas' };
+    }
+    if (linked?.payment_id) {
+      const { revenue_usd: revenue, approved_at: approvedAt } = linked;
+      return {
+        ...profile,
+        profit: revenue === null ? null : revenue - unitCost,
+        pricedCount: revenue === null ? 0 : 1,
+        estimatedCount: 0,
+        paymentLabel: revenue === null ? 'Importe en USD pendiente'
+          : linked.is_renewal ? 'Última renovación aprobada' : 'Último pago aprobado',
+        paymentDetail: revenue === null ? undefined : [
+          `Cobrado ${formatMoney(revenue)} · costo ${formatMoney(unitCost)}`,
+          approvedAt ? paymentDateFormatter.format(new Date(approvedAt)) : null,
+        ].filter(Boolean).join(' · '),
+      };
+    }
     return {
-      active: isActive ? 1 : 0,
-      free: isActive ? 0 : 1,
-      realCostPerProfile: null,
-      profit: effectiveSalePrice - purchasedCostPerProfile(cost),
-      pricedCount: linked ? 1 : 0,
-      estimatedCount: linked ? 0 : (isActive ? 1 : 0),
-      priceSource: linked?.source ?? 'manual',
+      ...profile,
+      profit: (linked?.configured_price ?? salePrice) - unitCost,
+      paymentLabel: linked?.configured_price != null ? 'Precio configurado en la suscripción' : 'Precio manual',
     };
   }
 
@@ -255,8 +270,7 @@ export function ProviderCostsSection() {
   const [activeCounts, setActiveCounts] = useState<Record<string, number>>({});
   const [revenueByEmail, setRevenueByEmail] = useState<Record<string, AccountRevenue>>({});
   const [buyerBreakdownByEmail, setBuyerBreakdownByEmail] = useState<Record<string, BuyerBreakdown>>({});
-  const [linkedActiveMap, setLinkedActiveMap] = useState<Record<string, boolean>>({});
-  const [linkedPriceMap, setLinkedPriceMap] = useState<Record<string, LinkedSubscriptionPrice>>({});
+  const [linkedPayments, setLinkedPayments] = useState<Record<string, LinkedProfilePayment | null>>({});
   const [editing, setEditing] = useState<ProviderCostForm | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -333,8 +347,8 @@ export function ProviderCostsSection() {
     return () => clearTimeout(timeout);
   }, [subscriptionCodeInput, editing?.tipo]);
 
-  const fetchCosts = async () => {
-    setLoading(true);
+  const fetchCosts = async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     const { data, error } = await supabase
       .from('provider_costs')
       .select('id, service_name, cost_per_account, profiles_per_account, cost_per_profile, notes, is_active, created_at, tipo, account_email, service_id, sale_price_per_profile, linked_subscription_id, provider_id, provider_account_id, inventory_profile_id, purchase_amount, purchase_usd_rate')
@@ -342,11 +356,11 @@ export function ProviderCostsSection() {
 
     if (error) {
       toast.error('Error cargando los costos de proveedor');
-      setCosts([]);
+      if (showLoading) setCosts([]);
     } else {
       setCosts((data as ProviderCost[]) || []);
     }
-    setLoading(false);
+    if (showLoading) setLoading(false);
   };
 
   const fetchServiceNames = async () => {
@@ -491,67 +505,6 @@ export function ProviderCostsSection() {
     }
   };
 
-  const fetchLinkedProfileStatus = async (currentCosts: ProviderCost[]) => {
-    const linkedIds = Array.from(new Set(
-      currentCosts
-        .filter((c) => c.tipo === 'profile' && c.linked_subscription_id)
-        .map((c) => c.linked_subscription_id as string)
-    ));
-    if (linkedIds.length === 0) {
-      setLinkedActiveMap({});
-      setLinkedPriceMap({});
-      return;
-    }
-
-    const [subsRes, paymentsRes] = await Promise.all([
-      supabase.from('subscriptions').select('id, status, reseller_sale_price, custom_price').in('id', linkedIds),
-      supabase
-        .from('payment_history')
-        .select('subscription_id, amount, created_at')
-        .eq('status', 'approved')
-        .in('subscription_id', linkedIds)
-        .order('created_at', { ascending: false }),
-    ]);
-
-    if (subsRes.error || !subsRes.data) {
-      setLinkedActiveMap({});
-    } else {
-      const map: Record<string, boolean> = {};
-      (subsRes.data as { id: string; status: string }[]).forEach((s) => {
-        map[s.id] = s.status === 'active';
-      });
-      setLinkedActiveMap(map);
-    }
-
-    // El pago aprobado más reciente manda (es lo que de verdad se cobró); si
-    // todavía no hay ninguno, se usa el precio configurado en la propia
-    // suscripción. Si no hay ninguno de los dos, computeProfileEconomics cae
-    // al campo manual "Precio de venta por perfil", como siempre.
-    const priceMap: Record<string, LinkedSubscriptionPrice> = {};
-
-    if (!subsRes.error && subsRes.data) {
-      (subsRes.data as { id: string; reseller_sale_price: number | null; custom_price: number | null }[]).forEach((s) => {
-        const configured = s.reseller_sale_price ?? s.custom_price;
-        if (configured !== null && configured !== undefined) {
-          priceMap[s.id] = { price: Number(configured), source: 'subscription' };
-        }
-      });
-    }
-
-    if (!paymentsRes.error && paymentsRes.data) {
-      const seen = new Set<string>();
-      (paymentsRes.data as { subscription_id: string | null; amount: number; created_at: string }[]).forEach((p) => {
-        // Ya viene ordenado desc por created_at: la primera fila de cada
-        // suscripción es su pago aprobado más reciente.
-        if (!p.subscription_id || seen.has(p.subscription_id)) return;
-        seen.add(p.subscription_id);
-        priceMap[p.subscription_id] = { price: Number(p.amount), source: 'payment' };
-      });
-    }
-
-    setLinkedPriceMap(priceMap);
-  };
-
   useEffect(() => {
     fetchCosts();
     fetchServiceNames();
@@ -563,9 +516,9 @@ export function ProviderCostsSection() {
 
   useRealtimeRefresh(
     'admin-provider-costs',
-    ['provider_costs', 'providers', 'subscriptions', 'reseller_price_defaults', 'services'],
+    ['provider_costs', 'providers', 'subscriptions', 'payment_history', 'reseller_price_defaults', 'services'],
     () => {
-      void fetchCosts();
+      void fetchCosts(false);
       void fetchResellerPriceDefaults();
       void fetchProviders();
       void fetchProviderAccountsAndActiveCounts();
@@ -644,7 +597,25 @@ export function ProviderCostsSection() {
   }, [buyerBreakdownByEmail]);
 
   useEffect(() => {
-    fetchLinkedProfileStatus(costs);
+    const linkedIds = costs.filter((cost) => cost.tipo === 'profile' && cost.linked_subscription_id)
+      .map((cost) => cost.id);
+    const controller = new AbortController();
+    const fetchLinkedPayments = async () => {
+      const payments: Record<string, LinkedProfilePayment | null> = {};
+      const batchSize = 250;
+      for (let offset = 0; offset < linkedIds.length; offset += batchSize) {
+        const ids = linkedIds.slice(offset, offset + batchSize);
+        const { data, error } = await supabase.rpc('admin_provider_profile_payments', { p_cost_ids: ids })
+          .abortSignal(controller.signal);
+        if (controller.signal.aborted) return;
+        if (error) console.warn('[ProviderCostsSection] No se pudieron consultar los pagos de perfil:', error.code);
+        for (const id of ids) payments[id] = null;
+        for (const payment of data ?? []) payments[payment.cost_id] = payment;
+      }
+      if (!controller.signal.aborted) setLinkedPayments(payments);
+    };
+    void fetchLinkedPayments();
+    return () => controller.abort();
   }, [costs]);
 
   const activeCosts = useMemo(() => costs.filter((cost) => cost.is_active), [costs]);
@@ -1260,7 +1231,7 @@ export function ProviderCostsSection() {
                       </span>
                     </span>
                   </th>
-                  <th className="hidden md:table-cell">Margen promedio estimado</th>
+                  <th className="hidden md:table-cell">Margen por perfil</th>
                   <th className="hidden md:table-cell" style={{ borderLeft: '1px solid rgba(255,255,255,0.12)' }}>Notas</th>
                   <th>Acciones</th>
                 </tr>
@@ -1284,12 +1255,11 @@ export function ProviderCostsSection() {
                     const econ = computeProfileEconomics(
                       cost,
                       activeCounts,
-                      linkedActiveMap,
                       revenueByEmail,
                       buyerBreakdownByEmail,
                       costServiceId ? resellerPriceByServiceId[costServiceId] ?? 0 : 0,
                       costServiceId ? servicePricesById[costServiceId] ?? 0 : 0,
-                      linkedPriceMap
+                      linkedPayments[cost.id]
                     );
                     const lowMargin = cost.is_active && econ.profit !== null && econ.profit <= 0;
                     return (
@@ -1359,7 +1329,7 @@ export function ProviderCostsSection() {
                           {formatMoney(purchasedCostPerProfile(cost))}
                         </span>
                       </td>
-                      <td className="hidden md:table-cell" data-l="Margen promedio estimado">
+                      <td className="hidden md:table-cell" data-l="Margen por perfil">
                         <span className="tnum" style={gainPillStyle(econ.profit)}>{formatGain(econ.profit)}</span>
                         {cost.tipo !== 'profile' && (
                           <div className="text-[11px] text-muted-foreground mt-1">{econ.active} activos / {econ.free} libres</div>
@@ -1370,12 +1340,8 @@ export function ProviderCostsSection() {
                           </div>
                         )}
                         {cost.tipo === 'profile' && cost.linked_subscription_id && (
-                          <div className="text-[11px] text-muted-foreground">
-                            {econ.priceSource === 'payment'
-                              ? 'Precio real (pago aprobado)'
-                              : econ.priceSource === 'subscription'
-                              ? 'Precio configurado en la suscripción'
-                              : 'Precio manual (sin pago ni precio configurado aún)'}
+                          <div className="text-[11px] text-muted-foreground" title={econ.paymentDetail}>
+                            {econ.paymentLabel}
                           </div>
                         )}
                       </td>
@@ -1447,14 +1413,13 @@ export function ProviderCostsSection() {
             const econ = computeProfileEconomics(
               cost,
               activeCounts,
-              linkedActiveMap,
               revenueByEmail,
               buyerBreakdownByEmail,
               costServiceId ? resellerPriceByServiceId[costServiceId] ?? 0 : 0,
               costServiceId ? servicePricesById[costServiceId] ?? 0 : 0,
-              linkedPriceMap
+              linkedPayments[cost.id]
             );
-            const { active, free: freeProfiles, realCostPerProfile: realCost, profit, pricedCount, estimatedCount, priceSource } = econ;
+            const { active, free: freeProfiles, realCostPerProfile: realCost, profit, pricedCount, estimatedCount, paymentLabel, paymentDetail } = econ;
             const lowMargin = cost.is_active && profit !== null && profit <= 0;
 
             return (
@@ -1534,7 +1499,7 @@ export function ProviderCostsSection() {
                     </div>
                   </div>
                   <div className="rounded-lg bg-secondary/40 p-2">
-                    <div className="text-[11px] text-muted-foreground">Margen promedio estimado</div>
+                    <div className="text-[11px] text-muted-foreground">Margen por perfil</div>
                     <span style={{ ...gainPillStyle(profit), fontSize: 12, padding: '3px 8px' }}>{formatGain(profit)}</span>
                     {cost.tipo !== 'profile' && pricedCount > 0 && (
                       <div className="text-[10px] text-muted-foreground mt-0.5">
@@ -1542,9 +1507,7 @@ export function ProviderCostsSection() {
                       </div>
                     )}
                     {cost.tipo === 'profile' && cost.linked_subscription_id && (
-                      <div className="text-[10px] text-muted-foreground mt-0.5">
-                        {priceSource === 'payment' ? 'Pago real' : priceSource === 'subscription' ? 'Precio config.' : 'Manual'}
-                      </div>
+                      <div className="text-[10px] text-muted-foreground mt-0.5" title={paymentDetail}>{paymentLabel}</div>
                     )}
                   </div>
                 </div>

@@ -20,6 +20,8 @@ for source in \
   supabase/tests/streaming-margins/margins.sql \
   supabase/migrations/20260903020000_auto_profile_provider_cost.sql \
   supabase/migrations/20261206100000_delete_subscription_profile_cost.sql \
-  supabase/tests/streaming-margins/profile_cost_deletion.sql; do
+  supabase/tests/streaming-margins/profile_cost_deletion.sql \
+  supabase/migrations/20261206110000_provider_profile_payment_margins.sql \
+  supabase/tests/streaming-margins/provider_profile_payments.sql; do
   docker exec -i "$container" psql -q -U postgres -v ON_ERROR_STOP=1 < "$root/$source"
 done
