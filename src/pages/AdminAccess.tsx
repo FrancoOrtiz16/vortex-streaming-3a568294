@@ -10,12 +10,13 @@
   import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
   import { AdminSidebar, sidebarSections } from '@/components/admin/AdminSidebar';
   import { AdminAlertsBanner } from '@/components/admin/AdminAlertsBanner';
-  import { AdminBottomNav } from '@/components/admin/AdminBottomNav';
+  import { AdminBottomNav, adminBottomDestinations } from '@/components/admin/AdminBottomNav';
   import { useAdminPendingCounts } from '@/hooks/admin/useAdminPendingCounts';
   import { NetworkBackground } from '@/components/admin/NetworkBackground';
   import '@/components/admin/admin.css';
   import UserMenu from '@/components/UserMenu';
   import { SupportPanel } from '@/components/admin/SupportPanel';
+  import { isSupportSection, supportBottomDestinations, supportPages, supportSidebarSections } from '@/components/admin/supportNavigation';
   import { UsersSection } from '@/components/admin/UsersSection';
   import { SalesSection } from '@/components/admin/SalesSection';
   import { ResellerRankingSection } from '@/components/admin/ResellerRankingSection';
@@ -181,11 +182,16 @@
     }
 
     if (!user) return null;
-    if (!isAdmin) return <SupportPanel userId={user.id} onSignOut={signOut} />;
 
-    // Admin verified → show dashboard
-    const pageKey = location.pathname.replace(/\/$/, '') || '/admin-access/subscriptions';
-    const pageConfig = adminPageConfig[pageKey] ?? {
+    const pageKey = location.pathname.replace(/\/+$/, '');
+    const supportKey = pageKey.slice('/admin-access/'.length);
+    const supportSection = !isAdmin && isSupportSection(supportKey) ? supportKey : null;
+    if (!isAdmin && !supportSection) {
+      return <Navigate to="/admin-access/orders" replace state={{ restricted: pageKey !== '/admin-access' }} />;
+    }
+
+    const sections = isAdmin ? sidebarSections : supportSidebarSections;
+    const pageConfig = (supportSection ? supportPages[supportSection] : adminPageConfig[pageKey]) ?? {
       title: 'Panel',
       subtitle: 'Administración del sistema',
       primaryAction: 'Acción',
@@ -195,14 +201,14 @@
       <SidebarProvider style={{ '--sidebar-width': '216px', '--sidebar-width-icon': '60px' } as CSSProperties}>
         <div className="admin-root w-full">
           <NetworkBackground />
-          <AdminSidebar onSignOut={signOut} />
+          <AdminSidebar onSignOut={signOut} sections={sections} role={isAdmin ? 'admin' : 'support'} pendingCounts={pendingCounts} />
           <div className="flex-1 flex flex-col min-w-0 min-h-0 relative z-10">
             <InstallPWABanner />
             <header className="admin-topbar">
               <div className="left">
                 {/* En celular el menú se abre con "Más" de la barra inferior y
                     la cuenta está en el pie de ese menú: aquí sobraban. */}
-                <SidebarTrigger className="hidden text-white md:inline-flex" />
+                <SidebarTrigger aria-label="Alternar menú lateral" className="hidden text-white md:inline-flex" />
                 <div>
                   <div className="title truncate max-w-[45vw] sm:max-w-none">{pageConfig.title}</div>
                   <div className="subtitle hidden sm:block">{pageConfig.subtitle}</div>
@@ -210,7 +216,7 @@
               </div>
               {/* Busca en Suscripciones (cliente, correo, servicio o ID). Antes
                   este campo no hacía nada. */}
-              <form
+              {isAdmin && <form
                 className="admin-search hidden md:flex"
                 role="search"
                 onSubmit={(e) => {
@@ -221,7 +227,7 @@
               >
                 <Search className="w-3.5 h-3.5 text-white/30 shrink-0" />
                 <input type="search" name="q" placeholder="Buscar cliente, correo, servicio o ID…" aria-label="Buscar en suscripciones" />
-              </form>
+              </form>}
               <div className="right">
                 <div className="hidden sm:flex" style={{ alignItems: 'center', gap: 8 }}>
                   <div className={`w-1.5 h-1.5 rounded-full ${'bg-green-500'}`} />
@@ -232,22 +238,24 @@
                   Ver tienda
                 </a>
                 <div className="hidden md:block">
-                  <UserMenu />
+                  <UserMenu supportPanel={!isAdmin} />
                 </div>
               </div>
             </header>
             <main className="admin-main">
               {/* En el inicio los pendientes ya están en "Para hacer hoy". */}
-              {pageKey !== '/admin-access/overview' && <AdminAlertsBanner counts={pendingCounts} />}
+              {isAdmin && pageKey !== '/admin-access/overview' && <AdminAlertsBanner counts={pendingCounts} />}
               {(() => {
                 // Grupo del menú de esta sección ("Catálogo y precios", …).
                 if (['/admin-access/overview', '/admin-access/subscriptions', '/admin-access/gaming-orders'].includes(pageKey)) return null;
-                const group = sidebarSections.find((g) => g.items.some((i) => i.url === pageKey));
+                const group = sections.find((g) => g.items.some((i) => i.url === pageKey));
                 return group ? <p className="admin-eyebrow">{group.label}</p> : null;
               })()}
-              <Routes>
+              {supportSection ? (
+                <SupportPanel section={supportSection} userId={user.id} />
+              ) : <Routes>
                 <Route index element={<Navigate to="overview" replace />} />
-               <Route path="overview" element={<OverviewSection />} />
+                <Route path="overview" element={<OverviewSection />} />
                 <Route path="users" element={<UsersSection />} />
                 <Route path="inventory" element={<InventorySection />} />
                 <Route path="categories" element={<CategoriesSection />} />
@@ -272,9 +280,9 @@
                 <Route path="abandoned-carts" element={<AbandonedCartsSection />} />
                 <Route path="purchase-references" element={<PurchaseReferencesSection />} />
                 <Route path="deleted-records" element={<DeletedRecordsSection />} />
-              </Routes>
+              </Routes>}
             </main>
-            <AdminBottomNav />
+            <AdminBottomNav destinations={isAdmin ? adminBottomDestinations : supportBottomDestinations} pendingCounts={pendingCounts} />
           </div>
         </div>
       </SidebarProvider>

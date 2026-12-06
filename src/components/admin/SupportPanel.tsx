@@ -1,22 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, Navigate, NavLink, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react';
 import { AdminDrawer, DrawerField, DrawerSection } from '@/components/admin/AdminDrawer';
 import { ReceiptPreviewModal } from '@/components/admin/ReceiptPreviewModal';
 import { resolveReceiptPublicUrl } from '@/components/admin/receiptPreviewUtils';
-import { Button } from '@/components/ui/button';
+import { supportPages, type SupportSection } from '@/components/admin/supportNavigation';
 import { supabase } from '@/integrations/supabase/client';
 import type { Database, Json } from '@/integrations/supabase/types';
 
-const sections = {
-  orders: 'Pedidos pendientes',
-  receipts: 'Comprobantes',
-  subscriptions: 'Suscripciones',
-  'gaming-orders': 'Recargas Gaming',
-  customers: 'Gestión de Clientes',
-};
-type Section = keyof typeof sections;
 type Access = Database['public']['Functions']['support_subscription_access']['Returns'][number];
 type Customer = Database['public']['Functions']['support_customers']['Returns'][number];
 type Action = 'approve_receipt' | 'complete_order' | 'deliver_gaming' | 'deliver_subscription' | 'waiting_restock';
@@ -28,6 +21,13 @@ const statusLabels: Record<string, string> = {
   esperando_reposicion: 'En espera de reposición', active: 'Activa', confirmed: 'Confirmada',
   completed: 'Completado', delivered: 'Entregada', processing: 'En preparación', expired: 'Vencida',
   cancelled: 'Cancelada', rejected: 'Rechazada', renewal_requested: 'Renovación solicitada',
+  customer_active: 'Cuenta activa', customer_inactive: 'Cuenta inactiva',
+};
+const statusTones: Record<string, string> = {
+  pending: 'warning', pending_approval: 'warning', renewal_requested: 'warning', esperando_reposicion: 'warning',
+  approved: 'success', active: 'success', confirmed: 'success', completed: 'success', delivered: 'success',
+  processing_credentials: 'info', procesando_credenciales: 'info', processing: 'info',
+  expired: 'danger', cancelled: 'danger', rejected: 'danger', customer_active: 'success', customer_inactive: 'danger',
 };
 const dateFormat = new Intl.DateTimeFormat('es-VE', { dateStyle: 'medium', timeZone: 'America/Caracas' });
 const amountFormat = new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -47,6 +47,7 @@ interface Row {
   id: string;
   title: string;
   summary: string;
+  createdAt?: string;
   status?: string;
   link?: { to: string; label: string };
   action?: { label: string; edit: Editor };
@@ -59,7 +60,7 @@ type Editor =
   | { kind: 'access'; id: string; title: string }
   | { kind: 'customer'; id: string; title: string; customer: Customer };
 
-async function loadRows(section: Section, offset: number, customer: string | null, gaming: string | null, search: string, filter: string): Promise<Row[]> {
+async function loadRows(section: SupportSection, offset: number, customer: string | null, gaming: string | null, search: string, filter: string): Promise<Row[]> {
   const end = offset + pageSize - 1;
   if (section === 'orders') {
     const { data, error } = await supabase.from('orders')
@@ -68,7 +69,8 @@ async function loadRows(section: Section, offset: number, customer: string | nul
       .order('created_at', { ascending: false }).order('id').range(offset, end);
     if (error) throw error;
     return data.map((order) => ({
-      id: order.id, title: order.product_name, summary: order.customer_email, status: order.status,
+      id: order.id, title: order.product_name, summary: order.customer_email,
+      status: order.status, createdAt: order.created_at,
       link: { to: '/admin-access/subscriptions?customer=' + order.user_id, label: 'Ver servicios' },
       action: { label: 'Completar pedido', edit: { kind: 'confirm', id: order.id, title: order.product_name,
         prompt: 'Confirma que el pago ya se aprobó y que se entregaron todos los accesos del pedido.', action: 'complete_order' } },
@@ -136,51 +138,37 @@ async function loadRows(section: Section, offset: number, customer: string | nul
   if (error) throw error;
   return data.map((record) => ({
     id: record.user_id, title: record.display_name || record.email || 'Cliente',
-    summary: [record.email, record.phone, record.is_active === false ? 'Cuenta inactiva' : ''].filter(Boolean).join(' · '),
+    summary: [record.email, record.phone].filter(Boolean).join(' · '),
+    status: record.is_active === false ? 'customer_inactive' : record.is_active ? 'customer_active' : undefined,
     link: { to: '/admin-access/subscriptions?customer=' + record.user_id, label: 'Ver suscripciones' },
     action: { label: 'Editar contacto', edit: { kind: 'customer', id: record.user_id, title: 'Editar contacto', customer: record } },
   }));
 }
 
-export function SupportPanel({ userId, onSignOut }: { userId: string; onSignOut: () => Promise<void> }) {
+export function SupportPanel({ section, userId }: { section: SupportSection; userId: string }) {
   const location = useLocation();
   const queryClient = useQueryClient();
   useEffect(() => () => queryClient.removeQueries({ queryKey: ['support', userId] }), [queryClient, userId]);
-  const root = '/admin-access';
-  const page = location.pathname.slice(root.length).replace(/^\/|\/$/g, '');
-  if (!Object.prototype.hasOwnProperty.call(sections, page)) {
-    return <Navigate to={root + '/orders'} replace state={{ restricted: page !== '' }} />;
-  }
-  const section = page as Section;
+
   return (
-    <div className="admin-root w-full">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="admin-topbar gap-2">
-          <div className="left"><div className="title">Panel de Soporte</div></div>
-          <div className="right"><Button size="sm" variant="ghost" onClick={onSignOut}>Cerrar sesión</Button></div>
-        </header>
-        <main className="admin-main">
-          <nav aria-label="Secciones de soporte" className="mb-5 flex flex-wrap gap-2">
-            {Object.entries(sections).map(([key, label]) => (
-              <NavLink key={key} to={root + '/' + key} end className={({ isActive }) =>
-                'rounded-lg border px-3 py-2 text-sm ' + (isActive ? 'border-primary text-primary' : 'border-border text-foreground hover:bg-muted')}>
-                {label}
-              </NavLink>
-            ))}
-          </nav>
-          {location.state?.restricted && <p role="alert" className="mb-4 rounded-lg border border-amber-400/40 p-3 text-sm text-amber-300">Acceso restringido. Esta sección es exclusiva del administrador.</p>}
-          <h1 className="mb-4 text-xl font-semibold">{sections[section]}</h1>
-          <SupportQueue key={userId + location.pathname + location.search} section={section} userId={userId} />
-        </main>
-      </div>
+    <div className="space-y-4">
+      {location.state?.restricted && (
+        <p role="alert" className="rq-bar">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+          Acceso restringido. Esta sección es exclusiva del administrador.
+        </p>
+      )}
+      <h2 id="support-section-title" className="font-display font-bold text-xl">{supportPages[section].title}</h2>
+      <SupportQueue key={userId + location.pathname + location.search} section={section} userId={userId} />
     </div>
   );
 }
 
-function SupportQueue({ section, userId }: { section: Section; userId: string }) {
+function SupportQueue({ section, userId }: { section: SupportSection; userId: string }) {
   const [params, setParams] = useSearchParams();
-  const page = Number(params.get('page'));
-  const offset = (Number.isSafeInteger(page) && page > 1 && page <= 50000 ? page - 1 : 0) * pageSize;
+  const requestedPage = Number(params.get('page'));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 1 && requestedPage <= 50000 ? requestedPage : 1;
+  const offset = (page - 1) * pageSize;
   const customer = params.get('customer');
   const gaming = params.get('gaming');
   const search = params.get('q') ?? '';
@@ -200,7 +188,7 @@ function SupportQueue({ section, userId }: { section: Section; userId: string })
     retry: false,
   });
   const queryClient = useQueryClient();
-  const { data, error, isPending, refetch } = useQuery({
+  const { data, error, isPending, isFetching, refetch } = useQuery({
     queryKey: ['support', userId, 'queue', section, offset, customer, gaming, search, filter],
     queryFn: () => loadRows(section, offset, customer, gaming, search, filter),
   });
@@ -213,57 +201,117 @@ function SupportQueue({ section, userId }: { section: Section; userId: string })
     setParams((current) => { current.set('page', String(page)); return current; });
   }
 
+  const { column, icon: SectionIcon } = supportPages[section];
+  const showDate = section === 'orders';
+  const hasPrevious = page > 1;
+  const rowCount = data?.length ?? 0;
+  const hasNext = rowCount === pageSize;
+
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <section className="admin-table-card" aria-labelledby="support-section-title">
+      <div className="search-row support-toolbar">
         {section === 'customers' && (
-          <form className="flex flex-wrap gap-2" onSubmit={(event) => {
+          <form className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none" onSubmit={(event) => {
             event.preventDefault();
             setParams({ q: String(new FormData(event.currentTarget).get('q')).trim() });
           }}>
-            <input className="rounded-md border bg-background px-3 text-sm" type="search" name="q" defaultValue={search} placeholder="Nombre, correo o teléfono" aria-label="Buscar clientes" />
-            <Button type="submit" variant="secondary" size="sm">Buscar</Button>
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+              <input className="inl support-search" type="search" name="q" defaultValue={search} placeholder="Nombre, correo o teléfono" aria-label="Buscar clientes" />
+            </div>
+            <button type="submit" className="admin-btn">Buscar</button>
           </form>
         )}
         {section === 'subscriptions' && (
-          <select className="rounded-md border bg-background px-2 py-1 text-sm" aria-label="Estado de suscripción" value={filter} onChange={(event) => changeFilter(event.target.value)}>
+          <select className="inl support-filter" aria-label="Estado de suscripción" value={filter} onChange={(event) => changeFilter(event.target.value)}>
             {subscriptionFilters.map((status) => <option key={status} value={status}>{statusLabels[status] ?? 'Todas las suscripciones'}</option>)}
           </select>
         )}
         {section === 'receipts' && (
-          <select className="rounded-md border bg-background px-2 py-1 text-sm" aria-label="Estado del comprobante" value={filter} onChange={(event) => changeFilter(event.target.value)}>
+          <select className="inl support-filter" aria-label="Estado del comprobante" value={filter} onChange={(event) => changeFilter(event.target.value)}>
             <option value="">Por aprobar</option><option value="approved">Aprobados</option>
           </select>
         )}
-        {(gaming || customer) && <Link className="text-sm text-primary hover:underline" to={'/admin-access/' + section}>Ver todos</Link>}
-        <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>Actualizar</Button>
+        {(gaming || customer) && <Link className="admin-btn" to={'/admin-access/' + section}>Ver todos</Link>}
+        <button type="button" className="admin-btn ml-auto" onClick={() => void refetch()} disabled={isFetching}>
+          <RefreshCw className={'h-3.5 w-3.5' + (isFetching ? ' animate-spin motion-reduce:animate-none' : '')} aria-hidden="true" />
+          Actualizar
+        </button>
       </div>
-      {isPending && <p role="status">Cargando…</p>}
-      {error && <p role="alert" className="text-destructive">No se pudo cargar esta sección. Vuelve a intentarlo.</p>}
-      {data?.length === 0 && <p className="text-sm text-muted-foreground">No hay registros en esta vista.</p>}
-      {data?.map((row) => (
-        <article className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3" key={row.id}>
-          <div className="min-w-0">
-            <h2 className="break-words font-medium">{row.title}</h2>
-            <p className="break-words text-sm text-muted-foreground">{row.summary}</p>
-            {row.status && <p className="text-sm">{statusLabels[row.status] ?? row.status}</p>}
+      {isPending && <p role="status" className="support-table-message">Cargando…</p>}
+      {error && <p role="alert" className="support-table-message text-rose-300">No se pudo cargar esta sección. Vuelve a intentarlo.</p>}
+      {data?.length === 0 && <p className="support-table-message text-slate-400">No hay registros en esta vista.</p>}
+      {data && data.length > 0 && (
+        <table className="support-table" aria-labelledby="support-section-title">
+          <thead>
+            <tr>
+              <th scope="col" className="text-left">{column}</th>
+              {showDate && <th scope="col" className="text-left">Fecha</th>}
+              <th scope="col" className="text-left">Estado</th>
+              <th scope="col" className="text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((row) => (
+              <tr key={row.id}>
+                <td className="tname">
+                  <div className="support-record">
+                    <span className="support-record-icon" aria-hidden="true"><SectionIcon className="h-4 w-4" /></span>
+                    <div className="support-record-label">
+                      <span className="block">{row.title}</span>
+                      {row.summary && <span className="support-record-summary">{row.summary}</span>}
+                    </div>
+                  </div>
+                </td>
+                {showDate && (
+                  <td data-l="Fecha" className="support-record-date">
+                    {row.createdAt && <time dateTime={row.createdAt}>{dateFormat.format(new Date(row.createdAt))}</time>}
+                  </td>
+                )}
+                <td data-l="Estado">
+                  <span className={'status-chip ' + (statusTones[row.status ?? ''] ?? 'neutral')}>
+                    {row.status ? statusLabels[row.status] ?? row.status : 'Sin estado'}
+                  </span>
+                </td>
+                <td data-l="">
+                  <div className="support-actions">
+                    {row.receipt && (
+                      <button type="button" className="admin-btn" onClick={() => row.receipt && setPreview({ ...row.receipt, title: row.title })}>
+                        Ver comprobante
+                      </button>
+                    )}
+                    {row.link && (
+                      <Link className="admin-btn" to={row.link.to}>
+                        {row.link.label}
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    )}
+                    {row.action && (
+                      <button type="button" className="admin-btn primary" onClick={() => setEditor(row.action.edit)}>
+                        {row.action.label}
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {(rowCount > 0 || hasPrevious) && (
+        <div className="admin-paginator">
+          <span>{rowCount > 0 ? `Mostrando ${offset + 1}–${offset + rowCount}` : `Página ${page}`}</span>
+          <div className="support-actions">
+            {hasPrevious && <button type="button" className="admin-btn" onClick={() => changePage(page - 1)}><ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />Anterior</button>}
+            {hasNext && <button type="button" className="admin-btn" onClick={() => changePage(page + 1)}>Siguiente<ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></button>}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {row.receipt && <Button size="sm" variant="outline" onClick={() => row.receipt && setPreview({ ...row.receipt, title: row.title })}>Ver comprobante</Button>}
-            {row.link && <Button asChild size="sm" variant="outline"><Link to={row.link.to}>{row.link.label}</Link></Button>}
-            {row.action && <Button size="sm" onClick={() => setEditor(row.action.edit)}>{row.action.label}</Button>}
-          </div>
-        </article>
-      ))}
-      <div className="flex gap-2">
-        {offset > 0 && <Button size="sm" variant="outline" onClick={() => changePage(offset / pageSize)}>Anterior</Button>}
-        {data?.length === pageSize && <Button size="sm" variant="outline" onClick={() => changePage(offset / pageSize + 2)}>Siguiente</Button>}
-      </div>
+        </div>
+      )}
       {preview && <ReceiptPreviewModal isOpen loading={receipt.isPending}
         error={!receipt.isPending && !receipt.data ? 'No se pudo abrir el comprobante.' : null}
         receiptUrl={receipt.data ?? null} ownerLabel={preview.title} onClose={() => setPreview(null)} />}
       {editor && <SupportEditor userId={userId} editor={editor} close={() => setEditor(null)} refresh={() => queryClient.invalidateQueries({ queryKey: ['support', userId, 'queue'] })} />}
-    </div>
+    </section>
   );
 }
 
@@ -345,11 +393,11 @@ function SupportEditor({ editor, close, refresh, userId }: { userId: string; edi
           </>}
         </DrawerSection>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={busy || (editor.kind === 'access' && !selected)}>
+          <button type="submit" className="admin-btn primary" disabled={busy || (editor.kind === 'access' && !selected)}>
             {editor.kind === 'access' ? 'Guardar y entregar' : editor.kind === 'confirm' ? 'Confirmar' : 'Guardar'}
-          </Button>
-          {editor.kind === 'access' && <Button type="submit" value="waiting_restock" formNoValidate variant="outline" disabled={busy || !selected || selected.status === 'esperando_reposicion'}>Poner en reposición</Button>}
-          <Button type="button" variant="ghost" disabled={busy} onClick={close}>Cerrar</Button>
+          </button>
+          {editor.kind === 'access' && <button type="submit" className="admin-btn" value="waiting_restock" formNoValidate disabled={busy || !selected || selected.status === 'esperando_reposicion'}>Poner en reposición</button>}
+          <button type="button" className="admin-btn" disabled={busy} onClick={close}>Cerrar</button>
         </div>
       </form>
     </AdminDrawer>

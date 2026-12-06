@@ -552,3 +552,28 @@
 .admin-main input:focus-visible, .admin-main select:focus-visible, .admin-main textarea:focus-visible {
   outline: none; border-color: #1a8cff !important; box-shadow: 0 0 0 3px rgba(26,140,255,0.15);
 }
+
+/* Support queues use the same table, status and action styles as the admin. */
+.support-toolbar .inl { height: 34px; }
+.support-toolbar .support-search { padding-left: 32px; }
+.support-toolbar .support-filter { width: auto; max-width: 100%; }
+.support-table-message { min-height: 100px; display: grid; place-items: center; padding: 18px; font-size: 13px; text-align: center; }
+.admin-table-card .support-table td { padding-top: 9px; padding-bottom: 9px; }
+.support-record { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.support-record-icon {
+  width: 34px; height: 34px; display: grid; place-items: center; flex-shrink: 0;
+  border-radius: 9px; background: rgba(26,140,255,0.10); border: 1px solid rgba(26,140,255,0.14); color: #5aaeff;
+}
+.support-record-label { min-width: 0; overflow-wrap: anywhere; }
+.support-record-summary { display: block; color: #98a1b3; font-size: 11.5px; font-weight: 400; margin-top: 2px; }
+.admin-table-card .support-record-date { color: #98a1b3; white-space: nowrap; font-size: 12px; }
+.support-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.support-actions .admin-btn { min-height: 30px; padding: 5px 9px; font-size: 11.5px; }
+.admin-btn:disabled { opacity: 0.55; cursor: default; }
+.support-table .status-chip { white-space: nowrap; }
+@media (max-width: 767px) {
+  .admin-table-card .support-table td { padding: 0; }
+  .support-table .support-actions { width: 100%; margin-top: 3px; }
+  .support-table .support-actions .admin-btn { min-height: 34px; }
+  .support-toolbar form { width: 100%; }
+}

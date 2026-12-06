@@ -1,25 +1,22 @@
 import { useMemo } from 'react';
-import { Users, BarChart3, CreditCard, DollarSign, LogOut, Shield, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, Warehouse, Layers, Activity, ShoppingCart, Store, Ticket, Hash, Trophy, Home, Trash2, ExternalLink, X, type LucideIcon } from 'lucide-react';
+import { Users, BarChart3, CreditCard, DollarSign, LogOut, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, Warehouse, Layers, Activity, ShoppingCart, Store, Ticket, Hash, Trophy, Home, Trash2, ExternalLink, X, type LucideIcon } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
-import { useLocation } from 'react-router-dom';
+import { SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useAuth } from '@/hooks/useAuth';
-import { useAdminPendingCounts, type AdminPendingCounts } from '@/hooks/admin/useAdminPendingCounts';
+import type { AdminPendingCounts } from '@/hooks/admin/useAdminPendingCounts';
 import {
   Sidebar,
   SidebarContent,
-  SidebarGroup,
-  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarSeparator,
   SidebarFooter,
   useSidebar,
 } from '@/components/ui/sidebar';
 
 type PendingCountKey = Exclude<keyof AdminPendingCounts, 'loading'>;
 
-interface SidebarNavItem {
+export interface SidebarNavItem {
   title: string;
   url: string;
   icon: LucideIcon;
@@ -91,23 +88,25 @@ export const sidebarSections: Array<{ label: string; items: SidebarNavItem[] }> 
 
 interface AdminSidebarProps {
   onSignOut: () => void;
+  sections: typeof sidebarSections;
+  role: 'admin' | 'support';
+  pendingCounts: AdminPendingCounts;
 }
 
 import './admin.css';
 
-export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
+export function AdminSidebar({ onSignOut, sections, role, pendingCounts }: AdminSidebarProps) {
   const { state, isMobile, setOpenMobile } = useSidebar();
   const { user } = useAuth();
-  const pendingCounts = useAdminPendingCounts();
-  const collapsed = state === 'collapsed';
-  const location = useLocation();
+  const collapsed = state === 'collapsed' && !isMobile;
+  const roleLabel = role === 'admin' ? 'Administrador' : 'Soporte';
 
   const userName = useMemo(() => {
     const displayName = user?.user_metadata?.full_name || user?.user_metadata?.name;
     if (displayName) return displayName;
     if (user?.email) return user.email.split('@')[0];
-    return 'Admin';
-  }, [user]);
+    return roleLabel;
+  }, [user, roleLabel]);
 
   const initials = useMemo(() => {
     return userName
@@ -125,6 +124,10 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
           panel aparte (Sheet) y sin esto el pie quedaba sin fondo ni estilos,
           flotando sobre la página. */}
       <div className="admin-sidebar admin-sidebar-shell">
+      {isMobile && <>
+        <SheetTitle className="sr-only">Menú del panel</SheetTitle>
+        <SheetDescription className="sr-only">Secciones disponibles para {roleLabel.toLowerCase()}.</SheetDescription>
+      </>}
       <SidebarContent className="admin-sidebar">
         <div className="logo">
           <div className="logo-icon">
@@ -133,7 +136,7 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
           {!collapsed && (
             <div>
               <div className="title">Vortex</div>
-              <div className="label">Admin</div>
+              <div className="label">{role === 'admin' ? 'Admin' : roleLabel}</div>
             </div>
           )}
           {isMobile && (
@@ -143,8 +146,8 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
           )}
         </div>
 
-        <div className="groups">
-          {sidebarSections.map((section, index) => (
+        <nav className="groups" aria-label="Secciones del panel">
+          {sections.map((section, index) => (
             <div key={section.label} className={index > 0 ? 'pt-4' : 'pt-3'}>
               {!collapsed && <div className="group-label">{section.label}</div>}
               <SidebarMenu className="space-y-1 px-1">
@@ -156,6 +159,8 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
                       <SidebarMenuButton asChild>
                         <NavLink
                           to={item.url}
+                          aria-label={item.title}
+                          end
                           className="nav-item"
                           activeClassName="active"
                           onClick={() => {
@@ -173,10 +178,10 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
                   );
                 })}
               </SidebarMenu>
-              {index < sidebarSections.length - 1 && <div className="group-sep" />}
+              {index < sections.length - 1 && <div className="group-sep" />}
             </div>
           ))}
-        </div>
+        </nav>
       </SidebarContent>
 
       <SidebarFooter className="footer">
@@ -185,7 +190,7 @@ export function AdminSidebar({ onSignOut }: AdminSidebarProps) {
           {!collapsed && (
             <div className="min-w-0">
               <div className="username">{userName}</div>
-              <div className="role">Administrador</div>
+              <div className="role">{roleLabel}</div>
             </div>
           )}
         </div>

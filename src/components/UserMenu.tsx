@@ -17,7 +17,11 @@ const LOGIN_HINT_DISMISSED_KEY = 'vortex_login_hint_dismissed';
  * botón "Cuenta" de la barra inferior (celular y tablet), así las dos
  * muestran siempre lo mismo.
  */
-export const AccountMenuContent = ({ side = 'bottom', align = 'end' }: { side?: 'top' | 'bottom'; align?: 'start' | 'center' | 'end' }) => {
+export const AccountMenuContent = ({ side = 'bottom', align = 'end', supportPanel = false }: {
+  side?: 'top' | 'bottom';
+  align?: 'start' | 'center' | 'end';
+  supportPanel?: boolean;
+}) => {
   const { isAdmin, isSupport, isBanned, isReseller, signOut } = useAuth();
   const navigate = useNavigate();
 
@@ -32,7 +36,7 @@ export const AccountMenuContent = ({ side = 'bottom', align = 'end' }: { side?: 
         align={align}
         className="w-52 glass border-border backdrop-blur-xl rounded-xl p-1.5"
       >
-        {!isReseller && (
+        {!supportPanel && !isReseller && (
           <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
             <Link to="/dashboard" className="flex items-center gap-2">
               <LayoutDashboard className="w-4 h-4" />
@@ -40,19 +44,21 @@ export const AccountMenuContent = ({ side = 'bottom', align = 'end' }: { side?: 
             </Link>
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
-          <Link to="/cart" className="flex items-center gap-2">
-            <ShoppingCart className="w-4 h-4" />
-            Mi Carrito
-          </Link>
-        </DropdownMenuItem>
+        {!supportPanel && (
+          <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
+            <Link to="/cart" className="flex items-center gap-2">
+              <ShoppingCart className="w-4 h-4" />
+              Mi Carrito
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
           <Link to="/" className="flex items-center gap-2">
             <Store className="w-4 h-4" />
             Ver Tienda
           </Link>
         </DropdownMenuItem>
-        {isReseller && (
+        {!supportPanel && isReseller && (
           <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
             <Link to="/reseller" className="flex items-center gap-2">
               <Store className="w-4 h-4" />
@@ -60,7 +66,7 @@ export const AccountMenuContent = ({ side = 'bottom', align = 'end' }: { side?: 
             </Link>
           </DropdownMenuItem>
         )}
-        {isReseller && (
+        {!supportPanel && isReseller && (
           <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
             <Link to="/reseller/ranking" className="flex items-center gap-2">
               <Trophy className="w-4 h-4" />
@@ -68,7 +74,7 @@ export const AccountMenuContent = ({ side = 'bottom', align = 'end' }: { side?: 
             </Link>
           </DropdownMenuItem>
         )}
-        {isReseller && (
+        {!supportPanel && isReseller && (
           <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
             <Link to="/reseller/precios" className="flex items-center gap-2">
               <BadgePercent className="w-4 h-4" />
@@ -76,7 +82,7 @@ export const AccountMenuContent = ({ side = 'bottom', align = 'end' }: { side?: 
             </Link>
           </DropdownMenuItem>
         )}
-        {isReseller && (
+        {!supportPanel && isReseller && (
           <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
             <Link to="/reseller/precios-gaming" className="flex items-center gap-2">
               <Gamepad2 className="w-4 h-4" />
@@ -84,7 +90,7 @@ export const AccountMenuContent = ({ side = 'bottom', align = 'end' }: { side?: 
             </Link>
           </DropdownMenuItem>
         )}
-        {(isAdmin || (isSupport && !isBanned)) && (
+        {!supportPanel && (isAdmin || (isSupport && !isBanned)) && (
           <DropdownMenuItem asChild className="rounded-lg cursor-pointer text-foreground">
             <Link to={isAdmin ? "/admin-access" : "/admin-access/orders"} className="flex items-center gap-2">
               <Shield className="w-4 h-4" />
@@ -104,7 +110,7 @@ export const AccountMenuContent = ({ side = 'bottom', align = 'end' }: { side?: 
   );
 };
 
-const UserMenu = () => {
+const UserMenu = ({ supportPanel = false }: { supportPanel?: boolean }) => {
   const { user } = useAuth();
   const [showLoginHint, setShowLoginHint] = useState(false);
 
@@ -185,7 +191,7 @@ const UserMenu = () => {
           </span>
         </button>
       </DropdownMenuTrigger>
-      <AccountMenuContent />
+      <AccountMenuContent supportPanel={supportPanel} />
     </DropdownMenu>
   );
 };
