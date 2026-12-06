@@ -2357,6 +2357,49 @@ export type Database = {
           },
         ]
       }
+      stock_purchase_cost_history: {
+        Row: {
+          amount: number
+          cost_id: string
+          currency: string
+          id: string
+          inventory_profile_id: string | null
+          provider_account_id: string | null
+          provider_id: string | null
+          provider_name: string | null
+          recorded_at: string
+          units: number
+          usd_rate: number
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          cost_id: string
+          currency: string
+          id?: string
+          inventory_profile_id?: string | null
+          provider_account_id?: string | null
+          provider_id?: string | null
+          provider_name?: string | null
+          recorded_at?: string
+          units: number
+          usd_rate: number
+        }
+        Update: {
+          amount?: number
+          cost_id?: string
+          currency?: string
+          id?: string
+          inventory_profile_id?: string | null
+          provider_account_id?: string | null
+          provider_id?: string | null
+          provider_name?: string | null
+          recorded_at?: string
+          units?: number
+          usd_rate?: number
+        }
+        Relationships: []
+      }
       stock_reservations: {
         Row: {
           created_at: string
@@ -2385,20 +2428,44 @@ export type Database = {
         }
         Relationships: []
       }
-      support_operation_audit: {
+      streaming_sale_margins: {
         Row: {
-          id: string
-          operator_id: string
-          table_name: string
-          record_id: string
-          previous_status: string
-          new_status: string
-          action: string
-          created_at: string
+          components: NonNullable<Json>
+          cost_recorded_at: string | null
+          cost_usd: number | null
+          is_renewal: boolean
+          payment_id: string
+          revenue_usd: number | null
+          service_name: string
+          sold_at: string
+          subscription_id: string
+          user_id: string
         }
         ComputedFields: never
-        Insert: never
-        Update: never
+        Insert: {
+          components?: NonNullable<Json>
+          cost_recorded_at?: string | null
+          cost_usd?: number | null
+          is_renewal: boolean
+          payment_id: string
+          revenue_usd?: number | null
+          service_name: string
+          sold_at: string
+          subscription_id: string
+          user_id: string
+        }
+        Update: {
+          components?: NonNullable<Json>
+          cost_recorded_at?: string | null
+          cost_usd?: number | null
+          is_renewal?: boolean
+          payment_id?: string
+          revenue_usd?: number | null
+          service_name?: string
+          sold_at?: string
+          subscription_id?: string
+          user_id?: string
+        }
         Relationships: []
       }
       subscriptions: {
@@ -2526,6 +2593,40 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      support_operation_audit: {
+        Row: {
+          action: string
+          created_at: string
+          id: string
+          new_status: string
+          operator_id: string
+          previous_status: string
+          record_id: string
+          table_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          action?: string
+          created_at?: string
+          id?: string
+          new_status: string
+          operator_id: string
+          previous_status: string
+          record_id: string
+          table_name: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: string
+          new_status?: string
+          operator_id?: string
+          previous_status?: string
+          record_id?: string
+          table_name?: string
+        }
+        Relationships: []
       }
       tenant_owners: {
         Row: {
@@ -2725,51 +2826,37 @@ export type Database = {
           available: number
         }[]
       }
-      admin_stock_purchase_history: {
-        Args: { p_account: string }
-        Returns: { id: string; recorded_at: string; provider_name: string | null; amount: number; currency: string; units: number }[]
-      }
-      admin_stock_cost_reconciliation: {
-        Args: { p_offset?: number }
-        Returns: { issue: string; service_name: string; account_id: string | null; cost_id: string | null; paid_usd: number | null }[]
-      }
-      admin_streaming_sale_margins: {
-        Args: { p_start: string; p_end: string; p_offset?: number }
-        Returns: { payment_id: string; subscription_id: string; user_id: string; service_name: string; sold_at: string; is_renewal: boolean; revenue_usd: number | null; cost_usd: number | null; components: Json }[]
-      }
-      admin_provider_profile_payments: {
-        Args: { p_cost_ids: string[] }
-        Returns: {
-          cost_id: string
-          subscription_id: string
-          subscription_status: string | null
-          configured_price: number | null
-          payment_id: string | null
-          approved_at: string | null
-          revenue_usd: number | null
-          applied_cost_usd: number | null
-          is_renewal: boolean
-          is_combo_component: boolean
-        }[]
-      }
-      admin_latest_streaming_margins: {
-        Args: { p_subscription_ids: string[] }
-        Returns: { subscription_id: string; revenue_usd: number | null; cost_usd: number | null }[]
-      }
-      admin_reconcile_streaming_sale: {
-        Args: { p_payment: string; p_expected_cost?: number }
-        Returns: { suggested_usd: number | null; components: Json; saved: boolean }[]
-      }
       admin_combo_subscription_costs: {
         Args: { p_subscription_ids: string[] }
-        Returns: { subscription_id: string; cost_usd: number | null; recorded_cost_usd: number | null; component_count: number }[]
+        Returns: {
+          component_count: number
+          cost_usd: number
+          recorded_cost_usd: number
+          subscription_id: string
+        }[]
       }
       admin_create_stock_account: {
-        Args: { p_request_id: string; p_account: Json; p_profiles: Json; p_purchase?: Json }
+        Args: {
+          p_account: Json
+          p_profiles: Json
+          p_purchase?: Json
+          p_request_id: string
+        }
         Returns: string
       }
       admin_delete_promo_code: { Args: { p_id: string }; Returns: undefined }
-      admin_fulfill_binance_manual_subscription: { Args: { p_subscription_id: string }; Returns: boolean }
+      admin_fulfill_binance_manual_subscription: {
+        Args: { p_subscription_id: string }
+        Returns: boolean
+      }
+      admin_latest_streaming_margins: {
+        Args: { p_subscription_ids: string[] }
+        Returns: {
+          cost_usd: number
+          revenue_usd: number
+          subscription_id: string
+        }[]
+      }
       admin_pending_automatic_deliveries: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -2780,7 +2867,10 @@ export type Database = {
           payment_id: string
         }[]
       }
-      admin_provider_api_key: { Args: { p_portal_id: string; p_revoke?: boolean }; Returns: string | null }
+      admin_provider_api_key: {
+        Args: { p_portal_id: string; p_revoke?: boolean }
+        Returns: string
+      }
       admin_provider_profiles: {
         Args: { p_account: string }
         Returns: {
@@ -2803,12 +2893,20 @@ export type Database = {
           payment_id: string
         }[]
       }
+      admin_reconcile_streaming_sale: {
+        Args: { p_expected_cost?: number; p_payment: string }
+        Returns: {
+          components: Json
+          saved: boolean
+          suggested_usd: number
+        }[]
+      }
       admin_replace_shared_subscription_access: {
         Args: {
-          p_combo_item_id: string | null
+          p_combo_item_id: string
           p_expected_email: string
           p_new_email: string
-          p_new_password: string | null
+          p_new_password: string
           p_subscription_id: string
         }
         Returns: number
@@ -2832,13 +2930,13 @@ export type Database = {
       admin_save_stock_purchase: {
         Args: {
           p_account: string
-          p_profile_slot: number | null
           p_amount: number
           p_currency: string
-          p_usd_rate: number
+          p_profile_slot: number
           p_provider: string
-          p_supplier: string | null
-          p_service: string | null
+          p_service: string
+          p_supplier: string
+          p_usd_rate: number
         }
         Returns: undefined
       }
@@ -2850,7 +2948,20 @@ export type Database = {
         }
         Returns: number
       }
-      admin_set_support_role: { Args: { p_user_id: string; p_enabled: boolean }; Returns: undefined }
+      admin_set_support_role: {
+        Args: { p_enabled: boolean; p_user_id: string }
+        Returns: undefined
+      }
+      admin_stock_cost_reconciliation: {
+        Args: { p_offset?: number }
+        Returns: {
+          account_id: string
+          cost_id: string
+          issue: string
+          paid_usd: number
+          service_name: string
+        }[]
+      }
       admin_stock_costs: {
         Args: { p_account: string }
         Returns: {
@@ -2858,10 +2969,35 @@ export type Database = {
           currency: string
           profile_id: string
           provider: string
-          service_id: string | null
-          supplier_id: string | null
+          service_id: string
+          supplier_id: string
           unit_usd: number
           usd_rate: number
+        }[]
+      }
+      admin_stock_purchase_history: {
+        Args: { p_account: string }
+        Returns: {
+          amount: number
+          currency: string
+          id: string
+          provider_name: string
+          recorded_at: string
+          units: number
+        }[]
+      }
+      admin_streaming_sale_margins: {
+        Args: { p_end: string; p_offset?: number; p_start: string }
+        Returns: {
+          components: Json
+          cost_usd: number
+          is_renewal: boolean
+          payment_id: string
+          revenue_usd: number
+          service_name: string
+          sold_at: string
+          subscription_id: string
+          user_id: string
         }[]
       }
       cancel_service_price_promotion: {
@@ -3155,6 +3291,14 @@ export type Database = {
         }
         Returns: boolean
       }
+      ingest_provider_stock_prices: {
+        Args: { p_key_hash: string; p_observed_at: string; p_products: Json }
+        Returns: Json
+      }
+      is_admin_or_support: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       is_email_domain_blocked: { Args: { p_email: string }; Returns: boolean }
       is_maintenance_mode: {
         Args: Record<PropertyKey, never>
@@ -3169,6 +3313,7 @@ export type Database = {
         Returns: boolean
       }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      is_support_only: { Args: Record<PropertyKey, never>; Returns: boolean }
       my_recent_binance_transfer_deliveries: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -3287,10 +3432,6 @@ export type Database = {
           credential_email: string
           id: string
         }[]
-      }
-      ingest_provider_stock_prices: {
-        Args: { p_key_hash: string; p_observed_at: string; p_products: Json }
-        Returns: Json
       }
       provider_portal_get: { Args: { _token: string }; Returns: Json }
       provider_portal_submit: {
@@ -3431,6 +3572,47 @@ export type Database = {
         Args: { _comment: string; _rating: number; _service_id: string }
         Returns: string
       }
+      support_customers: {
+        Args: { p_offset?: number; p_search?: string }
+        Returns: {
+          display_name: string
+          email: string
+          is_active: boolean
+          phone: string
+          user_id: string
+        }[]
+      }
+      support_operate: {
+        Args: { p_action: string; p_detail?: Json; p_id: string }
+        Returns: undefined
+      }
+      support_subscription_access: {
+        Args: { p_subscription_id: string }
+        Returns: {
+          access_email: string
+          has_password: boolean
+          has_pin: boolean
+          item_id: string
+          profile_name: string
+          service_name: string
+          status: string
+        }[]
+      }
+      support_subscription_queue: {
+        Args: {
+          p_customer?: string
+          p_id?: string
+          p_offset?: number
+          p_search?: string
+          p_status?: string
+        }
+        Returns: Json
+      }
+      support_update_customer_contact: {
+        Args: { p_display_name: string; p_phone: string; p_user_id: string }
+        Returns: undefined
+      }
+      support_workspace: { Args: Record<PropertyKey, never>; Returns: Json }
       sync_service_promotions: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -3500,26 +3682,6 @@ export type Database = {
       whatsapp_bot_rotate_secret: {
         Args: Record<PropertyKey, never>
         Returns: string
-      }
-      is_admin_or_support: { Args: Record<PropertyKey, never>; Returns: boolean }
-      is_support_only: { Args: Record<PropertyKey, never>; Returns: boolean }
-      support_workspace: { Args: Record<PropertyKey, never>; Returns: Json }
-      support_subscription_queue: {
-        Args: { p_search?: string; p_status?: string; p_offset?: number; p_customer?: string; p_id?: string }
-        Returns: Json
-      }
-      support_customers: {
-        Args: { p_search?: string; p_offset?: number }
-        Returns: { user_id: string; display_name: string | null; email: string | null; phone: string | null; is_active: boolean | null }[]
-      }
-      support_operate: { Args: { p_action: string; p_id: string; p_detail?: Json }; Returns: undefined }
-      support_subscription_access: {
-        Args: { p_subscription_id: string }
-        Returns: { item_id: string | null; service_name: string; status: string; access_email: string | null; has_password: boolean; profile_name: string | null; has_pin: boolean }[]
-      }
-      support_update_customer_contact: {
-        Args: { p_user_id: string; p_display_name: string; p_phone: string }
-        Returns: undefined
       }
     }
     Enums: {
