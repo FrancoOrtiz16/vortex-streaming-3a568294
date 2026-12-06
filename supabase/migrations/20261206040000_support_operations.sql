@@ -1,5 +1,56 @@
 BEGIN;
 
+-- Take the locks for policy and trigger DDL before modifying the live schema.
+-- A failed NOWAIT attempt releases every lock from that attempt before retrying.
+SET LOCAL lock_timeout = '3s';
+
+CREATE TEMP TABLE support_restricted_tables ON COMMIT DROP AS
+SELECT c.relname
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND (
+  c.relname ~ '(cost|margin|profit|commission|api_key)' OR c.relname IN (
+    'app_settings', 'deleted_records', 'providers', 'provider_accounts', 'provider_profiles', 'provider_portals',
+    'provider_submissions', 'binance_payments', 'cart_snapshots', 'reseller_prices', 'reseller_price_defaults',
+    'gaming_reseller_prices', 'gaming_reseller_price_defaults', 'reseller_catalog_prices', 'gaming_reseller_catalog_prices',
+    'reseller_message_templates', 'payment_methods', 'whatsapp_bot_config', 'whatsapp_outbox', 'tenant_owners'
+  )
+);
+
+DO $$
+DECLARE
+  targets text;
+BEGIN
+  SELECT string_agg(format('%I.%I', n.nspname, c.relname), ', ' ORDER BY n.nspname, c.relname)
+  INTO targets
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE (
+    n.nspname = 'public' AND (
+      c.relname IN ('orders', 'payment_history', 'subscriptions', 'combo_subscription_items',
+        'gaming_topup_orders', 'user_roles', 'support_operation_audit')
+      OR c.relname IN (SELECT relname FROM pg_temp.support_restricted_tables)
+    )
+  ) OR (n.nspname = 'storage' AND c.relname = 'objects');
+
+  FOR attempt IN 1..8 LOOP
+    BEGIN
+      EXECUTE 'LOCK TABLE ' || targets || ' IN ACCESS EXCLUSIVE MODE NOWAIT';
+      RETURN;
+    EXCEPTION WHEN lock_not_available THEN
+      IF attempt = 8 THEN
+        RAISE EXCEPTION USING
+          ERRCODE = '55P03',
+          MESSAGE = 'Hay actividad concurrente en las tablas de Soporte',
+          DETAIL = SQLERRM,
+          HINT = 'Vuelve a ejecutar la migración completa cuando haya menos actividad.';
+      END IF;
+    END;
+    PERFORM pg_sleep(0.25);
+  END LOOP;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.is_support_only()
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT coalesce(public.has_role(auth.uid(), 'support'::public.app_role), false)
@@ -37,16 +88,7 @@ GRANT EXECUTE ON FUNCTION private.support_can_access_customer(uuid) TO authentic
 DO $$
 DECLARE item record;
 BEGIN
-  FOR item IN SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND (
-      c.relname ~ '(cost|margin|profit|commission|api_key)' OR c.relname IN (
-        'app_settings', 'deleted_records', 'providers', 'provider_accounts', 'provider_profiles', 'provider_portals',
-        'provider_submissions', 'binance_payments', 'cart_snapshots', 'reseller_prices', 'reseller_price_defaults',
-        'gaming_reseller_prices', 'gaming_reseller_price_defaults', 'reseller_catalog_prices', 'gaming_reseller_catalog_prices',
-        'reseller_message_templates', 'payment_methods', 'whatsapp_bot_config',
-        'whatsapp_outbox', 'tenant_owners'
-      )
-    )
+  FOR item IN SELECT relname FROM pg_temp.support_restricted_tables ORDER BY relname
   LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', item.relname);
     EXECUTE format('DROP POLICY IF EXISTS support_restricted ON public.%I', item.relname);
