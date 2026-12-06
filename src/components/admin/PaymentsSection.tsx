@@ -16,7 +16,7 @@ import { buildPaymentMethodMessage } from '@/lib/paymentMethodMessage';
 
 type PaymentMethod = Tables<'payment_methods'>;
 
-const methodTypes = ['Zelle', 'Binance', 'Pago Móvil', 'PayPal', 'Transferencia'];
+const methodTypes = ['Zelle', 'Binance', 'Pago Móvil', 'PayPal', 'Transferencia', 'Airtm'];
 
 const getMethodIcon = (type: string) => {
   if (/binance/i.test(type)) return <Bitcoin className="w-4 h-4" />;

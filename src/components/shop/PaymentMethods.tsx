@@ -19,6 +19,7 @@ const PREFERRED_METHOD_ORDER = [
   'Binance',
   'Zinli',
   'PayPal',
+  'Airtm',
 ];
 
 const normalizeMethodType = (value: string) =>
