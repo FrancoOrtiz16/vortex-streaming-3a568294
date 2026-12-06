@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send, KeyRound, Users, Search, ChevronDown, CalendarClock, FileText } from 'lucide-react';
+import { Pencil, Trash2, Copy, Eye, EyeOff, Plus, Send, KeyRound, Users, Search, ChevronDown, CalendarClock, FileText, DollarSign } from 'lucide-react';
 import { getServiceStyles } from '@/lib/serviceStyles';
 import { Switch } from '@/components/ui/switch';
 import { AdminDrawer, DrawerSection, DrawerField } from './AdminDrawer';
@@ -12,9 +12,12 @@ import {
 import { isSchemaCacheMissingColumnError } from '@/lib/profilePhone';
 import { useRealtimeRefresh } from '@/hooks/admin/useRealtimeRefresh';
 import { FilterChip } from './FilterChip';
-import { StockPurchaseCosts } from './StockPurchaseCosts';
+import {
+  emptyStockPurchase, isStockPurchaseValid, stockPurchaseDefaults, stockPurchaseValues,
+  StockPurchaseCostFields, StockPurchaseCosts, withSupplierCost, type StockCostService, type StockPurchase, type StockSupplier,
+} from './StockPurchaseCosts';
 import { PendingAutomaticDeliveries } from './PendingAutomaticDeliveries';
-import { ProviderAccountProfiles } from './ProviderAccountProfiles';
+import { ProviderAccountProfiles, StockProfileFields, type StockProfileDraft } from './ProviderAccountProfiles';
 import { StoreProductsStockPanel } from './StoreProductsStockPanel';
 
 interface ProviderAccount {
@@ -114,11 +117,23 @@ function getAccountStockDisplay(acc: ProviderAccount, stockData: ProviderStock |
 export function StockSection() {
   const [accounts, setAccounts] = useState<ProviderAccount[]>([]);
   const [stock, setStock] = useState<Record<string, ProviderStock>>({});
-  const [serviceOptions, setServiceOptions] = useState<string[]>([]);
+  const [services, setServices] = useState<StockCostService[]>([]);
+  const [suppliers, setSuppliers] = useState<StockSupplier[]>([]);
+  const serviceOptions = Array.from(new Set(services.map((service) => service.name.trim()).filter(Boolean)));
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AccountForm | null>(null);
   const [saving, setSaving] = useState(false);
+  const [creationRequestId, setCreationRequestId] = useState('');
+  const [profileDrafts, setProfileDrafts] = useState<Record<number, StockProfileDraft>>({});
+  const [purchase, setPurchase] = useState<StockPurchase>(emptyStockPurchase);
+  const [capacityEdited, setCapacityEdited] = useState(false);
+  const newProfiles = editing && !editing.id
+    ? Array.from({ length: editing.total_profiles }, (_, index) => {
+      const slot = index + 1;
+      return { slot, draft: profileDrafts[slot] ?? { name: `Perfil ${slot}`, blocked: false } };
+    })
+    : [];
   // Solo se guardan los cupos extra de perfil si el admin realmente los
   // tocó en este formulario — si no, guardar cualquier otro campo (ej. la
   // fecha de vencimiento) reenviaba el snapshot con el que se abrió el
@@ -194,31 +209,40 @@ export function StockSection() {
   const fetchServiceNames = async () => {
     const { data, error } = await supabase
       .from('services')
-      .select('name')
+      .select('id, name, plan_type')
       .order('name', { ascending: true });
-    if (!error && data) {
-      const names = Array.from(
-        new Set((data as { name: string }[]).map((i) => i.name?.trim()).filter(Boolean))
-      ).sort((a, b) => a.localeCompare(b));
-      setServiceOptions(names);
-    }
+    if (!error && data) setServices(data);
+  };
+
+  const fetchSuppliers = async () => {
+    const { data, error } = await supabase.from('providers')
+      .select('id, name, product_name, service_id, cost_per_account, profiles_per_account')
+      .eq('is_active', true).order('name', { ascending: true });
+    if (!error && data) setSuppliers(data);
   };
 
   useEffect(() => {
     fetchAccounts();
     fetchStock();
     fetchServiceNames();
+    fetchSuppliers();
   }, []);
 
   // `provider_accounts` queda fuera del Realtime a propósito (sus filas llevan
   // credenciales); el stock se recalcula ante cambios de suscripciones.
-  useRealtimeRefresh('admin-stock', ['subscriptions', 'combo_subscription_items', 'services'], () => {
+  useRealtimeRefresh('admin-stock', ['subscriptions', 'combo_subscription_items', 'services', 'providers'], () => {
     void fetchStock();
     void fetchServiceNames();
+    void fetchSuppliers();
   });
 
 
   const openNewAccountForm = () => {
+    setCreationRequestId(crypto.randomUUID());
+    setShowPasswordId(null);
+    setProfileDrafts({});
+    setPurchase(emptyStockPurchase);
+    setCapacityEdited(false);
     setEditing({
       service_name: '', credential_email: '', credential_password: '', provider_id: '', expiry_date: null,
       notes: '', total_profiles: 1, force_available: false,
@@ -226,6 +250,38 @@ export function StockSection() {
     });
     setExtraProfileTouched(false);
     setFormOpen(true);
+  };
+
+  const changeService = (name: string) => {
+    if (!editing) return;
+    if (editing.id) {
+      setEditing({ ...editing, service_name: name });
+      return;
+    }
+    const defaults = stockPurchaseDefaults(name, services, suppliers);
+    setPurchase(defaults.purchase);
+    setEditing({ ...editing, service_name: name,
+      total_profiles: !capacityEdited && defaults.supplier
+        ? Math.max(1, defaults.supplier.profiles_per_account) : editing.total_profiles });
+  };
+
+  const changePurchase = (next: StockPurchase) => {
+    if (!capacityEdited && next.profileSlot === null && next.supplierId !== purchase.supplierId) {
+      const supplier = suppliers.find((item) => item.id === next.supplierId);
+      if (supplier) setEditing((current) => current && ({ ...current, total_profiles: Math.max(1, supplier.profiles_per_account) }));
+    }
+    setPurchase(next);
+  };
+
+  const changeCapacity = (capacity: number) => {
+    if (!editing) return;
+    setEditing({ ...editing, total_profiles: capacity });
+    setCapacityEdited(true);
+    if (!editing.id && purchase.profileSlot !== null && purchase.profileSlot > capacity) {
+      const supplier = suppliers.find((item) => item.id === purchase.supplierId);
+      const next = { ...purchase, profileSlot: null, amount: '' };
+      setPurchase(supplier ? withSupplierCost(next, supplier) : next);
+    }
   };
 
   const closeForm = () => {
@@ -340,7 +396,7 @@ export function StockSection() {
   };
 
   const handleSave = async () => {
-    if (!editing) return;
+    if (!editing || saving) return;
     if (!editing.credential_email.trim()) {
       toast.error('El correo es obligatorio');
       return;
@@ -348,8 +404,39 @@ export function StockSection() {
 
     setSaving(true);
     try {
+      if (!editing.id) {
+        if (!editing.service_name.trim() || newProfiles.some(({ draft }) => !draft.name.trim())) {
+          toast.error('Selecciona el servicio y completa el nombre de cada perfil');
+          return;
+        }
+        const hasPurchase = purchase.amount.trim() !== '';
+        if (hasPurchase && !isStockPurchaseValid(purchase)) {
+          toast.error('Revisa el proveedor, el monto y la moneda del costo');
+          return;
+        }
+        const matchingPlans = services.filter((service) => service.name.trim().toLowerCase() === editing.service_name.trim().toLowerCase());
+        if (hasPurchase && matchingPlans.length > 1 && !purchase.serviceId) {
+          toast.error('Selecciona el plan vinculado para registrar el costo');
+          return;
+        }
+
+        const { error } = await supabase.rpc('admin_create_stock_account', {
+          p_request_id: creationRequestId,
+          p_account: { ...editing },
+          p_profiles: newProfiles.map(({ draft }) => ({ ...draft, name: draft.name.trim() })),
+          p_purchase: hasPurchase ? stockPurchaseValues(purchase) : null,
+        });
+        if (error?.code === 'PGRST202') throw new Error('Aplica la migración de alta de Stock para guardar la cuenta');
+        if (error) throw error;
+
+        toast.success(hasPurchase ? 'Cuenta, perfiles y costo guardados' : 'Cuenta y perfiles guardados');
+        closeForm();
+        await Promise.all([fetchAccounts(), fetchStock()]);
+        return;
+      }
+
       const { data: upsertedId, error } = await supabase.rpc('upsert_provider_account', {
-        _id: editing.id || null,
+        _id: editing.id,
         _service_name: editing.service_name.trim() || null,
         _credential_email: editing.credential_email.trim(),
         _credential_password: editing.credential_password || null,
@@ -386,16 +473,11 @@ export function StockSection() {
         }
       }
 
-      toast.success(editing.id ? 'Cuenta actualizada correctamente' : 'Cuenta guardada correctamente');
+      toast.success('Cuenta actualizada correctamente');
 
       await fetchAccounts();
       await fetchStock();
-      if (!editing.id && accountId) {
-        setEditing({ ...editing, id: accountId });
-        setExtraProfileTouched(false);
-      } else {
-        closeForm();
-      }
+      closeForm();
     } catch (err) {
       const message = err && typeof err === 'object' && 'message' in err ? String(err.message) : 'Error al guardar';
       toast.error(message);
@@ -669,7 +751,7 @@ export function StockSection() {
 
       <AdminDrawer
         open={formOpen}
-        onOpenChange={(next) => { if (!next) closeForm(); }}
+        onOpenChange={(next) => { if (!next && !saving) closeForm(); }}
         title={editing?.id ? (() => {
           const style = getServiceStyles(editing.service_name);
           return (
@@ -716,12 +798,13 @@ export function StockSection() {
             <button type="button" onClick={handleSave} disabled={saving} className="admin-btn primary">
               {saving ? 'Guardando...' : 'Guardar'}
             </button>
-            <button type="button" onClick={closeForm} className="admin-btn">Cancelar</button>
+            <button type="button" onClick={closeForm} disabled={saving} className="admin-btn">Cancelar</button>
           </>
         }
       >
         {editing && (() => {
-          const passwordVisible = showPasswordId === editing.id;
+          const passwordKey = editing.id ?? creationRequestId;
+          const passwordVisible = showPasswordId === passwordKey;
           const copyEmail = (value: string) => {
             if (!value) return;
             void navigator.clipboard.writeText(value).then(
@@ -739,8 +822,9 @@ export function StockSection() {
               <DrawerSection icon={KeyRound} title="Acceso">
                 <DrawerField label="Servicio" full>
                   <select
+                    aria-label="Servicio de Stock"
                     value={editing.service_name}
-                    onChange={(e) => setEditing((p) => p && ({ ...p, service_name: e.target.value }))}
+                    onChange={(e) => changeService(e.target.value)}
                   >
                     <option value="" disabled>Selecciona un servicio</option>
                     {editing.service_name && !serviceOptions.includes(editing.service_name) && (
@@ -786,7 +870,7 @@ export function StockSection() {
                     <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 gap-0.5">
                       <button
                         type="button"
-                        onClick={() => setShowPasswordId((s) => (s === editing.id ? null : editing.id))}
+                        onClick={() => setShowPasswordId((s) => (s === passwordKey ? null : passwordKey))}
                         aria-label={passwordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                         className="grid h-7 w-7 place-items-center rounded-lg text-[#98a1b3] hover:bg-white/[0.07] hover:text-white"
                       >
@@ -800,18 +884,14 @@ export function StockSection() {
                 </DrawerField>
               </DrawerSection>
 
-              {acc && <>
-                <ProviderAccountProfiles key={acc.id} accountId={acc.id} capacity={acc.total_profiles} onSaved={fetchStock} />
-                <StockPurchaseCosts key={`cost:${acc.id}`} accountId={acc.id} />
-              </>}
-
               <DrawerSection icon={CalendarClock} title="Perfiles y vigencia">
                 <DrawerField label="Perfiles totales">
                   <input
+                    aria-label="Perfiles totales"
                     type="number"
                     min="1"
                     value={editing.total_profiles || 1}
-                    onChange={(e) => setEditing((p) => p && ({ ...p, total_profiles: parseInt(e.target.value) || 1 }))}
+                    onChange={(e) => changeCapacity(Math.max(1, parseInt(e.target.value, 10) || 1))}
                   />
                 </DrawerField>
 
@@ -848,6 +928,32 @@ export function StockSection() {
                   />
                 </div>
               </DrawerSection>
+
+              {acc ? (
+                <>
+                  <ProviderAccountProfiles key={acc.id} accountId={acc.id} capacity={acc.total_profiles} onSaved={fetchStock} />
+                  <StockPurchaseCosts key={`cost:${acc.id}`} accountId={acc.id} capacity={acc.total_profiles}
+                    serviceName={acc.service_name} services={services} suppliers={suppliers} />
+                </>
+              ) : (
+                <>
+                  <DrawerSection icon={Users} title="Inventario por perfil">
+                    <div className="full space-y-3">
+                      {newProfiles.map(({ slot, draft }) => (
+                        <StockProfileFields key={slot} slot={slot} value={draft} disabled={saving}
+                          onChange={(patch) => setProfileDrafts((current) => ({
+                            ...current, [slot]: { ...draft, ...current[slot], ...patch },
+                          }))} />
+                      ))}
+                    </div>
+                  </DrawerSection>
+                  <DrawerSection title="Costo de proveedor" icon={DollarSign} aside="Opcional">
+                    <StockPurchaseCostFields purchase={purchase} onChange={changePurchase} serviceName={editing.service_name}
+                      services={services} suppliers={suppliers} capacity={editing.total_profiles} disabled={saving}
+                      profiles={newProfiles.map(({ slot, draft }) => ({ slot, name: draft.name || `Perfil ${slot}` }))} />
+                  </DrawerSection>
+                </>
+              )}
 
               {showExtra && (
                 <DrawerSection

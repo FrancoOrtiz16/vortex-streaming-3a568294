@@ -1443,6 +1443,7 @@ export type Database = {
           parent_account_id: string | null
           provider_id: string | null
           service_name: string
+          stock_creation_request_id: string | null
           total_profiles: number
           updated_at: string | null
         }
@@ -1462,6 +1463,7 @@ export type Database = {
           parent_account_id?: string | null
           provider_id?: string | null
           service_name: string
+          stock_creation_request_id?: string | null
           total_profiles?: number
           updated_at?: string | null
         }
@@ -1480,6 +1482,7 @@ export type Database = {
           parent_account_id?: string | null
           provider_id?: string | null
           service_name?: string
+          stock_creation_request_id?: string | null
           total_profiles?: number
           updated_at?: string | null
         }
@@ -2706,6 +2709,10 @@ export type Database = {
           available: number
         }[]
       }
+      admin_create_stock_account: {
+        Args: { p_request_id: string; p_account: Json; p_profiles: Json; p_purchase?: Json }
+        Returns: string
+      }
       admin_delete_promo_code: { Args: { p_id: string }; Returns: undefined }
       admin_pending_automatic_deliveries: {
         Args: Record<PropertyKey, never>
@@ -2766,6 +2773,19 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_save_stock_purchase: {
+        Args: {
+          p_account: string
+          p_profile_slot: number | null
+          p_amount: number
+          p_currency: string
+          p_usd_rate: number
+          p_provider: string
+          p_supplier: string | null
+          p_service: string | null
+        }
+        Returns: undefined
+      }
       admin_set_promo_uses: {
         Args: {
           p_promo_code_id: string
@@ -2781,6 +2801,8 @@ export type Database = {
           currency: string
           profile_id: string
           provider: string
+          service_id: string | null
+          supplier_id: string | null
           unit_usd: number
           usd_rate: number
         }[]
