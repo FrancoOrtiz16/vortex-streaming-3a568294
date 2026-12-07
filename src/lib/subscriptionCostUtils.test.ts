@@ -169,6 +169,12 @@ describe('subscriptionCostUtils', () => {
     })).toBeNull();
   });
 
+  it('uses the approved amount when estimating a triple combo', () => {
+    const combo = { ...subscription, custom_price: 8 };
+    const costs = { [combo.id]: { subscription_id: combo.id, cost_usd: 3.10, recorded_cost_usd: null, component_count: 3 } };
+    expect(calculateSubscriptionProfit(combo, [], [], [], [], null, costs, 4.75)).toBeCloseTo(1.65);
+  });
+
   it('uses only generic costs for a combo component without access information', () => {
     const base = { service_name: 'Perfil correct', service_id: 'component-1', profiles_per_account: 1, cost_per_account: 6,
       cost_per_profile: 6, tipo: 'profile', is_active: true };

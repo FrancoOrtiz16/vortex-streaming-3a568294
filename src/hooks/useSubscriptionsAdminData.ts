@@ -426,6 +426,8 @@ export function useSubscriptionsAdminData(onRowsLoaded?: (rows: ServiceRowData[]
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, handlePaymentHistoryChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'combo_subscription_items' }, handlePaymentHistoryChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_costs' }, handlePaymentHistoryChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'providers' }, handlePaymentHistoryChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'combo_items' }, handlePaymentHistoryChange)
       .subscribe();
 
     return () => {

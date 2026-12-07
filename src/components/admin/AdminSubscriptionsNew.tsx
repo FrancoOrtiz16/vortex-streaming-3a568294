@@ -7,6 +7,7 @@ import { ManualSubscriptionModal } from './ManualSubscriptionModal';
 import { EditSubscriptionModal } from './EditSubscriptionModal';
 import { TransferSubscriptionModal } from './TransferSubscriptionModal';
 import { UserSubscriptionGroupComponent, type UserGroup } from './UserSubscriptionGroupComponent';
+import { ComboMarginReview } from './sales/ComboMarginReview';
 import { useReceiptModal } from '@/hooks/useReceiptModal';
 import { useSubscriptionsAdminData } from '@/hooks/useSubscriptionsAdminData';
 import { ReceiptPreviewModal } from './ReceiptPreviewModal';
@@ -62,6 +63,7 @@ export default function AdminSubscriptionsNew() {
   const [exportingExcel, setExportingExcel] = useState(false);
   const [editingSubscription, setEditingSubscription] = useState<ServiceRowData | null>(null);
   const [transferringSubscription, setTransferringSubscription] = useState<ServiceRowData | null>(null);
+  const [reviewingCombo, setReviewingCombo] = useState<ServiceRowData | null>(null);
   const receiptModal = useReceiptModal();
   const [expandedUsers, setExpandedUsers] = useState<Record<string, boolean>>({});
   const data = useSubscriptionsAdminData(receiptModal.fetchReceiptAvailability);
@@ -88,11 +90,16 @@ export default function AdminSubscriptionsNew() {
       const comboAccess = data.comboAccessBySubId[subscription.id];
       const row = {
         ...subscription,
-        is_combo: Boolean(comboAccess || (subscription.service_id && comboPlanIds.has(subscription.service_id))),
+        is_combo: Boolean(comboAccess || data.comboCosts[subscription.id] || (subscription.service_id && comboPlanIds.has(subscription.service_id))),
         combo_access_count: comboAccess?.available,
       };
       const sale = data.latestSaleMargins[row.id];
-      if (sale) return { ...row, profit: sale.revenue_usd !== null && sale.cost_usd !== null ? sale.revenue_usd - sale.cost_usd : null };
+      if (sale?.revenue_usd != null && sale.cost_usd != null) {
+        return { ...row, profit: sale.revenue_usd - sale.cost_usd };
+      }
+      if (sale && (!row.is_combo || sale.revenue_usd === null)) {
+        return { ...row, profit: null, profit_revenue_pending: sale.revenue_usd === null };
+      }
       const resolvedAccountEmail = data.decryptedEmailBySubId[row.id] ?? null;
       const profit = calculateSubscriptionProfit(
         row,
@@ -102,8 +109,9 @@ export default function AdminSubscriptionsNew() {
         data.comboItems,
         resolvedAccountEmail,
         data.comboCosts,
+        sale?.revenue_usd ?? undefined,
       );
-      return { ...row, profit, profit_is_estimated: true };
+      return { ...row, profit, profit_is_estimated: profit !== null };
     });
   }, [data.rows, data.providerCosts, data.resellerPrices, data.services, data.comboItems, data.decryptedEmailBySubId, data.comboCosts, data.latestSaleMargins, data.comboAccessBySubId]);
 
@@ -522,6 +530,7 @@ export default function AdminSubscriptionsNew() {
             onDeleteSubscription={handleDeleteSubscription}
             onApprovePayment={handleApprovePayment}
             onTransferSubscription={handleTransferSubscription}
+            onReviewComboMargin={setReviewingCombo}
             isAdmin={isAdmin}
             approvingSubIds={approvingSubIds}
             promoCodeTextById={data.promoCodeTextById}
@@ -576,6 +585,15 @@ export default function AdminSubscriptionsNew() {
         onClose={receiptModal.closeReceiptModal}
         onDelete={receiptModal.handleDeleteReceipt}
       />
+      {isAdmin && reviewingCombo && (
+        <ComboMarginReview
+          key={reviewingCombo.id}
+          id={reviewingCombo.id}
+          title={reviewingCombo.service_name}
+          close={() => setReviewingCombo(null)}
+          refresh={data.fetchAll}
+        />
+      )}
     </div>
   );
 }

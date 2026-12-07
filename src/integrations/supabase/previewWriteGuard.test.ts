@@ -113,6 +113,17 @@ describe('wrapSupabaseClientForPreview', () => {
     expect((result as { data: unknown }).data).toBe('real-rpc-result');
   });
 
+  it('permite revisar el margen de un combo y bloquea guardar el costo', async () => {
+    const { fakeClient, rpcCalled } = makeFakeClient();
+    const guarded = wrapSupabaseClientForPreview(fakeClient as never);
+
+    await (guarded as never as typeof fakeClient).rpc('admin_review_combo_margin');
+    const result = await (guarded as never as typeof fakeClient).rpc('admin_reconcile_streaming_sale');
+
+    expect(rpcCalled.mock.calls).toEqual([['admin_review_combo_margin']]);
+    expect(result.error).toMatchObject({ code: 'PREVIEW_WRITE_BLOCKED' });
+  });
+
   it('bloquea upload/remove de storage pero deja pasar download/getPublicUrl', async () => {
     const { fakeClient, uploadCalled, downloadCalled } = makeFakeClient();
     const guarded = wrapSupabaseClientForPreview(fakeClient as never);

@@ -38,6 +38,7 @@ interface UserSubscriptionGroupProps {
   onDeleteSubscription: (subId: string) => void;
   onApprovePayment: (subId: string) => void;
   onTransferSubscription: (sub: ServiceRowData) => void;
+  onReviewComboMargin?: (sub: ServiceRowData) => void;
   isAdmin: boolean;
   approvingSubIds?: Set<string>;
   /** promo_code_id → código (para mostrar qué código promocional se usó, si aplica). */
@@ -56,6 +57,7 @@ export function UserSubscriptionGroupComponent({
   onDeleteSubscription,
   onApprovePayment,
   onTransferSubscription,
+  onReviewComboMargin,
   isAdmin,
   approvingSubIds,
   promoCodeTextById,
@@ -279,19 +281,40 @@ export function UserSubscriptionGroupComponent({
   };
 
   const profitLine = (sub: ServiceRowData, info: RowInfo) => {
+    const showPending = !info.isTerminal && !info.isPending;
+    const review = isAdmin && sub.is_combo && onReviewComboMargin && showPending
+      && (sub.profit_is_estimated || typeof sub.profit !== 'number') && (
+        <button
+          type="button"
+          className="text-left text-[11px] font-medium text-sky-400 hover:underline"
+          onClick={() => onReviewComboMargin(sub)}
+        >
+          Revisar costos
+        </button>
+      );
     if (typeof sub.profit === 'number') {
       const cents = Math.round(Math.abs(sub.profit) * 100);
       const sign = cents === 0 ? '' : sub.profit > 0 ? '+' : '-';
       const color = cents === 0 ? 'text-muted-foreground' : sub.profit > 0 ? 'text-emerald-400' : 'text-destructive';
       return (
-        <span className={`block text-[11px] font-semibold ${color}`}>
-          {sub.profit_is_estimated ? 'Ganancia estimada' : 'Ganancia'} {sign}${(cents / 100).toFixed(2)}
-        </span>
+        <>
+          <span className={`block text-[11px] font-semibold ${color}`}>
+            {sub.profit_is_estimated ? 'Ganancia estimada' : 'Ganancia'} {sign}${(cents / 100).toFixed(2)}
+          </span>
+          {review}
+        </>
       );
     }
-    return !info.isTerminal && !info.isPending && sub.service_id
-      ? <span className="block text-[11px] font-medium text-muted-foreground/60">Ganancia sin clasificar</span>
-      : null;
+    if (!showPending || (!sub.is_combo && !sub.service_id)) return null;
+    const pendingLabel = sub.profit_revenue_pending ? 'Conversión a USD pendiente' : 'Ganancia pendiente';
+    return (
+      <>
+        <span className="block text-[11px] font-medium text-muted-foreground">
+          {sub.is_combo ? pendingLabel : 'Ganancia sin clasificar'}
+        </span>
+        {review}
+      </>
+    );
   };
 
   // Botón principal según el caso: aprobar el pago o avisar por WhatsApp.

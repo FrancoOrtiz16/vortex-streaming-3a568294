@@ -90,6 +90,7 @@ export function calculateSubscriptionProfit(
   comboItems: ComboItemEntry[] = [],
   resolvedAccountEmail?: string | null,
   comboCosts: ComboCostsBySubscription = {},
+  approvedRevenueUsd?: number,
 ): number | null {
   const needsCatalog = !comboCosts[subscription.id] && comboItems.some((item) => item.combo_service_id === subscription.service_id);
   const serviceNames = needsCatalog ? Object.fromEntries(services.map((service) => [service.id, service.name])) : {};
@@ -98,6 +99,7 @@ export function calculateSubscriptionProfit(
     comboItems, serviceNames, comboCosts,
   );
   if (costPerProfile === null) return null;
+  if (approvedRevenueUsd !== undefined) return approvedRevenueUsd - costPerProfile;
 
   // Prueba gratuita: la ganancia es directamente el costo en negativo, sin
   // importar custom_price/tarifa de reseller/catálogo — no es una venta

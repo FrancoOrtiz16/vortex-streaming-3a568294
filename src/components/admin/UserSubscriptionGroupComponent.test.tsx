@@ -22,7 +22,7 @@ function subscription(id: string, service: string, profileName: string | null): 
   };
 }
 
-function renderGroup(email: string, subscriptions: ServiceRowData[]) {
+function renderGroup(email: string, subscriptions: ServiceRowData[], onReviewComboMargin?: (sub: ServiceRowData) => void) {
   const group: UserGroup = {
     user_id: 'owner', display_name: 'Titular de la cuenta', email, subscriptions, initials: 'TC',
     activeSubscriptionCount: subscriptions.length, anyExpiringSoon: true, pendingCount: 0, soonestDays: 2,
@@ -39,6 +39,7 @@ function renderGroup(email: string, subscriptions: ServiceRowData[]) {
     onDeleteSubscription={vi.fn()}
     onApprovePayment={vi.fn()}
     onTransferSubscription={vi.fn()}
+    onReviewComboMargin={onReviewComboMargin}
     isAdmin
   />);
   return openAccess;
@@ -144,4 +145,15 @@ it('displays the margin in dollars and a rounded zero without a negative sign', 
   const zeroCombo = within(screen.getByRole('row', { name: /Combo de ejemplo/ }));
   expect(mainCombo.getByText('Ganancia +$2.45')).toBeInTheDocument();
   expect(zeroCombo.getByText('Ganancia $0.00')).toBeInTheDocument();
+});
+
+it('lets admins review a triple combo with incomplete costs', () => {
+  const combo = { ...subscription('triple', 'Netflix & Disney+ & Max', null), is_combo: true, profit: null };
+  const review = vi.fn();
+  renderGroup('cliente@example.test', [combo], review);
+
+  const row = within(screen.getByRole('row', { name: /Netflix & Disney\+ & Max/ }));
+  expect(row.getByText('Ganancia pendiente')).toBeInTheDocument();
+  fireEvent.click(row.getByRole('button', { name: 'Revisar costos' }));
+  expect(review).toHaveBeenCalledWith(combo);
 });
