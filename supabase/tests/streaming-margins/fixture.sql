@@ -1,5 +1,7 @@
 ALTER TABLE public.subscriptions ADD COLUMN user_id uuid, ADD COLUMN status text, ADD COLUMN provider_account_id uuid, ADD COLUMN credential_email text;
 ALTER TABLE public.subscriptions ADD COLUMN reseller_sale_price numeric, ADD COLUMN custom_price numeric;
+ALTER TABLE public.subscriptions ADD COLUMN created_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE public.combo_items ADD COLUMN created_at timestamptz NOT NULL DEFAULT now();
 ALTER TABLE public.combo_subscription_items ADD COLUMN status text DEFAULT 'active';
 ALTER TABLE public.provider_profiles ADD COLUMN subscription_id uuid;
 ALTER TABLE public.provider_costs ADD COLUMN provider_id uuid, ADD COLUMN created_at timestamptz DEFAULT now(),

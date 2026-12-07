@@ -487,6 +487,7 @@ export function InventorySection() {
   const renderEditDrawer = () => {
     const isPromo = editing?.promo_regular_price != null;
     const editingStyle = getServiceStyles(editing?.name || '', editing?.color, isComboCategory ? editing?.secondary_color : null);
+    const imageScale = editing?.image_scale ?? 100;
     const editingInitials = (editing?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
     const currentPlan = editing?.plan_type || '1 Mes';
     const currentCategory = resolveServiceCategory(editing?.category ?? emptyService.category, categories);
@@ -507,7 +508,7 @@ export function InventorySection() {
           style={{ background: editingStyle.background, borderColor: editingStyle.border, color: editingStyle.accent }}
         >
           {editing.image_url ? (
-            <ServiceLogo src={editing.image_url} alt="" accent={editingStyle.accent} className="max-h-[70%] max-w-[78%] object-contain" />
+            <ServiceLogo src={editing.image_url} alt="" accent={editingStyle.accent} scalePercent={imageScale} className="max-h-[66%] max-w-[66%] object-contain" />
           ) : (
             editingInitials
           )}
@@ -650,7 +651,7 @@ export function InventorySection() {
               style={{ background: editingStyle.background, borderColor: editingStyle.border, color: editingStyle.accent }}
             >
               {editing?.image_url ? (
-                <ServiceLogo src={editing.image_url} alt="" accent={editingStyle.accent} className="max-h-[70%] max-w-[78%] object-contain" />
+                <ServiceLogo src={editing.image_url} alt="" accent={editingStyle.accent} scalePercent={imageScale} className="max-h-[66%] max-w-[66%] object-contain" />
               ) : (
                 editingInitials
               )}
@@ -869,17 +870,26 @@ export function InventorySection() {
                 ? 'Los dos colores se combinan en degradado.'
                 : 'Sin color elegido se usa el estilo automático por nombre.'}
             </p>
-            <DrawerField label={`Escala de imagen · ${editing?.image_scale ?? 100}%`} full>
+            <DrawerField label={`Escala de imagen · ${imageScale}%`} full>
+              <div
+                className="mb-3 flex h-24 items-center justify-center overflow-hidden rounded-[11px] border border-[#283042]"
+                style={{ background: editingStyle.background }}
+              >
+                {editing?.image_url ? (
+                  <ServiceLogo
+                    src={editing.image_url}
+                    alt="Vista previa de la imagen"
+                    accent={editingStyle.accent}
+                    scalePercent={imageScale}
+                    className="h-auto w-auto max-h-14 max-w-[66%] object-contain"
+                  />
+                ) : <span className="text-xs text-muted-foreground">Añade una URL de imagen para ver la escala.</span>}
+              </div>
               <div className="px-1 pt-1">
                 <Slider
-                  value={[editing?.image_scale ?? 100]}
-                  onValueChange={(value) => {
-                    const newScale = value[0];
-                    setEditing(prev => prev ? { ...prev, image_scale: newScale } : null);
-                    if (editing?.id) {
-                      updateImageScale(editing.id, newScale);
-                    }
-                  }}
+                  aria-label="Escala de imagen"
+                  value={[imageScale]}
+                  onValueChange={([value]) => setEditing(prev => prev ? { ...prev, image_scale: value } : null)}
                   min={50}
                   max={150}
                   step={5}
@@ -890,6 +900,7 @@ export function InventorySection() {
                   <span>150%</span>
                 </div>
               </div>
+              <p className="mt-2 text-xs text-[#647086]">Guarda para aplicar el tamaño en el catálogo.</p>
             </DrawerField>
           </DrawerSection>
 
@@ -920,18 +931,6 @@ export function InventorySection() {
       )}
     </AdminDrawer>
     );
-  };
-
-  const updateImageScale = async (id: string, scale: number) => {
-    const { error } = await supabase
-      .from('services')
-      .update({ image_scale: scale })
-      .eq('id', id);
-    if (error) {
-      toast.error('Error al actualizar escala');
-    } else {
-      toast.success('Escala actualizada');
-    }
   };
 
   if (loading) {
@@ -1035,7 +1034,7 @@ export function InventorySection() {
                     style={{ borderColor: styles.border, background: `radial-gradient(circle at 50% 35%, ${styles.accent}73, #0b0f17 75%)` }}
                   >
                     {first.image_url ? (
-                      <ServiceLogo src={first.image_url} alt="" accent={styles.accent} className="max-h-[70%] max-w-[78%] object-contain" />
+                      <ServiceLogo src={first.image_url} alt="" accent={styles.accent} scalePercent={first.image_scale} className="max-h-[66%] max-w-[66%] object-contain" />
                     ) : (
                       <span className="font-display text-sm font-bold" style={{ color: styles.accent }}>{getServiceLogo(first).label}</span>
                     )}

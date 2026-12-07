@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Calculator } from 'lucide-react';
 import { toast } from 'sonner';
-import { supabase } from '@/integrations/supabase/client';
+import { PREVIEW_WRITE_GUARD_ENABLED, supabase } from '@/integrations/supabase/client';
 import { isLovablePreviewEnvironment } from '@/lib/lovablePreview';
 import { AdminDrawer, DrawerSection } from '../AdminDrawer';
 
@@ -55,7 +55,7 @@ export function ComboMarginReview({ id, title, close, refresh }: {
     <AdminDrawer open onOpenChange={(open) => { if (!open && !saving) close(); }} title={title}
       context="Ganancia del combo"
       footer={<>
-        {canSave && !isLovablePreviewEnvironment() && (
+        {canSave && !(PREVIEW_WRITE_GUARD_ENABLED && isLovablePreviewEnvironment()) && (
           <button type="button" className="admin-btn primary" disabled={saving || review.isFetching} onClick={() => void save()}>
             Confirmar costo de esta venta
           </button>
@@ -63,7 +63,11 @@ export function ComboMarginReview({ id, title, close, refresh }: {
         <Link className="admin-btn" to="/admin-access/stock">Ir a Stock</Link>
         <button type="button" className="admin-btn" disabled={saving} onClick={close}>Cerrar</button>
       </>}>
-      <DrawerSection title="Costo por servicio" icon={Calculator}>
+      <DrawerSection
+        title="Costo por servicio"
+        icon={Calculator}
+        aside={components.length ? `${components.length} servicios` : undefined}
+      >
         {review.isPending && <p className="full text-sm" role="status">Consultando costos…</p>}
         {review.isError && <p className="full text-sm text-rose-300" role="alert">No se pudo consultar el margen.</p>}
         {sale && (
@@ -81,6 +85,9 @@ export function ComboMarginReview({ id, title, close, refresh }: {
             {!sale.payment_id && <p>El combo aún no tiene un pago aprobado.</p>}
             {sale.payment_id && <p>Cobrado {sale.revenue_usd === null ? '· pendiente de conversión a USD' : money.format(sale.revenue_usd)}</p>}
             {sale.recorded_cost_usd !== null && <p>Costo registrado {money.format(sale.recorded_cost_usd)}</p>}
+            {sale.recorded_cost_usd !== null && sale.revenue_usd !== null && (
+              <p className="font-semibold">Ganancia registrada {money.format(sale.revenue_usd - sale.recorded_cost_usd)}</p>
+            )}
             {canSave && sale.suggested_usd !== null && <p>Costo disponible {money.format(sale.suggested_usd)}. Confirma si corresponde al acceso entregado en esta venta.</p>}
             {components.some((part) => part.unit_usd === null) && <p>Verifica la entrega y el costo pagado en Stock de cada acceso pendiente.</p>}
           </div>

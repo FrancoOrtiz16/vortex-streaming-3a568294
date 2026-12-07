@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { InventorySection } from './InventorySection';
 
 const { from } = vi.hoisted(() => ({ from: vi.fn() }));
@@ -15,14 +15,16 @@ vi.mock('@/lib/resellerPriceChangeNotice', () => ({ notifyResellersOfServicePric
 vi.mock('./ProviderSubmissionsPanel', () => ({ ProviderSubmissionsPanel: () => null }));
 vi.mock('./ComboServiceManager', () => ({ default: () => null }));
 
-it('saves the catalog category name and shows it when reopening a plan', async () => {
+afterEach(() => vi.unstubAllGlobals());
+
+function mockInventory(category: string) {
   const categories = [
     { id: 'streaming-id', name: 'Streaming', sort_order: 1 },
     { id: 'combos-id', name: 'Combos', sort_order: 2 },
   ];
   let service = {
-    id: 'plan-id', name: 'Plan de prueba', category: 'streaming-id', price: 4, sort_order: 0,
-    is_available: true, is_upcoming: false, plan_type: '1 Mes',
+    id: 'plan-id', name: 'Plan de prueba', category, price: 4, sort_order: 0,
+    is_available: true, is_upcoming: false, plan_type: '1 Mes', image_scale: 100, image_url: '/logo192.png',
   };
   const update = vi.fn((payload: Partial<typeof service>) => ({
     eq: async () => {
@@ -40,7 +42,11 @@ it('saves the catalog category name and shows it when reopening a plan', async (
     },
     update,
   }));
+  return update;
+}
 
+it('saves the catalog category name and shows it when reopening a plan', async () => {
+  const update = mockInventory('streaming-id');
   render(<InventorySection />);
   const edit = await screen.findByRole('button', { name: 'Editar' });
   fireEvent.click(edit);
@@ -54,4 +60,32 @@ it('saves the catalog category name and shows it when reopening a plan', async (
   expect(within(screen.getByRole('article')).getByText('Combos')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
   expect(screen.getByRole('combobox', { name: 'Categoría' })).toHaveValue('Combos');
+});
+
+it('previews the combo image scale before saving and restores the saved scale when reopened', async () => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  const update = mockInventory('Combos');
+  render(<InventorySection />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar' }));
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.click(dialog.getByRole('button', { name: /Más opciones/ }));
+  const slider = dialog.getByRole('slider', { name: 'Escala de imagen' });
+  const preview = dialog.getByRole('img', { name: 'Vista previa de la imagen' });
+  expect(preview).toHaveStyle({ transform: 'scale(1)' });
+
+  fireEvent.keyDown(slider, { key: 'Home' });
+  expect(preview).toHaveStyle({ transform: 'scale(0.5)' });
+  fireEvent.keyDown(slider, { key: 'End' });
+  expect(preview).toHaveStyle({ transform: 'scale(1.5)' });
+  expect(update).not.toHaveBeenCalled();
+
+  fireEvent.click(dialog.getByRole('button', { name: 'Guardar' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(update).toHaveBeenCalledWith(expect.objectContaining({ image_scale: 150 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+  expect(screen.getByRole('slider', { name: 'Escala de imagen' })).toHaveAttribute('aria-valuenow', '150');
 });

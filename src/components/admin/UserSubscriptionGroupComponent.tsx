@@ -282,8 +282,7 @@ export function UserSubscriptionGroupComponent({
 
   const profitLine = (sub: ServiceRowData, info: RowInfo) => {
     const showPending = !info.isTerminal && !info.isPending;
-    const review = isAdmin && sub.is_combo && onReviewComboMargin && showPending
-      && (sub.profit_is_estimated || typeof sub.profit !== 'number') && (
+    const review = isAdmin && sub.is_combo && onReviewComboMargin && (showPending || typeof sub.profit === 'number') && (
         <button
           type="button"
           className="text-left text-[11px] font-medium text-sky-400 hover:underline"

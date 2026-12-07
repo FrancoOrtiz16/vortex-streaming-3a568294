@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FC } from 'react';
+import { useState, type ChangeEvent, type FC } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -168,7 +168,8 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const { convertToVES, formatMoney } = useCurrency();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
-  const [selected, setSelected] = useState<Product>(product);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = variants?.find((variant) => variant.id === selectedId) ?? product;
   // Mapa de service_name (normalizado) -> profiles_available, para toda la
   // familia de variantes de la tarjeta. Antes había un solo isOutOfStock
   // calculado sólo para "selected", y se aplicaba a TODOS los tipos de
@@ -340,7 +341,6 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     const ends = onPromo.map((o) => o.v.promo_ends_at).filter((e): e is string => Boolean(e)).sort();
     return { pct, endsAt: ends[0] ?? null };
   })();
-  const scale = (selected.image_scale ?? 100) / 100;
   const serviceName = selected.group_name || selected.name;
   const serviceStyles = getServiceStyles(serviceName, selected.color, selected.secondary_color);
   const matchedSubscription = activeSubsByServiceName?.get(normalizeText(serviceName));
@@ -585,7 +585,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
 
   const proceedNewPurchaseModal = (variant: Product) => {
     const finish = (email?: string, password?: string) => {
-      setSelected(variant);
+      setSelectedId(variant.id);
       const durationDays = getDurationDaysFromLabel(variant.plan_type);
 
       if (durationDays < 30) {
@@ -623,7 +623,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
     if (isPickOutOfStock(variant)) return;
 
     if (matchedSubscription) {
-      setSelected(variant);
+      setSelectedId(variant.id);
       setPendingVariant({ variant, source: 'modal' });
       setPlanModalOpen(false);
       setOwnershipModalOpen(true);
@@ -660,7 +660,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
       const durationDays = getDurationDaysFromLabel(variant.plan_type);
 
       if (durationDays < 30) {
-        setSelected(variant);
+        setSelectedId(variant.id);
         setConfirmOpen(true);
         return;
       }
@@ -782,7 +782,7 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
   const handleVariantChange = (e: ChangeEvent<HTMLSelectElement>) => {
     const found = variants?.find(v => v.id === e.target.value);
     if (found) {
-      setSelected(found);
+      setSelectedId(found.id);
     }
   };
 
@@ -834,8 +834,10 @@ const ProductCard: FC<ProductCardProps> = ({ product, variants, index, activeSub
           alt={selected.name}
           accent={serviceStyles.accent}
           glow
-          className="w-auto h-auto max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px] object-contain will-change-transform"
-          style={{ transform: `scale(${scale})` }}
+          className={`w-auto h-auto object-contain will-change-transform ${isComboCard
+            ? 'max-w-[66%] max-h-[56px] min-[481px]:max-h-[74px]'
+            : 'max-w-[76%] max-h-[78px] min-[481px]:max-h-[104px]'}`}
+          scalePercent={selected.image_scale ?? 100}
         />
       </div>
 

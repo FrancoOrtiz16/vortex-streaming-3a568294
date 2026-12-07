@@ -92,11 +92,12 @@ interface ServiceLogoProps {
   accent: string;
   className?: string;
   style?: CSSProperties;
+  scalePercent?: number | null;
   /** Resplandor del color del servicio debajo (tarjetas del catálogo). */
   glow?: boolean;
 }
 
-const ServiceLogo = ({ src, alt, accent, className, style, glow = false }: ServiceLogoProps) => {
+const ServiceLogo = ({ src, alt, accent, className, style, scalePercent, glow = false }: ServiceLogoProps) => {
   const lift = useLogoNeedsLift(src, accent);
   const filters = [
     // Logo poco visible: se muestra en blanco, como lo usan las propias marcas
@@ -109,7 +110,11 @@ const ServiceLogo = ({ src, alt, accent, className, style, glow = false }: Servi
       src={src}
       alt={alt}
       className={className}
-      style={{ ...style, filter: filters || undefined }}
+      style={{
+        ...style,
+        ...(scalePercent != null && { transform: `scale(${scalePercent / 100})` }),
+        filter: filters || undefined,
+      }}
       loading="lazy"
     />
   );

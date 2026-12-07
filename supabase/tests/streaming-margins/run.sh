@@ -24,6 +24,8 @@ for source in \
   supabase/migrations/20261206110000_provider_profile_payment_margins.sql \
   supabase/tests/streaming-margins/provider_profile_payments.sql \
   supabase/migrations/20261207010000_combo_margin_review.sql \
-  supabase/tests/streaming-margins/combo_margin_review.sql; do
+  supabase/migrations/20261207020000_complete_combo_margin_components.sql \
+  supabase/tests/streaming-margins/combo_margin_review.sql \
+  supabase/tests/streaming-margins/combo_component_counts.sql; do
   docker exec -i "$container" psql -q -U postgres -v ON_ERROR_STOP=1 < "$root/$source"
 done
