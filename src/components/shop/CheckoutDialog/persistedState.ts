@@ -1,10 +1,12 @@
 import { CHECKOUT_SESSION_KEY } from './constants';
 import type { PaymentMethod as PMType } from '../PaymentMethods';
+import type { VesCheckoutQuote } from '@/lib/vesCheckoutRates';
 
 export interface PersistedCheckoutState {
   selectedMethod: PMType | null;
   receiptUrl: string | null;
   currency: 'USD' | 'VES';
+  vesQuote?: { userId: string; quote: VesCheckoutQuote } | null;
 }
 
 export const loadPersistedCheckoutState = (): PersistedCheckoutState | null => {

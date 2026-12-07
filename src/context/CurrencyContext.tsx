@@ -6,6 +6,7 @@ type CurrencyCode = 'USD' | 'VES';
 interface CurrencyContextValue {
   currency: CurrencyCode;
   rate: number;
+  purchaseRate: number;
   loadingRate: boolean;
   setCurrency: (currency: CurrencyCode) => void;
   refreshRate: () => Promise<void>;
@@ -44,6 +45,25 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   });
   const [rate, setRate] = useState<number>(FALLBACK_RATE);
   const [loadingRate, setLoadingRate] = useState<boolean>(true);
+  const [promotion, setPromotion] = useState<{ rate: number; endsAt: string } | null>(null);
+
+  const refreshPromotion = useCallback(async () => {
+    const { data, error } = await supabase.rpc('get_ves_checkout_rates');
+    if (error) return;
+    const row = data?.[0];
+    setPromotion(row?.promotion_ends_at && row.purchase_rate
+      ? { rate: row.purchase_rate, endsAt: row.promotion_ends_at } : null);
+  }, []);
+
+  useEffect(() => {
+    if (!promotion) return;
+    const remaining = Date.parse(promotion.endsAt) - Date.now();
+    const timer = window.setTimeout(() => {
+      if (Date.parse(promotion.endsAt) <= Date.now()) setPromotion(null);
+      else void refreshPromotion();
+    }, Math.min(Math.max(0, remaining), 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [promotion, refreshPromotion]);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,6 +98,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
         if (!cancelled) setLoadingRate(false);
       }
     })();
+    void refreshPromotion();
 
     const channel = supabase
       .channel('app_settings_rate')
@@ -87,15 +108,19 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
         (payload: any) => {
           const newVal = payload?.new?.value;
           if (newVal !== undefined) applyRate(newVal);
+          void refreshPromotion();
         },
       )
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'app_settings', filter: 'key=eq.usd_ves_rate_promotion',
+      }, () => void refreshPromotion())
       .subscribe();
 
     return () => {
       cancelled = true;
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [refreshPromotion]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -103,6 +128,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   }, [currency]);
 
   const refreshRate = useCallback(async () => {
+    void refreshPromotion();
     try {
       const { data } = await supabase
         .from('app_settings')
@@ -117,19 +143,20 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       console.warn('[Currency] Error refrescando tasa', err);
     }
-  }, []);
+  }, [refreshPromotion]);
 
   const value = useMemo(
     () => ({
       currency,
       rate,
+      purchaseRate: promotion && Date.parse(promotion.endsAt) > Date.now() ? Math.min(rate, promotion.rate) : rate,
       loadingRate,
       setCurrency: setCurrencyState,
       refreshRate,
       convertToVES: (usd: number) => usd * rate,
       formatMoney: formatMoneyValue,
     }),
-    [currency, rate, loadingRate, refreshRate],
+    [currency, rate, promotion, loadingRate, refreshRate],
   );
 
   return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;

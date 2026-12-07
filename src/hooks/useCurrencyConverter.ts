@@ -14,7 +14,7 @@ const normalizePaymentMethod = (paymentMethod?: PaymentMethodInput) => {
     ? paymentMethod.method_type || paymentMethod.method_name || ''
     : String(paymentMethod);
 
-  return stripDiacriticsLower(rawValue).trim();
+  return stripDiacriticsLower(rawValue).replace(/[_-]/g, ' ').trim();
 };
 
 export const shouldUseVES = (paymentMethod?: PaymentMethodInput) => {

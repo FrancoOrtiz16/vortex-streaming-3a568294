@@ -5,6 +5,7 @@ import { ArrowLeft, ShoppingBag, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCart } from '@/hooks/useCart';
 import { useCurrency } from '@/context/CurrencyContext';
+import { getVesCheckoutTotals } from '@/lib/vesCheckoutRates';
 import { useCartLineActions } from '@/hooks/shop/useCartLineActions';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import CartLineItem from '@/components/shop/CartLineItem';
@@ -37,7 +38,8 @@ const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
   }, [open]);
 
   const { items, count, subtotal, discountBreakdown, gamingCommission, total, clear, ownerCreditPercentage, ownerCreditEffectivePercentage, ownerCreditHasBenefit, ownerCreditDecision, isCartReseller, hasBundlePromo, applyOwnerCredit, deferOwnerCredit } = useCart();
-  const { formatMoney, convertToVES, rate } = useCurrency();
+  const { formatMoney, rate, purchaseRate } = useCurrency();
+  const vesAmounts = getVesCheckoutTotals(items, total, discountBreakdown, rate, purchaseRate);
   const { decrement, increment, blocked, closeModal } = useCartLineActions();
   const navigate = useNavigate();
   const rateLabel = rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -172,8 +174,8 @@ const CartDrawer = ({ open, onOpenChange }: CartDrawerProps) => {
                       <span className="font-display text-xl font-bold leading-none gold-text">{formatMoney(total, 'USD')}</span>
                     </div>
                     <div className="mt-1 flex items-center justify-between text-[11px] text-[#647086]">
-                      <span title="Si la tasa cambia antes de pagar, el monto se recalcula en el checkout.">Tasa del día: {rateLabel} Bs.</span>
-                      <span className="text-[#98a1b3]">{formatMoney(convertToVES(total), 'VES')}</span>
+                      <span>{vesAmounts.savingsVes > 0 ? 'Tasa promo en compras nuevas' : `Tasa del día: ${rateLabel} Bs.`}</span>
+                      <span className="text-[#98a1b3]">{formatMoney(vesAmounts.totalVes, 'VES')}</span>
                     </div>
                   </div>
 

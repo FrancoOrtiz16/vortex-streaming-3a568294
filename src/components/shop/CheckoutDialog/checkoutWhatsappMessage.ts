@@ -13,6 +13,8 @@ interface BuildConfirmationMessageParams {
    * paga en VES — sin esto el mensaje mezclaba "Monto: Bs 3650" con
    * "-$10.00" en la misma línea, imposible de reconciliar a simple vista. */
   safeExchangeRate: number;
+  purchaseExchangeRate?: number;
+  rateSavingsVes?: number;
   renewalItems: CartItem[];
   newStreamingItems: CartItem[];
   gamingItems: CartItem[];
@@ -33,6 +35,8 @@ export async function buildCheckoutConfirmationMessage({
   total,
   totalConvertedAmount,
   safeExchangeRate,
+  purchaseExchangeRate = safeExchangeRate,
+  rateSavingsVes = 0,
   renewalItems,
   newStreamingItems,
   gamingItems,
@@ -118,8 +122,10 @@ ${renewalDetails}`;
   // Los montos de descuento/comisión siempre se calculan en USD (cartStore.ts,
   // paymentFees.ts); se convierten acá a la misma moneda que "Monto" para que
   // el mensaje no mezcle "Bs" y "$" en la misma confirmación.
-  const formatSameCurrency = (usdAmount: number) =>
-    isVES ? `Bs ${(usdAmount * safeExchangeRate).toFixed(2)}` : `$${usdAmount.toFixed(2)}`;
+  const formatSameCurrency = (usdAmount: number) => isVES && renewalItems.length === 0
+    ? `Bs ${(usdAmount * purchaseExchangeRate).toFixed(2)}` : `$${usdAmount.toFixed(2)}`;
+  const ratePromotionBlock = rateSavingsVes > 0
+    ? `\n🏷️ *Ahorro por la tasa en compras nuevas:* Bs ${rateSavingsVes.toFixed(2)}` : '';
 
   const discountBlock = discountBreakdown.length > 0
     ? `\n🏷️ *Descuentos aplicados:*\n${discountBreakdown
@@ -137,6 +143,6 @@ ${renewalDetails}`;
 
 👤 *Cliente:* ${displayName}
 📺 *Servicio:* ${serviceList || 'Ver detalle abajo'}${gamingBlock}
-💰 *Monto:* ${monto}${discountBlock}${paypalFeeBlock}
+💰 *Monto:* ${monto}${discountBlock}${ratePromotionBlock}${paypalFeeBlock}
 ${comprobante}`;
 }

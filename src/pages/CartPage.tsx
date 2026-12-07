@@ -15,10 +15,11 @@ import PromoCodeBox from '@/components/shop/PromoCodeBox';
 import { ImmediateStockLimitModal } from '@/components/shop/ImmediateStockLimitModal';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 import { OwnerCreditOfferModal } from '@/components/shop/OwnerCreditOfferModal';
+import { getVesCheckoutTotals } from '@/lib/vesCheckoutRates';
 
 const CartPage = () => {
   const { items, count, subtotal, discountBreakdown, gamingCommission, total, clear, ownerCreditPercentage, ownerCreditEffectivePercentage, ownerCreditHasBenefit, ownerCreditDecision, isCartReseller, hasBundlePromo, applyOwnerCredit, deferOwnerCredit } = useCart();
-  const { formatMoney, rate, convertToVES } = useCurrency();
+  const { formatMoney, rate, purchaseRate } = useCurrency();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const { decrement, increment, blocked: blockedStock, closeModal: closeStockLimitModal } = useCartLineActions();
   const renewalItems = items.filter(item => item.product.renewal);
@@ -69,6 +70,7 @@ const CartPage = () => {
   // acá solo se muestra desglosada para que el cliente vea de dónde sale.
   const commission = gamingCommission;
   const localTotal = total;
+  const vesAmounts = getVesCheckoutTotals(items, localTotal, discountBreakdown, rate, purchaseRate);
   const rateLabel = rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   return (
@@ -119,7 +121,9 @@ const CartPage = () => {
                 <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 flex items-start gap-2.5 text-xs text-muted-foreground">
                   <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                   <p>
-                    Los precios en bolívares se calculan a la tasa del día ({rateLabel} Bs.). Si la tasa cambia antes de que pagues, el monto se recalcula en el checkout.
+                    {vesAmounts.savingsVes > 0
+                      ? `Tasa promocional de ${formatMoney(purchaseRate, 'VES')} por USD en compras nuevas. Las renovaciones usan ${rateLabel} Bs. por USD.`
+                      : `Los precios en bolívares se calculan a la tasa del día (${rateLabel} Bs.). El monto se confirma en el checkout.`}
                   </p>
                 </div>
               </div>
@@ -171,7 +175,7 @@ const CartPage = () => {
                     </span>
                   </div>
                   <div className="text-right text-xs text-muted-foreground">
-                    {formatMoney(convertToVES(localTotal), 'VES')}
+                    {formatMoney(vesAmounts.totalVes, 'VES')}
                   </div>
                 </div>
 

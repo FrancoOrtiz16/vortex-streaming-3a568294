@@ -8,6 +8,7 @@ import { AdminMessageTemplates } from '@/components/admin/AdminMessageTemplates'
 import { Switch } from '@/components/ui/switch';
 import { AdminPushCard } from '@/components/admin/AdminPushCard';
 import { TwoFactorSection } from '@/components/admin/TwoFactorSection';
+import { VesRatePromotionCard } from '@/components/admin/VesRatePromotionCard';
 
 export function SettingsSection() {
   const [rate, setRate] = useState('');
@@ -635,6 +636,8 @@ export function SettingsSection() {
             </div>
           )}
         </div>
+
+        <VesRatePromotionCard regularRate={Number(savedRate || rate)} />
 
         <div className="admin-card">
           <div className="flex items-start gap-3 mb-4">

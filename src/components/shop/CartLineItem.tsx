@@ -26,7 +26,7 @@ interface CartLineItemProps {
  */
 const CartLineItem = ({ item, index, onDecrement, onIncrement, compact = false }: CartLineItemProps) => {
   const { removeItem } = useCart();
-  const { formatMoney, convertToVES } = useCurrency();
+  const { formatMoney, rate, purchaseRate } = useCurrency();
   const lineTotal = item.product.price * item.quantity;
   const key = item.product.cart_key || item.product.id;
 
@@ -119,7 +119,7 @@ const CartLineItem = ({ item, index, onDecrement, onIncrement, compact = false }
             {formatMoney(lineTotal, 'USD')}
           </div>
           <div className="text-[11px] text-muted-foreground">
-            {formatMoney(convertToVES(lineTotal), 'VES')}
+            {formatMoney(lineTotal * (item.product.renewal ? rate : purchaseRate), 'VES')}
           </div>
         </div>
 

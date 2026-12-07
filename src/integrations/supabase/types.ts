@@ -1046,6 +1046,7 @@ export type Database = {
           total: number
           updated_at: string
           user_id: string
+          ves_checkout_quote_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1063,6 +1064,7 @@ export type Database = {
           total: number
           updated_at?: string
           user_id: string
+          ves_checkout_quote_id?: string | null
         }
         Update: {
           created_at?: string
@@ -1079,6 +1081,7 @@ export type Database = {
           total?: number
           updated_at?: string
           user_id?: string
+          ves_checkout_quote_id?: string | null
         }
         Relationships: [
           {
@@ -1168,6 +1171,7 @@ export type Database = {
           subscription_id: string | null
           updated_at: string
           user_id: string
+          ves_checkout_order_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1189,6 +1193,7 @@ export type Database = {
           subscription_id?: string | null
           updated_at?: string
           user_id: string
+          ves_checkout_order_id?: string | null
         }
         Update: {
           amount?: number
@@ -1209,6 +1214,7 @@ export type Database = {
           subscription_id?: string | null
           updated_at?: string
           user_id?: string
+          ves_checkout_order_id?: string | null
         }
         Relationships: [
           {
@@ -2785,6 +2791,18 @@ export type Database = {
       }
     }
     Functions: {
+      admin_set_ves_rate_promotion: {
+        Args: { p_rate: number | null; p_ends_at: string | null }
+        Returns: undefined
+      }
+      get_ves_checkout_rates: {
+        Args: Record<PropertyKey, never>
+        Returns: { regular_rate: number | null; purchase_rate: number | null; promotion_ends_at: string | null }[]
+      }
+      create_ves_checkout_quote: {
+        Args: Record<PropertyKey, never>
+        Returns: { id: string; regular_rate: number; purchase_rate: number; expires_at: string }[]
+      }
       _end_service_price_promotion: {
         Args: { _final_status: string; _promo_id: string }
         Returns: undefined

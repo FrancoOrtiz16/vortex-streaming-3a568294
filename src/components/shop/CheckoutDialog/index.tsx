@@ -39,6 +39,8 @@ import { BinanceMerchantCheckout } from './BinanceMerchantCheckout';
 import { BusinessHoursNotice } from '@/components/shop/BusinessHoursNotice';
 import { releaseOneStockUnit } from '@/lib/shop/stockReservations';
 import { openWhatsApp } from '@/lib/whatsappChooser';
+import { getVesCheckoutTotals } from '@/lib/vesCheckoutRates';
+import type { PersistedCheckoutState } from './persistedState';
 
 interface CheckoutDialogProps {
   open: boolean;
@@ -54,12 +56,17 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
   const { items, count, streamingCount, subtotal, total, discount, discountBreakdown, discountSettings, clear, removeItem, setQuantity, refreshPrices, ownerCreditPercentage, ownerCreditDecision, applyOwnerCredit } = useCart();
   const { isReseller, loading: resellerPriceLoading, getPrice: getResellerPrice } = useResellerPrice();
   const { loading: resellerGamingPriceLoading, getPrice: getResellerGamingPrice } = useResellerGamingPrice();
-  const { currency, setCurrency, refreshRate, convertToVES, formatMoney } = useCurrency();
+  const { currency, setCurrency, refreshRate, rate, purchaseRate, formatMoney } = useCurrency();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [merchantPaymentOpen, setMerchantPaymentOpen] = useState(false);
   const [selectedMethod, setSelectedMethod] = useState<PMType | null>(null);
   const [pendingMethod, setPendingMethod] = useState<PMType | null>(null);
+  const [quotedPayment, setQuotedPayment] = useState<PersistedCheckoutState['vesQuote']>(null);
+  const [quoteExpired, setQuoteExpired] = useState(false);
+  const [quoteError, setQuoteError] = useState('');
+  const [legacyVes, setLegacyVes] = useState(false);
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
   const {
     receiptPreview,
     uploading,
@@ -97,12 +104,15 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
   const isPayPal = isPayPalMethod(selectedMethod);
   const paypalFee = isPayPal ? getPayPalFeeAmount(total) : 0;
   const payableTotal = total + paypalFee;
-  const {
-    amount: totalConvertedAmount,
-    formatted: totalConvertedFormatted,
-    isVES,
-    exchangeRate: safeExchangeRate,
-  } = useCurrencyConverter(payableTotal, selectedMethod);
+  const { formatted: defaultFormatted, isVES } = useCurrencyConverter(payableTotal, selectedMethod);
+  const vesQuote = quotedPayment?.userId === user?.id ? quotedPayment?.quote : null;
+  const vesExpired = quoteExpired || Boolean(vesQuote && Date.parse(vesQuote.expires_at) <= Date.now());
+  const vesReady = !isVES || (vesQuote ? !vesExpired : legacyVes);
+  const safeExchangeRate = vesQuote?.regular_rate ?? rate;
+  const purchaseExchangeRate = vesQuote?.purchase_rate ?? rate;
+  const vesTotals = getVesCheckoutTotals(items, total, discountBreakdown, safeExchangeRate, purchaseExchangeRate);
+  const totalConvertedAmount = isVES ? vesTotals.totalVes : payableTotal;
+  const totalConvertedFormatted = isVES ? formatMoney(totalConvertedAmount, 'VES') : defaultFormatted;
 
   useEffect(() => {
     if (!open) return;
@@ -110,6 +120,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
     const restoreState = () => {
       setMerchantPaymentOpen(false);
       const persisted = loadPersistedCheckoutState();
+      setQuotedPayment(persisted?.vesQuote ?? null);
       if (persisted) {
         setSelectedMethod(persisted.selectedMethod);
         restoreReceipt(persisted.receiptUrl);
@@ -130,6 +141,27 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, setCurrency, refreshRate]);
+
+  useEffect(() => {
+    if (!open || !isVES || !user?.id || vesQuote) return;
+    const userId = user.id;
+    const controller = new AbortController();
+    setQuoteError('');
+    void supabase.rpc('create_ves_checkout_quote').abortSignal(controller.signal).then(({ data, error }) => {
+      if (controller.signal.aborted) return;
+      if (error?.code === 'PGRST202') setLegacyVes(true);
+      else if (error || !data?.[0]) setQuoteError('No pudimos consultar la tasa. Reintenta antes de transferir.');
+      else setQuotedPayment({ userId, quote: data[0] });
+    });
+    return () => controller.abort();
+  }, [open, isVES, user?.id, vesQuote, quoteAttempt]);
+
+  useEffect(() => {
+    setQuoteExpired(Boolean(vesQuote && Date.parse(vesQuote.expires_at) <= Date.now()));
+    if (!vesQuote) return;
+    const timer = window.setTimeout(() => setQuoteExpired(true), Math.max(0, Date.parse(vesQuote.expires_at) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [vesQuote]);
 
   useEffect(() => {
     if (!open) return;
@@ -165,8 +197,9 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
       selectedMethod,
       receiptUrl,
       currency,
+      vesQuote: quotedPayment,
     });
-  }, [open, selectedMethod, receiptUrl, currency]);
+  }, [open, selectedMethod, receiptUrl, currency, quotedPayment]);
 
   useEffect(() => {
     // CartPage.tsx y CartDrawer.tsx envuelven este diálogo en un componente
@@ -248,6 +281,12 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
       return;
     }
 
+    if (!vesReady) {
+      isSubmittingRef.current = false;
+      toast.error('Consulta la vigencia del monto en bolívares antes de confirmar.');
+      return;
+    }
+
     if (!receiptUrl) {
       isSubmittingRef.current = false;
       toast.error('Debes subir el comprobante de pago antes de confirmar.');
@@ -310,6 +349,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
         isVES,
         totalConvertedAmount,
         safeExchangeRate,
+        vesQuote,
         paypalFeeAmount: paypalFee,
       });
 
@@ -386,10 +426,11 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
 
   const selected = selectedMethod;
   const hasPhone = Boolean(profilePhone);
-  const canSubmit = canSubmitCheckout({ selectedMethod, submitting, uploading });
+  const canSubmit = vesReady && canSubmitCheckout({ selectedMethod, submitting, uploading });
   const confirmLabel = getCheckoutActionLabel({ phoneLoading, hasPhone, receiptUrl });
   const servicesLabel = `${items.length} servicio${items.length !== 1 ? 's' : ''}`;
-  const totalVesAlways = formatMoney(convertToVES(total), 'VES');
+  const vesPreview = getVesCheckoutTotals(items, total, discountBreakdown, rate, purchaseRate);
+  const totalVesAlways = formatMoney(vesPreview.totalVes, 'VES');
 
   const handleCopyAmount = () => {
     navigator.clipboard.writeText(totalConvertedAmount.toFixed(2));
@@ -400,6 +441,9 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
     setMerchantPaymentOpen(false);
     setPendingMethod(selectedMethod);
     setSelectedMethod(null);
+    setQuotedPayment(null);
+    setLegacyVes(false);
+    setQuoteError('');
     resetReceipt();
     setCurrency('USD');
   };
@@ -545,6 +589,18 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
                   {inline ? 'Copiar' : 'Copiar monto'}
                 </button>
               </div>
+              {isVES && vesTotals.savingsVes > 0 && (
+                <div className="mt-2 space-y-0.5 text-xs text-emerald-300">
+                  <p>Compras nuevas · {formatMoney(vesTotals.purchaseVes, 'VES')} a tasa promocional</p>
+                  {vesTotals.renewalVes > 0 && <p>Renovaciones · {formatMoney(vesTotals.renewalVes, 'VES')} a tasa habitual</p>}
+                  <p>Ahorro por la tasa · {formatMoney(vesTotals.savingsVes, 'VES')}</p>
+                </div>
+              )}
+              {isVES && vesQuote && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Monto válido hasta las {new Intl.DateTimeFormat('es-VE', { timeStyle: 'short', timeZone: 'America/Caracas' }).format(new Date(vesQuote.expires_at))} (Caracas).
+                </p>
+              )}
             </div>
   );
 
@@ -647,7 +703,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
                 Total a pagar
               </p>
               <p className="font-display font-bold text-2xl gold-text">{formatMoney(total, 'USD')}</p>
-              <p className="text-xs text-muted-foreground mt-1">{totalVesAlways} a la tasa de hoy</p>
+              <p className="text-xs text-muted-foreground mt-1">{totalVesAlways} {vesPreview.savingsVes > 0 ? 'con tasa promocional en compras nuevas' : 'a la tasa de hoy'}</p>
             </div>
           )}
         </div>
@@ -663,7 +719,19 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
             {/* Carrito lateral: primero el monto exacto (lo que el cliente
                 copia) y después los datos y las instrucciones. En la ventana
                 de /cart se mantiene el orden de siempre. */}
-            {inline ? <>{amountCard}{detailsCard}</> : <>{detailsCard}{amountCard}</>}
+            {!vesReady ? (
+              <div className="rounded-xl border border-border p-3 text-sm text-muted-foreground">
+                <p role="status">{vesExpired
+                  ? 'El monto venció. Si ya transferiste, conserva tu comprobante y contacta a soporte antes de volver a pagar.'
+                  : quoteError || 'Consultando el monto exacto en bolívares…'}</p>
+                {((vesExpired && !receiptUrl) || quoteError) && (
+                  <button type="button" className="mt-2 text-primary underline" onClick={() => {
+                    setQuotedPayment(null);
+                    setQuoteAttempt((attempt) => attempt + 1);
+                  }}>Actualizar monto</button>
+                )}
+              </div>
+            ) : inline ? <>{amountCard}{detailsCard}</> : <>{detailsCard}{amountCard}</>}
 
             {/* PayPal: cobra comisión por pagos internacionales, se explica el motivo */}
             {isPayPal && paypalFee > 0 && (
@@ -680,7 +748,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
               </div>
             )}
 
-            {receiptUpload}
+            {vesReady && receiptUpload}
           </motion.div>
         </AnimatePresence>
       )}
@@ -695,7 +763,7 @@ const CheckoutDialog = ({ open, onOpenChange, variant = 'dialog' }: CheckoutDial
         <span className="text-muted-foreground">{servicesLabel}</span>
         {!isBinancePay && (
           <span className={`font-display font-bold ${inline ? 'text-lg gold-text' : ''}`}>
-            {selectedMethod ? totalConvertedFormatted : formatMoney(total, 'USD')}
+            {selectedMethod ? (vesReady ? totalConvertedFormatted : '—') : formatMoney(total, 'USD')}
           </span>
         )}
       </div>

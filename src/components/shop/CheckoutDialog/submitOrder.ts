@@ -13,6 +13,7 @@ import { isMaintenanceActive } from '@/lib/maintenanceStore';
 import type { PaymentMethod as PMType } from '../PaymentMethods';
 import type { AppliedPromo } from './usePromoCode';
 import { buildCheckoutConfirmationMessage } from './checkoutWhatsappMessage';
+import { getVesCheckoutTotals, type VesCheckoutQuote } from '@/lib/vesCheckoutRates';
 
 /** Se lanza cuando falla algo a mitad de la creación del pedido. Carga, por
  * cart_key, cuántas UNIDADES ya se llegaron a comprar antes del error (no
@@ -57,6 +58,7 @@ export interface SubmitCheckoutOrderParams {
   isVES: boolean;
   totalConvertedAmount: number;
   safeExchangeRate: number;
+  vesQuote?: VesCheckoutQuote | null;
   /** Comisión de PayPal ya sumada dentro de `total` (ver paymentFees.ts).
    *  Se guarda aparte solo para auditoría (notes) y para explicarla en el
    *  mensaje de WhatsApp — no se usa para recalcular nada acá. */
@@ -81,7 +83,7 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
   const {
     user, isAdmin, isReseller, items, total, receiptUrl, selectedMethod, profilePhone,
     appliedPromo, discountBreakdown, ownerPendingDiscount, streamingCount, isVES, totalConvertedAmount, safeExchangeRate,
-    paypalFeeAmount,
+    paypalFeeAmount, vesQuote,
   } = params;
 
   let createdOrderIdForCleanup: string | null = null;
@@ -140,6 +142,7 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
       total: orderTotal,
       status: 'pending',
       notes: orderNotes,
+      ...(vesQuote ? { ves_checkout_quote_id: vesQuote.id } : {}),
       // Se manda ya en el insert inicial (no solo en el UPDATE de auditoría
       // de más abajo, tras canjear el código): si el trigger que valida
       // `total` contra el catálogo mira estas columnas para saber que debe
@@ -161,6 +164,7 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
     }
     const createdOrderId: string | null = (orderData as { id: string } | null)?.id ?? null;
     createdOrderIdForCleanup = createdOrderId;
+    if (vesQuote && !createdOrderId) throw new Error('No se pudo vincular la cotización al pedido');
     console.debug('[Checkout] Order created');
 
     // Step 2: Procesar cada item del carrito.
@@ -180,6 +184,9 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
     const precheckedAuth = { currentUserId: user.id, isAdmin, hasPhone: Boolean(profilePhone) };
 
     const createdSubscriptionIds: string[] = [];
+    const quantityDiscountRatio = vesQuote
+      ? getVesCheckoutTotals(items, total, discountBreakdown ?? [], vesQuote.regular_rate, vesQuote.purchase_rate).quantityDiscountRatio
+      : 0;
     // Precio real de cada suscripción creada (el que confirmó el trigger del
     // servidor, no el total del carrito) — antes payment_history.amount
     // guardaba el total COMPLETO del carrito en cada fila, así que un
@@ -211,7 +218,8 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
         }
         if (subData?.id) {
           createdSubscriptionIds.push(subData.id);
-          subscriptionAmountById[subData.id] = Number((subData as { custom_price?: number | null }).custom_price ?? sentCustomPrice ?? item.product.price);
+          const unitUsd = Number((subData as { custom_price?: number | null }).custom_price ?? sentCustomPrice ?? item.product.price);
+          subscriptionAmountById[subData.id] = item.product.bundle_promo_id ? unitUsd : unitUsd * (1 - quantityDiscountRatio);
           // Se registra ACÁ, unidad por unidad — no al final del loop de
           // cantidad: si la unidad 3 de 3 falla después de que la 1 y la 2
           // ya se crearon, antes esas 2 quedaban sin marcar como compradas
@@ -370,14 +378,13 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
       }
     }
 
-    // Datos compartidos por TODAS las filas de payment_history de esta
-    // compra (nuevas y renovaciones) — se calculan una sola vez acá afuera
-    // para que el loop de renovaciones de más abajo también pueda usarlos.
-    const paymentHistoryNotes = JSON.stringify({
+    const purchaseExchangeRate = vesQuote?.purchase_rate ?? safeExchangeRate;
+    const paymentHistoryNotes = (renewal = false) => JSON.stringify({
       payment_currency: isVES ? 'VES' : 'USD',
       total_usd: total,
       total_ves: isVES ? parseFloat(totalConvertedAmount.toFixed(2)) : null,
-      exchange_rate: isVES ? safeExchangeRate : null,
+      exchange_rate: isVES ? (renewal ? safeExchangeRate : purchaseExchangeRate) : null,
+      ...(vesQuote ? { ves_method_id: selectedMethod?.id, regular_exchange_rate: safeExchangeRate } : {}),
       transaction_type: 'multi_purchase',
       total_subscriptions: createdSubscriptionIds.length,
       total_gaming_orders: createdGamingOrderIds.length,
@@ -386,7 +393,9 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
     // corresponde), no el total del carrito completo repetido en cada
     // una — antes un pedido de 3 ítems dejaba 3 filas de payment_history
     // afirmando cada una haber cobrado el total entero.
-    const toRowAmount = (usdAmount: number) => isVES ? parseFloat((usdAmount * safeExchangeRate).toFixed(2)) : parseFloat(usdAmount.toFixed(2));
+    const toRowAmount = (usdAmount: number, renewal = false) =>
+      Number((usdAmount * (isVES ? (renewal ? safeExchangeRate : purchaseExchangeRate) : 1)).toFixed(2));
+    const quoteOrder = vesQuote ? { ves_checkout_order_id: createdOrderId } : {};
     const promoAuditFields = {
       promo_code_id: promoAuditCodeId,
       promo_discount_percentage: promoAuditDiscountPercentage,
@@ -427,8 +436,9 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
           amount: toRowAmount(subscriptionAmountById[subId] ?? total),
           receipt_url: receiptUrl,
           method: selectedMethod?.method_name || null,
-          notes: paymentHistoryNotes,
+          notes: paymentHistoryNotes(),
           status: 'pending_approval',
+          ...quoteOrder,
           ...promoAuditFields,
         })),
         ...createdGamingOrderIds.map(orderId => ({
@@ -437,8 +447,9 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
           amount: toRowAmount(gamingOrderAmountById[orderId] ?? total),
           receipt_url: receiptUrl,
           method: selectedMethod?.method_name || null,
-          notes: paymentHistoryNotes,
+          notes: paymentHistoryNotes(),
           status: 'pending_approval',
+          ...quoteOrder,
           ...gamingPromoAuditFields,
         })),
       ];
@@ -454,16 +465,22 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
           amount,
           receipt_url: receiptUrl,
           method: selectedMethod?.method_name || null,
-          notes: paymentHistoryNotes,
+          notes: paymentHistoryNotes(),
           status: 'pending_approval',
+          ...quoteOrder,
           ...promoAuditFields,
         } as any);
       }
 
-      const { error: phErr } = await supabase.from('payment_history').insert(paymentHistoryEntries as any);
-      if (phErr) console.warn('[Checkout] payment_history insert warning:', phErr.message);
+      if (paymentHistoryEntries.length > 0) {
+        const { error: phErr } = await supabase.from('payment_history').insert(paymentHistoryEntries as any);
+        if (phErr) throw phErr;
+      }
     } catch (phErr) {
       console.warn('[Checkout] payment_history insert failed:', phErr);
+      if (vesQuote) {
+        throw new Error('No se pudo registrar el comprobante en bolívares. Contacta a soporte con tu comprobante');
+      }
     }
 
     // Renovaciones: se procesan una por una, y la fila de payment_history de
@@ -486,12 +503,13 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
         const renewalPaymentRow = {
           subscription_id: subscriptionId,
           user_id: user.id,
-          amount: toRowAmount(item.product.price * item.quantity),
+          amount: toRowAmount(item.product.price * item.quantity * (item.product.bundle_promo_id ? 1 : 1 - quantityDiscountRatio), true),
           receipt_url: receiptUrl,
           method: selectedMethod?.method_name || null,
-          notes: paymentHistoryNotes,
+          notes: paymentHistoryNotes(true),
           status: 'pending_approval',
           is_renewal: true,
+          ...quoteOrder,
           ...renewalPromoAuditFields,
         };
         // Tiempo de renovación distinto del plan de la suscripción, elegido en
@@ -507,9 +525,13 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
         if (renewalPhErr && item.product.renewal_days && isSchemaCacheMissingColumnError(renewalPhErr)) {
           ({ error: renewalPhErr } = await supabase.from('payment_history').insert(renewalPaymentRow as never));
         }
-        if (renewalPhErr) console.warn('[Checkout] payment_history (renovación) insert warning:', renewalPhErr.message);
+        if (renewalPhErr) throw renewalPhErr;
       } catch (renewalPhErr) {
         console.warn('[Checkout] payment_history (renovación) insert failed:', renewalPhErr);
+        if (vesQuote) {
+          addSucceededUnits(cartItemKey(item), item.quantity);
+          throw new Error('No se pudo registrar el comprobante de la renovación. Contacta a soporte con tu comprobante');
+        }
       }
       addSucceededUnits(cartItemKey(item), item.quantity);
     }
@@ -524,6 +546,9 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
       total,
       totalConvertedAmount,
       safeExchangeRate,
+      purchaseExchangeRate,
+      rateSavingsVes: vesQuote
+        ? getVesCheckoutTotals(items, total, discountBreakdown ?? [], safeExchangeRate, purchaseExchangeRate).savingsVes : 0,
       renewalItems,
       newStreamingItems,
       gamingItems,
@@ -536,11 +561,9 @@ export async function submitCheckoutOrder(params: SubmitCheckoutOrderParams): Pr
     const errorMessage = err instanceof Error ? err.message : 'Error desconocido';
     console.error('[Checkout] Error:', err);
 
-    // La orden ya insertada no tiene ninguna fila que la referencie por FK
-    // (subscriptions/gaming_topup_orders no guardan order_id), así que
-    // borrarla acá es seguro y evita dejarla huérfana en 'pending' sin
-    // nada asociado, imposible de aprobar desde el admin.
-    if (createdOrderIdForCleanup) {
+    // Keep an order with a partial VES checkout so the already created
+    // purchases and their rates can still be reconciled by support.
+    if (createdOrderIdForCleanup && (!vesQuote || succeededUnitsByKey.size === 0)) {
       const { error: cleanupErr } = await supabase.from('orders').delete().eq('id', createdOrderIdForCleanup);
       if (cleanupErr) {
         console.warn('[Checkout] No se pudo limpiar la orden huérfana tras el error:', cleanupErr.message);
