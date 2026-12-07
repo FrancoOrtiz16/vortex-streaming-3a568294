@@ -1098,6 +1098,13 @@ export type Database = {
             referencedRelation: "promo_codes"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "orders_ves_checkout_quote_id_fkey"
+            columns: ["ves_checkout_quote_id"]
+            isOneToOne: false
+            referencedRelation: "ves_checkout_quotes"
+            referencedColumns: ["id"]
+          },
         ]
       }
       page_events: {
@@ -1243,6 +1250,13 @@ export type Database = {
             columns: ["renewal_service_id"]
             isOneToOne: false
             referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_history_ves_checkout_order_id_fkey"
+            columns: ["ves_checkout_order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
             referencedColumns: ["id"]
           },
         ]
@@ -2681,6 +2695,31 @@ export type Database = {
         }
         Relationships: []
       }
+      ves_checkout_quotes: {
+        Row: {
+          expires_at: string
+          id: string
+          purchase_rate: number
+          regular_rate: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          expires_at: string
+          id?: string
+          purchase_rate: number
+          regular_rate: number
+          user_id: string
+        }
+        Update: {
+          expires_at?: string
+          id?: string
+          purchase_rate?: number
+          regular_rate?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       whatsapp_bot_config: {
         Row: {
           id: number
@@ -2791,18 +2830,6 @@ export type Database = {
       }
     }
     Functions: {
-      admin_set_ves_rate_promotion: {
-        Args: { p_rate: number | null; p_ends_at: string | null }
-        Returns: undefined
-      }
-      get_ves_checkout_rates: {
-        Args: Record<PropertyKey, never>
-        Returns: { regular_rate: number | null; purchase_rate: number | null; promotion_ends_at: string | null }[]
-      }
-      create_ves_checkout_quote: {
-        Args: Record<PropertyKey, never>
-        Returns: { id: string; regular_rate: number; purchase_rate: number; expires_at: string }[]
-      }
       _end_service_price_promotion: {
         Args: { _final_status: string; _promo_id: string }
         Returns: undefined
@@ -2985,6 +3012,10 @@ export type Database = {
         Args: { p_enabled: boolean; p_user_id: string }
         Returns: undefined
       }
+      admin_set_ves_rate_promotion: {
+        Args: { p_ends_at: string; p_rate: number }
+        Returns: undefined
+      }
       admin_stock_cost_reconciliation: {
         Args: { p_offset?: number }
         Returns: {
@@ -3061,6 +3092,15 @@ export type Database = {
         Returns: boolean
       }
       consume_pending_discount: { Args: { p_user_id: string }; Returns: number }
+      create_ves_checkout_quote: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          expires_at: string
+          id: string
+          purchase_rate: number
+          regular_rate: number
+        }[]
+      }
       current_tenant_owner: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -3315,6 +3355,14 @@ export type Database = {
           service_name: string
           total_usd: number
           ventas_aprobadas: number
+        }[]
+      }
+      get_ves_checkout_rates: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          promotion_ends_at: string
+          purchase_rate: number
+          regular_rate: number
         }[]
       }
       has_role: {
