@@ -3,6 +3,7 @@
 // La tabla expiry_email_log evita enviar el mismo aviso dos veces el mismo día.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
+import { authenticateCronRequest } from '../_shared/cron-auth.ts';
 
 declare const Deno: any;
 
@@ -43,6 +44,9 @@ function vetDate(ts: string) {
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  // Solo el cron programado (secreto gestionado) puede disparar los envíos.
+  const unauthorized = authenticateCronRequest(req);
+  if (unauthorized) return unauthorized;
   const json = (b: unknown, status = 200) =>
     new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 

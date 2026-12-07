@@ -36,6 +36,13 @@
       "when": 1796588977398,
       "tag": "0004_provider_profile_payment_margins",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796669740783,
+      "tag": "0005_pin_gaming_topup_insert_status",
+      "breakpoints": true
     }
   ]
 }
