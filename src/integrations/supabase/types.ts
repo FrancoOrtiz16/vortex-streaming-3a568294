@@ -2961,16 +2961,6 @@ export type Database = {
           suggested_usd: number
         }[]
       }
-      admin_review_combo_margin: {
-        Args: { p_subscription_id: string }
-        Returns: {
-          payment_id: string | null
-          revenue_usd: number | null
-          recorded_cost_usd: number | null
-          suggested_usd: number | null
-          components: Json
-        }[]
-      }
       admin_replace_shared_subscription_access: {
         Args: {
           p_combo_item_id: string
@@ -2982,6 +2972,16 @@ export type Database = {
         Returns: number
       }
       admin_restore_deleted_record: { Args: { p_id: string }; Returns: string }
+      admin_review_combo_margin: {
+        Args: { p_subscription_id: string }
+        Returns: {
+          components: Json
+          payment_id: string
+          recorded_cost_usd: number
+          revenue_usd: number
+          suggested_usd: number
+        }[]
+      }
       admin_save_provider_profiles: {
         Args: { p_account: string; p_profiles: Json }
         Returns: undefined
