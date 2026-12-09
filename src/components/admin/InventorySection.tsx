@@ -872,8 +872,13 @@ export function InventorySection() {
             </p>
             <DrawerField label={`Escala de imagen · ${imageScale}%`} full>
               <div
-                className="mb-3 flex h-24 items-center justify-center overflow-hidden rounded-[11px] border border-[#283042]"
-                style={{ background: editingStyle.background }}
+                className="mb-3 flex items-center justify-center overflow-hidden rounded-[11px] border border-[#283042]"
+                style={{
+                  background: editingStyle.background,
+                  // La misma altura base que la tarjeta del catálogo (104px) y
+                  // caja que crece con la escala para no recortar la vista previa.
+                  height: Math.max(112, Math.round((104 * imageScale) / 100) + 24),
+                }}
               >
                 {editing?.image_url ? (
                   <ServiceLogo
@@ -881,7 +886,7 @@ export function InventorySection() {
                     alt="Vista previa de la imagen"
                     accent={editingStyle.accent}
                     scalePercent={imageScale}
-                    className="h-auto w-auto max-h-14 max-w-[66%] object-contain"
+                    className="h-auto w-auto max-h-[104px] max-w-[76%] object-contain"
                   />
                 ) : <span className="text-xs text-muted-foreground">Añade una URL de imagen para ver la escala.</span>}
               </div>
@@ -891,13 +896,13 @@ export function InventorySection() {
                   value={[imageScale]}
                   onValueChange={([value]) => setEditing(prev => prev ? { ...prev, image_scale: value } : null)}
                   min={50}
-                  max={150}
+                  max={250}
                   step={5}
                   className="w-full"
                 />
                 <div className="mt-1.5 flex justify-between text-xs text-[#647086]">
                   <span>50%</span>
-                  <span>150%</span>
+                  <span>250%</span>
                 </div>
               </div>
               <p className="mt-2 text-xs text-[#647086]">Guarda para aplicar el tamaño en el catálogo.</p>

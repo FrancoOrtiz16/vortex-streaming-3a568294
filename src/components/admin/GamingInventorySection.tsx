@@ -684,13 +684,13 @@ export function GamingInventorySection() {
                           }
                         }}
                         min={50}
-                        max={200}
+                        max={250}
                         step={5}
                         className="w-full"
                       />
                       <div className="mt-1.5 flex justify-between text-xs text-[#647086]">
                         <span>50%</span>
-                        <span>200%</span>
+                        <span>250%</span>
                       </div>
                     </div>
                   </DrawerField>
