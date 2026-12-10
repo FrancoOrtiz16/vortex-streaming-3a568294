@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, Eye, EyeOff, KeyRound, ReceiptText, RefreshCw, Search } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Eye, EyeOff, KeyRound, ReceiptText, RefreshCw, Search } from 'lucide-react';
 import { AdminDrawer, DrawerField, DrawerSection } from '@/components/admin/AdminDrawer';
 import { ReceiptPreviewModal } from '@/components/admin/ReceiptPreviewModal';
 import { SupportReceiptThumbnail, useSupportReceipt, type SupportReceipt } from './SupportReceiptThumbnail';
@@ -14,7 +14,7 @@ import type { Database, Json } from '@/integrations/supabase/types';
 
 type Access = Database['public']['Functions']['support_subscription_access']['Returns'][number];
 type Customer = Database['public']['Functions']['support_customers']['Returns'][number];
-type Action = 'approve_receipt' | 'complete_order' | 'deliver_gaming' | 'deliver_subscription' | 'waiting_restock';
+type Action = 'approve_receipt' | 'reject_receipt' | 'complete_order' | 'deliver_gaming' | 'deliver_subscription' | 'waiting_restock';
 
 const pageSize = 40;
 const statusLabels: Record<string, string> = {
@@ -75,6 +75,7 @@ interface Row {
   status?: string;
   link?: { to: string; label: string };
   action?: { label: string; edit: Editor };
+  reject?: Editor;
   receipt?: SupportReceipt | null;
   payment?: { method: string; amount: string };
   details?: GamingDetail[];
@@ -88,7 +89,7 @@ type Editor =
   | { kind: 'access'; id: string; title: string; status: string }
   | { kind: 'customer'; id: string; title: string; customer: Customer };
 
-async function loadRows(section: Exclude<QueueSection, 'subscriptions'>, offset: number, customer: string | null, gaming: string | null, search: string, filter: string, focus: string | null): Promise<Row[]> {
+async function loadRows(section: Exclude<QueueSection, 'subscriptions'>, offset: number, customer: string | null, gaming: string | null, search: string, filter: string, focus: string | null, allowed: ReadonlySet<string>): Promise<Row[]> {
   const end = offset + pageSize - 1;
   if (section === 'orders') {
     let query = supabase.from('orders')
@@ -100,35 +101,35 @@ async function loadRows(section: Exclude<QueueSection, 'subscriptions'>, offset:
     return data.map((order) => ({
       id: order.id, title: order.product_name, summary: order.customer_email,
       status: order.status, createdAt: order.created_at,
-      link: { to: '/admin-access/subscriptions?customer=' + order.user_id, label: 'Ver servicios' },
+      link: allowed.has('subscriptions') ? { to: '/admin-access/subscriptions?customer=' + order.user_id, label: 'Ver servicios' } : undefined,
       action: { label: 'Completar pedido', edit: { kind: 'confirm', id: order.id, title: order.product_name,
         prompt: 'Confirma que el pago ya se aprobó y que se entregaron todos los accesos del pedido.', action: 'complete_order' } },
     }));
   }
   if (section === 'receipts') {
     let query = supabase.from('payment_history').select(
-      'id, user_id, method, amount, notes, status, is_renewal, receipt_url, created_at, subscription_id, gaming_order_id, gaming_topup_orders(product_name, receipt_url)',
-    ).eq('status', filter === 'approved' ? 'approved' : 'pending_approval');
-    if (filter !== 'approved') query = query.is('merchant_payment_id', null);
+      'id, user_id, method, amount, notes, status, is_renewal, receipt_url, created_at',
+    ).eq('status', filter === 'approved' || filter === 'rejected' ? filter : 'pending_approval');
+    if (filter !== 'approved' && filter !== 'rejected') query = query.is('merchant_payment_id', null);
     if (focus) query = query.eq('id', focus);
     if (gaming) query = query.eq('gaming_order_id', gaming);
     if (customer) query = query.eq('user_id', customer);
     const { data, error } = await query.order('created_at', { ascending: false }).order('id').range(offset, end);
     if (error) throw error;
-    const ids = [...new Set(data.flatMap((payment) => payment.subscription_id ? [payment.subscription_id] : []))];
-    const subscriptions = ids.length ? await supabase.from('subscriptions').select('id, service_name, receipt_url').in('id', ids) : null;
-    if (subscriptions?.error) throw subscriptions.error;
-    const subscriptionById = new Map(subscriptions?.data.map((sub) => [sub.id, sub]));
+    const details = data.length ? await supabase.rpc('support_receipt_details', { p_payment_ids: data.map((payment) => payment.id) }) : null;
+    if (details?.error) throw details.error;
+    const byId = new Map(details?.data?.map((payment) => [payment.id, payment]));
     return data.map((payment) => {
-      const sub = payment.subscription_id ? subscriptionById.get(payment.subscription_id) : undefined;
-      const title = sub?.service_name || payment.gaming_topup_orders?.product_name || 'Pago';
-      const proof = payment.receipt_url || (payment.status === 'pending_approval'
-        ? sub?.receipt_url || payment.gaming_topup_orders?.receipt_url : null);
+      const detail = byId.get(payment.id);
+      const title = detail?.title || 'Pago';
+      const proof = payment.receipt_url || detail?.receipt_url;
       const receipt = proof ? { path: proof, userId: payment.user_id } : null;
       return {
         id: payment.id, title, status: payment.status, receipt,
         summary: [dateFormat.format(new Date(payment.created_at)), payment.is_renewal ? 'Renovación' : ''].filter(Boolean).join(' · '),
         payment: { method: payment.method || 'Método sin indicar', amount: paymentAmount(payment.amount, payment.notes) },
+        reject: payment.status === 'pending_approval' && receipt ? { kind: 'confirm', id: payment.id, title,
+          prompt: 'Confirma que el comprobante se debe rechazar. Se registrará la decisión en Supervisión.', action: 'reject_receipt' } : undefined,
         action: payment.status === 'pending_approval' && receipt
           ? { label: 'Aprobar pago', edit: { kind: 'confirm', id: payment.id, title,
             prompt: 'Verifica el comprobante y confirma que se recibió el monto indicado.', action: 'approve_receipt' } } : undefined,
@@ -143,7 +144,7 @@ async function loadRows(section: Exclude<QueueSection, 'subscriptions'>, offset:
     const { data, error } = await query.order('created_at', { ascending: false }).order('id').range(offset, end);
     if (error) throw error;
     const idsWithoutProof = data.filter((order) => !order.receipt_url).map((order) => order.id);
-    const proofs = idsWithoutProof.length
+    const proofs = allowed.has('receipts') && idsWithoutProof.length
       ? await supabase.from('payment_history').select('gaming_order_id, receipt_url')
         .in('gaming_order_id', idsWithoutProof).in('status', ['pending_approval', 'approved'])
         .not('receipt_url', 'is', null).order('created_at')
@@ -151,7 +152,7 @@ async function loadRows(section: Exclude<QueueSection, 'subscriptions'>, offset:
     if (proofs?.error) throw proofs.error;
     const paymentProofs = new Map(proofs?.data.map((proof) => [proof.gaming_order_id, proof.receipt_url]));
     return data.map((order) => {
-      const path = order.receipt_url || paymentProofs.get(order.id);
+      const path = allowed.has('receipts') ? order.receipt_url || paymentProofs.get(order.id) : null;
       const denomination = order.gaming_products?.denomination_amount ?? order.gaming_products?.package_name;
       const details = [
         { label: 'ID de jugador', value: order.player_id || 'Sin ID' },
@@ -164,7 +165,7 @@ async function loadRows(section: Exclude<QueueSection, 'subscriptions'>, offset:
         summary: order.order_code ?? '',
         receipt: path ? { path, userId: order.user_id } : null,
         details,
-        link: order.status === 'pending_approval'
+        link: order.status === 'pending_approval' && allowed.has('receipts')
           ? { to: '/admin-access/receipts?gaming=' + order.id, label: 'Revisar comprobante' } : undefined,
         action: order.status === 'processing' ? {
           label: 'Entregar recarga',
@@ -181,31 +182,25 @@ async function loadRows(section: Exclude<QueueSection, 'subscriptions'>, offset:
     id: record.user_id, title: record.display_name || record.email || 'Cliente',
     summary: [record.email, record.phone].filter(Boolean).join(' · '),
     status: record.is_active === false ? 'customer_inactive' : record.is_active ? 'customer_active' : undefined,
-    link: { to: '/admin-access/subscriptions?customer=' + record.user_id, label: 'Ver suscripciones' },
+    link: allowed.has('subscriptions') ? { to: '/admin-access/subscriptions?customer=' + record.user_id, label: 'Ver suscripciones' } : undefined,
     action: { label: 'Editar contacto', edit: { kind: 'customer', id: record.user_id, title: 'Editar contacto', customer: record } },
   }));
 }
 
-export function SupportPanel({ section, userId, workspace }: { section: SupportSection; userId: string; workspace: UseQueryResult<SupportWorkspace> }) {
-  const location = useLocation();
-
+export function SupportPanel({ section, userId, workspace, allowed }: {
+  section: SupportSection; userId: string; workspace: UseQueryResult<SupportWorkspace>; allowed: ReadonlySet<string>;
+}) {
   return (
     <div className="space-y-4">
-      {location.state?.restricted && (
-        <p role="alert" className="rq-bar">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
-          Acceso restringido. Esta sección es exclusiva del administrador.
-        </p>
-      )}
       <h2 id="support-section-title" className="font-display font-bold text-xl">{supportPages[section].title}</h2>
       {section === 'overview'
-        ? <SupportOverview workspace={workspace} />
-        : <SupportQueue key={userId + ':' + section} section={section} userId={userId} />}
+        ? <SupportOverview workspace={workspace} allowed={allowed} />
+        : <SupportQueue key={userId + ':' + section} section={section} userId={userId} allowed={allowed} />}
     </div>
   );
 }
 
-function SupportQueue({ section, userId }: { section: QueueSection; userId: string }) {
+function SupportQueue({ section, userId, allowed }: { section: QueueSection; userId: string; allowed: ReadonlySet<string> }) {
   const [params, setParams] = useSearchParams();
   const requestedPage = Number(params.get('page'));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 1 && requestedPage <= 50000 ? requestedPage : 1;
@@ -218,6 +213,7 @@ function SupportQueue({ section, userId }: { section: QueueSection; userId: stri
   const focus = focusParam && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(focusParam) ? focusParam : null;
   const [searchText, setSearchText] = useState(search);
   const [searchTerm, setSearchTerm] = useState(search);
+  useEffect(() => setSearchText(search), [search]);
   useEffect(() => {
     if (section !== 'subscriptions') return;
     const timer = setTimeout(() => setSearchTerm(searchText.trim()), 250);
@@ -230,8 +226,8 @@ function SupportQueue({ section, userId }: { section: QueueSection; userId: stri
   const queryClient = useQueryClient();
   const queue = useQuery({
     enabled: section !== 'subscriptions',
-    queryKey: ['support', userId, 'queue', section, offset, customer, gaming, search, filter, focus],
-    queryFn: () => section !== 'subscriptions' ? loadRows(section, offset, customer, gaming, search, filter, focus) : [],
+    queryKey: ['support', userId, 'queue', section, offset, customer, gaming, search, filter, focus, [...allowed].sort().join(',')],
+    queryFn: () => section !== 'subscriptions' ? loadRows(section, offset, customer, gaming, search, filter, focus, allowed) : [],
   });
   const tab = Object.prototype.hasOwnProperty.call(subscriptionTabs, filter) ? filter as SubscriptionTab : 'all';
   const subscriptions = useQuery({
@@ -321,7 +317,7 @@ function SupportQueue({ section, userId }: { section: QueueSection; userId: stri
         )}
         {section === 'receipts' && (
           <select className="inl support-filter" aria-label="Estado del comprobante" value={filter} onChange={(event) => changeFilter(event.target.value)}>
-            <option value="">Por aprobar</option><option value="approved">Aprobados</option>
+            <option value="">Por aprobar</option><option value="approved">Aprobados</option><option value="rejected">Rechazados</option>
           </select>
         )}
         {(gaming || customer || focus) && <button type="button" className="admin-btn" onClick={clearScope}>Ver todos</button>}
@@ -423,6 +419,7 @@ function QueueActions({ row, openReceipt, edit }: { row: Row; openReceipt: (row:
     <div className="support-actions">
       {row.receipt && <button type="button" className="admin-btn" onClick={() => openReceipt(row)}>Ver comprobante</button>}
       {row.link && <Link to={row.link.to} className="admin-btn">{row.link.label}<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" /></Link>}
+      {row.reject && <button type="button" className="admin-btn text-rose-300" onClick={() => edit(row.reject!)}>Rechazar pago</button>}
       {row.action && <button type="button" className="admin-btn primary" onClick={() => edit(row.action.edit)}>{row.action.label}</button>}
     </div>
   );

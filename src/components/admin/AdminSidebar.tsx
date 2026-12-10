@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Users, BarChart3, CreditCard, DollarSign, LogOut, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, Warehouse, Layers, Activity, ShoppingCart, Store, Ticket, Hash, Trophy, Home, Trash2, ExternalLink, X, type LucideIcon } from 'lucide-react';
+import { Users, BarChart3, CreditCard, DollarSign, LogOut, CalendarClock, Boxes, Tag, Settings, MessageSquareText, BadgePercent, Gamepad2, ClipboardList, Warehouse, Layers, Activity, ShoppingCart, Store, Ticket, Hash, Trophy, Home, ShieldCheck, Trash2, ExternalLink, X, type LucideIcon } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useAuth } from '@/hooks/useAuth';
@@ -43,6 +43,7 @@ export const sidebarSections: Array<{ label: string; items: SidebarNavItem[] }> 
   {
     label: 'Negocio',
     items: [
+      { title: 'Supervisión de Soporte', url: '/admin-access/support-supervision', icon: ShieldCheck },
       { title: 'Ventas', url: '/admin-access/sales', icon: BarChart3 },
       { title: 'Ranking de resellers', url: '/admin-access/reseller-ranking', icon: Trophy },
       { title: 'Carritos abandonados', url: '/admin-access/abandoned-carts', icon: ShoppingCart, badgeKey: 'abandonedCarts' },

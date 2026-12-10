@@ -1,3 +1,4 @@
+import { SupportPermissions } from './SupportManagement';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Settings, Save, Loader2, DollarSign, RefreshCw, MessageCircle, Tag, Bell, Send, ScrollText, Users, User, Wrench, Clock } from 'lucide-react';
@@ -399,6 +400,7 @@ export function SettingsSection() {
           <TabsTrigger value="payments">Pagos y descuentos</TabsTrigger>
           <TabsTrigger value="messages">Mensajes</TabsTrigger>
           <TabsTrigger value="security">Seguridad</TabsTrigger>
+          <TabsTrigger value="support">Soporte</TabsTrigger>
         </TabsList>
 
         <TabsContent value="general" className="space-y-4">
@@ -930,6 +932,7 @@ export function SettingsSection() {
         </TabsContent>
 
         <TabsContent value="security"><TwoFactorSection /></TabsContent>
+        <TabsContent value="support"><SupportPermissions /></TabsContent>
       </Tabs>
     </div>
   );

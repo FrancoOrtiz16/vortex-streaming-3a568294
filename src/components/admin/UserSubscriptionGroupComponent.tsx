@@ -8,6 +8,7 @@ import { isUserReseller } from '@/lib/userRoles';
 import { pickMessagingPhone, usesSubscriptionContact } from '@/lib/messagingPhone';
 import type { ServiceRowData } from '@/types/serviceRowData';
 import { isRecentApproval, RECENT_APPROVAL_HOURS, type RecentApproval } from '@/lib/recentApproval';
+import { formatComboAccounts } from '@/lib/comboCredentialChanges';
 import { fetchComboAccess } from '@/lib/comboAccess';
 
 export type UserGroup = {
@@ -87,10 +88,7 @@ export function UserSubscriptionGroupComponent({
     try {
       if (sub.is_combo) {
         const accesses = await fetchComboAccess(sub.id);
-        accessEmails = accesses.flatMap((item) => {
-          const email = item.credential_email.trim();
-          return email ? [`${item.service_name}: ${email}`] : [];
-        });
+        accessEmails = formatComboAccounts(accesses);
       } else {
         const { data, error } = await supabase.rpc('get_subscription_credentials', {
           _subscription_id: sub.id,
@@ -126,7 +124,7 @@ export function UserSubscriptionGroupComponent({
     let message: string;
     try {
       message = await fetchAdminMessage(daysLeft !== null && daysLeft < 0 && !isWaitingReplacement ? 'expired' : 'renewal_reminder', {
-        cliente: clientName, servicio: serviceName, fecha: isWaitingReplacement ? '' : expiryDate,
+        combo_access: sub.is_combo ? 'true' : '', cliente: clientName, servicio: serviceName, fecha: isWaitingReplacement ? '' : expiryDate,
         vencimiento: when, correo: accessEmails.join('\n'), cuentas: credentialLine,
         enlace: `https://vortexstreaming.online${destinationPath}`,
       });

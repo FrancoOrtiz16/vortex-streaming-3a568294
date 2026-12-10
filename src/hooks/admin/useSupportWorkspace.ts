@@ -17,10 +17,24 @@ export interface SupportWorkspace {
   priority: SupportPriority[];
 }
 
-export function useSupportWorkspace(userId?: string) {
+export function useSupportSections(userId?: string) {
+  return useQuery({
+    enabled: Boolean(userId),
+    queryKey: ['support', userId, 'permissions'],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('support_my_sections');
+      if (error) throw error;
+      return data ?? [];
+    },
+    refetchInterval: 15_000,
+    retry: 1,
+  });
+}
+
+export function useSupportWorkspace(userId?: string, enabled = true) {
   const queryClient = useQueryClient();
   const workspace = useQuery({
-    enabled: Boolean(userId),
+    enabled: Boolean(userId && enabled),
     queryKey: ['support', userId, 'workspace'],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('support_workspace');
@@ -39,6 +53,7 @@ export function useSupportWorkspace(userId?: string) {
     const scheduleRefresh = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['support', userId, 'permissions'] });
         void queryClient.invalidateQueries({ queryKey: ['support', userId, 'workspace'] });
         void queryClient.invalidateQueries({ queryKey: ['support', userId, 'queue'] });
       }, 350);

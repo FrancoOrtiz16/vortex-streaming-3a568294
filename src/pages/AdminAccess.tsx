@@ -11,13 +11,15 @@
   import { AdminSidebar, sidebarSections } from '@/components/admin/AdminSidebar';
   import { AdminAlertsBanner } from '@/components/admin/AdminAlertsBanner';
   import { AdminBottomNav, adminBottomDestinations } from '@/components/admin/AdminBottomNav';
-  import { useSupportWorkspace } from '@/hooks/admin/useSupportWorkspace';
+  import { useSupportSections, useSupportWorkspace } from '@/hooks/admin/useSupportWorkspace';
   import { useAdminPendingCounts } from '@/hooks/admin/useAdminPendingCounts';
   import { NetworkBackground } from '@/components/admin/NetworkBackground';
   import '@/components/admin/admin.css';
   import UserMenu from '@/components/UserMenu';
   import { SupportPanel } from '@/components/admin/SupportPanel';
   import { isSupportSection, supportBottomDestinations, supportPages, supportSidebarSections } from '@/components/admin/supportNavigation';
+  import { SupportProjection, SupportSupervision } from '@/components/admin/SupportManagement';
+  import { supportSectionColumns } from '@/components/admin/supportSectionColumns';
   import { UsersSection } from '@/components/admin/UsersSection';
   import { SalesSection } from '@/components/admin/SalesSection';
   import { ResellerRankingSection } from '@/components/admin/ResellerRankingSection';
@@ -49,6 +51,8 @@
 
   const adminPageConfig: Record<string, { title: string; subtitle: string; primaryAction: string }> = {
     '/admin-access/overview': { title: 'Inicio', subtitle: 'Lo que requiere tu atención hoy', primaryAction: 'Actualizar' },
+    '/admin-access/support-supervision': { title: 'Supervisión de Soporte', subtitle: 'Aprobaciones, entregas, márgenes y comisiones', primaryAction: 'Actualizar' },
+    '/admin-access/receipts': { title: 'Comprobantes', subtitle: 'Decisiones pendientes e historial de pagos', primaryAction: 'Actualizar' },
     '/admin-access/users': { title: 'Usuarios', subtitle: 'Administrar cuentas y accesos', primaryAction: 'Nuevo usuario' },
     '/admin-access/inventory': { title: 'Inventario', subtitle: 'Gestionar servicios disponibles', primaryAction: 'Agregar servicio' },
     '/admin-access/subscriptions': { title: 'Suscripciones', subtitle: 'Controlar renovaciones y vencimientos', primaryAction: 'Nueva suscripción' },
@@ -147,7 +151,11 @@
 
     const verified = user && canAccess && !loading && checkedUserId === user.id && !aalError && !needsMfaChallenge;
     const pendingCounts = useAdminPendingCounts(Boolean(verified && isAdmin));
-    const workspace = useSupportWorkspace(verified && !isAdmin ? user.id : undefined);
+    const operatorId = verified && !isAdmin ? user.id : undefined;
+    const permissions = useSupportSections(operatorId);
+    const allowed = new Set(permissions.isError ? [] : permissions.data ?? []);
+    const wantsWorkspace = ['overview', 'orders', 'receipts', 'subscriptions', 'gaming-orders'].some((section) => allowed.has(section));
+    const workspace = useSupportWorkspace(operatorId, wantsWorkspace);
     const badges = isAdmin ? pendingCounts : {
       supportOrders: workspace.data?.orders,
       supportReceipts: workspace.data?.receipts,
@@ -193,14 +201,20 @@
 
     const pageKey = location.pathname.replace(/\/+$/, '');
     const supportKey = pageKey.slice('/admin-access/'.length);
-    const supportSection = !isAdmin && isSupportSection(supportKey) ? supportKey : null;
-    if (!isAdmin && !supportSection) {
-      return <Navigate to="/admin-access/overview" replace state={{ restricted: pageKey !== '/admin-access' }} />;
+    const supportSection = !isAdmin && allowed.has(supportKey) && isSupportSection(supportKey) ? supportKey : null;
+    const projectedSection = !isAdmin && allowed.has(supportKey) && Object.prototype.hasOwnProperty.call(supportSectionColumns, supportKey)
+      ? supportKey as keyof typeof supportSectionColumns : null;
+    const sectionKey = (url: string) => url.slice('/admin-access/'.length);
+    const sections = isAdmin ? sidebarSections : [
+      ...supportSidebarSections,
+      ...sidebarSections.map(({ label, items }) => ({ label, items: items.filter((item) => !isSupportSection(sectionKey(item.url))) })),
+    ].map(({ label, items }) => ({ label, items: items.filter((item) => allowed.has(sectionKey(item.url))) })).filter(({ items }) => items.length);
+    if (!isAdmin && permissions.isSuccess && !supportSection && !projectedSection) {
+      const fallback = sections[0]?.items[0]?.url ?? '/admin-access';
+      if (pageKey !== fallback) return <Navigate to={fallback} replace state={{ restricted: pageKey !== '/admin-access' }} />;
     }
-
-    const sections = isAdmin ? sidebarSections : supportSidebarSections;
-    const syncStatus = isAdmin || (!workspace.isPending && !workspace.isError) ? 'Sincronizado'
-      : workspace.isError ? 'Sin sincronizar' : 'Sincronizando';
+    const syncStatus = isAdmin || (permissions.isSuccess && (!wantsWorkspace || workspace.isSuccess)) ? 'Sincronizado'
+      : permissions.isError || (wantsWorkspace && workspace.isError) ? 'Sin sincronizar' : 'Sincronizando';
     const pageConfig = (supportSection ? supportPages[supportSection] : adminPageConfig[pageKey]) ?? {
       title: 'Panel',
       subtitle: 'Administración del sistema',
@@ -226,7 +240,7 @@
               </div>
               {/* Busca en Suscripciones (cliente, correo, servicio o ID). Antes
                   este campo no hacía nada. */}
-              {isAdmin && <form
+              {(isAdmin || allowed.has('subscriptions')) && <form
                 className="admin-search hidden md:flex"
                 role="search"
                 onSubmit={(e) => {
@@ -261,11 +275,24 @@
                 const group = sections.find((g) => g.items.some((i) => i.url === pageKey));
                 return group ? <p className="admin-eyebrow">{group.label}</p> : null;
               })()}
+              {!isAdmin && location.state?.restricted && <p role="alert" className="rq-bar mb-4">
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" /> Acceso restringido. Solicita el permiso al administrador.
+              </p>}
               {supportSection ? (
-                <SupportPanel section={supportSection} userId={user.id} workspace={workspace} />
+                <SupportPanel section={supportSection} userId={user.id} workspace={workspace} allowed={allowed} />
+              ) : projectedSection ? (
+                <SupportProjection key={projectedSection} section={projectedSection} title={pageConfig.title} userId={user.id} />
+              ) : !isAdmin ? (
+                <div className="admin-card p-5">
+                  {permissions.isPending && <p role="status">Cargando permisos…</p>}
+                  {permissions.isError && <p role="alert">No se pudieron verificar tus permisos. <button className="admin-btn" onClick={() => void permissions.refetch()}>Reintentar</button></p>}
+                  {permissions.isSuccess && <p>Tu cuenta todavía no tiene acceso a secciones del panel.</p>}
+                </div>
               ) : <Routes>
                 <Route index element={<Navigate to="overview" replace />} />
                 <Route path="overview" element={<OverviewSection />} />
+                <Route path="receipts" element={<SupportPanel section="receipts" userId={user.id} workspace={workspace} allowed={new Set(['receipts', 'subscriptions', 'gaming-orders'])} />} />
+                <Route path="support-supervision" element={<SupportSupervision />} />
                 <Route path="users" element={<UsersSection />} />
                 <Route path="inventory" element={<InventorySection />} />
                 <Route path="categories" element={<CategoriesSection />} />
@@ -292,7 +319,7 @@
                 <Route path="deleted-records" element={<DeletedRecordsSection />} />
               </Routes>}
             </main>
-            <AdminBottomNav destinations={isAdmin ? adminBottomDestinations : supportBottomDestinations} pendingCounts={badges} />
+            <AdminBottomNav destinations={isAdmin ? adminBottomDestinations : supportBottomDestinations.filter((item) => allowed.has(sectionKey(item.url)))} pendingCounts={badges} />
           </div>
         </div>
       </SidebarProvider>

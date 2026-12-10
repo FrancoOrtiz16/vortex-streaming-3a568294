@@ -23,12 +23,14 @@ function priorityLink(item: SupportPriority) {
   return priorityQueues[item.kind].url + '?' + params;
 }
 
-export function SupportOverview({ workspace }: { workspace: UseQueryResult<SupportWorkspace> }) {
+export function SupportOverview({ workspace, allowed }: { workspace: UseQueryResult<SupportWorkspace>; allowed: ReadonlySet<string> }) {
+  const canOpen = (url: string) => allowed.has(url.slice('/admin-access/'.length));
+  const priority = workspace.data?.priority.filter((item) => canOpen(priorityQueues[item.kind].url)) ?? [];
   const metrics = Object.entries(queues) as [keyof typeof queues, (typeof queues)[keyof typeof queues]][];
   return (
     <div className="space-y-4">
       <section className="support-overview-metrics" aria-label="Pendientes de Soporte">
-        {metrics.map(([key, metric]) => {
+        {metrics.filter(([, metric]) => canOpen(metric.url)).map(([key, metric]) => {
           const count = workspace.data?.[key];
           const target = key === 'restock' ? metric.url + '?status=esperando_reposicion' : metric.url;
           return (
@@ -53,10 +55,10 @@ export function SupportOverview({ workspace }: { workspace: UseQueryResult<Suppo
         </div>
         {workspace.isPending && <p className="support-table-message" role="status">Cargando pendientes…</p>}
         {workspace.isError && <p className="support-table-message text-rose-300" role="alert">No se pudo actualizar la cola de atención.</p>}
-        {workspace.data?.priority.length === 0 && <p className="support-table-message text-slate-400">No hay solicitudes pendientes.</p>}
-        {workspace.data && workspace.data.priority.length > 0 && (
+        {workspace.data && priority.length === 0 && <p className="support-table-message text-slate-400">No hay solicitudes pendientes.</p>}
+        {priority.length > 0 && (
           <ul className="support-priority-list">
-            {workspace.data.priority.map((item) => {
+            {priority.map((item) => {
               const queue = priorityQueues[item.kind];
               return (
                 <li key={item.kind + item.id}>

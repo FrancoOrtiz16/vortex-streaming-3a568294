@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { renderAdminMessage } from './adminMessageTemplates';
-import { getComboChangeMessageValues, getEditedComboAccesses, getLatestSavedComboAccesses } from './comboCredentialChanges';
+import { getComboAccessMessageValues, getComboChangeMessageValues, getEditedComboAccesses, getLatestSavedComboAccesses } from './comboCredentialChanges';
 
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 
@@ -38,4 +38,23 @@ it('uses only the most recent saved group and returns no accesses without a know
   expect(getLatestSavedComboAccesses([prime, disney], { prime: recent, disney: older })).toEqual([prime]);
   expect(getLatestSavedComboAccesses([prime, disney], { prime: recent, disney: recent })).toEqual([prime, disney]);
   expect(getLatestSavedComboAccesses([prime, disney], { prime: null })).toEqual([]);
+});
+
+it('includes all five combo services in delivery and renewal and scopes changes to the chosen services', () => {
+  const extra = ['Netflix', 'Max', 'Crunchyroll'].map((name) => ({ ...disney, id: name, service_name: name, credential_email: name.toLowerCase() + '@example.test' }));
+  const services = [prime, disney, ...extra];
+  const values = { ...getComboAccessMessageValues(services), terminos: 'Condiciones del combo' };
+  const delivery = renderAdminMessage('credentials', 'Hola {{cliente}}', values);
+  const renewal = renderAdminMessage('renewal_confirmed', 'Nueva fecha {{fecha}}', values);
+  for (const [index, item] of services.entries()) {
+    expect(delivery).toContain(`${index + 1}. ${item.service_name}`);
+    expect(renewal).toContain(`${item.service_name}: ${item.credential_email}`);
+    expect(renewal).not.toContain(item.credential_password);
+  }
+  expect(delivery.match(/Términos y condiciones/g)).toHaveLength(1);
+  const change = renderAdminMessage('credential_change', undefined, getComboChangeMessageValues([extra[0], extra[2]]));
+  expect(change).toContain('Netflix');
+  expect(change).toContain('Crunchyroll');
+  expect(change).not.toContain('Disney+');
+  expect(change).not.toContain('Términos y condiciones');
 });

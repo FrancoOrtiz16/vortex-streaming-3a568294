@@ -56,3 +56,6 @@ run_sql supabase/tests/support/operations.sql
 run_sql supabase/tests/support/workspace_fixture.sql
 run_sql supabase/migrations/20261206050000_support_workspace.sql
 run_sql supabase/tests/support/workspace.sql
+run_sql supabase/tests/support/access_fixture.sql
+run_sql supabase/migrations/20261208000000_support_access_and_supervision.sql
+run_sql supabase/tests/support/access_supervision.sql

@@ -6,7 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { formatUTCDate, formatUTCDateLong, getDaysUntilExpiry } from '@/lib/trafficLightUtils';
 import { getServiceStyles } from '@/lib/serviceStyles';
 import { fetchAdminMessage, type AdminMessageType } from '@/lib/adminMessageTemplates';
-import { formatAccessDetails, getComboChangeMessageValues, getEditedComboAccesses, getLatestSavedComboAccesses, type ComboAccess } from '@/lib/comboCredentialChanges';
+import { formatAccessDetails, getComboAccessMessageValues, getComboChangeMessageValues, getEditedComboAccesses, getLatestSavedComboAccesses, type ComboAccess } from '@/lib/comboCredentialChanges';
 import { fetchComboAccess } from '@/lib/comboAccess';
 import { fetchCredentialTerms } from '@/lib/serviceTerms';
 import ServiceLogo from '@/components/shop/ServiceLogo';
@@ -704,25 +704,15 @@ export function EditSubscriptionModal({
   });
 
   const messageValues = () => {
-    const items = isCombo ? comboItems : [];
+    if (isCombo && comboItems.length) return { ...messageContext(), ...getComboAccessMessageValues(comboItems) };
     const correo = form.credential_email || '—';
     const contrasena = form.credential_password || '—';
     const perfil = form.profile_name || '—';
     const pin = form.profile_pin || '—';
     return {
-      ...messageContext(),
-      correo: items.length ? items.map((item) => `${item.service_name}: ${item.credential_email || 'Pendiente'}`).join('\n') : correo,
-      contrasena, perfil, pin,
-      cuentas: items.length
-        ? items.map((item) => `📧 ${item.service_name}: ${item.credential_email || 'Pendiente'}`).join('\n')
-        : `📧 Correo: ${correo}`,
-      detalle_acceso: items.length
-        ? items.map((item) => `▶️ ${item.service_name}
-${formatAccessDetails(
-            item.credential_email || 'Pendiente', item.credential_password || 'Pendiente',
-            item.profile_name || 'Pendiente', item.profile_pin || 'Pendiente',
-          )}`).join('\n\n')
-        : formatAccessDetails(correo, contrasena, perfil, pin),
+      ...messageContext(), correo, contrasena, perfil, pin,
+      cuentas: `📧 Correo: ${correo}`,
+      detalle_acceso: formatAccessDetails(correo, contrasena, perfil, pin),
     };
   };
 
@@ -737,7 +727,11 @@ ${formatAccessDetails(
   };
 
   const handleSendCredentials = async () => {
-    if (!subscription) return;
+    if (!subscription || comboLoading || comboLoadError) return;
+    if (isCombo && (!comboItems.length || comboItems.some((item) => !item.credential_email.trim() && !item.credential_password.trim()))) {
+      toast.error('Completa los accesos de todos los servicios antes de enviar el combo.');
+      return;
+    }
     try {
       const terminos = await fetchCredentialTerms(subscription, isCombo ? comboItems : []);
       await sendAdminMessage('credentials', { ...messageValues(), terminos });
@@ -747,9 +741,9 @@ ${formatAccessDetails(
   };
 
   const handleCredentialChangeNotification = async () => {
-    if (!subscription?.id || comboLoading || saving) return;
+    if (!subscription?.id || comboLoading || comboLoadError || saving) return;
     try {
-      if (isCombo && comboItems.length > 0) {
+      if (isCombo) {
         const changed = editedComboAccessIds.size > 0
           ? getEditedComboAccesses(comboItems, originalComboItems, editedComboAccessIds)
           : getLatestSavedComboAccesses(originalComboItems, comboChangedAtById);
@@ -787,7 +781,7 @@ ${formatAccessDetails(
   };
 
   const handleNotifyCancellation = async () => {
-    if (!subscription) return;
+    if (!subscription || comboLoading || comboLoadError) return;
     try {
       await sendAdminMessage(form.status === 'expired' ? 'expired' : 'cancelled', messageValues());
     } catch {
@@ -799,7 +793,7 @@ ${formatAccessDetails(
     if (!subscription || comboLoading || comboLoadError) return;
     try {
       const values = messageValues();
-      if (canEditClientPhone) values.cliente = form.profile_name.trim() || 'Cliente';
+      if (canEditClientPhone) values.cliente = form.profile_name.trim() || (isCombo ? comboItems.find((item) => item.profile_name.trim())?.profile_name.trim() : null) || 'Cliente';
       if (isCombo && !comboItems.length) {
         values.correo = '';
         values.cuentas = '';

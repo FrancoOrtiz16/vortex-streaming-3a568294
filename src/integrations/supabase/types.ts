@@ -3018,6 +3018,30 @@ export type Database = {
         }
         Returns: number
       }
+      admin_support_members: {
+        Args: Record<PropertyKey, never>
+        Returns: { user_id: string; name: string; email: string | null; sections: string[]; commission_percent: number | null }[]
+      }
+      admin_save_support_access: {
+        Args: { p_user_id: string; p_sections: string[]; p_commission_percent?: number | null }
+        Returns: undefined
+      }
+      admin_support_activity: {
+        Args: { p_from: string; p_through: string; p_operator?: string; p_outcome?: string; p_offset?: number }
+        Returns: Json
+      }
+      support_my_sections: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      support_receipt_details: {
+        Args: { p_payment_ids: string[] }
+        Returns: { id: string; title: string; receipt_url: string | null }[]
+      }
+      support_section_rows: {
+        Args: { p_section: string; p_offset?: number }
+        Returns: Json
+      }
       admin_set_support_role: {
         Args: { p_enabled: boolean; p_user_id: string }
         Returns: undefined

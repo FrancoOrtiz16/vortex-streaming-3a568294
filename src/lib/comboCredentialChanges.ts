@@ -32,20 +32,36 @@ export function formatAccessDetails(email: string, password: string, profile: st
   return `📧 Correo: ${email}\n🔑 Contraseña: ${password}\n👤 Perfil: ${profile}\n🔢 PIN: ${pin}`;
 }
 
-export function getComboChangeMessageValues(items: ComboAccess[]) {
+export function formatComboAccounts(items: Pick<ComboAccess, 'service_name' | 'credential_email'>[]) {
+  return items.map((item) => `${item.service_name}: ${item.credential_email.trim() || 'Correo pendiente'}`);
+}
+
+export function getComboAccessMessageValues(items: ComboAccess[]) {
   const valuesByService = (field: 'credential_email' | 'credential_password' | 'profile_name' | 'profile_pin') => {
     const value = (item: ComboAccess) => item[field] || '—';
     return items.length === 1 ? value(items[0]) : items.map((item) => `${item.service_name}: ${value(item)}`).join('\n');
   };
-
+  const accounts = formatComboAccounts(items);
   return {
-    servicio: items.map((item) => item.service_name).join(', '),
-    correo: valuesByService('credential_email'),
+    combo_access: 'true',
+    correo: accounts.join('\n'),
+    cuentas: accounts.map((account) => `📧 ${account}`).join('\n'),
     contrasena: valuesByService('credential_password'),
     perfil: valuesByService('profile_name'),
     pin: valuesByService('profile_pin'),
-    detalle_acceso: items.map((item) => `▶️ ${item.service_name}\n${formatAccessDetails(
-      item.credential_email || '—', item.credential_password || '—', item.profile_name || '—', item.profile_pin || '—',
-    )}`).join('\n\n'),
+    detalle_acceso: items.map((item, index) => {
+      const heading = items.length > 2 ? `▶️ *${index + 1}. ${item.service_name}*` : `▶️ ${item.service_name}`;
+      return `${heading}\n${formatAccessDetails(item.credential_email || '—', item.credential_password || '—', item.profile_name || '—', item.profile_pin || '—')}`;
+    }).join('\n\n'),
+  };
+}
+
+export function getComboChangeMessageValues(items: ComboAccess[]) {
+  const values = getComboAccessMessageValues(items);
+  return {
+    ...values,
+    combo_access: items.length > 1 ? values.combo_access : '',
+    correo: items.length === 1 ? items[0].credential_email || '—' : values.correo,
+    servicio: items.map((item) => item.service_name).join(', '),
   };
 }

@@ -69,6 +69,15 @@ export function validateAdminMessage(type: AdminMessageType, template: string): 
 export function renderAdminMessage(type: AdminMessageType, custom: string | null | undefined, values: Record<string, string>) {
   const definition = adminMessageTemplates[type];
   let template = custom && !validateAdminMessage(type, custom) ? custom.trim() : definition.message;
+  if (values.combo_access === 'true') {
+    if ((type === 'credentials' || type === 'credential_change') && values.detalle_acceso
+      && !/\{\{\s*detalle_acceso\s*\}\}/i.test(template)) {
+      template += '\n\n{{detalle_acceso}}';
+    }
+    if (definition.tokens.includes('cuentas') && values.cuentas && !/\{\{\s*(cuentas|correo)\s*\}\}/i.test(template)) {
+      template += '\n\n{{cuentas}}';
+    }
+  }
   if (type === 'credentials' && !/\{\{\s*terminos\s*\}\}/i.test(template)) {
     template += '\n\n📜 *Términos y condiciones*\n{{terminos}}';
   }

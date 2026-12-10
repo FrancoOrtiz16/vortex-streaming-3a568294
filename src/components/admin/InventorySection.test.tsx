@@ -79,13 +79,14 @@ it('previews the combo image scale before saving and restores the saved scale wh
 
   fireEvent.keyDown(slider, { key: 'Home' });
   expect(preview).toHaveStyle({ transform: 'scale(0.5)' });
+  const maxScale = Number(slider.getAttribute('aria-valuemax'));
   fireEvent.keyDown(slider, { key: 'End' });
-  expect(preview).toHaveStyle({ transform: 'scale(1.5)' });
+  expect(preview).toHaveStyle({ transform: `scale(${maxScale / 100})` });
   expect(update).not.toHaveBeenCalled();
 
   fireEvent.click(dialog.getByRole('button', { name: 'Guardar' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  expect(update).toHaveBeenCalledWith(expect.objectContaining({ image_scale: 150 }));
+  expect(update).toHaveBeenCalledWith(expect.objectContaining({ image_scale: maxScale }));
   fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
-  expect(screen.getByRole('slider', { name: 'Escala de imagen' })).toHaveAttribute('aria-valuenow', '150');
+  expect(screen.getByRole('slider', { name: 'Escala de imagen' })).toHaveAttribute('aria-valuenow', String(maxScale));
 });

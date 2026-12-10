@@ -40,11 +40,12 @@ function renderSupport(path: string) {
   );
 }
 
+const defaultSections = ['overview', 'orders', 'receipts', 'gaming-orders', 'subscriptions', 'customers'];
 const emptyWorkspace = { orders: 0, receipts: 0, restock: 0, gaming: 0, priority: [] };
 
 beforeEach(() => {
   from.mockReset();
-  rpc.mockReset().mockResolvedValue({ data: emptyWorkspace, error: null });
+  rpc.mockReset().mockImplementation(async (name) => ({ data: name === 'support_my_sections' ? defaultSections : name === 'support_workspace' ? emptyWorkspace : [], error: null }));
   channel.mockReset().mockReturnValue({ on: vi.fn().mockReturnThis(), subscribe: vi.fn() });
 });
 
@@ -66,6 +67,29 @@ describe('AdminAccess support routes', () => {
     expect(from).not.toHaveBeenCalled();
   });
 
+  it('opens delegated read-only sections and hides queues not assigned to the operator', async () => {
+    rpc.mockImplementation(async (name) => ({ data: name === 'support_my_sections' ? ['inventory'] : [
+      { name: 'Netflix', category: 'Streaming', plan_type: '1 Mes', price: 4, is_available: true },
+    ], error: null }));
+    renderSupport('/admin-access/inventory');
+
+    const table = await screen.findByRole('table', { name: 'Inventario' });
+    expect(within(table).getByText('Netflix')).toBeInTheDocument();
+    const navigation = within(screen.getByRole('navigation', { name: 'Secciones del panel' }));
+    expect(navigation.getAllByRole('link').map((link) => link.textContent)).toEqual(['Inventario']);
+    expect(screen.queryByRole('button', { name: 'Nuevo servicio' })).not.toBeInTheDocument();
+    expect(rpc).not.toHaveBeenCalledWith('support_workspace');
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it('opens the shared panel without operational data when no sections are assigned', async () => {
+    rpc.mockResolvedValue({ data: [], error: null });
+    renderSupport('/admin-access/receipts');
+    expect(await screen.findByText('Tu cuenta todavía no tiene acceso a secciones del panel.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Ruta')).toHaveTextContent('/admin-access');
+    expect(from).not.toHaveBeenCalled();
+  });
+
   it('lets support complete a pending order from the shared dashboard table', async () => {
     const order = {
       id: 'order-test', user_id: 'customer-test', product_name: 'Plataforma de prueba',
@@ -76,7 +100,7 @@ describe('AdminAccess support routes', () => {
       range: vi.fn().mockResolvedValueOnce({ data: [order], error: null }).mockResolvedValue({ data: [], error: null }),
     };
     from.mockClear().mockReturnValue(query);
-    rpc.mockImplementation(async (name) => ({ data: name === 'support_workspace' ? emptyWorkspace : null, error: null }));
+    rpc.mockImplementation(async (name) => ({ data: name === 'support_my_sections' ? defaultSections : name === 'support_workspace' ? emptyWorkspace : null, error: null }));
 
     renderSupport('/admin-access/orders');
 
@@ -97,8 +121,8 @@ describe('AdminAccess support routes', () => {
       ...emptyWorkspace, receipts: 1, gaming: 2,
       priority: [{ kind: 'receipts', id: '00000000-0000-0000-0000-000000000003', title: 'Pago pendiente', since: '2026-12-05T13:00:00Z' }],
     };
-    rpc.mockResolvedValueOnce({ data: emptyWorkspace, error: null })
-      .mockResolvedValue({ data: changed, error: null });
+    let workspaceReads = 0;
+    rpc.mockImplementation(async (name) => ({ data: name === 'support_my_sections' ? defaultSections : workspaceReads++ === 0 ? emptyWorkspace : changed, error: null }));
 
     renderSupport('/admin-access');
     await screen.findByText('No hay solicitudes pendientes.');
@@ -125,7 +149,7 @@ describe('AdminAccess support routes', () => {
         data: [{ item_id: null, status: 'procesando_credenciales', access_email: '', profile_name: '', has_password: false, has_pin: false }],
         error: null,
       };
-      return { data: name === 'support_workspace' ? emptyWorkspace : null, error: null };
+      return { data: name === 'support_my_sections' ? defaultSections : name === 'support_workspace' ? emptyWorkspace : null, error: null };
     });
     renderSupport('/admin-access/subscriptions');
 
