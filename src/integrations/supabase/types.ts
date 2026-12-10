@@ -3034,6 +3034,18 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      support_subscription_dashboard: {
+        Args: { p_search?: string; p_filter?: string; p_sort?: string; p_renewals?: boolean; p_offset?: number; p_customer?: string; p_id?: string }
+        Returns: Json
+      }
+      support_subscription_reminder: {
+        Args: { p_subscription_id: string }
+        Returns: Json
+      }
+      support_reveal_subscription_access: {
+        Args: { p_subscription_id: string; p_item_id?: string }
+        Returns: { access_password: string | null; access_pin: string | null }[]
+      }
       support_receipt_details: {
         Args: { p_payment_ids: string[] }
         Returns: { id: string; title: string; receipt_url: string | null }[]

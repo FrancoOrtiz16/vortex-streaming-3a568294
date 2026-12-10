@@ -1,4 +1,4 @@
-import { fetchAdminMessage } from '@/lib/adminMessageTemplates';
+import { fetchAdminMessage, renderAdminMessage } from '@/lib/adminMessageTemplates';
 import { Check, ChevronDown, Eye, Pencil, Trash2, MessageCircle, ArrowRightLeft, Loader2 } from 'lucide-react';
 import { getServiceStyles } from '@/lib/serviceStyles';
 import { toast } from 'sonner';
@@ -27,6 +27,21 @@ export type UserGroup = {
   pendingCount: number;
 };
 
+export interface SubscriptionReminderContext {
+  is_reseller: boolean;
+  is_combo: boolean;
+  owner_name: string | null;
+  owner_email: string | null;
+  owner_phone: string | null;
+  client_phone: string | null;
+  profile_name: string | null;
+  next_renewal: string | null;
+  status: string;
+  service_name: string;
+  access: { service_name: string; credential_email: string }[];
+  templates: Partial<Record<'renewal_reminder' | 'expired', string>>;
+}
+
 interface UserSubscriptionGroupProps {
   group: UserGroup;
   isOpen: boolean;
@@ -34,11 +49,12 @@ interface UserSubscriptionGroupProps {
   /** Ya no se usa: el estado se muestra en español con sus propios colores. */
   statusBadgeClasses?: (status?: string | null) => string;
   formatDate: (value?: string | null) => string;
-  openReceiptModal: (subscriptionId?: string, userId?: string, label?: string) => void;
+  openReceiptModal?: (subscriptionId?: string, userId?: string, label?: string) => void;
   onEditSubscription: (sub: ServiceRowData) => void;
-  onDeleteSubscription: (subId: string) => void;
-  onApprovePayment: (subId: string) => void;
-  onTransferSubscription: (sub: ServiceRowData) => void;
+  onDeleteSubscription?: (subId: string) => void;
+  onApprovePayment?: (subId: string) => void;
+  onTransferSubscription?: (sub: ServiceRowData) => void;
+  loadSupportReminder?: (subscriptionId: string) => Promise<SubscriptionReminderContext>;
   onReviewComboMargin?: (sub: ServiceRowData) => void;
   isAdmin: boolean;
   approvingSubIds?: Set<string>;
@@ -59,6 +75,7 @@ export function UserSubscriptionGroupComponent({
   onApprovePayment,
   onTransferSubscription,
   onReviewComboMargin,
+  loadSupportReminder,
   isAdmin,
   approvingSubIds,
   promoCodeTextById,
@@ -79,37 +96,46 @@ export function UserSubscriptionGroupComponent({
 
   // La tabla y las tarjetas usan el mismo aviso por suscripción.
   const notifyWhatsApp = async (sub: ServiceRowData) => {
-    const isWaitingReplacement = sub.status === 'esperando_reposicion';
-    const clientName = usesSubscriptionContact(group.email)
-      ? sub.profile_name?.trim() || 'Cliente'
-      : group.display_name || group.email || 'Cliente';
-    const serviceName = sub.service_name || 'tu servicio';
     let accessEmails: string[];
+    let support: SubscriptionReminderContext | undefined;
+    let isReseller: boolean;
     try {
-      if (sub.is_combo) {
-        const accesses = await fetchComboAccess(sub.id);
-        accessEmails = formatComboAccounts(accesses);
+      if (loadSupportReminder) {
+        support = await loadSupportReminder(sub.id);
+        accessEmails = support.is_combo ? formatComboAccounts(support.access)
+          : support.access.map((item) => item.credential_email).filter(Boolean);
+        isReseller = support.is_reseller;
       } else {
-        const { data, error } = await supabase.rpc('get_subscription_credentials', {
-          _subscription_id: sub.id,
-        });
-        if (error) throw error;
-        const row = Array.isArray(data) ? data[0] : data;
-        accessEmails = row?.credential_email ? [row.credential_email] : [];
+        if (sub.is_combo) {
+          accessEmails = formatComboAccounts(await fetchComboAccess(sub.id));
+        } else {
+          const { data, error } = await supabase.rpc('get_subscription_credentials', { _subscription_id: sub.id });
+          if (error) throw error;
+          const row = Array.isArray(data) ? data[0] : data;
+          accessEmails = row?.credential_email ? [row.credential_email] : [];
+        }
+        isReseller = await isUserReseller(group.user_id);
       }
     } catch {
-      toast.error('No se pudieron consultar los correos de acceso. Intenta de nuevo.');
+      toast.error('No se pudieron consultar los datos para el recordatorio.');
       return;
     }
 
-    const isReseller = await isUserReseller(group.user_id);
+    const ownerEmail = support ? support.owner_email : group.email;
+    const clientName = usesSubscriptionContact(ownerEmail)
+      ? (support ? support.profile_name : sub.profile_name)?.trim() || 'Cliente'
+      : (support ? support.owner_name : group.display_name) || ownerEmail || 'Cliente';
+    const serviceName = (support ? support.service_name : sub.service_name) || 'tu servicio';
+    const status = support ? support.status : sub.status;
+    const isWaitingReplacement = status === 'esperando_reposicion';
+    const nextRenewal = support ? support.next_renewal : sub.next_renewal;
     const destinationPath = isReseller ? '/reseller' : '/dashboard';
-    const daysLeft = sub.next_renewal
-      ? getDaysUntilExpiry(sub.next_renewal)
+    const daysLeft = nextRenewal
+      ? getDaysUntilExpiry(nextRenewal)
       : null;
 
-    const expiryDate = sub.next_renewal
-      ? formatUTCDateLong(sub.next_renewal)
+    const expiryDate = nextRenewal
+      ? formatUTCDateLong(nextRenewal)
       : 'proximamente';
 
     // Si la suscripción está en pausa por reposición, no incluir fecha de expiración
@@ -123,11 +149,14 @@ export function UserSubscriptionGroupComponent({
           : daysLeft === 1 ? 'vence mañana' : `vence en ${daysLeft} días`;
     let message: string;
     try {
-      message = await fetchAdminMessage(daysLeft !== null && daysLeft < 0 && !isWaitingReplacement ? 'expired' : 'renewal_reminder', {
-        combo_access: sub.is_combo ? 'true' : '', cliente: clientName, servicio: serviceName, fecha: isWaitingReplacement ? '' : expiryDate,
-        vencimiento: when, correo: accessEmails.join('\n'), cuentas: credentialLine,
+      const type = !isWaitingReplacement && (status === 'expired' || (daysLeft !== null && daysLeft < 0))
+        ? 'expired' : 'renewal_reminder';
+      const values = {
+        combo_access: (support ? support.is_combo : sub.is_combo) ? 'true' : '', cliente: clientName, servicio: serviceName,
+        fecha: isWaitingReplacement ? '' : expiryDate, vencimiento: when, correo: accessEmails.join('\n'), cuentas: credentialLine,
         enlace: `https://vortexstreaming.online${destinationPath}`,
-      });
+      };
+      message = support ? renderAdminMessage(type, support.templates[type], values) : await fetchAdminMessage(type, values);
     } catch {
       toast.error('No se pudo cargar la plantilla del recordatorio.');
       return;
@@ -138,10 +167,10 @@ export function UserSubscriptionGroupComponent({
     // para la cuenta especializada; a un reseller siempre se
     // le escribe a su propio teléfono, no al de su cliente.
     const rawPhone = pickMessagingPhone({
-      ownerEmail: group.email,
+      ownerEmail,
       ownerIsReseller: isReseller,
-      clientPhone: sub.client_phone,
-      accountPhone: sub.phone || sub.profile_phone,
+      clientPhone: support ? support.client_phone : sub.client_phone,
+      accountPhone: support ? support.owner_phone : sub.phone || sub.profile_phone,
     });
     const encoded = encodeURIComponent(message);
 
@@ -164,6 +193,10 @@ export function UserSubscriptionGroupComponent({
       return 'whatsapp://send?phone=' + phone + '&text=' + encoded;
     };
 
+    if (support && (!rawPhone || !/^\d{7,15}$/.test(normalizePhone(rawPhone)))) {
+      toast.error('El cliente no tiene un teléfono válido para WhatsApp.');
+      return;
+    }
     const url = buildUrl();
     const a = document.createElement('a');
     a.href = url;
@@ -279,6 +312,7 @@ export function UserSubscriptionGroupComponent({
   };
 
   const profitLine = (sub: ServiceRowData, info: RowInfo) => {
+    if (!isAdmin) return null;
     const showPending = !info.isTerminal && !info.isPending;
     const review = isAdmin && sub.is_combo && onReviewComboMargin && (showPending || typeof sub.profit === 'number') && (
         <button
@@ -316,13 +350,17 @@ export function UserSubscriptionGroupComponent({
 
   // Botón principal según el caso: aprobar el pago o avisar por WhatsApp.
   const primaryAction = (sub: ServiceRowData, info: RowInfo, wide = false) => {
-    if (info.isPending) {
+    if (sub.status === 'procesando_credenciales' && !isAdmin) {
+      return <button type="button" className="admin-btn primary" onClick={() => onEditSubscription(sub)}>Asignar credenciales</button>;
+    }
+    if (info.isPending && onApprovePayment) {
+      const approve = onApprovePayment;
       const approving = approvingSubIds?.has(sub.id) ?? false;
       const awaitingCredentials = sub.status === 'procesando_credenciales';
       return (
         <button
           type="button"
-          onClick={() => !approving && onApprovePayment(sub.id)}
+          onClick={() => !approving && approve(sub.id)}
           disabled={approving}
           aria-busy={approving}
           title={awaitingCredentials ? 'Confirmar entrega de credenciales' : 'Aprobar pago y activar suscripción'}
@@ -330,11 +368,12 @@ export function UserSubscriptionGroupComponent({
         >
           {approving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
           {approving ? 'Guardando…' : awaitingCredentials ? 'Marcar entregado'
-            : ((info.isPendingRenewal || sub.last_renewal) ? 'Aprobar renovación' : 'Aprobar pago')}
+            : !isAdmin ? 'Revisar pago' : ((info.isPendingRenewal || sub.last_renewal) ? 'Aprobar renovación' : 'Aprobar pago')}
         </button>
       );
     }
-    if (info.isSoon) {
+    const canNotify = loadSupportReminder ? ['active', 'confirmed', 'esperando_reposicion', 'expired'].includes(sub.status ?? '') : info.isSoon;
+    if (canNotify) {
       return (
         <button
           type="button"
@@ -353,16 +392,16 @@ export function UserSubscriptionGroupComponent({
   const iconBtn = 'grid h-8 w-8 shrink-0 place-items-center rounded-[9px] border border-[#283042] bg-white/[0.03] text-slate-300 transition hover:bg-white/[0.08] hover:text-white';
   const iconActions = (sub: ServiceRowData) => (
     <>
-      <button type="button" onClick={() => openReceiptModal(sub.id, sub.user_id, sub.client_label)} className={iconBtn} title="Ver comprobante" aria-label="Ver comprobante">
+      {openReceiptModal && <button type="button" onClick={() => openReceiptModal(sub.id, sub.user_id, sub.client_label)} className={iconBtn} title="Ver comprobante" aria-label="Ver comprobante">
         <Eye className="h-4 w-4" />
-      </button>
-      <button type="button" onClick={() => onEditSubscription(sub)} className={iconBtn} title="Editar" aria-label="Editar">
+      </button>}
+      <button type="button" onClick={() => onEditSubscription(sub)} className={iconBtn} title={isAdmin ? "Editar" : "Ver detalles"} aria-label={isAdmin ? "Editar" : "Ver detalles"}>
         <Pencil className="h-4 w-4" />
       </button>
-      <button type="button" onClick={() => onTransferSubscription(sub)} className={iconBtn} title="Transferir a otro usuario" aria-label="Transferir a otro usuario">
+      {onTransferSubscription && <button type="button" onClick={() => onTransferSubscription(sub)} className={iconBtn} title="Transferir a otro usuario" aria-label="Transferir a otro usuario">
         <ArrowRightLeft className="h-4 w-4" />
-      </button>
-      <button
+      </button>}
+      {onDeleteSubscription && <button
         type="button"
         onClick={() => onDeleteSubscription(sub.id)}
         className={`${iconBtn} hover:border-rose-400/40 hover:text-rose-400`}
@@ -370,7 +409,7 @@ export function UserSubscriptionGroupComponent({
         aria-label="Eliminar"
       >
         <Trash2 className="h-4 w-4" />
-      </button>
+      </button>}
     </>
   );
 
@@ -476,7 +515,7 @@ export function UserSubscriptionGroupComponent({
                         )}
                       </td>
                       <td className="px-4 py-2.5 text-xs text-[#98a1b3]">
-                        {sub.is_combo ? comboAccessButton(sub) : sub.credential_password ? '••••••••' : 'No disponible'}
+                        {sub.is_combo ? comboAccessButton(sub) : (sub.has_credential_password || sub.credential_password) ? '••••••••' : 'No disponible'}
                       </td>
                       <td className="px-4 py-2.5">
                         <div className="flex items-center justify-end gap-1.5">

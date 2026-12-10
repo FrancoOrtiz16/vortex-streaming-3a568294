@@ -1,20 +1,20 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowRight, ChevronLeft, ChevronRight, Eye, EyeOff, KeyRound, ReceiptText, RefreshCw, Search } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, ReceiptText, RefreshCw, Search } from 'lucide-react';
 import { AdminDrawer, DrawerField, DrawerSection } from '@/components/admin/AdminDrawer';
 import { ReceiptPreviewModal } from '@/components/admin/ReceiptPreviewModal';
 import { SupportReceiptThumbnail, useSupportReceipt, type SupportReceipt } from './SupportReceiptThumbnail';
 import { SupportOverview } from './SupportOverview';
+import { SupportSubscriptions } from './SupportSubscriptions';
 import type { SupportWorkspace } from '@/hooks/admin/useSupportWorkspace';
 import { supportPages, type SupportSection } from '@/components/admin/supportNavigation';
 import { supabase } from '@/integrations/supabase/client';
 import type { Database, Json } from '@/integrations/supabase/types';
 
-type Access = Database['public']['Functions']['support_subscription_access']['Returns'][number];
 type Customer = Database['public']['Functions']['support_customers']['Returns'][number];
-type Action = 'approve_receipt' | 'reject_receipt' | 'complete_order' | 'deliver_gaming' | 'deliver_subscription' | 'waiting_restock';
+type Action = 'approve_receipt' | 'reject_receipt' | 'complete_order' | 'deliver_gaming';
 
 const pageSize = 40;
 const statusLabels: Record<string, string> = {
@@ -33,29 +33,7 @@ const statusTones: Record<string, string> = {
 };
 const dateFormat = new Intl.DateTimeFormat('es-VE', { dateStyle: 'medium', timeZone: 'America/Caracas' });
 const amountFormat = new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const subscriptionTabs = {
-  all: 'Todas',
-  pending_approval: 'Por aprobar',
-  procesando_credenciales: 'Por entregar credenciales',
-  esperando_reposicion: 'En reposición',
-  active: 'Activas',
-  expired: 'Vencidas',
-} as const;
-type SubscriptionTab = keyof typeof subscriptionTabs;
-type QueueSection = Exclude<SupportSection, 'overview'>;
-interface SubscriptionList {
-  counts: Record<SubscriptionTab, number>;
-  rows: {
-    id: string;
-    user_id: string;
-    service_name: string;
-    subscription_code: string | null;
-    status: string;
-    next_renewal: string | null;
-    customer_name: string | null;
-    customer_email: string | null;
-  }[];
-}
+type QueueSection = Exclude<SupportSection, 'overview' | 'subscriptions'>;
 
 function paymentAmount(amount: number, notes: string | null) {
   let currency: string | undefined;
@@ -86,10 +64,9 @@ type GamingDetail = { label: string; value: string };
 type Editor =
   | { kind: 'confirm'; id: string; title: string; prompt: string; action: Action; details?: GamingDetail[] }
   | { kind: 'gift'; id: string; title: string; details: GamingDetail[] }
-  | { kind: 'access'; id: string; title: string; status: string }
   | { kind: 'customer'; id: string; title: string; customer: Customer };
 
-async function loadRows(section: Exclude<QueueSection, 'subscriptions'>, offset: number, customer: string | null, gaming: string | null, search: string, filter: string, focus: string | null, allowed: ReadonlySet<string>): Promise<Row[]> {
+async function loadRows(section: QueueSection, offset: number, customer: string | null, gaming: string | null, subscription: string | null, search: string, filter: string, focus: string | null, allowed: ReadonlySet<string>): Promise<Row[]> {
   const end = offset + pageSize - 1;
   if (section === 'orders') {
     let query = supabase.from('orders')
@@ -113,6 +90,7 @@ async function loadRows(section: Exclude<QueueSection, 'subscriptions'>, offset:
     if (filter !== 'approved' && filter !== 'rejected') query = query.is('merchant_payment_id', null);
     if (focus) query = query.eq('id', focus);
     if (gaming) query = query.eq('gaming_order_id', gaming);
+    if (subscription) query = query.eq('subscription_id', subscription);
     if (customer) query = query.eq('user_id', customer);
     const { data, error } = await query.order('created_at', { ascending: false }).order('id').range(offset, end);
     if (error) throw error;
@@ -190,6 +168,7 @@ async function loadRows(section: Exclude<QueueSection, 'subscriptions'>, offset:
 export function SupportPanel({ section, userId, workspace, allowed }: {
   section: SupportSection; userId: string; workspace: UseQueryResult<SupportWorkspace>; allowed: ReadonlySet<string>;
 }) {
+  if (section === 'subscriptions') return <SupportSubscriptions userId={userId} canReviewReceipts={allowed.has('receipts')} />;
   return (
     <div className="space-y-4">
       <h2 id="support-section-title" className="font-display font-bold text-xl">{supportPages[section].title}</h2>
@@ -207,55 +186,19 @@ function SupportQueue({ section, userId, allowed }: { section: QueueSection; use
   const offset = (page - 1) * pageSize;
   const customer = params.get('customer');
   const gaming = params.get('gaming');
+  const subscription = params.get('subscription');
   const search = params.get('q') ?? '';
   const filter = params.get('status') ?? '';
   const focusParam = params.get('focus');
   const focus = focusParam && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(focusParam) ? focusParam : null;
-  const [searchText, setSearchText] = useState(search);
-  const [searchTerm, setSearchTerm] = useState(search);
-  useEffect(() => setSearchText(search), [search]);
-  useEffect(() => {
-    if (section !== 'subscriptions') return;
-    const timer = setTimeout(() => setSearchTerm(searchText.trim()), 250);
-    return () => clearTimeout(timer);
-  }, [searchText, section]);
-
   const [editor, setEditor] = useState<Editor | null>(null);
   const [preview, setPreview] = useState<(SupportReceipt & { title: string }) | null>(null);
   const receipt = useSupportReceipt(userId, preview);
   const queryClient = useQueryClient();
-  const queue = useQuery({
-    enabled: section !== 'subscriptions',
-    queryKey: ['support', userId, 'queue', section, offset, customer, gaming, search, filter, focus, [...allowed].sort().join(',')],
-    queryFn: () => section !== 'subscriptions' ? loadRows(section, offset, customer, gaming, search, filter, focus, allowed) : [],
+  const { data, error, isPending, isFetching, refetch } = useQuery({
+    queryKey: ['support', userId, 'queue', section, offset, customer, gaming, subscription, search, filter, focus, [...allowed].sort().join(',')],
+    queryFn: () => loadRows(section, offset, customer, gaming, subscription, search, filter, focus, allowed),
   });
-  const tab = Object.prototype.hasOwnProperty.call(subscriptionTabs, filter) ? filter as SubscriptionTab : 'all';
-  const subscriptions = useQuery({
-    enabled: section === 'subscriptions',
-    queryKey: ['support', userId, 'queue', 'subscriptions', 'search', searchTerm, tab, offset, customer, focus],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('support_subscription_queue', {
-        p_search: searchTerm, p_status: tab === 'all' ? '' : tab, p_offset: offset,
-        ...(customer && { p_customer: customer }), ...(focus && { p_id: focus }),
-      });
-      if (error) throw error;
-      return data as unknown as SubscriptionList;
-    },
-  });
-  const state = section === 'subscriptions' ? subscriptions : queue;
-  const { error, isPending, isFetching, refetch } = state;
-  const data = section === 'subscriptions'
-    ? subscriptions.data?.rows.map<Row>((sub) => ({
-      id: sub.id, title: sub.service_name, status: sub.status,
-      summary: [sub.customer_name, sub.customer_email, sub.subscription_code,
-        sub.next_renewal ? 'Vence ' + dateFormat.format(new Date(sub.next_renewal)) : null].filter(Boolean).join(' · '),
-      action: ['active', 'procesando_credenciales', 'esperando_reposicion'].includes(sub.status)
-        ? { label: sub.status === 'procesando_credenciales' ? 'Asignar credenciales' : 'Gestionar accesos',
-          edit: { kind: 'access', id: sub.id, title: sub.service_name, status: sub.status } }
-        : undefined,
-      link: sub.status === 'pending_approval' ? { to: '/admin-access/receipts?customer=' + sub.user_id, label: 'Revisar pagos' } : undefined,
-    }))
-    : queue.data;
 
   function changeFilter(status: string) {
     setParams((current) => { current.set('status', status); current.delete('page'); current.delete('focus'); return current; });
@@ -270,27 +213,16 @@ function SupportQueue({ section, userId, allowed }: { section: QueueSection; use
   const hasPrevious = page > 1;
   const rowCount = data?.length ?? 0;
   const hasNext = rowCount === pageSize;
-  const showCards = ['subscriptions', 'receipts', 'gaming-orders'].includes(section);
+  const showCards = ['receipts', 'gaming-orders'].includes(section);
   const openReceipt = (row: Row) => {
     if (row.receipt) setPreview({ ...row.receipt, title: row.title });
   };
   const clearScope = () => {
-    setSearchText('');
-    setSearchTerm('');
     setParams(filter ? { status: filter } : {});
   };
 
   return (
     <section className="admin-table-card" aria-labelledby="support-section-title">
-      {section === 'subscriptions' && (
-        <div className="support-filter-tabs" role="group" aria-label="Estados de suscripción">
-          {(Object.entries(subscriptionTabs) as [SubscriptionTab, string][]).map(([key, label]) => (
-            <button type="button" key={key} className={'fchip' + (tab === key ? ' active' : '')} aria-pressed={tab === key} onClick={() => changeFilter(key)}>
-              {label} <span className="support-tab-count">{subscriptions.data?.counts[key] ?? '—'}</span>
-            </button>
-          ))}
-        </div>
-      )}
       <div className="search-row support-toolbar">
         {section === 'customers' && (
           <form className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none" onSubmit={(event) => {
@@ -304,23 +236,12 @@ function SupportQueue({ section, userId, allowed }: { section: QueueSection; use
             <button type="submit" className="admin-btn">Buscar</button>
           </form>
         )}
-        {section === 'subscriptions' && (
-          <div className="relative min-w-0 flex-1 sm:max-w-sm">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-            <input className="inl support-search" type="search" value={searchText} maxLength={120}
-              aria-label="Buscar suscripciones" placeholder="Cliente, correo o servicio"
-              onChange={(event) => {
-                setSearchText(event.target.value);
-                if (offset > 0 || focus) setParams((current) => { current.delete('page'); current.delete('focus'); return current; }, { replace: true });
-              }} />
-          </div>
-        )}
         {section === 'receipts' && (
           <select className="inl support-filter" aria-label="Estado del comprobante" value={filter} onChange={(event) => changeFilter(event.target.value)}>
             <option value="">Por aprobar</option><option value="approved">Aprobados</option><option value="rejected">Rechazados</option>
           </select>
         )}
-        {(gaming || customer || focus) && <button type="button" className="admin-btn" onClick={clearScope}>Ver todos</button>}
+        {(gaming || subscription || customer || focus) && <button type="button" className="admin-btn" onClick={clearScope}>Ver todos</button>}
         <button type="button" className="admin-btn ml-auto" onClick={() => void refetch()} disabled={isFetching}>
           <RefreshCw className={'h-3.5 w-3.5' + (isFetching ? ' animate-spin motion-reduce:animate-none' : '')} aria-hidden="true" />
           Actualizar
@@ -407,7 +328,7 @@ function SupportQueue({ section, userId, allowed }: { section: QueueSection; use
       {preview && <ReceiptPreviewModal isOpen loading={receipt.isPending}
         error={!receipt.isPending && !receipt.data ? 'No se pudo abrir el comprobante.' : null}
         receiptUrl={receipt.data ?? null} ownerLabel={preview.title} onClose={() => setPreview(null)} />}
-      {editor && <SupportEditor userId={userId} editor={editor} close={() => setEditor(null)} refresh={async () => {
+      {editor && <SupportEditor editor={editor} close={() => setEditor(null)} refresh={async () => {
         await Promise.all(['queue', 'workspace'].map((key) => queryClient.invalidateQueries({ queryKey: ['support', userId, key] })));
       }} />}
     </section>
@@ -433,29 +354,14 @@ function GamingDetails({ details }: { details: GamingDetail[] }) {
   );
 }
 
-function SupportEditor({ editor, close, refresh, userId }: { userId: string; editor: Editor; close: () => void; refresh: () => Promise<void> }) {
+function SupportEditor({ editor, close, refresh }: { editor: Editor; close: () => void; refresh: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
-  const [accessId, setAccessId] = useState<string | null>(null);
-  const access = useQuery({
-    enabled: editor.kind === 'access',
-    queryKey: ['support', userId, 'access', editor.id],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('support_subscription_access', { p_subscription_id: editor.id });
-      if (error) throw error;
-      return data;
-    },
-  });
-  const selected: Access | undefined = (accessId ? access.data?.find((item) => item.item_id === accessId) : undefined)
-    ?? (editor.kind === 'access' ? access.data?.find((item) => item.status === editor.status) : undefined)
-    ?? access.data?.[0];
-  const queryClient = useQueryClient();
-
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void save(new FormData(event.currentTarget));
   }
 
-  async function save(values: FormData, restock = false) {
+  async function save(values: FormData) {
     if (busy) return;
     setBusy(true);
     try {
@@ -465,19 +371,14 @@ function SupportEditor({ editor, close, refresh, userId }: { userId: string; edi
         });
         if (error) throw error;
       } else {
-        const detail: Record<string, Json> = restock
-          ? {}
-          : Object.fromEntries([...values].map(([key, value]) => [key, String(value)]));
-        if (selected?.item_id) detail.item_id = selected.item_id;
-        const operation = editor.kind === 'confirm' ? editor.action
-          : editor.kind === 'gift' ? 'deliver_gaming'
-          : restock ? 'waiting_restock' : 'deliver_subscription';
+        const detail: Record<string, Json> = Object.fromEntries([...values].map(([key, value]) => [key, String(value)]));
+        const operation = editor.kind === 'confirm' ? editor.action : 'deliver_gaming';
         const { error } = await supabase.rpc('support_operate', { p_action: operation, p_id: editor.id, p_detail: detail });
         if (error) throw error;
       }
-      await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: ['support', userId, 'access', editor.id] })]);
+      await refresh();
       toast.success('Cambio guardado');
-      if (editor.kind !== 'access' || access.data?.length === 1) close();
+      close();
     } catch (error) {
       toast.error(typeof error === 'object' && error && 'message' in error ? String(error.message) : 'No se pudo guardar el cambio');
     } finally {
@@ -487,59 +388,24 @@ function SupportEditor({ editor, close, refresh, userId }: { userId: string; edi
 
   return (
     <AdminDrawer open onOpenChange={(open) => { if (!open && !busy) close(); }} title={editor.title}
-      context={editor.kind === 'access' && selected ? statusLabels[selected.status] ?? selected.status : 'Acciones de soporte'}>
+      context="Acciones de soporte">
       <form className="space-y-3" onSubmit={submit}>
         {'details' in editor && editor.details && <GamingDetails details={editor.details} />}
-        <DrawerSection title={editor.kind === 'access' ? 'Datos de acceso' : 'Confirmar cambios'} icon={editor.kind === 'access' ? KeyRound : undefined}>
+        <DrawerSection title="Confirmar cambios">
           {editor.kind === 'confirm' && <p className="full text-sm">{editor.prompt}</p>}
           {editor.kind === 'gift' && <DrawerField label={<span id="gift-label">Código de la tarjeta</span>} full><textarea name="gift_card_data" aria-labelledby="gift-label" maxLength={4000} required /></DrawerField>}
           {editor.kind === 'customer' && <>
             <DrawerField label={<span id="name-label">Nombre</span>} full><input aria-labelledby="name-label" name="display_name" defaultValue={editor.customer.display_name ?? ''} maxLength={120} /></DrawerField>
             <DrawerField label={<span id="phone-label">Teléfono con código internacional</span>} full><input aria-labelledby="phone-label" name="phone" type="tel" defaultValue={editor.customer.phone ?? ''} placeholder="+584121234567" /></DrawerField>
           </>}
-          {editor.kind === 'access' && access.isPending && <p role="status">Cargando accesos…</p>}
-          {editor.kind === 'access' && access.error && <p role="alert">No se pudieron cargar los datos de acceso.</p>}
-          {editor.kind === 'access' && selected && <>
-            {(access.data?.length ?? 0) > 1 && <DrawerField label={<span id="component-label">Servicio del combo</span>} full>
-              <select aria-labelledby="component-label" value={selected.item_id ?? ''} onChange={(event) => setAccessId(event.target.value)}>
-                {access.data?.map((item) => <option key={item.item_id} value={item.item_id ?? ''}>{item.service_name} · {statusLabels[item.status] ?? item.status}</option>)}
-              </select>
-            </DrawerField>}
-            <DrawerField key={'email-' + selected.item_id + '-' + selected.access_email} label={<span id="access-label">Correo de acceso</span>} full>
-              <input aria-labelledby="access-label" name="email" type="email" defaultValue={selected.access_email ?? ''} maxLength={320} />
-            </DrawerField>
-            <SupportPasswordField key={'password-' + selected.item_id + '-' + access.dataUpdatedAt} hasPassword={selected.has_password} />
-            <DrawerField key={'profile-' + selected.item_id + '-' + selected.profile_name} label={<span id="profile-label">Nombre del perfil</span>}>
-              <input aria-labelledby="profile-label" name="profile_name" defaultValue={selected.profile_name ?? ''} maxLength={120} />
-            </DrawerField>
-            <DrawerField key={'pin-' + selected.item_id + '-' + access.dataUpdatedAt} label={<span id="pin-label">Nuevo PIN</span>}>
-              <input aria-labelledby="pin-label" name="pin" inputMode="numeric" type="password" maxLength={32} placeholder={selected.has_pin ? 'Vacío para conservarlo' : 'Opcional'} />
-            </DrawerField>
-          </>}
         </DrawerSection>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className="admin-btn primary" disabled={busy || (editor.kind === 'access' && !selected)}>
-            {editor.kind === 'access' ? 'Guardar y entregar' : editor.kind === 'confirm' ? 'Confirmar' : 'Guardar'}
+          <button type="submit" className="admin-btn primary" disabled={busy}>
+            {editor.kind === 'confirm' ? 'Confirmar' : 'Guardar'}
           </button>
-          {editor.kind === 'access' && <button type="button" className="admin-btn" onClick={() => void save(new FormData(), true)} disabled={busy || !selected || selected.status === 'esperando_reposicion'}>Poner en reposición</button>}
           <button type="button" className="admin-btn" disabled={busy} onClick={close}>Cerrar</button>
         </div>
       </form>
     </AdminDrawer>
-  );
-}
-
-function SupportPasswordField({ hasPassword }: { hasPassword: boolean }) {
-  const [visible, setVisible] = useState(false);
-  const Icon = visible ? EyeOff : Eye;
-  return (
-    <DrawerField label={<span id="password-label">Nueva contraseña</span>} full>
-      <div className="support-password-field">
-        <input aria-labelledby="password-label" name="password" type={visible ? 'text' : 'password'}
-          autoComplete="new-password" maxLength={1024} placeholder={hasPassword ? 'Vacío para conservar la contraseña' : 'Contraseña de la cuenta'} />
-        <button type="button" className="icon-btn" aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-          onClick={() => setVisible((previous) => !previous)}><Icon className="h-4 w-4" aria-hidden="true" /></button>
-      </div>
-    </DrawerField>
   );
 }

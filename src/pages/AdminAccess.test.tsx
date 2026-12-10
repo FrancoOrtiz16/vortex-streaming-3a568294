@@ -139,12 +139,12 @@ describe('AdminAccess support routes', () => {
 
   it('searches subscriptions live and puts an access in restock without sending unsaved credentials', async () => {
     const page = {
-      counts: { all: 1, pending_approval: 0, procesando_credenciales: 1, esperando_reposicion: 0, active: 0, expired: 0 },
+      counts: { all: 1, pending: 1, dueSoon: 0, waitingReplacement: 0, active: 0, expired: 0, cancelled: 0, unique: 1 },
       rows: [{ id: 'subscription-test', user_id: 'customer-test', service_name: 'Servicio prueba', status: 'procesando_credenciales',
-        customer_name: 'Cliente Especial', customer_email: 'cliente@example.test', subscription_code: 'REF-001' }],
+        client_label: 'Cliente Especial', profile_email: 'cliente@example.test', subscription_code: 'REF-001' }],
     };
     rpc.mockImplementation(async (name) => {
-      if (name === 'support_subscription_queue') return { data: page, error: null };
+      if (name === 'support_subscription_dashboard') return { data: page, error: null };
       if (name === 'support_subscription_access') return {
         data: [{ item_id: null, status: 'procesando_credenciales', access_email: '', profile_name: '', has_password: false, has_pin: false }],
         error: null,
@@ -153,13 +153,13 @@ describe('AdminAccess support routes', () => {
     });
     renderSupport('/admin-access/subscriptions');
 
-    await screen.findByText('Servicio prueba');
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar suscripciones' }), { target: { value: 'cliente@example.test' } });
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith('support_subscription_queue', expect.objectContaining({ p_search: 'cliente@example.test' })));
-    fireEvent.click(screen.getByRole('button', { name: /Por entregar credenciales/ }));
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith('support_subscription_queue', expect.objectContaining({ p_status: 'procesando_credenciales' })));
+    await screen.findByRole('button', { name: /Cliente Especial/ });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar' }), { target: { value: 'cliente@example.test' } });
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('support_subscription_dashboard', expect.objectContaining({ p_search: 'cliente@example.test' })));
+    fireEvent.click(screen.getAllByRole('button', { name: /Pagos por aprobar/ })[0]);
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('support_subscription_dashboard', expect.objectContaining({ p_filter: 'pending' })));
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Asignar credenciales' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Asignar credenciales' }))[0]);
     const dialog = within(screen.getByRole('dialog', { name: 'Servicio prueba' }));
     const password = await dialog.findByLabelText('Nueva contraseña');
     fireEvent.change(password, { target: { value: 'contraseña-sin-guardar' } });
@@ -170,6 +170,50 @@ describe('AdminAccess support routes', () => {
     await waitFor(() => expect(rpc).toHaveBeenCalledWith('support_operate', {
       p_action: 'waiting_restock', p_id: 'subscription-test', p_detail: {},
     }));
+  });
+
+  it('opens the renewal reminder for the saved contact and reveals a combo credential only on demand', async () => {
+    const fixture = {
+      counts: { all: 1, active: 1, dueSoon: 0, pending: 0, expired: 0, cancelled: 0, waitingReplacement: 0, unique: 1 },
+      rows: [{ id: 'subscription-test', user_id: 'customer-test', service_name: 'Combo prueba', status: 'active',
+        client_label: 'Cliente Especial', profile_email: 'cliente@example.test', is_combo: true, combo_access_count: 3 }],
+    };
+    const access = ['Netflix', 'Disney+', 'Max'].map((name, index) => ({
+      item_id: String(index + 1), status: 'active', service_name: name, access_email: 'service-' + index + '@example.test', has_password: true, has_pin: true,
+    }));
+    rpc.mockImplementation(async (name) => {
+      const replies: Record<string, unknown> = {
+        support_my_sections: defaultSections.filter((section) => section !== 'receipts'),
+        support_subscription_dashboard: fixture, support_workspace: emptyWorkspace, support_subscription_access: access,
+        support_subscription_reminder: { is_combo: true, is_reseller: true, owner_name: 'Cliente Especial', owner_email: 'cliente@example.test',
+          owner_phone: '+584122222222', client_phone: '+584121111111', next_renewal: null, status: 'active', service_name: 'Combo prueba',
+          access: access.map((item) => ({ ...item, credential_email: item.access_email })), templates: { renewal_reminder: 'Hola {{cliente}} {{cuentas}} {{enlace}}' } },
+        support_reveal_subscription_access: [{ access_password: 'Clave de prueba', access_pin: '1234' }],
+      };
+      return { data: replies[name], error: null };
+    });
+    const links: URL[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { links.push(new URL(this.href)); });
+    try {
+      renderSupport('/admin-access/subscriptions');
+      fireEvent.click(await screen.findByRole('button', { name: /Cliente Especial/ }));
+      expect(screen.queryByRole('button', { name: 'Ver comprobante' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Avisar' })[0]);
+      await waitFor(() => expect(links).toHaveLength(1));
+      expect(links[0].searchParams.get('phone')).toBe('584122222222');
+      expect(links[0].searchParams.get('text')).toContain('Max: service-2@example.test');
+      expect(links[0].searchParams.get('text')).toContain('vortexstreaming.online/reseller');
+      expect(rpc).not.toHaveBeenCalledWith('support_reveal_subscription_access', expect.anything());
+      fireEvent.click(screen.getAllByRole('button', { name: 'Ver accesos de Combo prueba' })[0]);
+      const dialog = within(screen.getByRole('dialog', { name: 'Combo prueba' }));
+      fireEvent.change(await dialog.findByLabelText('Servicio del combo'), { target: { value: '3' } });
+      fireEvent.click(dialog.getByRole('button', { name: 'Mostrar credenciales guardadas' }));
+      expect(await dialog.findByText('Clave de prueba')).toBeInTheDocument();
+      expect(rpc).toHaveBeenCalledWith('support_reveal_subscription_access', { p_subscription_id: 'subscription-test', p_item_id: '3' });
+      fireEvent.click(dialog.getByRole('button', { name: 'Ocultar credenciales' }));
+      expect(dialog.queryByText('Clave de prueba')).not.toBeInTheDocument();
+    } finally { click.mockRestore(); }
   });
 
   it('previews the receipt from the project storage and retains the approval action', async () => {
