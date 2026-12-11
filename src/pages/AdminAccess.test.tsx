@@ -185,6 +185,7 @@ describe('AdminAccess support routes', () => {
       const replies: Record<string, unknown> = {
         support_my_sections: defaultSections.filter((section) => section !== 'receipts'),
         support_subscription_dashboard: fixture, support_workspace: emptyWorkspace, support_subscription_access: access,
+        subscription_recent_approvals: { 'subscription-test': { kind: 'renewed', at: new Date().toISOString() } },
         support_subscription_reminder: { is_combo: true, is_reseller: true, owner_name: 'Cliente Especial', owner_email: 'cliente@example.test',
           owner_phone: '+584122222222', client_phone: '+584121111111', next_renewal: null, status: 'active', service_name: 'Combo prueba',
           access: access.map((item) => ({ ...item, credential_email: item.access_email })), templates: { renewal_reminder: 'Hola {{cliente}} {{cuentas}} {{enlace}}' } },
@@ -197,6 +198,8 @@ describe('AdminAccess support routes', () => {
     try {
       renderSupport('/admin-access/subscriptions');
       fireEvent.click(await screen.findByRole('button', { name: /Cliente Especial/ }));
+      expect(await screen.findAllByText('✅ Renovado')).not.toHaveLength(0);
+      expect(rpc).toHaveBeenCalledWith('subscription_recent_approvals', { p_subscription_ids: ['subscription-test'] });
       expect(screen.queryByRole('button', { name: 'Ver comprobante' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument();
       fireEvent.click(screen.getAllByRole('button', { name: 'Avisar' })[0]);

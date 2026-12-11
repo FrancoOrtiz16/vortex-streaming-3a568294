@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { fetchAdminMessage, renderAdminMessage } from '@/lib/adminMessageTemplates';
 import { Check, ChevronDown, Eye, Pencil, Trash2, MessageCircle, ArrowRightLeft, Loader2 } from 'lucide-react';
 import { getServiceStyles } from '@/lib/serviceStyles';
@@ -7,7 +8,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { isUserReseller } from '@/lib/userRoles';
 import { pickMessagingPhone, usesSubscriptionContact } from '@/lib/messagingPhone';
 import type { ServiceRowData } from '@/types/serviceRowData';
-import { isRecentApproval, RECENT_APPROVAL_HOURS, type RecentApproval } from '@/lib/recentApproval';
+import { isRecentApproval, RECENT_APPROVAL_HOURS, RECENT_APPROVAL_MS, type RecentApproval } from '@/lib/recentApproval';
 import { formatComboAccounts } from '@/lib/comboCredentialChanges';
 import { fetchComboAccess } from '@/lib/comboAccess';
 
@@ -85,14 +86,24 @@ export function UserSubscriptionGroupComponent({
   const avatarSeed = `${group.user_id || ''}${group.display_name || ''}`;
   const avatarIndex = Array.from(avatarSeed).reduce((sum, char) => sum + char.charCodeAt(0), 0) % avatarPalette.length;
   const avatarBackgroundColor = avatarPalette[avatarIndex];
-  // Se evalúa al renderizar (no solo al cargar), así la marca también se va
-  // si el panel quedó abierto más de 24 h desde la aprobación.
+  const [, updateClock] = useState(0);
   const now = Date.now();
   const recentApprovalOf = (subId: string) => {
     const approval = recentApprovalBySubId?.[subId];
     return isRecentApproval(approval, now) ? approval : null;
   };
-  const recentApprovalCount = group.subscriptions.filter((sub) => recentApprovalOf(sub.id)).length;
+  const recentApprovals = group.subscriptions.flatMap((sub) => {
+    const approval = recentApprovalOf(sub.id);
+    return approval ? [approval] : [];
+  });
+  const recentApprovalCount = recentApprovals.length;
+  const nextExpiration = recentApprovals.reduce((earliest, approval) =>
+    Math.min(earliest, Date.parse(approval.at) + RECENT_APPROVAL_MS), Infinity);
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiration)) return;
+    const timer = setTimeout(() => updateClock((tick) => tick + 1), Math.max(0, nextExpiration - Date.now()));
+    return () => clearTimeout(timer);
+  }, [nextExpiration]);
 
   // La tabla y las tarjetas usan el mismo aviso por suscripción.
   const notifyWhatsApp = async (sub: ServiceRowData) => {
@@ -273,7 +284,7 @@ export function UserSubscriptionGroupComponent({
   const serviceBadges = (sub: ServiceRowData, info: RowInfo) => {
     const approval = recentApprovalOf(sub.id);
     const approvedAt = approval
-      ? new Date(approval.at).toLocaleString('es-VE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+      ? new Date(approval.at).toLocaleString('es-VE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Caracas' })
       : '';
     return (
       <>

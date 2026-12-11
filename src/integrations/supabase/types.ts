@@ -3747,6 +3747,10 @@ export type Database = {
           status: string
         }[]
       }
+      subscription_recent_approvals: {
+        Args: { p_subscription_ids?: string[] }
+        Returns: Json
+      }
       support_subscription_dashboard: {
         Args: {
           p_customer?: string

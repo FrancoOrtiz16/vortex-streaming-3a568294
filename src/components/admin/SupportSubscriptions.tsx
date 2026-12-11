@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { fetchSubscriptionRecentApprovals } from '@/lib/subscriptionRecentApprovals';
 import type { ServiceRowData } from '@/types/serviceRowData';
 import { groupSubscriptionRows, type SubscriptionFilter, type SubscriptionSort } from './subscriptionGroups';
 import { SubscriptionKpiCards } from './SubscriptionKpiCards';
@@ -72,6 +73,13 @@ export function SupportSubscriptions({ userId, canReviewReceipts }: { userId: st
       return data as unknown as Dashboard;
     },
   });
+  const subscriptionIds = useMemo(() => dashboard.data?.rows.map((row) => row.id) ?? [], [dashboard.data?.rows]);
+  const approvals = useQuery({
+    enabled: subscriptionIds.length > 0,
+    queryKey: ['support', userId, 'queue', 'subscription-approvals', subscriptionIds],
+    queryFn: () => fetchSubscriptionRecentApprovals(subscriptionIds),
+    retry: false,
+  });
   const groups = useMemo(() => groupSubscriptionRows(dashboard.data?.rows ?? [], sort, true), [dashboard.data?.rows, sort]);
   const counts = dashboard.data?.counts;
   const viewFilter = filter === 'credentials' ? 'pending' : filter;
@@ -83,7 +91,7 @@ export function SupportSubscriptions({ userId, canReviewReceipts }: { userId: st
     <div className="space-y-4 sm:space-y-5 md:space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <SubscriptionPageHeading error={dashboard.isError ? 'No se pudieron cargar las suscripciones.' : null} />
-        <button type="button" className="admin-btn" disabled={dashboard.isFetching} onClick={() => void dashboard.refetch()}>
+        <button type="button" className="admin-btn" disabled={dashboard.isFetching} onClick={() => { void dashboard.refetch(); if (subscriptionIds.length) void approvals.refetch(); }}>
           <RefreshCw className="h-4 w-4" aria-hidden="true" /> Actualizar
         </button>
       </div>
@@ -106,6 +114,7 @@ export function SupportSubscriptions({ userId, canReviewReceipts }: { userId: st
           isOpen={open[group.user_id] ?? Boolean(customer || focus || query)}
           onToggleExpand={(id) => setOpen((prev) => ({ ...prev, [id]: !(prev[id] ?? Boolean(customer || focus || query)) }))}
           formatDate={formatDate} onEditSubscription={edit} loadSupportReminder={fetchReminder}
+          recentApprovalBySubId={approvals.data}
           openReceiptModal={canReviewReceipts ? (id) => { if (id) goToReceipts(id, dashboard.data?.rows.find((row) => row.id === id)?.status === 'pending_approval'); } : undefined}
           onApprovePayment={canReviewReceipts ? (id) => goToReceipts(id, true) : undefined} />)}
         {dashboard.isPending && <p role="status" className="support-table-message">Cargando suscripciones…</p>}

@@ -62,3 +62,5 @@ run_sql supabase/tests/support/access_supervision.sql
 run_sql supabase/tests/support/subscription_dashboard_fixture.sql
 run_sql supabase/migrations/20261210000000_support_subscription_dashboard.sql
 run_sql supabase/tests/support/subscription_dashboard.sql
+run_sql supabase/migrations/20261211000000_recent_subscription_approvals.sql
+run_sql supabase/tests/support/recent_subscription_approvals.sql

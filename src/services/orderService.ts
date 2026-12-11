@@ -415,8 +415,7 @@ export async function approvePayment(subscriptionId: string): Promise<OrderActio
         // Solo cuando el cliente eligió otro tiempo (si hay renewalChoice, la
         // columna ya existe en la base).
         ...(renewalChoice ? { renewal_days: renewalChoice.durationDays, renewal_service_id: renewalChoice.serviceId } : {}),
-        // `source` también lo usa la marca "Aprobado/Renovado" del panel
-        // (src/lib/recentApproval.ts) para encontrar estas filas.
+        // El trigger de cotización en VES usa source para aplicar la aprobación al comprobante original.
         notes: JSON.stringify({ approved_at: new Date().toISOString(), source: APPROVE_PAYMENT_NOTES_SOURCE }),
       });
     if (paymentHistoryError) {

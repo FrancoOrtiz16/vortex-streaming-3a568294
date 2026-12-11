@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { RECENT_APPROVAL_MS, type RecentApproval } from '@/lib/recentApproval';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserSubscriptionGroupComponent, type UserGroup } from './UserSubscriptionGroupComponent';
 import { CLIENT_PHONE_OWNER_EMAIL } from '@/lib/messagingPhone';
@@ -22,7 +23,7 @@ function subscription(id: string, service: string, profileName: string | null): 
   };
 }
 
-function renderGroup(email: string, subscriptions: ServiceRowData[], onReviewComboMargin?: (sub: ServiceRowData) => void) {
+function renderGroup(email: string, subscriptions: ServiceRowData[], onReviewComboMargin?: (sub: ServiceRowData) => void, recentApprovalBySubId?: Record<string, RecentApproval>) {
   const group: UserGroup = {
     user_id: 'owner', display_name: 'Titular de la cuenta', email, subscriptions, initials: 'TC',
     activeSubscriptionCount: subscriptions.length, anyExpiringSoon: true, pendingCount: 0, soonestDays: 2,
@@ -40,6 +41,7 @@ function renderGroup(email: string, subscriptions: ServiceRowData[], onReviewCom
     onApprovePayment={vi.fn()}
     onTransferSubscription={vi.fn()}
     onReviewComboMargin={onReviewComboMargin}
+    recentApprovalBySubId={recentApprovalBySubId}
     isAdmin
   />);
   return openAccess;
@@ -156,4 +158,19 @@ it('lets admins review a triple combo with incomplete costs', () => {
   expect(row.getByText('Ganancia pendiente')).toBeInTheDocument();
   fireEvent.click(row.getByRole('button', { name: 'Revisar costos' }));
   expect(review).toHaveBeenCalledWith(combo);
+});
+
+
+it('removes the approval stamp after 24 hours while the dashboard stays open', () => {
+  vi.useFakeTimers();
+  try {
+    const now = new Date('2026-12-11T12:00:00Z');
+    vi.setSystemTime(now);
+    renderGroup('cliente@example.test', [subscription('renewal', 'Netflix', null)], undefined, {
+      renewal: { kind: 'renewed', at: new Date(now.getTime() - RECENT_APPROVAL_MS + 2_000).toISOString() },
+    });
+    expect(screen.getAllByText('✅ Renovado').length).toBeGreaterThan(0);
+    act(() => vi.advanceTimersByTime(2_000));
+    expect(screen.queryByText('✅ Renovado')).not.toBeInTheDocument();
+  } finally { vi.useRealTimers(); }
 });

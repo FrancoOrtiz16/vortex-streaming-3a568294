@@ -55,6 +55,7 @@ const READ_ONLY_RPCS = new Set([
   'support_subscription_access',
   'support_subscription_queue',
   'support_subscription_dashboard',
+  'subscription_recent_approvals',
   'support_subscription_reminder',
   'my_recent_binance_transfer_deliveries',
   'get_public_store_stats',
